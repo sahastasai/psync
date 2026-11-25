@@ -12,8 +12,9 @@ exclude = ["psync-check"]
 psync-macros = { path = "psync-macros", version = "0.1.0" }
 
 [dev-dependencies]
-# For the graph_suite example, which prints the code `#[psync::graph]` generates.
-psync-graph = { path = "psync-graph" }
+# For the graph_suite example, which prints the code `#[psync::graph]` generates, and for
+# tests/predict.rs, which needs the report's line numbers (`cli` turns on span locations).
+psync-graph = { path = "psync-graph", features = ["cli"] }
 prettyplease = "0.2"
 syn = { version = "2", features = ["full"] }
 

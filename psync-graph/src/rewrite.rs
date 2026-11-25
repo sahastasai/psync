@@ -36,6 +36,8 @@ pub(crate) struct Rewriter<'a> {
     pub refusal: Option<String>,
     /// How the last prefetched loop's per-item files are kept apart, for its report.
     pub loop_check: String,
+    /// The source lines of the last prefetched loop's prefix, for its report.
+    pub loop_lines: Vec<usize>,
 }
 
 impl VisitMut for Rewriter<'_> {

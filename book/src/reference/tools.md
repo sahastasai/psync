@@ -47,6 +47,16 @@ Applies `#[psync::graph]` to the innermost function containing `LINE` of `FILE` 
 `cli` feature enables span locations, so line numbers appear in reports. See
 [Reading the report](../guide/explain.md).
 
+## `psync-predict`
+
+```sh
+cargo run -p psync-graph --features cli --bin psync-predict -- FILE LINE TRACE [BOUND]
+```
+
+Predicts the time of one measured run under psync's schedule. `TRACE` has one `LINE COST` pair per
+line, for each call of the function as written. Prints the measured and predicted time, and the
+chain that sets each level. See [Predicting the speedup](../guide/predicting.md).
+
 ## `graph_suite`
 
 ```sh
@@ -70,4 +80,4 @@ cargo test -p psync-graph                            # analysis unit tests
 | Crate | Feature | Effect |
 |---|---|---|
 | `psync` | `rp235x` (default) | RP2350 heap (`init_heap`), `WFE`/`SEV` parking and HAL dependencies, on `thumbv8m.main-none-eabihf` only |
-| `psync-graph` | `cli` | the `psync-expand` binary, line numbers, JSON reports |
+| `psync-graph` | `cli` | the `psync-expand`, `psync-cert` and `psync-predict` binaries, line numbers, JSON reports |

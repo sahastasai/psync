@@ -11,6 +11,7 @@
 - [Hints](./guide/hints.md)
 - [Reading the report](./guide/explain.md)
 - [Comparing builds](./guide/comparing.md)
+- [Predicting the speedup](./guide/predicting.md)
 - [Patterns and pitfalls](./guide/patterns.md)
 - [The executor](./guide/executor.md)
 

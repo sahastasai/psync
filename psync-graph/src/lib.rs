@@ -60,6 +60,8 @@
 
 mod access;
 mod classify;
+#[cfg(feature = "cli")]
+pub mod cli;
 mod effects;
 mod facts;
 mod gates;
@@ -68,6 +70,7 @@ extern crate proc_macro;
 mod exits;
 mod hoist;
 mod loops;
+pub mod predict;
 mod rewrite;
 mod schedule;
 
@@ -281,6 +284,8 @@ pub struct LoopReport {
     pub label: String,
     /// Labels of the statements run ahead for each iteration.
     pub prefetched: Vec<String>,
+    /// Their source lines (0 when spans carry no location).
+    pub prefetched_lines: Vec<usize>,
     pub bound: usize,
     pub changed: bool,
     /// Why the loop was left alone.
@@ -364,6 +369,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         fresh: 0,
         refusal: None,
         loop_check: String::new(),
+        loop_lines: Vec::new(),
     };
     rewriter.visit_block_mut(&mut function.block);
     if let Some(every) = options.yield_every {
