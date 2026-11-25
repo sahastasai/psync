@@ -52,8 +52,12 @@ When you add `#[psync::graph]`, you assert:
 4. **Loop items name different objects.** A write target computed from the loop item is assumed to
    differ between iterations. For files whose path can be evaluated ahead this is checked at run
    time, and with a duplicate the loop runs as written ([Loop rewriting](./loops.md#checking-per-item-files)).
-5. **Hints are true.** `#[psync::independent]`, `#[psync::fresh]` and `#[psync::speculate]` turn
-   checks off.
+5. **Hints are true.** `#[psync::independent]`, `#[psync::fresh]`, `#[psync::speculate]` and
+   `calls = ..` turn checks off.
+6. **Calls that panic are not exits, without facts.** The macro cannot tell which calls may
+   panic, so a write may run beside an earlier `unwrap()` that panics, which sequential code
+   would have stopped at. `cargo psync check` reports such a write, and with
+   [compiler facts](../safety/facts.md) the macro keeps it behind explicit panics.
 
 ## Machine-checked
 

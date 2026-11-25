@@ -44,9 +44,13 @@ It does not stop early on errors. Errors are values recorded in exit slots, and 
 replays them in order. Every item's future is therefore run to completion. This is the speculation
 described in [Loops](../guide/loops.md).
 
-All generated code names `core` or `#krate::__private`, never `std`, so it compiles in `no_std`
-crates that have `alloc` (the RP2350 build is one). Fission's first loop collects into the
-re-exported `Vec`.
+Generated async code names `core` or `#krate::__private`, so it compiles in `no_std` crates that
+have `alloc` (the RP2350 build is one). Fission's first loop collects into the re-exported `Vec`.
+Three pieces name `std`, and each is generated only for code that already needs it: the
+comparison of file paths at run time (`std::path`, for a function that uses `std::fs` or
+`tokio::fs`), the per-item file check of a loop (`std::collections::HashMap` and `std::path`), and
+the replay of a panic in synchronous `#[psync::par]` code (`std::panic::resume_unwind`, which
+needs threads).
 
 ## Exercise
 

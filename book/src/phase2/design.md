@@ -153,7 +153,7 @@ of this work.
 2. **The ten P6 findings**, reconstructed as `graph_suite` shapes with blocking timers, and then
    the real code where it builds: rustic against a local and a remote (rclone) repository, and
    tauri's bundler with a cold cache.
-3. **The audit (#166).** Run the analysis over the 35 repositories' synchronous functions, and
+3. **The audit.** Run the analysis over the 35 repositories' synchronous functions, and
    report for each candidate: the class, whether facts were needed, the measured gain, and why
    there was none. Thread overhead, contention for one disk, and internal parallelism (pixi
    already hashes with rayon, and each rustic backup already parallelizes internally) are the

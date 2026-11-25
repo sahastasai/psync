@@ -56,7 +56,8 @@ the file would be written even when `check` fails. That is a **speculative write
 before knowing it was needed, which cannot be undone. Running a read speculatively is harmless,
 because a read changes nothing. So psync adds one more rule: a write never starts before an earlier
 statement that may exit, unless you mark it `#[psync::speculate]`. A call that may *panic*
-counts as an exit too. The theorem `speculation_harmless` in the [proofs chapter](./proofs.md) is
+would count as an exit too, but the macro cannot see which calls panic: only the compiler can,
+so this part needs [compiler facts](../safety/facts.md) (see the end of this chapter). The theorem `speculation_harmless` in the [proofs chapter](./proofs.md) is
 half of the reason reads are safe to run past an exit: extra reads change no state. The other
 half, `replay_correct`, says that recording every statement's outcome and replaying the first exit
 in program order then gives the sequential state and the sequential exit.
@@ -231,9 +232,11 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
 2. The function where the depth-first walk *enters* the cycle is finished last, after every other
    member has been absorbed into it, so it alone sees the whole cycle. The other members were
    memoized while it was still incomplete.
-3. Yes, they stay in order. Neither has a constant target, so either may be any file, and one of
-   them writes. Overlapping them safely needs a *runtime* check: compare the two paths, run the
-   concurrent schedule if they differ and the sequential one if they are equal.
+3. They overlap, behind a *runtime* check. Neither has a constant target, so either may be any
+   file, and one of them writes. psync compares the two paths when the function runs: the
+   concurrent schedule if they differ, the sequential one if they are the same file. The report
+   says `level 0: n0 || n1` and `paths compared at run time: 1 pair(s) of chains wait for each
+   other if their files overlap` ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
 4. Domain `Process`, access `Write`, no target. It conflicts with every other effect except a read
    of the environment, because the child can do anything to files, the network or services.
    (Recognizing `ls` as read-only is item 7 of the roadmap.)

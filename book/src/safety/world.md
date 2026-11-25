@@ -169,8 +169,10 @@ ETags.
   result depends on their timing. The theorem compares the two runs against the same server
   behaviour, and a specification meant to hold under concurrent clients has to say so.
 - **The generated Rust**, which rustc type- and borrow-checks.
-- **Footprint soundness.** That MIR summaries over-approximate what a function touches is checked
-  by `cargo psync check` but not yet proved. That is also on the roadmap.
+- **Footprint soundness for real Rust.** That MIR summaries over-approximate what a function
+  touches is proved only for a small fragment of MIR (`verify/Footprint.lean`, see
+  [Footprints, proved for a fragment of MIR](./certificates.md#footprints-proved-for-a-fragment-of-mir)).
+  For the rest of Rust, `cargo psync check` checks it and nothing proves it.
 
 ## Exercises
 

@@ -1039,7 +1039,9 @@ fn book_levels_wait_for_all_their_chains() {
 fn book_bounded_join_refills_slots() {
     let items = [(3 * T, Ok(0)), (T, Err("one")), (T, Ok(2)), (T, Ok(3))];
     let (out, polls, peak) = run(psync::__private::join_all_bounded(
-        items.into_iter().map(|(t, v): (u32, Result<u32, &str>)| io(t, v)),
+        items
+            .into_iter()
+            .map(|(t, v): (u32, Result<u32, &str>)| io(t, v)),
         2,
     ));
     assert_eq!(out, vec![Ok(0), Err("one"), Ok(2), Ok(3)]);
@@ -1049,4 +1051,3 @@ fn book_bounded_join_refills_slots() {
     // pass, so here, where a poll is a unit of time, the last item ends one poll early.)
     assert_eq!(polls, 3 * T as usize);
 }
-

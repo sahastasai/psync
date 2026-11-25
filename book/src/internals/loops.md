@@ -185,7 +185,7 @@ Each loop is `for name in names { .. }` in an async function with `dir: &Path`,
 
    ```rust,ignore
    let __psync_first = {
-       let mut __psync_v = ::std::vec::Vec::new();
+       let mut __psync_v = ::psync::__private::Vec::new();
        '__psync_pre: <head> {
            <first half, with loop-ending exits recorded>
            __psync_v.push((<carried names>,));

@@ -5,7 +5,7 @@ crates:
 
 | Crate | Role |
 |---|---|
-| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`); `graph` calls `psync_graph::expand` |
+| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`, `par`); `graph` calls `psync_graph::expand` |
 | `psync-graph` | the analysis and code generation, an ordinary library (also used by `psync-expand`) |
 | `psync` (`src/graph_rt.rs`, exported as `psync::__private`) | the small runtime the generated code calls |
 

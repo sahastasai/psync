@@ -14,7 +14,7 @@ It needs psync's `std` feature:
 
 ```toml
 [dependencies]
-psync = { version = "0.1", default-features = false, features = ["std"] }
+psync = { path = "../psync", default-features = false, features = ["std"] }  # a local checkout, as in Getting started
 ```
 
 ## Which statements block
@@ -213,7 +213,7 @@ The rows that do not speed up are the interesting ones:
   - `let data: u32 = ..` inside a block was read as an assignment to `u32`, in async code too.
   - The first prototype gave synchronous method calls no effects, so a `#[psync::par]` delete
     and get of one name would have overlapped. Verbs now classify synchronous calls (above).
-- **Cached `stat`s: 0.18×.** A thread costs more than a cached `stat`. That is why file statements
+- **Cached `stat`s: 0.26×.** A thread costs more than a cached `stat`. That is why file statements
   are not treated as slow by default, and why the design calls for an adaptive loop that times the
   first item before handing out the rest.
 

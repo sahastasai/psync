@@ -215,9 +215,11 @@ and that the rule is unsound for a server whose reads change state
 **Schedules are certified.** psync writes a certificate per concurrent region, and a Lean checker,
 proven sound, accepts or rejects it; CI checks all of the repository's schedules
 ([Certified schedules](./certificates.md)). The checker's hypothesis, that footprints are right,
-is proved for a fragment of MIR with cross-function summaries (`verify/Footprint.lean`). Next:
-specifications for HTTP, the Kubernetes API and S3, checked against server logs, then
-certificates for prefetched loops and exits.
+is proved for a fragment of MIR with cross-function summaries (`verify/Footprint.lean`).
+Specifications for HTTP, the Kubernetes API and S3 are proved
+([What psync guarantees about the outside world](./world.md#specifications-for-http-s3-and-kubernetes)),
+and `scripts/spec-check` checks recorded request logs against them. Next: certificates for
+prefetched loops and exits.
 
 ## 10. Branches on several cores
 

@@ -3,7 +3,9 @@
 ## `#[psync::graph(...)]`
 
 Goes on an `async fn`, including methods and `async fn main` (put it above `#[tokio::main]`). It
-also rewrites async blocks and async closures inside the function it is on. A bare `#[graph]`
+also rewrites async blocks and async closures inside the function it is on. On an ordinary `fn`
+it runs statements marked `#[psync::par]` on threads ([Synchronous code](../phase2/using.md),
+with the `std` feature). A bare `#[graph]`
 works when `psync::graph` is imported.
 
 | Option | Default | Meaning |
@@ -30,6 +32,7 @@ error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects
 | `#[psync::fresh]` | `let x = init;` with one binding | the `let` stays in place, and each concurrent chain that uses `x` begins with its own `let x = init;`; uses of `x` are not conflicts |
 | `#[psync::independent]` | `for` or `while` loop | skip loop-carried-state and cross-iteration effect checks for prefetch and fission; required for `while` loops |
 | `#[psync::independent]` | any other statement | its effects commute with those of the statements around it; data dependencies still apply |
+| `#[psync::par]` | a statement of a synchronous (`fn`) function | worth a thread: it may run on another thread beside independent statements; does nothing in async code |
 | `#[psync::speculate]` | statement or `for` loop | its writes may run before earlier exits, or for later items before an earlier item ends the loop |
 
 Outside a `#[psync::graph]` function, the hints expand to their input unchanged.

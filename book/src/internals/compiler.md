@@ -368,7 +368,7 @@ The whole loop:
 ## Dependence graphs: which branch decides a call
 
 A summary says what a function may do. It does not say when. To find a function's critical path
-under each condition (board item #168), psync also needs to know which branch decides whether
+under each condition ([Predicting a schedule](../guide/predicting.md)), psync also needs to know which branch decides whether
 each call runs. That is **control dependence**, the second half of the program dependence graph
 ([Related work](../reference/related.md#the-program-dependence-graph-ferrante-ottenstein-and-warren-1987)).
 After every `check`, the driver writes one for each `#[psync::graph]` function and local `async
@@ -465,7 +465,7 @@ Each chain is listed with its statements, by position in the rewritten block, an
 `may exit`, `speculate`, `independent`, and `thread` for a Phase II job. A prefetched loop is
 listed as `prefetch:`, the async closure that runs ahead for later items, tagged `the body may
 end the loop` when it can. Together, the joins and each chain's guards and data edges give the
-conditional critical path of #168 its graph. A path through a function is one chain per join,
+conditional critical path ([Predicting a schedule](../guide/predicting.md)) its graph. A path through a function is one chain per join,
 under the guards that hold.
 
 **Loops.** Each loop of a body is listed with how often it runs and what runs in it.
@@ -491,7 +491,7 @@ out (`b3 = None`), the two `?`s (`exits`) and the `break` (`b10 = true`). Edges 
 listed. A loop inside another one says so (`inside loop b2`).
 
 The trip count itself is a run-time quantity: the length of the slice, or how often the
-condition holds. The summary says what it depends on. The conditional critical path of #168
+condition holds. The summary says what it depends on. The conditional critical path
 multiplies a loop body's cost by the trip count it measures.
 
 **Not yet.** `select!`-like structure in user

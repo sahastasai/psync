@@ -331,12 +331,12 @@ the function.
 
 1. Both: ``prefetch [meta = head()?, tags = tags()?], 8 at a time``. The prefix is every leading
    awaited statement that touches only the item, and `bound = 8` sets how many run at once.
-2. ``prefetch [meta = head()?], 16 at a time``. `touch` is one of the method names psync treats
+2. ``prefetch [meta = head()?], 8 at a time``. `touch` is one of the method names psync treats
    as a write to its receiver ([Side effects](../safety/effects.md)), and `head`'s `?` can end
    the loop. A prefetching loop would touch later keys before knowing whether an earlier key
    failed, which sequential code never does. With `#[psync::speculate]` it says
    ``prefetch [meta = head()?, touch()?]``: you have said that touching a key that sequential
-   code would not reach is fine. (This function has no `bound`, so it is 16.)
+   code would not reach is fine.
 3. The first stays sequential:
    ``would write file "out.json" (fs::write) in every iteration at once``. Every iteration
    writes the same file, and the last write must win. `#[psync::speculate]` does not change

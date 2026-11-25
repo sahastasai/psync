@@ -108,8 +108,8 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
 
 1. Which statements are barriers, and how many regions are there?
 2. Which nodes are effects? Why is there an edge `n2 -> n4 (effect order)`?
-3. The report also says ``barrier: line 7: `let g = m . lock () . await ;` ``. Is the lock a
-   barrier of `f`?
+3. The report also lists ``barrier: line 6: `let g = m . lock () . await ;` `` (line 6 of the
+   function as printed). Is the lock a barrier of `f`?
 
 <details>
 <summary>Answers</summary>

@@ -59,10 +59,17 @@ the block's value, so it stays last.
 
 ## Chains and levels
 
-A node with exactly one predecessor, whose predecessor has exactly one successor, joins that
-predecessor's **chain**. In the example, `n0 -> n2` is a chain: `avatar` starts the moment `user`
-arrives. It does not wait for `posts` or `friends`. (There is one more case, for a cheap binding
-read by a request and by what uses the response; [Scheduling](../internals/schedule.md) has it.)
+A node joins the **chain** of its predecessor when nothing else could start sooner by keeping
+them apart. In the simplest case, the node has one predecessor, and that predecessor has no other
+successor. In the example, `n0 -> n2` is a chain: `avatar` starts the moment `user` arrives. It
+does not wait for `posts` or `friends`. Two more cases fuse too:
+
+- a node may have **several predecessors**, if they are all in one chain already;
+- a predecessor with **several successors** fuses with the next one if it does not await (a
+  cheap binding, such as `let key = format!(..)`), and its other successors wait for that next
+  one anyway. Fusing then delays nothing.
+
+[The graph and the schedule](../internals/schedule.md#chain-fusion) gives the exact rule.
 
 Chains are then grouped into **levels**. A chain's level is one past the deepest chain it waits for.
 All chains in a level run at the same time, joined together. When the level is done, its bindings

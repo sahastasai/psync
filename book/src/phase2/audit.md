@@ -108,7 +108,7 @@ statement was its own chain, and it pushed the second lookup into a later level 
 ### tauri-bundler, built with psync
 
 `prepare_tools` in tauri-bundler, at commit `548a369`, fetches the tools that build an AppImage:
-three downloads, each skipped if the file is already in the cache. It was built three ways
+three downloads, each skipped if the file is already in the cache. It was built four ways
 (`scripts/audit/tauri/`):
 
 - **seq**: as released;
@@ -175,7 +175,7 @@ would be smaller.
 
 ### The shapes
 
-The audit's ten synchronous findings, rebuilt as shapes over real sockets in
+Three of the audit's ten synchronous findings, rebuilt as shapes over real sockets in
 `examples/phase2.rs`, are in [Synchronous code](./using.md#measurements): 2.0× to 3.0× where
 the downloads or reads are independent, 1.00× (correctly) for tauri's code as written, and a
 slowdown where a statement is cheaper than a thread.

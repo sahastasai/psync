@@ -87,8 +87,8 @@ There were 2,770 measured client runs.
 | 32 clients: DataFusion catalog refresh | **0.76×** per client, 0.54× throughput |
 
 The 0.76× regression has a clear cause. DataFusion's catalog refresh nests two prefetched loops,
-16 × 8, so each psync client could hold up to 113 requests in flight. 32 clients offered about
-3,600 concurrent requests to one storage node behind one TLS terminator, and overloaded it. psync
+16 × 8, so each psync client could hold up to 128 requests in flight. 32 clients offered about
+3,600 concurrent requests (about 113 each) to one storage node behind one TLS terminator, and overloaded it. psync
 creates no extra work. But it can offer the same work all at once. A process-wide in-flight budget
 is the psync change these results argue for.
 
