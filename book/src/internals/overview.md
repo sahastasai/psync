@@ -64,3 +64,32 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 | `rewrite.rs` | the walk that ties it together |
 
 The next chapters take them one at a time.
+
+## Exercises
+
+For each question, name the module (or step) where you would look first.
+
+1. The report shows ``n1 -> n3 (writes `cache`)`` for `cache.peek(k)` on `let mut cache`, and you
+   know `peek` only reads.
+2. `let n = api.count().await.len();` is one node, but you expected the `len()` to be split off.
+3. A loop's prefix was not prefetched, and the report names a write that every iteration performs.
+4. An error came back from the wrong statement when two statements failed together.
+5. You want to see what psync does with a function without building your crate.
+
+<details>
+<summary>Answers</summary>
+
+1. `access.rs`, which decides that a method on a `mut` binding writes unless it looks read-only.
+   `peek` is neither in the pure list nor has a read-only prefix (`get`, `is_`, `len`, ...), so
+   it counts as a write. Called through `let c = &cache;` it does not: a shared reference is not
+   a `mut` binding. (`c.peek(2)` is still an ordinary statement, so it keeps its order with other
+   ordinary statements.)
+2. `hoist.rs`. A binding whose value is itself awaited is already its own node, so there is
+   nothing to split: `len()` runs right after the await in the same chain, and costs nothing.
+3. `loops.rs`, which takes the prefix and checks what the rest of the body writes.
+4. `exits.rs`, which records exits and replays them in source order. A wrong order there would
+   break the guarantee that `replay_correct` in `verify/Schedule.lean` proves for the model.
+5. `psync-expand FILE LINE`, which runs `psync_graph::expand` outside the compiler. The proc macro
+   is a thin wrapper around the same function.
+
+</details>

@@ -47,3 +47,20 @@ described in [Loops](../guide/loops.md).
 All generated code names `core` or `#krate::__private`, never `std`, so it compiles in `no_std`
 crates that have `alloc` (the RP2350 build is one). Fission's first loop collects into the
 re-exported `Vec`.
+
+## Exercise
+
+A prefetched loop runs four items with `bound = 2`. Item 0 takes 3T, and items 1, 2 and 3 take
+T each. Item 1 fails. How long does the join take, in what order are the outputs, and do items 2
+and 3 still run? How long would it take if the join started items in batches of two?
+
+<details>
+<summary>Answer</summary>
+
+3T. Item 0 holds one slot the whole time, and items 1, 2 and 3 take turns in the other, each
+starting in the same poll in which the one before it finishes. The outputs come back in input
+order, `[Ok(0), Err("one"), Ok(2), Ok(3)]`, and items 2 and 3 do run: an error is a value, which
+the loop body replays in order afterwards. Batches of two would take 4T: (3T, T), then (T, T).
+Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
+
+</details>

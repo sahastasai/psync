@@ -1032,3 +1032,21 @@ fn book_levels_wait_for_all_their_chains() {
     // a1 || a2 (3T), then b1 || b2 (3T): 6T. Starting b1 when a1 ends would give 4T.
     assert_eq!(polls, 6 * T as usize + 1);
 }
+
+// The answer to an exercise in the book's chapter on runtime support: a freed slot is refilled
+// at once, outputs come back in input order, and an error does not stop the other items.
+#[test]
+fn book_bounded_join_refills_slots() {
+    let items = [(3 * T, Ok(0)), (T, Err("one")), (T, Ok(2)), (T, Ok(3))];
+    let (out, polls, peak) = run(psync::__private::join_all_bounded(
+        items.into_iter().map(|(t, v): (u32, Result<u32, &str>)| io(t, v)),
+        2,
+    ));
+    assert_eq!(out, vec![Ok(0), Err("one"), Ok(2), Ok(3)]);
+    assert_eq!(peak, 2);
+    // Item 0 holds one slot for 3T; items 1, 2 and 3 take turns in the other: 3T, where batches
+    // of two would take 4T. (After a refill the join polls the active futures again in the same
+    // pass, so here, where a poll is a unit of time, the last item ends one poll early.)
+    assert_eq!(polls, 3 * T as usize);
+}
+
