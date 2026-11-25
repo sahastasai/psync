@@ -22,6 +22,10 @@ pub struct Example {
     pub source: &'static str,
     pub sequential: Run,
     pub graph: Run,
+    /// The sequential version, timing each statement that awaits (`#[psync::graph(profile)]`).
+    pub profiled: Run,
+    /// The file the example is declared in, for its line numbers.
+    pub file: &'static str,
 }
 
 /// Declare an example. `call` builds the future from `f`, which names either version.
@@ -49,6 +53,12 @@ macro_rules! example {
                 #[psync::graph($($options)*)]
                 pub async fn $name $($rest)*
             }
+            pub mod profiled {
+                #[allow(unused_imports)]
+                use super::*;
+                #[psync::graph(profile, $($options)*)]
+                pub async fn $name $($rest)*
+            }
             pub fn example() -> $crate::show::Example {
                 $crate::show::Example {
                     origin: $origin,
@@ -64,6 +74,11 @@ macro_rules! example {
                         let $f = graph::$name;
                         Box::pin(async move { format!("{:?}", $call.await) })
                     }),
+                    profiled: Box::new(|| {
+                        let $f = profiled::$name;
+                        Box::pin(async move { format!("{:?}", $call.await) })
+                    }),
+                    file: file!(),
                 }
             }
         }
@@ -93,6 +108,71 @@ pub fn rewrite(example: &Example) -> (String, String, String) {
         pretty(&rewritten),
         psync_graph::explain(&report),
     )
+}
+
+/// psync's report for the example, with the line numbers of the file it is declared in.
+pub fn report(example: &Example) -> psync_graph::Report {
+    let name = syn::parse_str::<syn::ItemFn>(example.source)
+        .expect("example source parses")
+        .sig
+        .ident
+        .to_string();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(example.file);
+    let text = std::fs::read_to_string(&path).expect("example file");
+    // The function sits inside `example! { .. }`, which `syn` does not look into: parse it from
+    // its own line on, so line 1 there is this line.
+    let at = text
+        .find(&format!("async fn {name}("))
+        .unwrap_or_else(|| panic!("`async fn {name}` in {}", path.display()));
+    let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let offset = text[..start].lines().count();
+    let mut function: syn::ItemFn =
+        syn::parse_str(&text[start..at + body_end(&text[at..])]).expect("example function parses");
+    let options =
+        psync_graph::Options::parse(example.options.parse().expect("options")).expect("options");
+    let mut report = psync_graph::transform_fn(&mut function, &options);
+    let shift = |l: &mut usize| {
+        if *l != 0 {
+            *l += offset;
+        }
+    };
+    for r in &mut report.regions {
+        for n in &mut r.nodes {
+            shift(&mut n.line);
+            shift(&mut n.end_line);
+        }
+    }
+    for l in &mut report.loops {
+        shift(&mut l.line);
+        shift(&mut l.end_line);
+        for (first, last) in &mut l.prefetched_lines {
+            shift(first);
+            shift(last);
+        }
+    }
+    report
+}
+
+/// The length of `text` up to the end of the first brace-delimited body (braces inside string
+/// literals do not count).
+fn body_end(text: &str) -> usize {
+    let (mut depth, mut in_str, mut escaped) = (0usize, false, false);
+    for (i, c) in text.char_indices() {
+        match (in_str, c) {
+            (true, _) if escaped => escaped = false,
+            (true, '\\') => escaped = true,
+            (true, '"') | (false, '"') => in_str = !in_str,
+            (false, '{') => depth += 1,
+            (false, '}') => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    text.len()
 }
 
 pub fn ms(d: Duration) -> String {

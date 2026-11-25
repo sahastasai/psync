@@ -531,7 +531,7 @@ impl Rewriter<'_> {
             }},
         };
         let prefetched = prefix.iter().map(|n| n.label.clone()).collect();
-        self.loop_lines = prefix.iter().map(|n| n.line).collect();
+        self.loop_lines = prefix.iter().map(|n| (n.line, n.end_line)).collect();
         Ok((
             syn::parse2(tokens).expect("psync::graph generated an invalid loop"),
             prefetched,
@@ -818,10 +818,15 @@ impl Rewriter<'_> {
         let guard: Stmt = syn::parse_quote_spanned! {cond.span()=>
             let #g = if !(#cond) { ::core::option::Option::Some({ #body }) } else { ::core::option::Option::None };
         };
-        let node = match classify(&guard, &self.scope, true) {
+        let mut node = match classify(&guard, &self.scope, true) {
             Class::Node(n) if !n.effect && n.awaits => *n,
             _ => return None,
         };
+        // The node stands for the guard and the statements it took, so it spans them all.
+        node.end_line = inner
+            .iter()
+            .map(|n| n.end_line)
+            .fold(node.end_line, usize::max);
         let slot_idents = code.slot_idents();
         let reraise = code.slots.iter().map(|s| s.reraise(&krate));
         let bindings = code.binding_pattern();

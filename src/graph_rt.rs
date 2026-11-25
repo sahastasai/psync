@@ -231,6 +231,20 @@ pub fn tick(ticks: &core::sync::atomic::AtomicU32, every: u32) -> bool {
 }
 
 pub use crate::future::yield_now;
+
+/// For `#[psync::graph(profile)]`: the clock before a statement.
+#[inline]
+pub fn profile_start() -> Option<u64> {
+    crate::profile::now()
+}
+
+/// For `#[psync::graph(profile)]`: report the statement on `line` that started at `start`.
+#[inline]
+pub fn profile_end(start: Option<u64>, line: u32) {
+    if let (Some(s), Some(e)) = (start, crate::profile::now()) {
+        crate::profile::record(line as usize, e.saturating_sub(s));
+    }
+}
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
 

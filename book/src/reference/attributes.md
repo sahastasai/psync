@@ -11,6 +11,7 @@ works when `psync::graph` is imported.
 | `bound = N` | `16` | at most `N` loop iterations' prefixes in flight, per loop; must be at least 1 |
 | `explain` | off | print the dependency graph, loops and barriers to stderr at compile time |
 | `off` | off | compile the function as written; hint attributes are removed |
+| `profile` | off | compile the function as written, and report each statement that awaits, with its line and time, to the clock and sink given to `psync::profile::install` ([Getting a trace](../guide/predicting.md#getting-a-trace)) |
 | `crate = path` | `::psync` | path to the psync crate in generated code, for re-exports |
 | `strict` | off | unclassified awaited calls are writes to an unknown resource: they conflict with every effect and never run speculatively |
 | `speculate` | off | writes may run before earlier exits everywhere in the function |
@@ -18,7 +19,7 @@ works when `psync::graph` is imported.
 | `effects(read(a, ..), write(b, ..), ordered(c, ..))` | none | extra verbs (whole names or first `_`-separated words) for the [effect analysis](../safety/effects.md) |
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
-error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, `yield_every = N` or `crate = path` ``.
+error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, `yield_every = N`, `profile` or `crate = path` ``.
 
 ## Hints
 

@@ -71,6 +71,7 @@ mod exits;
 mod hoist;
 mod loops;
 pub mod predict;
+mod profile;
 mod rewrite;
 mod schedule;
 
@@ -98,6 +99,8 @@ pub struct Options {
     pub effects: EffectConfig,
     /// `yield_every = N`: every loop of async code yields to the executor every `N` iterations.
     pub yield_every: Option<u32>,
+    /// Compile the function as written, timing every statement that awaits (`psync::profile`).
+    pub profile: bool,
 }
 
 impl Default for Options {
@@ -109,6 +112,7 @@ impl Default for Options {
             krate: quote!(::psync),
             effects: EffectConfig::default(),
             yield_every: None,
+            profile: false,
         }
     }
 }
@@ -122,6 +126,7 @@ impl Options {
             match &meta {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
                 syn::Meta::Path(p) if p.is_ident("off") => options.off = true,
+                syn::Meta::Path(p) if p.is_ident("profile") => options.profile = true,
                 syn::Meta::Path(p) if p.is_ident("strict") => options.effects.strict = true,
                 syn::Meta::Path(p) if p.is_ident("speculate") => options.effects.speculate = true,
                 syn::Meta::List(list) if list.path.is_ident("effects") => {
@@ -190,7 +195,7 @@ impl Options {
                     return Err(syn::Error::new_spanned(
                         meta,
                         "expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, \
-                         `yield_every = N` or `crate = path`",
+                         `yield_every = N`, `profile` or `crate = path`",
                     ));
                 }
             }
@@ -256,6 +261,8 @@ pub struct NodeReport {
     pub effect: bool,
     pub exits: bool,
     pub line: usize,
+    /// The statement's last line (`line` for one on a single line).
+    pub end_line: usize,
     /// Its effects on files, the network, services, processes and the environment.
     pub effects: Vec<String>,
     /// Its writes may run ahead of earlier exits (`#[psync::speculate]`).
@@ -271,6 +278,7 @@ impl From<&classify::Node> for NodeReport {
             effect: n.effect,
             exits: n.exits,
             line: n.line,
+            end_line: n.end_line,
             effects: n.effects.iter().map(effects::Effect::describe).collect(),
             speculate: n.speculate,
         }
@@ -284,8 +292,8 @@ pub struct LoopReport {
     pub label: String,
     /// Labels of the statements run ahead for each iteration.
     pub prefetched: Vec<String>,
-    /// Their source lines (0 when spans carry no location).
-    pub prefetched_lines: Vec<usize>,
+    /// Their first and last source lines (0 when spans carry no location).
+    pub prefetched_lines: Vec<(usize, usize)>,
     pub bound: usize,
     pub changed: bool,
     /// Why the loop was left alone.
@@ -307,9 +315,12 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     if std::env::var("PSYNC_GRAPH").is_ok_and(|v| v == "off") {
         options.off = true;
     }
-    if options.off {
+    if options.off || options.profile {
         function.attrs.retain(|a| !is_psync_attr(a, "graph"));
         schedule::StripHints.visit_block_mut(&mut function.block);
+        if options.profile {
+            profile::instrument(&mut function.block, &options.krate);
+        }
         return Ok(function.into_token_stream());
     }
     let report = transform_fn(&mut function, &options);

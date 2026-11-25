@@ -63,7 +63,8 @@ chain that sets each level. See [Predicting the speedup](../guide/predicting.md)
 cargo run --example graph_suite --no-default-features [-- --brief] [-- FILTER]
 ```
 
-Times 16 real-world functions before and after the rewrite, and checks that the results match. See
+Times 16 real-world functions before and after the rewrite, and checks that the results match. A
+third, profiled run of each predicts the rewrite's time ([Predicting the speedup](../guide/predicting.md)). See
 [Sixteen real-world shapes](../case-studies/graph-suite.md).
 
 ## Tests

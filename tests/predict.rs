@@ -18,6 +18,8 @@ thread_local! {
     static TRACE: RefCell<Vec<Sample>> = const { RefCell::new(Vec::new()) };
     /// The current round.
     static NOW: Cell<u64> = const { Cell::new(0) };
+    /// What `#[graph(profile)]` functions report.
+    static PROFILE: RefCell<Vec<Sample>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Ready `ticks` rounds after it is first polled, then `value`. Records the line it was called
@@ -67,6 +69,17 @@ fn run<T: 'static>(future: impl Future<Output = T> + 'static) -> (T, u64, Vec<Sa
     let value = out.borrow_mut().take().expect("finished");
     // The last poll returns `Ready`; every other one waited.
     (value, polls.get() - 1, TRACE.with_borrow(Vec::clone))
+}
+
+/// The trace a `#[graph(profile)]` copy reports, timed in rounds.
+fn profiled<T: 'static>(future: impl Future<Output = T> + 'static) -> Vec<Sample> {
+    psync::profile::install(
+        || NOW.get(),
+        |line, cost| PROFILE.with_borrow_mut(|p| p.push(Sample { line, cost })),
+    );
+    PROFILE.with_borrow_mut(Vec::clear);
+    run(future);
+    PROFILE.with_borrow(Vec::clone)
 }
 
 /// psync's report for the function `name` in this file, with real line numbers.
@@ -188,6 +201,72 @@ async fn sizes_unbounded(costs: Vec<u32>) -> u32 {
         total += tio(1, size).await;
     }
     total
+}
+
+// `#[graph(profile)]` copies, which time their own statements.
+#[graph(profile)]
+async fn tree_profiled() -> u32 {
+    let a = tio(T, 1).await;
+    let b = tio(2 * T, 2).await;
+    let c = tio(T, a + b).await;
+    let d = tio(3 * T, 4).await;
+    c + d
+}
+#[graph(profile)]
+async fn guarded_profiled(slow: bool) -> u32 {
+    let a = tio(T, 1).await;
+    let b = if slow { tio(4 * T, 2).await } else { 0 };
+    let c = tio(2 * T, 3).await;
+    a + b + c
+}
+#[graph(profile)]
+async fn sizes_profiled(costs: Vec<u32>) -> u32 {
+    let mut total = 0;
+    for c in costs {
+        let size = tio(c, c).await;
+        total += tio(1, size).await;
+    }
+    total
+}
+
+/// Shift a trace's lines by `by` (from a copy of a function to another).
+fn moved(trace: Vec<Sample>, by: isize) -> Vec<Sample> {
+    trace
+        .into_iter()
+        .map(|s| Sample {
+            line: s.line.wrapping_add_signed(by),
+            cost: s.cost,
+        })
+        .collect()
+}
+
+#[test]
+fn profile_reports_each_statement_once() {
+    let off = |name| report_of(name, 16).regions[0].nodes[0].line as isize;
+    // The profiled copies are the `_seq` copies, further down the file.
+    let by = |a, b| off(a) - off(b);
+    let (_, _, calls) = run(tree_seq());
+    let trace = moved(profiled(tree_profiled()), by("tree_seq", "tree_profiled"));
+    assert_eq!(trace, calls);
+    for slow in [true, false] {
+        let (_, measured, calls) = run(guarded_seq(slow));
+        // The `if` is timed once, by its inner statement, on the same line.
+        let trace = moved(
+            profiled(guarded_profiled(slow)),
+            by("guarded_seq", "guarded_profiled"),
+        );
+        assert_eq!(trace, calls);
+        assert_eq!(trace.iter().map(|s| s.cost).sum::<u64>(), measured);
+    }
+    let costs = vec![30, 10, 10, 20, 10, 10];
+    let (_, _, calls) = run(sizes_seq(costs.clone()));
+    let by = report_of("sizes_seq", 3).loops[0].line as isize
+        - report_of("sizes_profiled", 3).loops[0].line as isize;
+    let trace = moved(profiled(sizes_profiled(costs.clone())), by);
+    assert_eq!(trace, calls);
+    // So the profiled trace predicts the rewritten loop's time just as well.
+    let p = predict(&report_of("sizes_seq", 3), &trace);
+    assert_eq!(p.predicted, run(sizes(costs)).1);
 }
 
 #[test]

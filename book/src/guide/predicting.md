@@ -74,6 +74,9 @@ measures it:
 | a loop of 6 items, `bound = 3` | 96 | 33 | 33 |
 | the same loop, `bound = 16` | 96 | 31 | 31 |
 
+The same file checks `profile` too. A `#[graph(profile)]` copy of each function reports exactly
+the trace the timer recorded, so its trace predicts the same time.
+
 Time there is counted in executor rounds, and a simulated call is ready a fixed number of rounds
 after it starts, as a timer would be. (An earlier version of the test counted each call's own
 polls. That made calls in a bounded join look faster than they are, because the join polls some
@@ -81,24 +84,88 @@ futures more than once per round.)
 
 ## Getting a trace
 
-Any timing source works, as long as it gives the line of each call and its cost in one unit. With
-`tracing`, a span created at the call site records that line in its metadata:
+Add `profile` to the attribute, install a clock and a sink, and run the program once:
 
 ```rust,ignore
-let posts = api.posts(user_id).instrument(tracing::info_span!("posts")).await?;
+#[psync::graph(profile)]
+async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> { /* as before */ }
+
+fn main() {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    psync::profile::install(
+        || START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64,
+        |line, cost| eprintln!("{line} {cost}"),
+    );
+    // ... run the program
+}
 ```
 
-A subscriber layer that prints each span's `metadata().line()` and its duration on close gives
-the trace. Spans inside the callee (`#[instrument]` on `posts`) record the callee's line instead,
+`profile` compiles the function as written, like `off`. Every statement that awaits reports its
+line and how long it took to the sink, which here prints one trace line to stderr, in
+microseconds. A statement that awaits inside a nested block, such as the `if` of a guarded call,
+is timed once, by the innermost statement. Async blocks and closures inside the function are
+separate futures and are not timed. With no clock installed, `profile` reports nothing, so
+`psync` needs no `std` for it.
+
+Any other timing source works too, as long as it gives the line of each statement and its cost in
+one unit. Spans inside a callee (`#[instrument]` on `posts`) record the callee's line, though,
 which is not what the prediction needs.
+
+## On the graph suite
+
+[`graph_suite`](../case-studies/graph-suite.md) runs every example a third time, profiled, and
+prints the prediction next to the measured rewrite, in its `predicted` column. Its timers are real,
+so this checks the prediction against wall-clock time. All 16 predictions are within 0.3 ms of the
+measured rewrite, for runs of 8 to 191 ms.
+
+Getting there took three fixes, each found by a miss:
+
+- **A sample can sit inside its node.** In matrix-rust-sdk, the node is an `if let` on line 75
+  and the profiled call is on line 76. Matching by first line found no node, so the prediction
+  counted that call as sequential (90 ms predicted, 60 ms measured). Nodes now carry their last
+  line too, and a sample belongs to the node whose lines contain it.
+- **A prefix may start without awaiting.** In delta-rs, the prefix is a `format!` and then a
+  request. Only the request is profiled, so splitting items at the prefix's first line found
+  none. Items now start wherever the prefix starts again.
+- **An inner loop runs once per outer item.** In neon, the five downloads of each shard were
+  pooled into one bounded run of twenty, which predicted 171 ms against 191 ms. A sample outside
+  the loop now ends a run of it.
+
+A fourth miss was in psync's report itself. In quickwit, a guarded call hoisted into a loop's
+prefix was reported on the guard's line only, so its time could not be found. The node now spans
+the statements it took.
 
 ## Limits
 
-- A statement is costed by the calls on its own first line. A call written on a later line of
-  the same statement (a long argument list split over lines) is counted outside it, as if it ran
-  sequentially.
-- A loop's iterations are told apart by its prefix's first line, so a prefix must start with a
-  traced call.
+- A statement left by `?`, `return` or `break` reports nothing under `profile`. Trace a run
+  without an early exit, or expect the prediction to miss that statement's time.
+- A statement in a region is matched by the lines it spans. Within a prefetched loop, items are
+  told apart by where the prefix starts again, so a prefix must await before the rest of the body
+  does.
 - The prediction counts waiting only. With everything arriving at once, CPU work after the waits
   can become the bottleneck ([Patterns and pitfalls](./patterns.md#overlap-moves-the-bottleneck-to-the-cpu)),
   and servers may slow down under the extra load.
+
+## Exercises
+
+1. In the `profile_page` trace, `avatar` takes 90 ms instead of 60. What does `psync-predict`
+   print for the level, and which line sets it?
+2. A loop of 8 items has a prefix of one request of 40 ms, and a body after it of 5 ms per
+   item. Predict its time with `bound = 4` and with `bound = 16`.
+3. You trace a run in which `fetch()?` fails on its first item and the function returns early.
+   What is wrong with predicting from that trace?
+
+<details>
+<summary>Answers</summary>
+
+1. `user` then `avatar` is now 40 + 90 = 130 ms, more than `posts` (120 ms):
+   `level 0: 130, set by n0 (line 3) -> n2 (line 5)`, and 130 predicted against 330 measured.
+   Speeding up `posts` no longer helps at all.
+2. With `bound = 4`, the prefixes run in two rounds of four: 80 ms, then the bodies in order,
+   8 × 5 = 40 ms: 120 ms, against 8 × 45 = 360 ms sequentially. With `bound = 16`, all eight
+   prefixes run at once: 40 + 40 = 80 ms.
+3. The trace has the path the run took: one request and an exit, not the loop. The `?` also left
+   its statement before `profile` reported it, so even that request's time is missing. Trace a
+   run that takes the path you want predicted.
+
+</details>

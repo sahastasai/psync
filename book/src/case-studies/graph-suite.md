@@ -21,25 +21,28 @@ cargo run --example graph_suite --no-default-features -- kube     # matching exa
 From one run (`--brief`):
 
 ```text
-pattern                                           initial    rewrite  speedup  origin
-P1 independent awaits                            205.9 ms    60.2 ms    3.42x  anza-xyz/agave
-P1 independent awaits                            271.6 ms    60.4 ms    4.50x  matrix-org/matrix-rust-sdk
-P1 independent awaits                             55.6 ms    35.5 ms    1.57x  loco-rs/loco
-P1 independent awaits                             48.7 ms     8.2 ms    5.94x  LemmyNet/lemmy
-P2 await in a loop                               242.0 ms    40.5 ms    5.98x  delta-io/delta-rs
-P2 await in a loop                               301.9 ms    50.3 ms    6.01x  apache/datafusion
-P2 await in a loop                               225.7 ms    45.2 ms    5.00x  LemmyNet/lemmy
-P2 await in a loop (fission)                     211.4 ms    60.3 ms    3.50x  jdx/mise
-P2 await in a loop (while-loop fission, hinted)   270.7 ms    45.1 ms    6.00x  launchbadge/sqlx
-P2 await in a loop (fission)                     161.0 ms    40.5 ms    3.97x  apache/iggy
-P3 per-item chains                               266.7 ms    45.3 ms    5.88x  kube-rs/kube
-P3 per-item chains                               605.0 ms   191.9 ms    3.15x  neondatabase/neon
-P3 per-item chains                               347.3 ms    50.5 ms    6.88x  quickwit-oss/quickwit
-P4 late start                                    110.3 ms    70.3 ms    1.57x  GreptimeTeam/greptimedb
-P4 late start                                    200.5 ms   120.5 ms    1.66x  sigp/lighthouse
-P4 late start                                    175.8 ms    70.4 ms    2.50x  zed-industries/zed
+pattern                                           initial    rewrite  predicted  speedup  origin
+P1 independent awaits                            205.6 ms    60.2 ms    60.1 ms    3.41x  anza-xyz/agave
+P1 independent awaits                            271.3 ms    60.3 ms    60.3 ms    4.50x  matrix-org/matrix-rust-sdk
+P1 independent awaits                             55.3 ms    35.2 ms    35.1 ms    1.57x  loco-rs/loco
+P1 independent awaits                             48.8 ms     8.1 ms     8.2 ms    5.99x  LemmyNet/lemmy
+P2 await in a loop                               241.8 ms    40.4 ms    40.3 ms    5.99x  delta-io/delta-rs
+P2 await in a loop                               302.0 ms    50.5 ms    50.3 ms    5.98x  apache/datafusion
+P2 await in a loop                               225.9 ms    45.2 ms    45.2 ms    4.99x  LemmyNet/lemmy
+P2 await in a loop (fission)                     211.0 ms    60.5 ms    60.3 ms    3.49x  jdx/mise
+P2 await in a loop (while-loop fission, hinted)   270.9 ms    45.2 ms    45.2 ms    5.99x  launchbadge/sqlx
+P2 await in a loop (fission)                     160.8 ms    40.3 ms    40.2 ms    3.99x  apache/iggy
+P3 per-item chains                               267.0 ms    45.4 ms    45.3 ms    5.88x  kube-rs/kube
+P3 per-item chains                               604.2 ms   191.6 ms   191.4 ms    3.15x  neondatabase/neon
+P3 per-item chains                               347.2 ms    50.4 ms    50.3 ms    6.89x  quickwit-oss/quickwit
+P4 late start                                    110.4 ms    70.3 ms    70.3 ms    1.57x  GreptimeTeam/greptimedb
+P4 late start                                    200.6 ms   120.5 ms   120.4 ms    1.66x  sigp/lighthouse
+P4 late start                                    176.0 ms    70.4 ms    70.3 ms    2.50x  zed-industries/zed
 geometric mean speedup over 16 examples: 3.79x
 ```
+
+`predicted` is the rewrite's time as psync predicts it from a third, profiled run of the
+original, before the rewrite runs ([Predicting the speedup](../guide/predicting.md)).
 
 Four examples carry `speculate` hints since the [effect analysis](../safety/effects.md) landed:
 matrix-rust-sdk's eight account-data PUTs, mise's content-addressed uploads, iggy's per-table

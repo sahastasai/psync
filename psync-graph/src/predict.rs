@@ -14,8 +14,9 @@
 //! all of its chains (see [Levels](https://psync.sahasta.com/internals/schedule#levels)), so it
 //! predicts what psync does, not what a dataflow schedule could do.
 //!
-//! Limits: a node is costed by the samples on its own first line, so a statement whose calls span
-//! several lines is undercounted; a loop's iterations are told apart by its prefix's first line.
+//! A sample belongs to the statement whose lines contain it. A loop's items are told apart by
+//! where its prefix starts again, and its runs (one per iteration of an enclosing loop) by the
+//! samples between them.
 
 use crate::{LoopReport, RegionReport, Report};
 use std::cmp::Reverse;
@@ -80,13 +81,24 @@ pub fn predict(report: &Report, trace: &[Sample]) -> Prediction {
     out
 }
 
+/// Whether `line` falls in the lines `first..=last` of a statement (never for unknown lines).
+fn within(line: usize, (first, last): (usize, usize)) -> bool {
+    first != 0 && first <= line && line <= last.max(first)
+}
+
 fn predict_region(r: &RegionReport, trace: &[Sample], used: &mut [bool]) -> RegionTiming {
     let mut cost = vec![0u64; r.nodes.len()];
     for (i, s) in trace.iter().enumerate() {
         if used[i] {
             continue;
         }
-        if let Some(n) = r.nodes.iter().position(|n| n.line != 0 && n.line == s.line) {
+        // A sample belongs to the node whose statement contains its line: a profiled statement may
+        // sit inside the node's `if` or block.
+        if let Some(n) = r
+            .nodes
+            .iter()
+            .position(|n| within(s.line, (n.line, n.end_line)))
+        {
             cost[n] += s.cost;
             used[i] = true;
         }
@@ -112,30 +124,57 @@ fn predict_region(r: &RegionReport, trace: &[Sample], used: &mut [bool]) -> Regi
     }
 }
 
+/// A loop's samples are split into runs of the loop (a sample outside it ends a run: an outer
+/// loop's next iteration), and each run into items: an item starts with a prefix sample that comes
+/// after the rest of the body, or after a sample of the same or a later prefix statement.
 fn predict_loop(l: &LoopReport, trace: &[Sample], used: &mut [bool]) -> LoopTiming {
-    let inside = |line: usize| l.line != 0 && line >= l.line && line <= l.end_line;
-    let first = l.prefetched_lines.iter().copied().find(|&x| x != 0);
-    let mut prefixes: Vec<u64> = Vec::new();
+    let prefix_of = |line| {
+        l.prefetched_lines
+            .iter()
+            .position(|&range| within(line, range))
+    };
+    let mut runs: Vec<Vec<u64>> = Vec::new();
     let mut rest: u64 = 0;
+    let mut in_run = false;
+    // The current item's last prefix statement, and whether its body has gone past the prefix.
+    let mut at: Option<usize> = None;
+    let mut past = false;
     for (i, s) in trace.iter().enumerate() {
-        if used[i] || !inside(s.line) {
+        if !within(s.line, (l.line, l.end_line)) {
+            in_run = false;
+            continue;
+        }
+        if used[i] {
             continue;
         }
         used[i] = true;
-        if Some(s.line) == first {
-            prefixes.push(s.cost);
-        } else if l.prefetched_lines.contains(&s.line) && !prefixes.is_empty() {
-            *prefixes.last_mut().expect("not empty") += s.cost;
-        } else {
-            rest += s.cost;
+        if !in_run {
+            runs.push(Vec::new());
+            (in_run, at, past) = (true, None, false);
+        }
+        let items = runs.last_mut().expect("in a run");
+        match prefix_of(s.line) {
+            Some(k) if !past && at.is_some_and(|a| k > a) => {
+                *items.last_mut().expect("an item") += s.cost;
+                at = Some(k);
+            }
+            Some(k) => {
+                items.push(s.cost);
+                (at, past) = (Some(k), false);
+            }
+            None => {
+                rest += s.cost;
+                past = true;
+            }
         }
     }
-    let sequential = prefixes.iter().sum::<u64>() + rest;
+    let prefixes: u64 = runs.iter().flatten().sum();
+    let slots = l.bound.max(1);
     LoopTiming {
         label: l.label.clone(),
-        items: prefixes.len(),
-        sequential,
-        predicted: makespan(&prefixes, l.bound.max(1)) + rest,
+        items: runs.iter().map(Vec::len).sum(),
+        sequential: prefixes + rest,
+        predicted: runs.iter().map(|r| makespan(r, slots)).sum::<u64>() + rest,
     }
 }
 
