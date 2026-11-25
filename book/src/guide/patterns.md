@@ -113,6 +113,48 @@ Two fixes:
 
 In the audit, one finding could not be done at all, because it needs `&mut self` in both branches.
 
+## Other attribute macros: `#[async_trait]`, `#[instrument]`, `#[tokio::main]`
+
+Attribute macros run from the outside in: the attribute written first (highest) sees the
+function as you wrote it and rewrites it, then the next one sees that result. So the order
+matters, and the rule is short: **put `#[psync::graph]` above every other attribute on the
+function**, so it reads your code rather than another macro's output.
+
+```rust,ignore
+#[async_trait]
+impl Loader for L1 {
+    #[psync::graph]                 // on the method, inside the #[async_trait] impl
+    async fn load(&self, api: &Api) -> u32 {
+        let a = api.get_a().await;
+        let b = api.get_b().await;
+        a + b
+    }
+}
+
+#[psync::graph]                     // above #[instrument]
+#[tracing::instrument(skip(api))]
+async fn traced(api: &Api) -> u32 { /* ... */ }
+
+#[psync::graph]                     // above #[tokio::main]
+#[tokio::main]
+async fn main() { /* ... */ }
+```
+
+- **`#[async_trait]`** goes on the trait and the `impl`, which are outside the method, so it runs
+  first. It turns `async fn load` into a plain `fn` returning `Pin<Box<dyn Future>>`, with your body
+  in an `async move` block. `#[psync::graph]` on an ordinary `fn` rewrites the async blocks inside
+  it, so it still finds both awaits: `load` takes one 100 ms wait instead of two.
+- **`#[tracing::instrument]`** works on either side. Below `#[psync::graph]`, psync sees your body
+  and the report is clean. Above it, psync sees the body `tracing` generated, and still finds the
+  region, but the report gains a `barrier: line 0: the block's value` line for each wrapper
+  statement. Spans psync's chains run in are those of the function, so events inside a chain are
+  still recorded under the function's span.
+- **`#[tokio::main]`** turns `async fn main` into a plain `fn main` that blocks on a runtime, so
+  psync must run before it ([Comparing builds](comparing.md)).
+
+These three were checked on a small crate with `async-trait` 0.1, `tracing` 0.1 and `tokio` 1: each
+function took 100 ms with psync, where its two 100 ms waits take 200 ms in sequence.
+
 ## `Send` futures
 
 A function whose future must be `Send` (because it is `tokio::spawn`ed, say) stays `Send` after

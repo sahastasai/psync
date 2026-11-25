@@ -6,13 +6,16 @@ tracked per path. Two paths overlap when one is a prefix of the other.
 **AST.** Abstract syntax tree: the program as a tree that follows Rust's grammar. Macros see it through `syn`. See [Syntax trees](../foundations/syntax-trees.md).
 
 **Barrier.** A statement that stays exactly in place and splits its block into regions. Examples are
-a held lock, a sleep, a clock read, `#[psync::seq]`, an exit hidden in a macro, and the block's
-value.
+a held lock, a sleep, a clock read, `#[psync::seq]`, an exit hidden in a macro, a `select!` or
+`join!`, and the block's value.
 
 **Basic block.** A run of MIR statements with one entry and one exit, ended by a *terminator* (`goto`, `switchInt`, `Call`, `return`, ...). See [Inside rustc](../foundations/rustc.md).
 
 **Bound.** The maximum number of a loop's prefixes in flight at once (`bound = N`, default 16).
 Nested loops multiply their bounds.
+
+**Cancellation.** Dropping a future before it finishes (a timeout, the losing branch of a `select!`).
+It stops every chain in flight at once. See [Cancellation](../guide/exits.md#cancellation-timeouts-and-select).
 
 **Certificate.** What psync claims about one region: each statement's places and the levels of chains it chose. A Lean checker, proven sound, accepts or rejects it. See [Certified schedules](../safety/certificates.md).
 

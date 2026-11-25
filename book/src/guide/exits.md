@@ -165,6 +165,68 @@ Some exits cannot be recorded, so the statement holding them becomes a barrier:
 Logging macros (`trace!`, `debug!`, `info!`, `warn!`, `error!`, `log!`) are an exception. They use
 `?x` and `%x` as field sigils, so a `?` in them is not an exit.
 
+## Cancellation, timeouts and `select!`
+
+An exit is something the function does. **Cancellation** is something done *to* it: the caller
+drops the function's future before it finishes, for example when a `tokio::time::timeout` fires
+or another branch of a `select!` wins. The future simply stops at the await it was waiting on, and
+nothing after that runs. There are two cases to know about.
+
+**Your function is cancelled.** psync never cancels a chain on its own: within a level every chain
+runs to its end (or to its recorded exit), and only then are exits replayed. But when the
+caller drops the whole future, every chain in flight stops at once. Sequential code had at most
+one write in progress at that moment; psync may have several, each stopped halfway: a file half
+written, a request sent whose reply nobody reads. Reads lose nothing but the work. So if the
+function may be cancelled, ask whether two of its writes being interrupted together is worse
+than one. `cargo psync check` reports every function where it can happen, as a `cancellation`
+note ([Checking rewrites](../safety/check.md)). The fixes are the usual ones: `#[psync::seq]` on
+one of the writes keeps them apart, or make the writes safe to interrupt (write to a temporary
+file and rename, idempotent requests), or don't cancel the function (spawn it as a task and drop
+only the handle's result). Synchronous code ([Phase II](../phase2/using.md)) cannot be cancelled
+halfway, so the note does not apply to it.
+
+**Your function uses `select!` or `join!`.** These macros await the futures you give them, with no
+`.await` written anywhere, and psync cannot see the calls inside a macro. So a statement using
+`select!`, `select_biased!`, `join!` or `try_join!` is a **barrier**, and its effects count as
+unknown writes:
+
+```rust,ignore
+#[psync::graph(explain)]
+async fn put_with_timeout(store: &Store, key: &str) -> Result<Obj, Error> {
+    let done = tokio::select! {
+        r = store.put_object(key) => r,
+        _ = tokio::time::sleep(T) => Err(Timeout),
+    };
+    let obj = store.get_object(key).await?;
+    let other = store.get_other(key).await?;
+    Ok(obj)
+}
+```
+
+```text
+region 0:
+  n0: obj = get_object()? [await] {read `store` `key` (get_object)}
+  n1: other = get_other()? [await] {read `store` `key` (get_other)}
+  level 0: n0 || n1
+barrier: line 3: `let done = tokio :: select ! { r = store . put_object (key) `: `select!` awaits calls psync cannot see inside the macro
+```
+
+The two reads after it still overlap each other. (Before psync knew these macros, the `select!`
+looked like an ordinary statement with no effects and ran beside `get_object`, reading the key it
+was writing. The test `awaiting_macros_are_barriers` keeps it fixed.) The same mistake showed in
+real code: in the audit's reth finding (`debug_subscribe`, chain-29), a loop body acquires a
+trace permit with `let permit = tokio::select! { _ = sink.closed() => break, permit =
+this.acquire_trace_permit() => .. }` and then traces a block. psync used to start the trace
+beside the `select!`, before the permit was held, slipping past the limit the permits exist to
+enforce.
+Now the trace waits for the permit, and the function is still rewritten elsewhere. A `?` inside the macro's
+arms, as in `r = store.put_object(key) => r?`, makes it a barrier for that reason too. In a loop
+body, the unknown writes stop the loop from being prefetched; mark the loop
+`#[psync::independent]` if its iterations really are independent.
+
+`select!` itself is where cancellation happens: the branches that lose are dropped. If you put a
+`#[psync::graph]` function in a `select!` branch, the first case above applies to it.
+
 ## Exercises
 
 Predict, then check by running the tests named (`cargo test --no-default-features --test graph`).
@@ -177,6 +239,12 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
    starts `four`. Does psync? Is that a problem here?
 4. Change `four` into a write, for example `store.put("c", 4).await?`. What does psync do with
    it now, and why? (Check with `psync-expand`.)
+
+5. A request handler is wrapped in `tokio::time::timeout(Duration::from_secs(2), handler(..))`.
+   psync runs two of its statements together: `cache.put_entry(k, v).await?` and
+   `audit.append(k).await?`. The timeout fires while both are in flight. What can be left behind
+   that the sequential handler could not leave, and what would `cargo psync check` say?
+6. Why is `futures::join!(a.fetch(), b.fetch())` a barrier, even though both calls only read?
 
 <details>
 <summary>Answers</summary>
@@ -191,5 +259,11 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
 4. It stays after `logged`: a write may not start before an earlier statement that may exit
    (``may exit before `put` runs``), because sequential code would not have written anything
    when `logged` fails. `#[psync::speculate]` on the statement would let it overlap again.
+5. Both writes may stop halfway: the cache entry may be written while the audit line is not, or
+   the reverse, or each half done. Sequentially, the timeout could interrupt only the one in
+   progress, and the other was either finished or not started. `cargo psync check` reports a
+   `cancellation` note on the function naming both chains.
+6. psync cannot see inside a macro's tokens, so it cannot tell that both calls only read. It
+   assumes the worst: the statement awaits something unknown that may write anything.
 
 </details>

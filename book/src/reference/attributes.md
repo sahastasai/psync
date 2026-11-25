@@ -2,7 +2,7 @@
 
 ## `#[psync::graph(...)]`
 
-Goes on an `async fn`, including methods and `async fn main` (put it above `#[tokio::main]`). It
+Goes on an `async fn`, including methods and `async fn main` (put it above `#[tokio::main]`, `#[tracing::instrument]` and other attributes; inside an `#[async_trait]` impl, on the method: [Other attribute macros](../guide/patterns.md#other-attribute-macros-async_trait-instrument-tokiomain)). It
 also rewrites async blocks and async closures inside the function it is on. On an ordinary `fn`
 it runs statements marked `#[psync::par]` on threads ([Synchronous code](../phase2/using.md),
 with the `std` feature). A bare `#[graph]`
@@ -39,16 +39,6 @@ Outside a `#[psync::graph]` function, the hints expand to their input unchanged.
 
 ## Names psync treats specially
 
-These lists are in `classify.rs` and `access.rs`.
-
-| List | Names | Effect |
-|---|---|---|
-| guard awaits | `lock` `lock_owned` `read` `write` `acquire` `acquire_owned` `acquire_many` `begin` `transaction` | barrier, unless the guard is dropped inside the statement's own block |
-| delay awaits | `sleep` `sleep_until` `tick` `yield_now` `delay_for` | barrier |
-| clock calls | `now` `elapsed` `duration_since` | barrier (outside closures and async blocks) |
-| ordered methods | `send` `send_all` `try_send` `recv` `try_recv` `next` `try_next` `feed` `write` `write_all` `flush` `read_exact` `read_to_end` `read_to_string` `shutdown` `close` `execute` `commit` `rollback` | a write to the receiver, whatever its type |
-| logging macros | `trace` `debug` `info` `warn` `error` `log` | movable, and their `?`/`%` sigils are not exits |
-| early-exit macros | `bail` `ensure` `try` `return_err` `fail` | barrier |
-| pure macros | `format` `vec` `concat` `stringify` | pure if their arguments are |
-
-The effect analysis described in [Side effects](../safety/effects.md) adds its own lists.
+Every list of names psync reads (verbs, pure and ordered methods, guards, delays, clock calls,
+blocking calls, SQL words, logging and pure macros) is on [Names psync knows](names.md), included
+from the source.

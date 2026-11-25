@@ -480,6 +480,7 @@ impl Config {
     }
 }
 
+// ANCHOR: read-verbs
 /// First words of names that read.
 const READ_VERBS: &[&str] = &[
     "get",
@@ -526,7 +527,9 @@ const READ_VERBS: &[&str] = &[
     "probe",
     "discover",
 ];
+// ANCHOR_END: read-verbs
 
+// ANCHOR: write-verbs
 /// First words of names that write.
 const WRITE_VERBS: &[&str] = &[
     "create",
@@ -634,7 +637,9 @@ const WRITE_VERBS: &[&str] = &[
     "bind",
     "unbind",
 ];
+// ANCHOR_END: write-verbs
 
+// ANCHOR: ordered-verbs
 /// First words of names whose relative order is observable on one domain.
 const ORDERED_VERBS: &[&str] = &[
     "send",
@@ -654,7 +659,9 @@ const ORDERED_VERBS: &[&str] = &[
     "write_all",
     "feed",
 ];
+// ANCHOR_END: ordered-verbs
 
+// ANCHOR: fs-reads
 /// File-system functions (last path segment) that only read.
 const FS_READS: &[&str] = &[
     "read",
@@ -668,7 +675,9 @@ const FS_READS: &[&str] = &[
     "exists",
     "open",
 ];
+// ANCHOR_END: fs-reads
 
+// ANCHOR: path-fs-reads
 /// Methods of `std::path::Path` without arguments that read the file system at the path.
 const PATH_FS_READS: &[&str] = &[
     "exists",
@@ -682,9 +691,12 @@ const PATH_FS_READS: &[&str] = &[
     "read_link",
     "canonicalize",
 ];
+// ANCHOR_END: path-fs-reads
 
+// ANCHOR: net-writes
 /// Network functions that write (send data); the rest of `net` only connects or reads.
 const NET_WRITES: &[&str] = &["send_to", "send", "write", "write_all"];
+// ANCHOR_END: net-writes
 
 /// What a function or method name says about the operation, for tools outside the macro
 /// (`cargo psync check` classifies calls into other crates with the same lists).
@@ -1278,9 +1290,19 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     }
 
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        let name = crate::classify::macro_name(m);
+        // `select!`, `join!`: the futures they await are hidden in the tokens, so their effects
+        // may be anything.
+        if crate::classify::AWAITING_MACROS.contains(&name.as_str()) {
+            let op = format!("{name}!");
+            if !self.quiet {
+                self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+                self.found.unclassified.push(op);
+            }
+            return;
+        }
         // Macro bodies are not parsed; an await inside one is unclassified.
         if contains_await(m.tokens.clone()) {
-            let name = crate::classify::macro_name(m);
             if !matches!(
                 name.as_str(),
                 "format"
@@ -1302,11 +1324,14 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     fn visit_item(&mut self, _: &'ast syn::Item) {}
 }
 
+// ANCHOR: sql-reads
 /// Statements that only read, by their first word. `EXPLAIN` without `ANALYZE` only plans.
 const SQL_READS: &[&str] = &[
     "SELECT", "SHOW", "EXPLAIN", "DESCRIBE", "DESC", "VALUES", "TABLE", "PRAGMA",
 ];
+// ANCHOR_END: sql-reads
 
+// ANCHOR: sql-writes
 /// Statements that change the database or the session, by their first word.
 const SQL_WRITES: &[&str] = &[
     "INSERT",
@@ -1352,7 +1377,9 @@ const SQL_WRITES: &[&str] = &[
     "LOAD",
     "IMPORT",
 ];
+// ANCHOR_END: sql-writes
 
+// ANCHOR: sql-write-words
 /// Words that make a reading statement write or lock: `SELECT .. FOR UPDATE`, `SELECT .. INTO`,
 /// `nextval(..)`, a data-modifying `WITH`, `EXPLAIN ANALYZE` (which runs the statement).
 const SQL_WRITE_WORDS: &[&str] = &[
@@ -1369,6 +1396,7 @@ const SQL_WRITE_WORDS: &[&str] = &[
     "PG_ADVISORY_XACT_LOCK",
     "GET_LOCK",
 ];
+// ANCHOR_END: sql-write-words
 
 /// Read or write, if `text` is an SQL statement: its first word is a statement keyword and
 /// more follows. `None` for any other string.

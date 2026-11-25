@@ -12,7 +12,7 @@ does to the outside world and compares that with the concurrency the macro gener
 ```sh
 cargo psync check            # warnings, like clippy's
 cargo psync check --deny     # findings are errors (exit status 1), for CI
-cargo psync check --notes    # also output order and shared Cell/RefCell/Mutex state
+cargo psync check --notes    # also output order, shared Cell/RefCell/Mutex state, cancellation
 cargo psync summaries        # what each function was found to do
 cargo psync pdg guarded      # its calls and awaits, and the branches that decide them
 ```
@@ -238,6 +238,7 @@ program order:
 | `loop-speculative-write` | a prefetched prefix writes, the body can end the loop, and the loop is not `speculate` |
 | `interior-mutability` (note) | two chains capture the same variable whose type, behind references, `Rc`, `Arc` or `Box`, is a `Cell`, `RefCell`, `OnceCell`, `Mutex`, `RwLock` or atomic |
 | `output-order` (note) | two chains both print |
+| `cancellation` (note) | two or more chains of one level write (outside standard output) in an `async` function: if its future is dropped, each may stop halfway ([Cancellation](../guide/exits.md#cancellation-timeouts-and-select)) |
 
 Every finding the driver reports is one the macro could not see. When the macro *does* recognize
 a conflict, it does not put the two chains in one level at all.

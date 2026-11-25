@@ -974,6 +974,50 @@ mod tests {
     }
 
     #[test]
+    fn awaiting_macros_are_barriers() {
+        // `select!` awaits `put_object` with no `.await` in sight. Before, the statement was an
+        // ordinary one with no effects, and ran beside the `get_object` of the key it writes.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn f(store: &Store, key: &str) -> Result<Obj, E> {
+                    let done = tokio::select! {
+                        r = store.put_object(key) => r,
+                        _ = tokio::time::sleep(T) => Err(Timeout),
+                    };
+                    let obj = store.get_object(key).await?;
+                    let other = store.get_other(key).await?;
+                    Ok(obj)
+                }
+            },
+        );
+        assert!(
+            r.barriers.iter().any(|b| b.contains("`select!` awaits")),
+            "{:?}",
+            r.barriers
+        );
+        // Only the two reads after it are a region; the `select!` is not in it.
+        assert!(
+            r.regions
+                .iter()
+                .all(|g| g.nodes.iter().all(|n| !n.label.contains("select")))
+        );
+        // In a loop body its effects are unknown writes, so the loop is not prefetched.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn g(store: &Store, keys: &[Key]) {
+                    for k in keys {
+                        let v = store.get_object(k).await;
+                        futures::join!(store.put_object(k, v), log.append(k));
+                    }
+                }
+            },
+        );
+        assert!(!r.loops[0].changed, "{:?}", r.loops[0]);
+    }
+
+    #[test]
     fn calls_marks_the_whole_function() {
         // n0 may exit; n1 and n2 say nothing; n3 and n4 write one key of one service.
         let has = |attr: proc_macro2::TokenStream| {

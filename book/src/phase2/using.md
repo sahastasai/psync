@@ -253,3 +253,34 @@ before the exit too (`stash_tail` in the fixture).
    (`examples/phase2.rs`). Which edge comes back, and what does the measurement become?
 3. Why is a `let guard = m.lock().unwrap();` a barrier, while
    `*m.lock().unwrap() += 1;` may move? (Hint: when is the guard dropped?)
+
+<details>
+<summary>Answers</summary>
+
+1. `b` now reads `a`, so both later statements wait for it:
+
+   ```text
+     region 0:
+       n0: a = slow (log , "a" , 100 ,… [blocks]
+       n1: b = slow (log , "b" , 100 ,… [blocks]
+       n2: c = slow (log , "c" , 100 ,… [blocks]
+       n0 -> n1 (reads `a`)
+       n0 -> n2 (reads `a`)
+       level 0: n0
+       level 1: n1 || n2
+   ```
+
+   Still two steps: `a` alone, then `b` and `c` together, so about 200 ms, as before. Only the
+   shape of the schedule changed.
+2. Without `#[psync::speculate]` on the second `if`, the edge `n0 -> n1 (may exit before
+   fs::write runs)` comes back: the first `if` may return an error, and the second writes a file.
+   The schedule becomes `level 0: n0->n1 || n2`. Two downloads run one after the other and the
+   third beside them, so about 100 ms instead of 51 ms (about 1.5× instead of 3×). Measure it with
+   `cargo run --release --example phase2 --no-default-features --features std`.
+3. The guard lives as long as its binding. `let guard = ..` keeps the lock until the end of the
+   block, so everything after it runs inside the critical section, and moving the statement would
+   move the section's start. In `*m.lock().unwrap() += 1;` the guard is a temporary, dropped at the
+   end of that statement: the lock covers exactly the statement, wherever it runs, and the lock
+   itself keeps the two updates from overlapping.
+
+</details>

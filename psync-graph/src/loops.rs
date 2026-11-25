@@ -940,6 +940,7 @@ impl Rewriter<'_> {
     }
 }
 
+// ANCHOR: total-methods
 /// Methods whose call on a total receiver neither panics nor touches anything: what a file
 /// path is usually built with.
 const TOTAL_METHODS: &[&str] = &[
@@ -956,6 +957,7 @@ const TOTAL_METHODS: &[&str] = &[
     "with_file_name",
     "path",
 ];
+// ANCHOR_END: total-methods
 
 /// An expression that can be evaluated once more, ahead of the loop, for every item: it has no
 /// effect and cannot panic (no indexing, no arithmetic, no unknown call).
