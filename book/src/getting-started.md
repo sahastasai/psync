@@ -20,11 +20,12 @@ psync = { path = "../psync", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 ```
 
-> **Which version.** This book describes `main` on GitHub
-> (`psync = { git = "https://github.com/sahastasai/psync", branch = "main" }`). The older branch
-> `claude/initial_psync_graph` has an earlier `#[psync::graph]`, with the scheduling of the Guide
-> but without side effects, `#[psync::speculate]`, `strict`, `effects(..)`, the `MultiExecutor`
-> or `cargo psync`. Everything in [Safety](./safety/effects.md) needs `main`.
+> **Which version.** This book describes the development branch, which is not published yet.
+> The branch `claude/initial_psync_graph` on GitHub
+> (`psync = { git = "https://github.com/sahastasai/psync", branch = "claude/initial_psync_graph" }`)
+> has an earlier `#[psync::graph]`, with the scheduling of the Guide but without side effects,
+> `#[psync::speculate]`, `strict`, `effects(..)`, the `MultiExecutor` or `cargo psync`. Everything
+> in [Safety](./safety/effects.md) needs the development branch.
 
 On a desktop or server, use `default-features = false`. The default feature, `rp235x`, adds the
 RP2350 heap and hardware support, and you only want that for firmware.
