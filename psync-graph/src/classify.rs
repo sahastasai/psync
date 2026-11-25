@@ -781,7 +781,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
             };
         }
         let op = v.map_or_else(|| "statement".to_string(), callee);
-        if scope.effects.strict {
+        if scope.effects.unclassified_writes() {
             found.effects.push(effects::Effect {
                 domain: effects::Domain::Unknown,
                 kind: effects::Kind::Write,
@@ -812,7 +812,8 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         unclassified: found.unclassified,
         panics: found.panics,
         speculate,
-        independent: attrs.iter().any(|a| is_psync_attr(a, "independent")),
+        independent: scope.effects.independent()
+            || attrs.iter().any(|a| is_psync_attr(a, "independent")),
         stmt: stmt.clone(),
         label: label_for(&defs, stmt, &x),
         defs,

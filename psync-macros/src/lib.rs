@@ -9,6 +9,9 @@ use proc_macro::TokenStream;
 /// - `explain` prints the graph at compile time;
 /// - `off` compiles the function as written (for comparisons; `PSYNC_GRAPH=off` does it for all);
 /// - `strict` treats awaited calls psync cannot classify as writes to an unknown resource;
+/// - `calls = read | write | write_independent | independent` marks the whole function: how
+///   unclassified awaited calls are taken (overriding `strict`), and, for the `independent` forms,
+///   that every statement's effects commute with the others';
 /// - `speculate` lets writes run before earlier exits everywhere in the function;
 /// - `effects(read(a, ..), write(b, ..), ordered(c, ..))` names more verbs for the effect analysis;
 /// - `yield_every = N` makes every loop of async code yield to the executor every `N` iterations

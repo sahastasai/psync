@@ -230,6 +230,7 @@ this), or mark the loop `#[psync::seq]`.
 | `#[psync::independent]` on a loop | iterations do not depend on each other | lifts the cross-iteration rules; the speculation rule stays |
 | `#[psync::graph(effects(read(..), write(..), ordered(..)))]` | the listed names (whole names or first words) read, write, or write in order | extends the verb lists, for your own APIs |
 | `#[psync::graph(strict)]` | unclassified awaited calls may do anything | see below |
+| `#[psync::graph(calls = ..)]` | how the whole function's calls behave | see [Marking a whole function](#marking-a-whole-function) |
 
 Hints are assertions. psync does not check them.
 
@@ -246,6 +247,53 @@ existed. `explain` lists every such call, so you can see what you are trusting:
 Under `#[psync::graph(strict)]`, an unclassified call is a write to an unknown resource. It
 conflicts with every effect and never runs speculatively. Use `strict` where a wrong guess is
 expensive, and teach psync your API's names with `effects(..)` to get the concurrency back.
+
+## Marking a whole function
+
+`calls = ..` says, for the whole function, what you know about its calls:
+
+| Option | Unclassified calls | Statements' effects |
+|---|---|---|
+| none | read (write with `strict`) | ordered where they conflict |
+| `calls = read` | read, even with `strict` | ordered where they conflict |
+| `calls = write` | write (the same as `strict`) | ordered where they conflict |
+| `calls = write_independent` | write: never run ahead of an earlier exit | commute: no effect order between statements |
+| `calls = independent` | read | commute: no effect order between statements |
+
+Calls that psync does classify keep their verb: under `calls = read`, `db.put(k).await` is still
+a write. The `independent` forms put `#[psync::independent]` on every statement, so data
+dependencies and the exit rule still hold. Only conflicts between effects are lifted.
+
+`calls = write_independent` fits a function that sends unrelated writes, such as a handler that
+notifies several systems. None of them may happen if an earlier step failed, but they need not
+wait for each other. A write never runs ahead of an earlier exit, so this helps only when the
+writes have no `?` between them. Check their results afterwards:
+
+```rust,ignore
+#[psync::graph(calls = write_independent)]
+async fn on_signup(api: &Api, mail: &Mail, crm: &Crm, id: u64, email: &str) -> Result<(), Error> {
+    api.check_quota(id).await?;
+    let sent = mail.welcome(email).await;
+    let tracked = crm.track(id).await;
+    sent?;
+    tracked?;
+    Ok(())
+}
+```
+
+`welcome` and `track` have no verb that psync knows. Here is what `psync-expand` prints for each
+option:
+
+| Option | Schedule |
+|---|---|
+| none | `level 0: n0 \|\| n1->n3 \|\| n2`: the email may go out although `check_quota` failed |
+| `calls = write` | `n0`, then `n1`, then `n2 \|\| n3`, then `n4`: safe, and one call at a time |
+| `calls = write_independent` | `n0`, then `n1->n3 \|\| n2`, then `n4`: after the quota check, both at once |
+
+With `mail.welcome(email).await?` on each line instead, every call would wait for the one
+before it, because that one's `?` might leave.
+
+The test `calls_marks_the_whole_function` in `psync-graph` checks every row of the table.
 
 ## What the audit found
 

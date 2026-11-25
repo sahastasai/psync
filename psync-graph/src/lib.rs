@@ -77,7 +77,7 @@ mod schedule;
 
 use classify::{Scope, is_psync_attr, pat_idents};
 pub use effects::Config as EffectConfig;
-pub use effects::{Verb, fs_reads, verb_of};
+pub use effects::{Calls, Verb, fs_reads, verb_of};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
@@ -152,6 +152,26 @@ impl Options {
                         })
                     })?;
                 }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("calls") => {
+                    use crate::effects::Calls;
+                    let name = match &nv.value {
+                        Expr::Path(p) => p.path.get_ident().map(|i| i.to_string()),
+                        _ => None,
+                    };
+                    options.effects.calls = Some(match name.as_deref() {
+                        Some("read") => Calls::Read,
+                        Some("write") => Calls::Write,
+                        Some("write_independent") => Calls::WriteIndependent,
+                        Some("independent") => Calls::Independent,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &nv.value,
+                                "expected `calls = read`, `write`, `write_independent` or \
+                                 `independent`",
+                            ));
+                        }
+                    });
+                }
                 syn::Meta::NameValue(nv) if nv.path.is_ident("bound") => {
                     let Expr::Lit(syn::ExprLit {
                         lit: syn::Lit::Int(n),
@@ -195,7 +215,7 @@ impl Options {
                     return Err(syn::Error::new_spanned(
                         meta,
                         "expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, \
-                         `yield_every = N`, `profile` or `crate = path`",
+                         `calls = ..`, `yield_every = N`, `profile` or `crate = path`",
                     ));
                 }
             }
@@ -214,6 +234,8 @@ pub struct Report {
     pub loops: Vec<LoopReport>,
     /// Await-containing statements kept in place, with the reason.
     pub barriers: Vec<String>,
+    /// Unclassified calls were taken as writes (`strict`, or `calls = write..`).
+    pub unclassified_writes: bool,
 }
 
 /// The graph and schedule of one region.
@@ -403,7 +425,9 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     );
     function.attrs.retain(|a| !is_psync_attr(a, "graph"));
     schedule::StripHints.visit_block_mut(&mut function.block);
-    rewriter.report
+    let mut report = rewriter.report;
+    report.unclassified_writes = options.effects.unclassified_writes();
+    report
 }
 
 /// `yield_every = N`: at the start of every loop body in async code, yield to the executor on
@@ -581,10 +605,12 @@ pub fn explain(report: &Report) -> String {
         }
     }
     if !unclassified.is_empty() {
-        out += &format!(
-            "  unclassified (assumed to read; `strict` treats them as writes): {}\n",
-            unclassified.join(", ")
-        );
+        let how = if report.unclassified_writes {
+            "taken as writes"
+        } else {
+            "assumed to read; `strict` treats them as writes"
+        };
+        out += &format!("  unclassified ({how}): {}\n", unclassified.join(", "));
     }
     for b in &report.barriers {
         out += &format!("  barrier: {b}\n");
@@ -945,6 +971,49 @@ mod tests {
             .iter()
             .flat_map(|g| g.edges.iter().map(|e| e.2.clone()))
             .collect()
+    }
+
+    #[test]
+    fn calls_marks_the_whole_function() {
+        // n0 may exit; n1 and n2 say nothing; n3 and n4 write one key of one service.
+        let has = |attr: proc_macro2::TokenStream| {
+            let r = report(
+                Options::parse(attr).unwrap(),
+                syn::parse_quote! {
+                    async fn f(api: &Api) -> Result<(), E> {
+                        let a = api.first().await?;
+                        api.zorp(1).await;
+                        api.blit(2).await;
+                        self.db.put("k", 1).await;
+                        self.db.put("k", 2).await;
+                        Ok(())
+                    }
+                },
+            );
+            let e: Vec<(usize, usize)> = r.regions[0].edges.iter().map(|e| (e.0, e.1)).collect();
+            move |i: usize, j: usize| e.contains(&(i, j))
+        };
+        // Unmarked and lax: n1 and n2 read, run ahead of n0's `?` and beside each other. The
+        // puts write, so they wait for the `?` and for each other.
+        let e = has(quote!());
+        assert!(!e(0, 1) && !e(1, 2) && e(0, 3) && e(3, 4));
+        // `strict` and `calls = write`: n1 and n2 write; they wait for the `?` and each other.
+        for attr in [quote!(strict), quote!(calls = write)] {
+            let e = has(attr);
+            assert!(e(0, 1) && e(0, 2) && e(1, 2));
+        }
+        // `calls = read` wins over `strict`.
+        let e = has(quote!(strict, calls = read));
+        assert!(!e(0, 1) && !e(1, 2));
+        // `calls = write_independent`: writes, so behind the `?`; but they commute, so no
+        // edges between them, nor between the two puts.
+        let e = has(quote!(calls = write_independent));
+        assert!(e(0, 1) && e(0, 2) && !e(1, 2) && e(0, 3) && !e(3, 4));
+        // `calls = independent`: n1 and n2 read; nothing is ordered by effects. The puts are
+        // still writes, held behind the `?`.
+        let e = has(quote!(calls = independent));
+        assert!(!e(0, 1) && !e(1, 2) && e(0, 3) && !e(3, 4));
+        assert!(Options::parse(quote!(calls = sometimes)).is_err());
     }
 
     #[test]

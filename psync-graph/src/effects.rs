@@ -443,6 +443,41 @@ pub struct Config {
     pub writes: Vec<String>,
     /// Extra verbs whose order is observable, from `effects(ordered(..))`.
     pub ordered: Vec<String>,
+    /// `calls = ..`: how the function's calls are taken, overriding `strict`.
+    pub calls: Option<Calls>,
+}
+
+/// `#[psync::graph(calls = ..)]`: a function-wide mark for the calls psync cannot classify, and
+/// whether the function's statements commute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Calls {
+    /// `calls = read`: unclassified calls read, even with `strict`.
+    Read,
+    /// `calls = write`: unclassified calls write (what `strict` does).
+    Write,
+    /// `calls = write_independent`: unclassified calls write, so they never run ahead of an
+    /// earlier exit; but every statement's effects commute with the others'.
+    WriteIndependent,
+    /// `calls = independent`: unclassified calls read, and every statement's effects commute.
+    Independent,
+}
+
+impl Config {
+    /// Unclassified awaited calls are writes to an unknown resource.
+    pub fn unclassified_writes(&self) -> bool {
+        match self.calls {
+            Some(Calls::Write | Calls::WriteIndependent) => true,
+            Some(Calls::Read | Calls::Independent) => false,
+            None => self.strict,
+        }
+    }
+    /// Every statement is `#[psync::independent]`.
+    pub fn independent(&self) -> bool {
+        matches!(
+            self.calls,
+            Some(Calls::Independent | Calls::WriteIndependent)
+        )
+    }
 }
 
 /// First words of names that read.
@@ -1063,7 +1098,7 @@ impl Finder<'_> {
         if self.quiet {
             return;
         }
-        if self.config.strict {
+        if self.config.unclassified_writes() {
             self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
         }
         self.found.unclassified.push(op);
