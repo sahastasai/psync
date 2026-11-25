@@ -1538,6 +1538,70 @@ impl<'tcx> Analyzer<'tcx> {
         }
         branches.sort_by_key(|b| b.block);
         nodes.sort_by_key(|n| (n.line, n.block));
+        // Loops: how often each body runs, what runs in it, and where it is left.
+        let natural = psync_check::pdg::natural_loops(&cfg, mir::START_BLOCK.as_usize());
+        let mut loops = Vec::new();
+        for (k, l) in natural.iter().enumerate() {
+            let inside_loop = |b: usize| l.blocks.binary_search(&b).is_ok();
+            // `for x in it` calls `Iterator::next` on `it` in the loop: once per item.
+            let next = l.blocks.iter().find_map(|&b| {
+                let bb = mir::BasicBlock::from_usize(b);
+                let TerminatorKind::Call { func, fn_span, .. } = &blocks[bb].terminator().kind
+                else {
+                    return None;
+                };
+                let (callee, gargs) = func.const_fn_def()?;
+                let is_next = tcx.item_name(callee).as_str() == "next"
+                    && tcx
+                        .trait_of_assoc(callee)
+                        .is_some_and(|t| tcx.is_diagnostic_item(rustc_span::sym::Iterator, t));
+                is_next.then(|| (gargs.type_at(0).peel_refs().to_string(), line(*fn_span)))
+            });
+            let header_line = line(
+                blocks[mir::BasicBlock::from_usize(l.header)]
+                    .terminator()
+                    .source_info
+                    .span,
+            );
+            let mut exits = Vec::new();
+            for &b in &l.blocks {
+                if cfg.succ[b].len() < 2 {
+                    continue;
+                }
+                for (t, label) in &cfg.succ[b] {
+                    // An edge to `unreachable` (a match's impossible `otherwise`) leaves nothing.
+                    let dead = matches!(
+                        blocks[mir::BasicBlock::from_usize(*t)].terminator().kind,
+                        TerminatorKind::Unreachable
+                    );
+                    let g = psync_check::pdg::Guard {
+                        branch: b,
+                        label: label.clone(),
+                    };
+                    if !inside_loop(*t) && !dead && !exits.contains(&g) {
+                        exits.push(g);
+                    }
+                }
+            }
+            // The innermost loop around this one: the smallest earlier loop holding its header.
+            let inside = natural[..k]
+                .iter()
+                .rev()
+                .find(|o| o.blocks.binary_search(&l.header).is_ok())
+                .map(|o| o.header);
+            loops.push(psync_check::pdg::PdgLoop {
+                header: l.header,
+                line: next.as_ref().map_or(header_line, |(_, ln)| *ln),
+                per_item_of: next.map(|(t, _)| t).unwrap_or_default(),
+                nodes: nodes
+                    .iter()
+                    .filter(|n| inside_loop(n.block))
+                    .map(|n| n.block)
+                    .collect(),
+                exits,
+                inside,
+            });
+        }
         FnPdg {
             path: if tcx.is_closure_like(def_id) {
                 tcx.def_path_str(def_id)
@@ -1548,6 +1612,7 @@ impl<'tcx> Analyzer<'tcx> {
             branches,
             joins: Vec::new(),
             prefetches: Vec::new(),
+            loops,
         }
     }
 

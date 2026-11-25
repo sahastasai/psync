@@ -79,6 +79,32 @@ fn finds_effects_hidden_in_callees() {
         !find(&chained, "call ready").contains("uses"),
         "{chained:#?}"
     );
+    // Loop summaries: the `for` loop runs once per item of the slice and holds the read and the
+    // write; it is left when the items run out, at either `?`, and at the `break`. The `while`
+    // loop runs until its condition is false.
+    let backup = body("backup_each::{closure#0}");
+    let read = find(&backup, "call std::fs::read_to_string");
+    let write = find(&backup, "call std::fs::write");
+    let block = |l: &str| l.split_whitespace().next().unwrap().to_string();
+    let per_item = find(
+        &backup,
+        "runs once per item of `std::slice::Iter<'_, std::string::String>`",
+    );
+    assert!(
+        per_item.contains(&format!(": {}, {};", block(&read), block(&write))),
+        "{per_item}"
+    );
+    assert!(
+        per_item.contains("= None") && per_item.contains("= exits") && per_item.contains("= true"),
+        "{per_item}"
+    );
+    let until = find(&backup, "runs until a branch leaves it");
+    assert!(
+        until.contains("leaves at") && until.ends_with("= false"),
+        "{until}"
+    );
+    assert!(find(&backup, "call ready").contains("= true"));
+
     // The macro's joins: `keep_both`'s two awaits run as one join of two async blocks, and
     // `stash_both`'s two statements as jobs on threads.
     assert!(

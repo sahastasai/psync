@@ -265,3 +265,21 @@ pub async fn chained(path: &str, out: &str) -> std::io::Result<()> {
     std::fs::write(out, s)?;
     Ok(())
 }
+
+/// Not rewritten either: a `for` loop whose body may end it, and a `while` loop around an await,
+/// for the dependence graph's loop summaries.
+pub async fn backup_each(paths: &[String]) -> Result<usize, Error> {
+    for p in paths {
+        let s = std::fs::read_to_string(p)?;
+        if s.is_empty() {
+            break;
+        }
+        std::fs::write(format!("{p}.bak"), s)?;
+    }
+    let mut polls = 0;
+    while polls < 3 {
+        ready().await;
+        polls += 1;
+    }
+    Ok(polls)
+}

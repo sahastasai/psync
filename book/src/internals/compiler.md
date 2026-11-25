@@ -468,7 +468,33 @@ end the loop` when it can. Together, the joins and each chain's guards and data 
 conditional critical path of #168 its graph. A path through a function is one chain per join,
 under the guards that hold.
 
-**Not yet.** Summaries of loops (how often a body runs), and `select!`-like structure in user
+**Loops.** Each loop of a body is listed with how often it runs and what runs in it.
+`backup_each` in the fixture has a `for` loop whose body may end it, and a `while` loop around an
+await:
+
+```text
+backup_each::{closure#0}
+  loop b2 (line 272): runs once per item of `std::slice::Iter<'_, std::string::String>`: b5, b16; leaves at b3 = None, b7 = exits, b10 = true, b18 = exits
+  loop b23 (line 280): runs until a branch leaves it: b24, b30; leaves at b23 = false
+  b5   line 273  call std::fs::read_to_string  [read file]  if b3 (line 272, match on `Option`) = Some
+  b16  line 277  call std::fs::write  [write file]  uses b5  if b10 (line 274, if on b5) = false
+```
+
+A loop is found from its back edge: an edge to a block still on the depth-first search's stack.
+Its blocks are those that reach that edge without passing its header. Rust compiles to reducible
+control flow, where these are exactly the natural loops that dominators would find
+(`natural_loops` in `psync-check/src/pdg.rs`). A loop that calls `Iterator::next` is a `for`
+loop, and runs once per item of the iterator, whose type is printed. Any other loop runs until
+a branch leaves it. Its exits are the branch edges that leave its blocks: here the items running
+out (`b3 = None`), the two `?`s (`exits`) and the `break` (`b10 = true`). Edges to
+`unreachable` are left out. An await's poll loop is not a loop of the program, so it is not
+listed. A loop inside another one says so (`inside loop b2`).
+
+The trip count itself is a run-time quantity: the length of the slice, or how often the
+condition holds. The summary says what it depends on. The conditional critical path of #168
+multiplies a loop body's cost by the trip count it measures.
+
+**Not yet.** `select!`-like structure in user
 code. psync generates no selects, and the graph shows one only as the branches of its
 `poll` results. Effects are written in terms of the body's own parameters. For a closure or
 async block, those are its captures.

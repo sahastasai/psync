@@ -135,6 +135,93 @@ pub fn control_dependence(cfg: &Cfg) -> Vec<Vec<Guard>> {
     out
 }
 
+/// A natural loop: the blocks that can reach a back edge `latch -> header` without passing
+/// through `header`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NaturalLoop {
+    pub header: usize,
+    /// Every block of the loop, the header included, in increasing order.
+    pub blocks: Vec<usize>,
+}
+
+/// The natural loops of `cfg` reachable from `root`, one per header (loops that share a header
+/// are merged), outermost first.
+///
+/// A back edge is an edge to a block on the depth-first search stack. In a reducible graph, which
+/// is what structured code (Rust without `goto`) compiles to, these are exactly the edges to a
+/// dominator, so this finds the same loops as dominator analysis.
+pub fn natural_loops(cfg: &Cfg, root: usize) -> Vec<NaturalLoop> {
+    let n = cfg.succ.len();
+    if root >= n {
+        return Vec::new();
+    }
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (a, s) in cfg.succ.iter().enumerate() {
+        for (b, _) in s {
+            preds[*b].push(a);
+        }
+    }
+    // Back edges, by an iterative depth-first search.
+    let mut back: Vec<(usize, usize)> = Vec::new();
+    let mut state = vec![0u8; n]; // 0 new, 1 on the stack, 2 done
+    let mut stack = vec![(root, 0usize)];
+    state[root] = 1;
+    while let Some((v, i)) = stack.pop() {
+        if let Some((w, _)) = cfg.succ[v].get(i) {
+            stack.push((v, i + 1));
+            match state[*w] {
+                0 => {
+                    state[*w] = 1;
+                    stack.push((*w, 0));
+                }
+                1 => back.push((v, *w)),
+                _ => {}
+            }
+        } else {
+            state[v] = 2;
+        }
+    }
+    let mut loops: Vec<NaturalLoop> = Vec::new();
+    for (latch, header) in back {
+        let mut body = std::collections::BTreeSet::from([header]);
+        let mut work = vec![latch];
+        while let Some(v) = work.pop() {
+            if body.insert(v) {
+                work.extend(preds[v].iter().copied());
+            }
+        }
+        match loops.iter_mut().find(|l| l.header == header) {
+            Some(l) => {
+                let mut all: std::collections::BTreeSet<usize> = l.blocks.iter().copied().collect();
+                all.extend(body);
+                l.blocks = all.into_iter().collect();
+            }
+            None => loops.push(NaturalLoop {
+                header,
+                blocks: body.into_iter().collect(),
+            }),
+        }
+    }
+    loops.sort_by_key(|l| std::cmp::Reverse(l.blocks.len()));
+    loops
+}
+
+/// A loop of a body: how often it runs, what runs inside it, and where it is left.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PdgLoop {
+    pub header: usize,
+    pub line: usize,
+    /// For a loop over an iterator, the iterator's type: the body runs once per item it yields.
+    /// Empty for a `loop` or `while`, which runs until a branch leaves it.
+    pub per_item_of: String,
+    /// The calls and awaits inside the loop, by block.
+    pub nodes: Vec<usize>,
+    /// The branches that leave the loop, with the label of the edge that leaves.
+    pub exits: Vec<Guard>,
+    /// The header of the innermost loop around this one, if any.
+    pub inside: Option<usize>,
+}
+
 /// A point of interest in a function: a call with effects or a call of the crate's own code, an
 /// await, or a return.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -205,6 +292,9 @@ pub struct FnPdg {
     pub joins: Vec<PdgJoin>,
     #[serde(default)]
     pub prefetches: Vec<PdgPrefetch>,
+    /// The loops of this body, outermost first.
+    #[serde(default)]
+    pub loops: Vec<PdgLoop>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -267,6 +357,35 @@ pub fn render(f: &FnPdg) -> String {
             format!(" ({})", tags.join(", "))
         };
         out += &format!("  prefetch: {}{tags}\n", p.path);
+    }
+    for l in &f.loops {
+        let runs = if l.per_item_of.is_empty() {
+            "until a branch leaves it".to_string()
+        } else {
+            format!("once per item of `{}`", l.per_item_of)
+        };
+        let inside = l
+            .inside
+            .map_or(String::new(), |h| format!(", inside loop b{h}"));
+        let body = if l.nodes.is_empty() {
+            "no calls".to_string()
+        } else {
+            blocks(&l.nodes)
+        };
+        let exits: Vec<String> = l
+            .exits
+            .iter()
+            .map(|g| format!("b{} = {}", g.branch, g.label))
+            .collect();
+        let exits = if exits.is_empty() {
+            String::new()
+        } else {
+            format!("; leaves at {}", exits.join(", "))
+        };
+        out += &format!(
+            "  loop b{} (line {}{inside}): runs {runs}: {body}{exits}\n",
+            l.header, l.line
+        );
     }
     for n in &f.nodes {
         let what = match n.kind.as_str() {
@@ -401,6 +520,75 @@ mod tests {
             }]
         );
         assert!(cd[3].is_empty());
+    }
+
+    #[test]
+    fn finds_nested_natural_loops() {
+        // 0 -> 1 (outer header) -> 2 (inner header) -> 3 -> 2, 2 -> 4 -> 1, 1 -> 5 (exit).
+        let cfg = Cfg {
+            succ: vec![
+                vec![(1, String::new())],
+                vec![(2, "Some".into()), (5, "None".into())],
+                vec![(3, "true".into()), (4, "false".into())],
+                vec![(2, String::new())],
+                vec![(1, String::new())],
+                vec![],
+            ],
+        };
+        let loops = natural_loops(&cfg, 0);
+        assert_eq!(
+            loops,
+            vec![
+                NaturalLoop {
+                    header: 1,
+                    blocks: vec![1, 2, 3, 4]
+                },
+                NaturalLoop {
+                    header: 2,
+                    blocks: vec![2, 3]
+                },
+            ]
+        );
+        // No cycle, no loop.
+        let line = Cfg {
+            succ: vec![vec![(1, String::new())], vec![]],
+        };
+        assert!(natural_loops(&line, 0).is_empty());
+    }
+
+    #[test]
+    fn renders_loops() {
+        let f = FnPdg {
+            path: "f".into(),
+            loops: vec![
+                PdgLoop {
+                    header: 4,
+                    line: 10,
+                    per_item_of: "std::slice::Iter<'_, u32>".into(),
+                    nodes: vec![7, 9],
+                    exits: vec![Guard {
+                        branch: 8,
+                        label: "exits".into(),
+                    }],
+                    inside: None,
+                },
+                PdgLoop {
+                    header: 12,
+                    line: 14,
+                    per_item_of: String::new(),
+                    nodes: vec![],
+                    exits: vec![],
+                    inside: Some(4),
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            render(&f),
+            "f\n  loop b4 (line 10): runs once per item of `std::slice::Iter<'_, u32>`: b7, b9; \
+             leaves at b8 = exits\n  loop b12 (line 14, inside loop b4): runs until a branch \
+             leaves it: no calls\n"
+        );
     }
 
     #[test]
