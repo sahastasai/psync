@@ -2,6 +2,7 @@
 
 [Introduction](./introduction.md)
 [Getting started](./getting-started.md)
+[Project: concurrency by hand](./by-hand.md)
 
 # Guide
 
