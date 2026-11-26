@@ -37,6 +37,26 @@ pub use pool::{DefaultPool, Pool};
 pub use psync_macros::{fresh, graph, independent, par, seq, speculate};
 pub use task::{Task, TaskHandle};
 
+/// Limit how many prefetched loop items may be in flight at once across the whole process,
+/// beyond the first item of each loop.
+///
+/// Each `#[psync::graph]` loop keeps at most its `bound` items in flight, and nested loops
+/// multiply: two nested loops with the default bound of 16 may hold 256 requests. The budget caps
+/// the sum over every loop running in the process. The first item of every loop is always free,
+/// so every loop makes progress and nested loops cannot deadlock, even with a budget of 0 (which
+/// runs every loop one item at a time). The default is unlimited (`usize::MAX`).
+///
+/// Call it once at start-up, for example with the number of connections your server or pool
+/// accepts.
+pub fn set_in_flight_budget(limit: usize) {
+    __private::set_budget(limit);
+}
+
+/// How many loop items beyond each loop's first are in flight now: the budget's tokens in use.
+pub fn in_flight_beyond_first() -> usize {
+    __private::extra_in_flight()
+}
+
 #[cfg(all(feature = "rp235x", target_os = "none", target_arch = "arm"))]
 #[global_allocator]
 static HEAP: embedded_alloc::LlffHeap = embedded_alloc::LlffHeap::empty();

@@ -174,13 +174,32 @@ concurrent requests to one storage node behind one TLS terminator. The node's th
 **0.76× per client** (0.54× fleet throughput). At 8 clients, by contrast, the DataFusion fleet
 still completed 1.7× more operations per second with psync.
 
-What to do today:
+What to do:
 
+- **set a process-wide budget** once at start-up:
+
+  ```rust,ignore
+  fn main() {
+      psync::set_in_flight_budget(32); // about what the server or the connection pool accepts
+      // ...
+  }
+  ```
+
+  Every prefetched loop item beyond the first one of its loop then needs a token from one budget
+  shared by the whole process. The first item of each loop is free, so every loop always makes
+  progress, and nested loops cannot deadlock, even with a budget of 0 (every loop then runs one
+  item at a time). The cap is therefore the budget plus one item per loop running at that moment:
+  with a budget of 3, the 4 × 4 nested loops of `tests/budget.rs` hold at most 4 requests, where
+  they hold 16 without it. A loop refused a token tries again when one of its own items finishes,
+  and a cancelled loop gives its tokens back. `psync::in_flight_beyond_first()` reports the tokens
+  in use. The default is unlimited, so nothing changes until you call it. Concurrent statements
+  outside loops are not counted: the code fixes how many there are.
 - give inner loops a smaller `bound`, or annotate only one level;
 - use a client that multiplexes (HTTP/2), so extra requests in flight do not each cost a new
   connection.
 
-A process-wide in-flight budget in psync would fix this properly. It has not been built yet.
+The budget has not yet been measured on the 32-client DataFusion run; the test shows the cap,
+not the speedup it buys.
 
 ## Overlap moves the bottleneck to the CPU
 
@@ -243,7 +262,10 @@ sequential with `#[psync::seq]`.
 3. Each loop has its own bound, and the function's `bound = 4` applies to both, so 4 × 4 = 16
    are already the cap. With the default of 16 it would be 256. To cap a nested pair at N, give
    the function a bound of about √N, or leave one loop sequential with `#[psync::seq]` and
-   give the other the full N. psync has no budget across loops yet.
+   give the other the full N. Or call `psync::set_in_flight_budget(15)`: the outer loop's first
+   item and each inner loop's first request are free, and every other request or row takes one of
+   the 15 tokens, so at most 16 requests are in flight. The budget also counts the loops of every
+   other function running at the same time.
 4. About 100,000 × 50 KB = 5 GB. `bound` limits the requests in flight, not the results: every
    result is kept until the rest of the body runs ([Memory](#memory)). Batch the keys.
 

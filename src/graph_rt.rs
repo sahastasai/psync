@@ -7,6 +7,7 @@ pub use alloc::vec::Vec;
 use core::{
     future::Future,
     pin::Pin,
+    sync::atomic::{AtomicUsize, Ordering},
     task::{Context, Poll},
 };
 
@@ -80,7 +81,39 @@ pub fn maybe_done_at<
     maybe_done(future)
 }
 
+/// The process-wide budget of extra loop items in flight (see [`crate::set_in_flight_budget`]).
+static BUDGET: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// Extra loop items in flight now, across every prefetched loop of the process.
+static EXTRA: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn set_budget(limit: usize) {
+    BUDGET.store(limit, Ordering::Relaxed);
+}
+
+pub(crate) fn extra_in_flight() -> usize {
+    EXTRA.load(Ordering::Relaxed)
+}
+
+/// Take one token, if the budget has one left.
+fn take_token() -> bool {
+    EXTRA
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            (n < BUDGET.load(Ordering::Relaxed)).then_some(n + 1)
+        })
+        .is_ok()
+}
+
+fn give_tokens(n: usize) {
+    if n > 0 {
+        EXTRA.fetch_sub(n, Ordering::AcqRel);
+    }
+}
+
 /// Run the futures yielded by `iter`, at most `bound` at a time, returning outputs in input order.
+///
+/// Every item beyond the first one in flight also needs a token from the process-wide budget. The
+/// first is free, so every loop always makes progress and nested loops cannot deadlock. A loop
+/// refused a token tries again when one of its own items finishes (it always has one running).
 pub fn join_all_bounded<I>(iter: I, bound: usize) -> JoinAllBounded<I>
 where
     I: Iterator,
@@ -91,6 +124,7 @@ where
         active: Vec::new(),
         results: Vec::new(),
         bound: bound.max(1),
+        tokens: 0,
     }
 }
 
@@ -103,6 +137,18 @@ where
     active: Vec<(usize, Pin<Box<I::Item>>)>,
     results: Vec<Option<<I::Item as Future>::Output>>,
     bound: usize,
+    /// Budget tokens held: one per active item beyond the first.
+    tokens: usize,
+}
+
+impl<I: Iterator> Drop for JoinAllBounded<I>
+where
+    I::Item: Future,
+{
+    // Dropped early (cancelled), it gives its tokens back.
+    fn drop(&mut self) {
+        give_tokens(self.tokens);
+    }
 }
 
 // Futures are boxed and outputs are never pinned, so moving the combinator is fine.
@@ -118,11 +164,20 @@ where
         let this = self.get_mut();
         loop {
             // Start new items up to the bound, so each starts as soon as a slot frees.
-            while this.active.len() < this.bound {
+            while this.active.len() < this.bound && this.iter.is_some() {
+                // Beyond the first item in flight, each needs a token from the budget.
+                let token = !this.active.is_empty();
+                if token && !take_token() {
+                    break;
+                }
                 let Some(next) = this.iter.as_mut().and_then(Iterator::next) else {
                     this.iter = None;
+                    if token {
+                        give_tokens(1);
+                    }
                     break;
                 };
+                this.tokens += token as usize;
                 this.active.push((this.results.len(), Box::pin(next)));
                 this.results.push(None);
             }
@@ -136,6 +191,12 @@ where
                     }
                     Poll::Pending => true,
                 });
+            // Keep one token per active item beyond the first.
+            let keep = this.active.len().saturating_sub(1);
+            if this.tokens > keep {
+                give_tokens(this.tokens - keep);
+                this.tokens = keep;
+            }
             if this.active.is_empty() && this.iter.is_none() {
                 let results = core::mem::take(&mut this.results);
                 return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());

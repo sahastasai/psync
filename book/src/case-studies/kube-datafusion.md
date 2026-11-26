@@ -90,7 +90,9 @@ The 0.76× regression has a clear cause. DataFusion's catalog refresh nests two 
 16 × 8, so each psync client could hold up to 128 requests in flight. 32 clients offered about
 3,600 concurrent requests (about 113 each) to one storage node behind one TLS terminator, and overloaded it. psync
 creates no extra work. But it can offer the same work all at once. A process-wide in-flight budget
-is the psync change these results argue for.
+is the psync change these results argue for, and it now exists: `psync::set_in_flight_budget`
+([Nested loops multiply their bounds](../guide/patterns.md#nested-loops-multiply-their-bounds)).
+This run has not been repeated with it yet.
 
 ## What these runs say
 
