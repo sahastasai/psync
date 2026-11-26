@@ -974,6 +974,47 @@ mod tests {
     }
 
     #[test]
+    fn clock_and_tail_loop_barriers_report_their_lines() {
+        // A clock read splits the awaits around it; it is reported although it does not await.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn f(api: &Api) -> u64 {
+                    let a = api.get_a().await;
+                    let t = Instant::now();
+                    let b = api.get_b().await;
+                    a + b
+                }
+            },
+        );
+        assert!(
+            r.barriers.iter().any(|b| b.contains("reads the clock")),
+            "{:?}",
+            r.barriers
+        );
+        // A prefetched loop that is the block's value is reported as a loop, not as a barrier
+        // at a line its generated tokens do not have.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn g(api: &Api, ids: &[u64], out: &mut Vec<u64>) {
+                    let first = api.get_first().await;
+                    out.push(first);
+                    for id in ids {
+                        let v = api.fetch(*id).await;
+                        out.push(v);
+                    }
+                }
+            },
+        );
+        assert!(
+            r.loops[0].changed && r.barriers.is_empty(),
+            "{:?}",
+            r.barriers
+        );
+    }
+
+    #[test]
     fn awaiting_macros_are_barriers() {
         // `select!` awaits `put_object` with no `.await` in sight. Before, the statement was an
         // ordinary one with no effects, and ran beside the `get_object` of the key it writes.

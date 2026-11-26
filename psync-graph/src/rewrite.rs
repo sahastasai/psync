@@ -180,7 +180,10 @@ impl Rewriter<'_> {
         for (index, stmt) in stmts.into_iter().enumerate() {
             // The block's final expression is its value, so it stays last.
             let class = if index == last && matches!(stmt, Stmt::Expr(_, None)) {
-                let awaits = Exits::of_stmt(&stmt).awaits;
+                // A loop psync already rewrote is reported as a loop, and its generated tokens
+                // carry no line of their own.
+                let generated = stmt.to_token_stream().to_string().contains("__psync");
+                let awaits = Exits::of_stmt(&stmt).awaits && !generated;
                 Class::Barrier(
                     awaits.then(|| format!("line {}: the block's value", line_of(stmt.span()))),
                 )

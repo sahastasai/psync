@@ -45,8 +45,12 @@ Line by line:
 - **`level L: chain || chain`** lists chains (`n0->n2`) that run concurrently in level `L`.
 - **`loop `for x in xs`: prefetch [labels], N at a time`** names a rewritten loop. A loop that was
   left alone shows the reason instead.
-- **`barrier: line L: `stmt`: reason`** is an await-containing statement kept in place. Line
-  numbers are only known under `psync-expand`. Inside the proc macro they show as `0`.
+- **`barrier: line L: `stmt`: reason`** is an await-containing statement kept in place, or a
+  clock read (`Instant::now()`, `t.elapsed()`), which awaits nothing but splits the awaits around
+  it into two regions. Other barriers without an await (a `#[psync::fresh]` binding, a nested
+  item) are not listed. A prefetched loop that ends the function is listed as a loop, not as a
+  barrier. Line numbers are only known under `psync-expand`. Inside the proc macro they show as
+  `0`.
 
 Hoisted values appear under generated names: `__psync_hN` for an operand, `__psync_sN` for a
 scrutinee, `__psync_gN` for a guarded branch, `__psync_tN` for a block's tail.

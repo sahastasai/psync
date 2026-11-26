@@ -724,7 +724,18 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         return Class::Barrier(describe(why));
     }
     if reads_clock(stmt.to_token_stream()) {
-        return Class::Barrier(describe("reads the clock, whose position is meaningful"));
+        // Reported even without an await: it splits the awaits around it into two regions,
+        // which is worth knowing when they do not overlap.
+        let text: String = stmt
+            .to_token_stream()
+            .to_string()
+            .chars()
+            .take(60)
+            .collect();
+        return Class::Barrier(Some(format!(
+            "line {}: `{text}`: reads the clock, whose position is meaningful",
+            line_of(stmt.span())
+        )));
     }
     if pat.is_some_and(pat_has_ref) {
         return Class::Barrier(describe("`ref` binding"));
