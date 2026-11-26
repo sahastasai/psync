@@ -325,3 +325,45 @@ pub mod gated {
         Ok(old)
     }
 }
+
+/// A `select!` written in the code: tokio's and futures' have this shape (pin the futures, poll
+/// them in one `poll_fn` at one await, run the winner's handler). The dependence graph lists the
+/// calls that build the futures and the handlers, which run only after the await.
+pub mod race {
+    macro_rules! select {
+        ($pa:pat = $a:expr => $ha:expr, $pb:pat = $b:expr => $hb:expr $(,)?) => {{
+            let mut a = ::std::pin::pin!($a);
+            let mut b = ::std::pin::pin!($b);
+            let won = ::std::future::poll_fn(|cx| {
+                if let ::std::task::Poll::Ready(v) = ::std::future::Future::poll(a.as_mut(), cx) {
+                    return ::std::task::Poll::Ready(Ok(v));
+                }
+                if let ::std::task::Poll::Ready(v) = ::std::future::Future::poll(b.as_mut(), cx) {
+                    return ::std::task::Poll::Ready(Err(v));
+                }
+                ::std::task::Poll::Pending
+            })
+            .await;
+            match won {
+                Ok($pa) => $ha,
+                Err($pb) => $hb,
+            }
+        }};
+    }
+
+    async fn fetch(path: &str) -> String {
+        super::ready().await;
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    fn keep(text: &str) {
+        std::fs::write("winner.txt", text).unwrap();
+    }
+
+    pub async fn first_of(a: &str, b: &str) {
+        select! {
+            x = fetch(a) => keep(&x),
+            y = fetch(b) => keep(&y),
+        }
+    }
+}

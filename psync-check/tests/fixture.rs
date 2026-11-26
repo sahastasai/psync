@@ -105,6 +105,31 @@ fn finds_effects_hidden_in_callees() {
     );
     assert!(find(&backup, "call ready").contains("= true"));
 
+    // A `select!` in the code: the two `fetch` calls build its futures before the await; the two
+    // `keep` calls are its handlers, and run only after it.
+    let race = body("race::first_of::{closure#0}");
+    let select = find(&race, "select! b");
+    let blocks_of = |what: &str| -> Vec<String> {
+        race.iter()
+            .filter(|l| l.contains(what))
+            .map(|l| l.split_whitespace().next().unwrap().to_string())
+            .collect()
+    };
+    let (fetches, keeps) = (blocks_of("call race::fetch"), blocks_of("call race::keep"));
+    assert_eq!((fetches.len(), keeps.len()), (2, 2), "{race:#?}");
+    assert!(
+        select.contains(&format!("futures {}, {};", fetches[0], fetches[1]))
+            || select.contains(&format!("futures {}, {};", fetches[1], fetches[0])),
+        "{select}"
+    );
+    for k in &keeps {
+        assert!(
+            select.contains(k.as_str()) && select.contains("handlers"),
+            "{select}"
+        );
+    }
+    assert!(select.contains("the first to finish wins"), "{select}");
+
     // The macro's joins: `keep_both`'s two awaits run as one join of two async blocks, and
     // `stash_both`'s two statements as jobs on threads.
     assert!(
@@ -194,7 +219,9 @@ fn finds_effects_hidden_in_callees() {
     // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
     // it is not compared, and still is.
     assert!(
-        !app.findings.iter().any(|f| f.function.ends_with("read_then_write")),
+        !app.findings
+            .iter()
+            .any(|f| f.function.ends_with("read_then_write")),
         "{:#?}",
         app.findings
     );

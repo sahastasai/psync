@@ -1538,6 +1538,62 @@ impl<'tcx> Analyzer<'tcx> {
         }
         branches.sort_by_key(|b| b.block);
         nodes.sort_by_key(|n| (n.line, n.block));
+        // `select!` and `join!`: an await whose code a macro of that name wrote. The calls the
+        // user wrote inside the macro's call either build its futures, and run before the await,
+        // or are handlers, and run only after it: no path from the start reaches them around it.
+        let mut selects: Vec<psync_check::pdg::PdgSelect> = Vec::new();
+        for (b, data) in blocks.iter_enumerated() {
+            if data.is_cleanup || suspends_to(b).is_none() {
+                continue;
+            }
+            let Some((name, call_site)) = awaiting_macro(data.terminator().source_info.span) else {
+                continue;
+            };
+            if selects
+                .iter()
+                .any(|x| x.line == line(call_site) && x.name == name)
+            {
+                continue;
+            }
+            // The await is its whole poll loop: a poll that is `Ready` at once never yields. Every
+            // block of this `.await` (its desugaring, inside this macro's call) is cut.
+            let this_await = |bb: mir::BasicBlock| {
+                let span = blocks[bb].terminator().source_info.span;
+                span.is_desugaring(rustc_span::DesugaringKind::Await)
+                    && awaiting_macro(span).is_some_and(|(_, c)| c == call_site)
+            };
+            let mut seen = vec![false; cfg.succ.len()];
+            let mut stack = vec![mir::START_BLOCK.as_usize()];
+            while let Some(n) = stack.pop() {
+                let bb = mir::BasicBlock::from_usize(n);
+                if n == b.as_usize() || this_await(bb) || std::mem::replace(&mut seen[n], true) {
+                    continue;
+                }
+                stack.extend(cfg.succ[n].iter().map(|(t, _)| *t));
+            }
+            let (mut futures, mut handlers) = (Vec::new(), Vec::new());
+            for n in nodes.iter().filter(|n| n.kind == "call") {
+                let span = blocks[mir::BasicBlock::from_usize(n.block)]
+                    .terminator()
+                    .source_info
+                    .span;
+                if span.from_expansion() || !call_site.contains(span) {
+                    continue;
+                }
+                if seen[n.block] {
+                    futures.push(n.block);
+                } else {
+                    handlers.push(n.block);
+                }
+            }
+            selects.push(psync_check::pdg::PdgSelect {
+                name,
+                line: line(call_site),
+                at: b.as_usize(),
+                futures,
+                handlers,
+            });
+        }
         // Loops: how often each body runs, what runs in it, and where it is left.
         let natural = psync_check::pdg::natural_loops(&cfg, mir::START_BLOCK.as_usize());
         let mut loops = Vec::new();
@@ -1613,6 +1669,7 @@ impl<'tcx> Analyzer<'tcx> {
             joins: Vec::new(),
             prefetches: Vec::new(),
             loops,
+            selects,
         }
     }
 
@@ -2496,4 +2553,24 @@ fn interior_kind<'tcx>(tcx: TyCtxt<'tcx>, mut ty: Ty<'tcx>) -> Option<String> {
             _ => return None,
         }
     }
+}
+
+/// The outermost `select!`-like macro (the names of `AWAITING_MACROS` in psync-graph's classify.rs) whose
+/// expansion wrote `span`, with the span of its call.
+fn awaiting_macro(mut span: Span) -> Option<(String, Span)> {
+    const NAMES: &[&str] = &["select", "select_biased", "join", "try_join"];
+    let mut found = None;
+    for _ in 0..64 {
+        let data = span.ctxt().outer_expn_data();
+        if data.is_root() {
+            break;
+        }
+        if let rustc_span::ExpnKind::Macro(rustc_span::MacroKind::Bang, name) = data.kind
+            && NAMES.contains(&name.as_str())
+        {
+            found = Some((name.to_string(), data.call_site));
+        }
+        span = data.call_site;
+    }
+    found
 }

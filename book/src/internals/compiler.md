@@ -494,10 +494,49 @@ The trip count itself is a run-time quantity: the length of the slice, or how of
 condition holds. The summary says what it depends on. The conditional critical path
 multiplies a loop body's cost by the trip count it measures.
 
-**Not yet.** `select!`-like structure in user
-code. psync generates no selects, and the graph shows one only as the branches of its
-`poll` results. Effects are written in terms of the body's own parameters. For a closure or
-async block, those are its captures.
+### `select!` and `join!` in your code
+
+psync generates no `select!`, but the code it reads often has one. Each such macro expands to the
+same shape: pin the futures, poll them all inside one `poll_fn`, await that, and run the winner's
+handler. In MIR, that is one await, and nothing more says which calls belonged to which side of
+it. The graph finds the macro again from the await's span, which records the macro that wrote it
+(`select`, `select_biased`, `join` or `try_join`, the names psync-graph also treats as
+[barriers](../reference/names.md)). It then sorts the calls you wrote inside the macro's call:
+
+- **futures**: calls that can run before the await, because some path from the start of the body
+  reaches them without passing it;
+- **handlers**: calls that every such path reaches only through the await.
+
+The driver fixture's `race::first_of` selects between two `fetch`es and keeps the winner:
+
+```rust,ignore
+select! {
+    x = fetch(a) => keep(&x),
+    y = fetch(b) => keep(&y),
+}
+```
+
+```text
+race::first_of::{closure#0}
+  select! b11 (line 364): futures b30, b2; handlers b15, b17; the first to finish wins, the others are dropped
+  b11  line 364  await
+  b15  line 365  call race::keep  [write file "winner.txt"]  uses b2, b30  if b12 (line 364, match on `Result` on b2, b30) = Ok
+  b30  line 365  call race::fetch  [read file (parameter 0)]
+  b2   line 366  call race::fetch  [read file (parameter 1)]
+  b17  line 366  call race::keep  [write file "winner.txt"]  uses b2, b30  if b12 (line 364, match on `Result` on b2, b30) = Err
+```
+
+The await is its whole poll loop, not just the block where it yields: a poll that is `Ready` the
+first time never yields, and the first version of this analysis, which cut only the yield,
+counted both handlers as futures. The loser of a `select!` is dropped where it stopped, which is
+why `cargo psync check` warns about cancellation ([Cancellation](../guide/exits.md#cancellation-timeouts-and-select)).
+For diagnosis, the time of a `select!` is its fastest future, and of a `join!` its slowest.
+
+The fixture's `select!` is a small one written like tokio's. The driver recognizes the macro by its
+name, so a macro called `select` that does something else would be misread.
+
+Effects in the graph are written in terms of the body's own parameters. For a closure or async
+block, those are its captures.
 
 ## What is proved, and what is assumed
 

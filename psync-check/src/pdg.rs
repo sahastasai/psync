@@ -281,6 +281,21 @@ pub struct PdgPrefetch {
     pub speculate: bool,
 }
 
+/// A `select!` or `join!` written in the body: futures polled together at one await. For
+/// `select!`, the first to finish wins and the others are dropped where they stopped.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PdgSelect {
+    /// The macro's name (`select`, `join`, ...) and the line it is called on.
+    pub name: String,
+    pub line: usize,
+    /// The block of the await that polls the futures.
+    pub at: usize,
+    /// Calls inside the macro that run before that await: they build the futures.
+    pub futures: Vec<usize>,
+    /// Calls inside the macro that run only after it: the arms' handlers.
+    pub handlers: Vec<usize>,
+}
+
 /// The dependence graph of one body (a function, closure or async block).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct FnPdg {
@@ -295,6 +310,9 @@ pub struct FnPdg {
     /// The loops of this body, outermost first.
     #[serde(default)]
     pub loops: Vec<PdgLoop>,
+    /// The `select!`s and `join!`s of this body.
+    #[serde(default)]
+    pub selects: Vec<PdgSelect>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -385,6 +403,28 @@ pub fn render(f: &FnPdg) -> String {
         out += &format!(
             "  loop b{} (line {}{inside}): runs {runs}: {body}{exits}\n",
             l.header, l.line
+        );
+    }
+    for x in &f.selects {
+        let what = if x.name.contains("select") {
+            "the first to finish wins, the others are dropped"
+        } else {
+            "all run to the end"
+        };
+        let list = |bs: &[usize]| {
+            if bs.is_empty() {
+                "none".to_string()
+            } else {
+                blocks(bs)
+            }
+        };
+        out += &format!(
+            "  {}! b{} (line {}): futures {}; handlers {}; {what}\n",
+            x.name,
+            x.at,
+            x.line,
+            list(&x.futures),
+            list(&x.handlers)
         );
     }
     for n in &f.nodes {
