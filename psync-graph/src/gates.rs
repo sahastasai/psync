@@ -1,4 +1,4 @@
-//! Runtime checks of computed file paths in straight-line code.
+//! Runtime checks of computed targets in straight-line code: file paths, HTTP URLs, Redis keys.
 //!
 //! `fs::write(&a, ..)` and `fs::read(&b)` conflict when the macro cannot tell `a` from `b`. When
 //! both paths can be evaluated at the start of the region (they are total and depend on nothing
@@ -6,10 +6,15 @@
 //! named different files, and each dependency that drops is kept at run time instead: the paths
 //! are compared at the start of the region, and when they overlap, the later chain waits for the
 //! earlier one to end before it starts ([`crate::__private`]'s `Gate`).
+//!
+//! The same holds for an HTTP request's URL (`request(Method::PUT, url)`), compared by path
+//! segments as files are, and for a Redis command's key (`redis::cmd("SET").arg(k)`), compared
+//! for equality. A URL or key whose type has no `Display` cannot be compared, and always counts
+//! as overlapping.
 
 use crate::access::{Set, mentions};
 use crate::classify::Node;
-use crate::effects::{Domain, Target, conflict};
+use crate::effects::{Domain, Effect, Target, conflict};
 use crate::loops::{substitute, total};
 use crate::schedule::{Plan, depends, plan};
 use proc_macro2::TokenStream;
@@ -25,12 +30,40 @@ pub(crate) struct Gate {
     pub cond: proc_macro2::Ident,
 }
 
+/// How two targets of one kind are compared at run time.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// File paths: overlap when one is the other or a directory containing it.
+    Path,
+    /// HTTP URLs: the same, on the path after the host, without query or fragment.
+    Url,
+    /// Redis keys: overlap when equal.
+    Key,
+}
+
+/// How an effect's target can be compared at run time, if it can.
+fn how(e: &Effect) -> Option<How> {
+    if e.domain == Domain::Fs {
+        Some(How::Path)
+    } else if matches!(e.target, Target::Any) {
+        // A POST or an unknown command: anything, whatever its argument.
+        None
+    } else if e.op.starts_with("HTTP ") {
+        Some(How::Url)
+    } else if e.op.starts_with("redis ") {
+        Some(How::Key)
+    } else {
+        None
+    }
+}
+
 /// The relaxed schedule, the gates that keep it sequentially consistent, and the statements that
 /// compute their conditions; `None` when there is nothing to gain or a gate cannot be placed.
 pub(crate) fn relax(
     nodes: &[Node],
     mutable: &Set,
     ids: &mut usize,
+    krate: &TokenStream,
 ) -> Option<(Plan, Vec<Gate>, Vec<Stmt>)> {
     // Every name the region binds, with repetitions.
     let mut bound: HashMap<String, usize> = HashMap::new();
@@ -71,12 +104,12 @@ pub(crate) fn relax(
                 .any(|n| bound.contains_key(n) || mutable.contains(n)))
         .then_some(expr)
     };
-    let keys: Vec<Vec<Option<Expr>>> = nodes
+    let keys: Vec<Vec<Option<(Expr, How)>>> = nodes
         .iter()
         .map(|n| {
             n.effects
                 .iter()
-                .map(|e| (e.domain == Domain::Fs).then(|| key(&e.source)).flatten())
+                .map(|e| Some((key(&e.source)?, how(e)?)))
                 .collect()
         })
         .collect();
@@ -92,14 +125,14 @@ pub(crate) fn relax(
             if matches!(e.target, Target::Literal(_)) {
                 continue;
             }
-            if let Some(k) = k {
+            if let Some((k, _)) = k {
                 e.target =
                     Target::Literal(format!("`{}` (compared at run time)", k.to_token_stream()));
             }
         }
     }
     // Each dependency that dropped must have been only through keyed effect pairs.
-    type Dropped = (usize, usize, Vec<(Expr, Expr)>);
+    type Dropped = (usize, usize, Vec<(Expr, Expr, How)>);
     let mut dropped: Vec<Dropped> = Vec::new();
     for j in 0..nodes.len() {
         for i in 0..j {
@@ -114,7 +147,12 @@ pub(crate) fn relax(
                     if conflict(a, b).is_none() {
                         continue;
                     }
-                    pairs.push((ka.clone()?, kb.clone()?));
+                    let ((ka, ha), (kb, hb)) = (ka.clone()?, kb.clone()?);
+                    // A path against a URL, say: nothing to compare them by.
+                    if ha != hb {
+                        return None;
+                    }
+                    pairs.push((ka, kb, ha));
                 }
             }
             dropped.push((i, j, pairs));
@@ -144,7 +182,7 @@ pub(crate) fn relax(
     }
     // A chain waits for one of its own level: an earlier level has ended before it starts, and a
     // later one would never start.
-    let mut conds: HashMap<(usize, usize), Vec<(Expr, Expr)>> = HashMap::new();
+    let mut conds: HashMap<(usize, usize), Vec<(Expr, Expr, How)>> = HashMap::new();
     for (i, j, pairs) in dropped {
         let (x, y) = (chain_of[i], chain_of[j]);
         if x == y || level_of[x] < level_of[y] {
@@ -158,18 +196,35 @@ pub(crate) fn relax(
     }
     let mut gates = Vec::new();
     let mut prelude: Vec<Stmt> = Vec::new();
+    let mut paths = false;
     let mut conds: Vec<_> = conds.into_iter().collect();
     conds.sort_by_key(|(k, _)| *k);
     for ((on, waits), pairs) in conds {
         *ids += 1;
         let cond = format_ident!("__psync_overlap{}", *ids);
-        let tests = pairs
-            .iter()
-            .map(|(a, b)| quote!(__psync_overlap(&(#a), &(#b))));
+        let text = |e: &Expr| {
+            quote!({
+                #[allow(unused_imports)]
+                use #krate::__private::{KeyText as _, NoKeyText as _};
+                (&#krate::__private::Key(&(#e))).text()
+            })
+        };
+        let tests = pairs.iter().map(|(a, b, h)| match h {
+            How::Path => quote!(__psync_overlap(&(#a), &(#b))),
+            How::Url => {
+                let (a, b) = (text(a), text(b));
+                quote!(#krate::__private::urls_overlap(#a, #b))
+            }
+            How::Key => {
+                let (a, b) = (text(a), text(b));
+                quote!(#krate::__private::keys_overlap(#a, #b))
+            }
+        });
+        paths |= pairs.iter().any(|(_, _, h)| *h == How::Path);
         prelude.push(syn::parse_quote!(let #cond: bool = false #(|| #tests)*;));
         gates.push(Gate { on, waits, cond });
     }
-    if gates.is_empty() {
+    if !paths {
         return Some((relaxed_plan, gates, prelude));
     }
     // Paths overlap when one is the other or a directory that contains it, after lexical

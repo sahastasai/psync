@@ -230,7 +230,14 @@ impl Rewriter<'_> {
         let (positions, nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
         // Computed paths the tokens cannot tell apart are compared at run time instead.
         let relaxed = (!self.scope.sync)
-            .then(|| crate::gates::relax(&nodes, &self.scope.mutable, &mut self.fresh))
+            .then(|| {
+                crate::gates::relax(
+                    &nodes,
+                    &self.scope.mutable,
+                    &mut self.fresh,
+                    &self.options.krate,
+                )
+            })
             .flatten();
         let (plan, gates, prelude) = match relaxed {
             Some((plan, gates, prelude)) => (plan, gates, prelude),

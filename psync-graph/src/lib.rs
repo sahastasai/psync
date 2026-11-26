@@ -573,8 +573,8 @@ pub fn explain(report: &Report) -> String {
         }
         if region.runtime_checks > 0 {
             out += &format!(
-                "    paths compared at run time: {} pair(s) of chains wait for each other if \
-                 their files overlap\n",
+                "    targets compared at run time: {} pair(s) of chains wait for each other if \
+                 their files, URLs or keys overlap\n",
                 region.runtime_checks
             );
         }
@@ -1217,6 +1217,48 @@ mod tests {
                 Ok(())
             }
         });
+    }
+
+    #[test]
+    fn urls_and_redis_keys_are_compared_at_run_time() {
+        let checks = |f: ItemFn| {
+            let r = report(Options::parse(quote!(speculate)).unwrap(), f);
+            (r.regions[0].runtime_checks, r.regions[0].changed)
+        };
+        // A GET of one computed URL and a PUT of another: concurrent, ordered if they overlap.
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(client: &Client, a: &str, b: &str) -> Result<(), E> {
+                    let r = client.request(Method::GET, a).send().await?;
+                    client.request(Method::PUT, b).send().await?;
+                    Ok(())
+                }
+            }),
+            (1, true)
+        );
+        // A POST may change anything: no URL makes it safe, so it stays in order.
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(client: &Client, a: &str, b: &str) -> Result<(), E> {
+                    let r = client.request(Method::GET, a).send().await?;
+                    client.request(Method::POST, b).send().await?;
+                    Ok(())
+                }
+            }),
+            (0, false)
+        );
+        // Redis: a GET and a SET of computed keys, each on a connection of its own (through one
+        // `&mut con`, the borrow already orders them).
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(pool: &Pool, a: &str, b: &str) -> Result<(), E> {
+                    let v: String = redis::cmd("GET").arg(a).query_async(&mut pool.get()).await?;
+                    redis::cmd("SET").arg(b).arg(1).query_async::<()>(&mut pool.get()).await?;
+                    Ok(())
+                }
+            }),
+            (1, true)
+        );
     }
 
     #[test]

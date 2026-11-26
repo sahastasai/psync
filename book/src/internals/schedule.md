@@ -199,13 +199,58 @@ statement), so the checker does not report the file effects the gate compares as
 `Gate` is an atomic flag and one waker. Every chain of a join is polled by one task, so that waker
 is the join's. It is `Sync`, so the function's future stays `Send`.
 
+### URLs and Redis keys
+
+Two other targets are compared the same way: an HTTP request's URL
+(`client.request(Method::PUT, url)`, see [HTTP](../safety/effects.md)) and a Redis command's key
+(`redis::cmd("SET").arg(key)`). Each kind has its own test, and a pair of different kinds (a path
+against a URL) is never relaxed:
+
+| Target | Overlap when | Function |
+|---|---|---|
+| file path | one is the other or a directory containing it | `__psync_overlap` (in the prelude) |
+| URL | the same, on the path after the host, without `?query` or `#fragment` | `__private::urls_overlap` |
+| Redis key | equal | `__private::keys_overlap` |
+
+A file path always has `AsRef<Path>`, because `fs` asks for it. A URL or a key can be any type
+the client accepts, and some (a byte string, a type of your own) have no text. The generated code
+asks for the text without requiring it:
+
+```rust,ignore
+let __psync_overlap1: bool = false
+    || ::psync::__private::keys_overlap(
+        { use ::psync::__private::{KeyText as _, NoKeyText as _}; (&::psync::__private::Key(&(a))).text() },
+        { use ::psync::__private::{KeyText as _, NoKeyText as _}; (&::psync::__private::Key(&(b))).text() },
+    );
+```
+
+`KeyText` is implemented for `Key<T>` when `T: Display`, and `NoKeyText` for `&Key<T>` for every
+`T`. Method lookup tries the receiver `&Key<T>` (which `KeyText::text(&self)` takes) before
+`&&Key<T>` (which `NoKeyText::text(&self)` takes), so a key with `Display` gives `Some(text)`, and
+any other gives `None`, which overlaps everything: the statements stay in order. The trick is
+known as *autoref specialization*. It decides on the concrete type at the call, so inside a generic
+function whose `T` has no `Display` bound it picks `None`.
+
+A POST, and a Redis command psync does not know, have no target at all (they may change
+anything), so they are never relaxed. Two commands through one `&mut con` are ordered by the
+borrow, whatever their keys. Only one connection per command (`&mut pool.get()`) leaves the keys
+to decide. Test `redis_keys_are_compared_at_run_time` in `tests/graph.rs` runs a GET and a SET
+through a stand-in client: with two keys they overlap, and with one key the SET waits and the GET
+still returns the old value.
+
 Limits:
-- only file paths, and only asynchronous code. Phase II's threads would need a different gate;
+- only asynchronous code. Phase II's threads would need a different gate. Prefetched loops
+  compare only file paths per item;
+- a URL is compared as text: two spellings of one resource (`/users/1` and `/users/01`, or two
+  hosts behind one service) count as different, the same assumption psync makes for two
+  literals;
 - symbolic links, hard links and case-folding file systems can make two different paths one file,
   the same assumption psync makes for two different literals;
 - the region's certificate describes the relaxed plan, in which each qualifying path is its own
   place, so it holds only together with the gate;
-- `cargo psync check` does not see the gate in MIR and may report the pair as a conflict.
+- `cargo psync check` knows the gate from `gated_by`, but exempts only the pair's direct `fs`
+  calls. For a gated URL or key pair it still reports what MIR shows of the client (a conflict on
+  the network), a false alarm.
 
 `tests/targets.rs` runs a read of `src` and a write of `dst`. With two files they overlap. With
 one file, written as `dir/./a` and `dir/a`, the write waits. Without the gate, the read returns the
@@ -231,6 +276,9 @@ new contents.
 2. Change `b2` to `io(T, a2 + 1)`. What changes, and how long does it take now?
 3. In the `key` / `resp` / `cache.insert` example, `key` has two successors. Which condition lets
    it fuse anyway, and why would that fail if `key` were `let key = store.next_id().await;`?
+4. A function reads `redis::cmd("GET").arg(&a)` and then writes `redis::cmd("SET").arg(&b)`,
+   where `a: &[u8]` and `b: &[u8]`, each on its own connection. Does it get a gate? What does the
+   gate do when the function runs with two different keys?
 
 <details>
 <summary>Answers</summary>
@@ -247,5 +295,10 @@ new contents.
    waits for `resp` anyway. With `next_id().await`, `key` awaits, so only the single-successor
    case could apply, and it has two. `key` ends its chain, `resp` gets level 1, and `insert`,
    whose predecessors are now in two chains, level 2.
+4. Yes: `&a` and `&b` are total, and neither is bound in the region or `mut`, so the two
+   commands are planned as concurrent with a gate between them. But `[u8]` has no `Display`, so
+   `(&Key(&(&a))).text()` finds `NoKeyText` and gives `None`, and `keys_overlap` returns true:
+   the SET always waits for the GET. The function behaves as written and gains nothing. Keys
+   built with `format!` or held as `String` have text and are compared.
 
 </details>

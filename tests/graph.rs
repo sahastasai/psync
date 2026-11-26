@@ -1051,3 +1051,77 @@ fn book_bounded_join_refills_slots() {
     // pass, so here, where a poll is a unit of time, the last item ends one poll early.)
     assert_eq!(polls, 3 * T as usize);
 }
+
+// Redis keys compared at run time: a GET and a SET of computed keys overlap when the keys differ,
+// and run in order when they are one key. The stand-in `redis::cmd` reads at the end of its wait
+// and writes at the start, so a SET overlapping a GET of its key would change what the GET returns.
+mod redis {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    pub type Store = RefCell<HashMap<String, String>>;
+
+    pub struct Cmd {
+        name: &'static str,
+        args: Vec<String>,
+    }
+
+    pub fn cmd(name: &'static str) -> Cmd {
+        Cmd {
+            name,
+            args: Vec::new(),
+        }
+    }
+
+    impl Cmd {
+        pub fn arg(mut self, a: impl std::fmt::Display) -> Self {
+            self.args.push(a.to_string());
+            self
+        }
+
+        pub async fn query_async(self, store: &Store) -> Result<String, ()> {
+            if self.name == "SET" {
+                store
+                    .borrow_mut()
+                    .insert(self.args[0].clone(), self.args[1].clone());
+                super::io(super::T, ()).await;
+                return Ok(String::new());
+            }
+            super::io(super::T, ()).await;
+            Ok(store
+                .borrow()
+                .get(&self.args[0])
+                .cloned()
+                .unwrap_or_default())
+        }
+    }
+}
+
+#[graph(speculate)]
+async fn get_then_set(store: &redis::Store, a: &str, b: &str) -> Result<String, ()> {
+    let old = redis::cmd("GET").arg(a).query_async(store).await?;
+    redis::cmd("SET")
+        .arg(b)
+        .arg("new")
+        .query_async(store)
+        .await?;
+    Ok(old)
+}
+
+#[test]
+fn redis_keys_are_compared_at_run_time() {
+    let go = |a: &'static str, b: &'static str| {
+        run(async move {
+            let store: redis::Store = Default::default();
+            store.borrow_mut().insert("k1".into(), "old".into());
+            store.borrow_mut().insert("k2".into(), "old".into());
+            get_then_set(&store, a, b).await
+        })
+    };
+    // Two keys: the commands overlap, and the GET still sees the old value of its own key.
+    let (old, _, peak) = go("k1", "k2");
+    assert_eq!((old.as_deref(), peak), (Ok("old"), 2));
+    // One key: the SET waits for the GET, as written.
+    let (old, _, peak) = go("k1", "k1");
+    assert_eq!((old.as_deref(), peak), (Ok("old"), 1));
+}

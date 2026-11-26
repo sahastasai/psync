@@ -235,8 +235,8 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
 3. They overlap, behind a *runtime* check. Neither has a constant target, so either may be any
    file, and one of them writes. psync compares the two paths when the function runs: the
    concurrent schedule if they differ, the sequential one if they are the same file. The report
-   says `level 0: n0 || n1` and `paths compared at run time: 1 pair(s) of chains wait for each
-   other if their files overlap` ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
+   says `level 0: n0 || n1` and `targets compared at run time: 1 pair(s) of chains wait for each
+   other if their files, URLs or keys overlap` ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
 4. Domain `Process`, access `Write`, no target. It conflicts with every other effect except a read
    of the environment, because the child can do anything to files, the network or services.
    (Recognizing `ls` as read-only is item 7 of the roadmap.)

@@ -1290,14 +1290,16 @@ impl Finder<'_> {
             return;
         }
         // A Redis command named by a literal decides: `redis::cmd("HGET").arg(k)` reads `k`.
-        if let Some((kind, ordered, what, target)) = self.redis_of_chain(e, &calls) {
+        if let Some((kind, ordered, what, target, key)) = self.redis_of_chain(e, &calls) {
             self.push(Domain::Service(None), kind, target, what, ordered);
+            self.sourced(key);
             return;
         }
         // An HTTP method decides by RFC 9110, not the names around it:
         // `client.request(Method::GET, url).send()` reads, although `send` is an ordered verb.
-        if let Some((kind, what, target)) = http_of_chain(&calls) {
+        if let Some((kind, what, target, url)) = http_of_chain(&calls) {
             self.push(Domain::Service(receiver_path(e)), kind, target, what, false);
+            self.sourced(url);
             return;
         }
         // SQL decides by its statement, not by the method's name: `query("DELETE ..")` writes.
@@ -1591,7 +1593,11 @@ pub(crate) fn http_kind(method: &str) -> Kind {
 /// The HTTP method a chain names, if any, with the URL it goes to: `request(Method::PUT, url)`
 /// (`reqwest`, `http`, `hyper`, any path ending in `Method::X`), or a builder's
 /// `.method(Method::PUT)` / `.method("PUT")` with the URL from `.uri(..)` or `.url(..)`.
-fn http_of_chain(calls: &[&syn::ExprMethodCall]) -> Option<(Kind, String, Target)> {
+/// The last element is the URL's expression, when the target was taken from it (a gate may
+/// compare it at run time).
+fn http_of_chain<'a>(
+    calls: &[&'a syn::ExprMethodCall],
+) -> Option<(Kind, String, Target, Option<&'a Expr>)> {
     let method = |e: &Expr| match e {
         Expr::Path(p)
             if p.path.segments.len() >= 2
@@ -1626,23 +1632,26 @@ fn http_of_chain(calls: &[&syn::ExprMethodCall]) -> Option<(Kind, String, Target
         let verb = verb.to_ascii_uppercase();
         // GET, HEAD, OPTIONS and TRACE read their URL; PUT, DELETE and PATCH change it. A POST
         // (or a method psync does not know) does whatever the server does with it: anything.
-        let target = match verb.as_str() {
-            "GET" | "HEAD" | "OPTIONS" | "TRACE" | "PUT" | "DELETE" | "PATCH" => target_of(url),
-            _ => Target::Any,
+        let (target, url) = match verb.as_str() {
+            "GET" | "HEAD" | "OPTIONS" | "TRACE" | "PUT" | "DELETE" | "PATCH" => {
+                (target_of(url), url)
+            }
+            _ => (Target::Any, None),
         };
-        return Some((http_kind(&verb), format!("HTTP {verb}"), target));
+        return Some((http_kind(&verb), format!("HTTP {verb}"), target, url));
     }
     None
 }
 
 impl Finder<'_> {
     /// `redis::cmd("HGET").arg(key)..`: the command's kind, whether its order is visible, and the
-    /// first `.arg(..)` as the target. An unknown command may do anything, so it writes.
-    fn redis_of_chain(
+    /// first `.arg(..)` as the target, with its expression. An unknown command may do anything,
+    /// so it writes.
+    fn redis_of_chain<'a>(
         &self,
         root: &Expr,
-        calls: &[&syn::ExprMethodCall],
-    ) -> Option<(Kind, bool, String, Target)> {
+        calls: &[&'a syn::ExprMethodCall],
+    ) -> Option<(Kind, bool, String, Target, Option<&'a Expr>)> {
         let Expr::Call(c) = root else { return None };
         let Expr::Path(p) = &*c.func else { return None };
         let segs: Vec<String> = p
@@ -1665,20 +1674,25 @@ impl Finder<'_> {
                     false,
                     "redis::cmd: command not known".into(),
                     Target::Any,
+                    None,
                 ));
             }
         };
         let name = command.to_ascii_lowercase();
         let (kind, ordered) = self.config.verb(&name).unwrap_or((Kind::Write, false));
         // `.arg(k)` in program order: the outermost call is first in `calls`.
-        let target = target_of(
-            calls
-                .iter()
-                .rev()
-                .find(|m| m.method == "arg")
-                .and_then(|m| m.args.first()),
-        );
-        Some((kind, ordered, format!("redis {command}"), target))
+        let key = calls
+            .iter()
+            .rev()
+            .find(|m| m.method == "arg")
+            .and_then(|m| m.args.first());
+        Some((
+            kind,
+            ordered,
+            format!("redis {command}"),
+            target_of(key),
+            key,
+        ))
     }
 }
 

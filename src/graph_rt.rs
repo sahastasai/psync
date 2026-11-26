@@ -382,3 +382,93 @@ impl Gate {
         .await
     }
 }
+
+/// A gate's view of an HTTP URL or Redis key: its text, when its type has `Display`.
+///
+/// `(&Key(&x)).text()` finds [`KeyText`] when `x: Display` and the fallback [`NoKeyText`]
+/// otherwise (method lookup tries `&Key` before `&&Key`), so the generated code compiles for any
+/// type, and a key without text counts as overlapping everything.
+pub struct Key<'a, T: ?Sized>(pub &'a T);
+
+pub trait KeyText {
+    fn text(&self) -> Option<alloc::string::String>;
+}
+
+impl<T: core::fmt::Display + ?Sized> KeyText for Key<'_, T> {
+    fn text(&self) -> Option<alloc::string::String> {
+        use alloc::string::ToString;
+        Some(self.0.to_string())
+    }
+}
+
+pub trait NoKeyText {
+    fn text(&self) -> Option<alloc::string::String>;
+}
+
+impl<T: ?Sized> NoKeyText for &Key<'_, T> {
+    fn text(&self) -> Option<alloc::string::String> {
+        None
+    }
+}
+
+/// Whether two URLs may name the same resource: their paths (after the scheme and host, without
+/// query or fragment) are equal or one contains the other, segment by segment, as files are
+/// compared. A URL without text overlaps everything.
+pub fn urls_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::String>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return true;
+    };
+    fn path(url: &str) -> &str {
+        let url = url.split(['?', '#']).next().unwrap_or("");
+        let url = match url.find("://") {
+            Some(i) => {
+                let rest = &url[i + 3..];
+                rest.find('/').map_or("", |j| &rest[j..])
+            }
+            None => url,
+        };
+        url.trim_end_matches('/')
+    }
+    let (a, b) = (path(&a), path(&b));
+    let within = |long: &str, short: &str| {
+        long.strip_prefix(short)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    within(a, b) || within(b, a)
+}
+
+/// Whether two Redis keys are one key. A key without text overlaps everything.
+pub fn keys_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::String>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    use alloc::string::ToString;
+
+    #[test]
+    fn urls_overlap_by_path_segments() {
+        let o = |a: &str, b: &str| urls_overlap(Some(a.to_string()), Some(b.to_string()));
+        assert!(o("https://h/users/1", "/users/1/"));
+        assert!(o("https://h/users", "https://other/users/1?x=2"));
+        assert!(o("https://h", "https://h/anything"));
+        assert!(!o("https://h/users/1", "https://h/users/10"));
+        assert!(!o("/users/1", "/posts/1"));
+        assert!(urls_overlap(None, Some("/a".to_string())));
+    }
+
+    #[test]
+    fn keys_without_display_overlap_everything() {
+        struct Opaque;
+        let shown = (&Key(&"k:1")).text();
+        let hidden = (&Key(&Opaque)).text();
+        assert_eq!(shown.as_deref(), Some("k:1"));
+        assert_eq!(hidden, None);
+        assert!(!keys_overlap(shown.clone(), Some("k:2".to_string())));
+        assert!(keys_overlap(shown, hidden));
+    }
+}
