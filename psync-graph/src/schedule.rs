@@ -511,9 +511,16 @@ pub(crate) fn emit(
             } else {
                 // Gated: wait for an earlier chain whose files turned out to overlap this one's,
                 // and let later chains waiting for this one go when it ends.
+                // `gated_by::<ORDER>()` names the chain waited on (by its first statement) for
+                // `cargo psync check`, which then knows the pair's file paths are compared.
                 let waits = gates.iter().filter(|g| g.waits == c).map(|g| {
                     let (gate, cond) = (gate_of(g.on), &g.cond);
-                    quote!(if #cond { #gate.wait().await; })
+                    let on =
+                        proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
+                    quote! {
+                        #krate::__private::gated_by::<#on>();
+                        if #cond { #gate.wait().await; }
+                    }
                 });
                 let opens = gates.iter().any(|g| g.on == c).then(|| {
                     let gate = gate_of(c);

@@ -43,6 +43,11 @@ impl<F: Future + Unpin> MaybeDone<F> {
     }
 }
 
+/// In a chain that waits, at run time, for the chain whose first statement is `ON` when their
+/// file paths turn out to overlap (a gate). It does nothing; `cargo psync check` reads `ON`.
+#[inline(always)]
+pub fn gated_by<const ON: usize>() {}
+
 /// A synchronous chain's job, tagged for `cargo psync check` as [`maybe_done_at`] tags a future.
 /// It returns the closure unchanged.
 #[inline(always)]
