@@ -41,6 +41,8 @@ P4 late start                                    176.0 ms    70.4 ms    70.3 ms 
 geometric mean speedup over 16 examples: 3.79x
 ```
 
+{{#include ../figures/graph-suite.svg}}
+
 `predicted` is the rewrite's time as psync predicts it from a third, profiled run of the
 original, before the rewrite runs ([Predicting the speedup](../guide/predicting.md)).
 

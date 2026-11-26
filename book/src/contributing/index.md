@@ -116,3 +116,24 @@ recipes for the most common changes:
 - [Adding an effect rule](./effect-rule.md): teach the macro or the driver what a call does.
 - [Adding a check](./check.md): a new warning in `cargo psync check`.
 - [Adding a test](./tests.md): which suite, and how.
+
+## Writing for the book
+
+- **Reports** you show after a Rust example (a `text` block starting with `region`, or with the
+  `psync::graph` header) are checked against what psync prints, by
+  `scripts/check-book-examples.py`. Paste real output.
+- **Quizzes** are plain fenced blocks, turned into widgets by `book/theme/quiz.js`. No
+  preprocessor is needed, and the block reads well as text:
+
+  ````text
+  ```quiz
+  ? The question. `code` works.
+  + A right answer (several `+` make it "pick all that apply").
+  - A wrong answer.
+  > Why, shown after the reader answers.
+  ```
+  ````
+
+- **Benchmark figures** are SVG drawn by `scripts/figures.py` into `book/src/figures/` and
+  included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
+  name of the chapter that measured them: change both together, then run the script.

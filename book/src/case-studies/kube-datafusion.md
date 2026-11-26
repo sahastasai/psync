@@ -86,6 +86,8 @@ There were 2,770 measured client runs.
 | 32 clients: kube-rs fleet throughput | 1.03× (467 requests answered 429, all retried, no failures) |
 | 32 clients: DataFusion catalog refresh | **0.76×** per client, 0.54× throughput |
 
+{{#include ../figures/under-load.svg}}
+
 The 0.76× regression has a clear cause. DataFusion's catalog refresh nests two prefetched loops,
 16 × 8, so each psync client could hold up to 128 requests in flight. 32 clients offered about
 3,600 concurrent requests (about 113 each) to one storage node behind one TLS terminator, and overloaded it. psync

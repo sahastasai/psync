@@ -1,0 +1,16 @@
+<figure class="psync-figure psync-chart">
+<svg viewBox="0 0 640 174" role="img" aria-label="Phase II: speculated download, by latency" style="max-width:640px;width:100%;font-size:12px">
+<text x="0" y="16" fill="currentColor" font-weight="600" font-size="14">Phase II: speculated download, by latency</text>
+<g><title>0 ms: 1.84×</title><rect x="0" y="34" width="640" height="22" fill="transparent"/><text x="242" y="49" fill="currentColor" text-anchor="end" opacity="0.85">0 ms</text><path d="M250.0,38 H448.4 Q452.4,38 452.4,42 V48 Q452.4,52 448.4,52 H250.0 Z" fill="var(--psync-series-1)"/><text x="457.4" y="49" fill="currentColor">1.84×</text></g>
+<g><title>20 ms: 2.05×</title><rect x="0" y="56" width="640" height="22" fill="transparent"/><text x="242" y="71" fill="currentColor" text-anchor="end" opacity="0.85">20 ms</text><path d="M250.0,60 H471.5 Q475.5,60 475.5,64 V70 Q475.5,74 471.5,74 H250.0 Z" fill="var(--psync-series-1)"/><text x="480.5" y="71" fill="currentColor">2.05×</text></g>
+<g><title>100 ms: 2.66×</title><rect x="0" y="78" width="640" height="22" fill="transparent"/><text x="242" y="93" fill="currentColor" text-anchor="end" opacity="0.85">100 ms</text><path d="M250.0,82 H538.6 Q542.6,82 542.6,86 V92 Q542.6,96 538.6,96 H250.0 Z" fill="var(--psync-series-1)"/><text x="547.6" y="93" fill="currentColor">2.66×</text></g>
+<g><title>100 ms, 20 MB/s: 1.92×</title><rect x="0" y="100" width="640" height="22" fill="transparent"/><text x="242" y="115" fill="currentColor" text-anchor="end" opacity="0.85">100 ms, 20 MB/s</text><path d="M250.0,104 H457.2 Q461.2,104 461.2,108 V114 Q461.2,118 457.2,118 H250.0 Z" fill="var(--psync-series-1)"/><text x="466.2" y="115" fill="currentColor">1.92×</text></g>
+<g><title>100 ms, 5 MB/s: 1.79×</title><rect x="0" y="122" width="640" height="22" fill="transparent"/><text x="242" y="137" fill="currentColor" text-anchor="end" opacity="0.85">100 ms, 5 MB/s</text><path d="M250.0,126 H442.9 Q446.9,126 446.9,130 V136 Q446.9,140 442.9,140 H250.0 Z" fill="var(--psync-series-1)"/><text x="451.9" y="137" fill="currentColor">1.79×</text></g>
+<line x1="250.0" y1="34" x2="250.0" y2="148" stroke="currentColor" opacity="0.4"/>
+<text x="250.0" y="162" fill="currentColor" opacity="0.6" text-anchor="middle">0×</text>
+<text x="360.0" y="162" fill="currentColor" opacity="0.6" text-anchor="middle">1×</text>
+<text x="470.0" y="162" fill="currentColor" opacity="0.6" text-anchor="middle">2×</text>
+<text x="580.0" y="162" fill="currentColor" opacity="0.6" text-anchor="middle">3×</text>
+<line x1="360.0" y1="34" x2="360.0" y2="148" stroke="currentColor" stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>
+</svg>
+<figcaption>Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href="../phase2/audit.html">The audit</a>.</figcaption></figure>

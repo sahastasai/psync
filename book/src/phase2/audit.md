@@ -164,6 +164,8 @@ shared machine (load average about 40):
 | 100 ms | 20 MB/s | 1385 ms | 1385 ms | 720 ms | 720 ms | 1.00× | **1.92×** | **1.92×** |
 | 100 ms | 5 MB/s | 4537 ms | 4558 ms | 2540 ms | 2521 ms | 1.00× | **1.79×** | **1.80×** |
 
+{{#include ../figures/phase2-spec.svg}}
+
 `spec` and `hinted` build the same schedule, and their times agree. The 0 ms row is within the
 noise of the machine: an earlier run of the same binaries measured 57 ms for `seq`.
 

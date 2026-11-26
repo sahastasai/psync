@@ -259,6 +259,41 @@ all three pages are equal
 
 Same pages, half the time, and the third version is the code you started with.
 
+## Quiz
+
+```quiz
+? You call `profile_page(&api, 7)` and drop the result without awaiting it. How many requests reach the server?
++ None
+- One, `api.user`
+- All four, concurrently
+> Calling an `async fn` only builds a future. Nothing runs until something polls it.
+
+? A future's `poll` returns `Poll::Pending`. What has it promised?
+- To be ready on the next poll
++ To make sure its waker is called when polling it again is worth it
+- To block the thread until it is ready
+> `Pending` hands the job back to the executor. The future (or what it waits on) keeps the waker and calls it when there is progress to make; `block_on` parks until then.
+
+? Which statements of `profile_page` share a chain?
++ `user` and `avatar`
+- `user` and `posts`
+- `posts` and `friends`
+- All four
+> `avatar` reads `user.avatar_url`. Nothing else reads anything an earlier statement wrote.
+
+? Both `api.user` and `api.posts` fail. The posts error arrives first. Which error does the by-hand version return?
++ The user error
+- The posts error
+- Whichever arrived first, so it varies
+> Errors are re-raised in source order, so the result does not depend on timing and matches the sequential version.
+
+? Why can the chains borrow `api` without `Arc` or `'static`?
+- psync clones `api` into each chain
++ The chains are polled inside the function's own future, on the same task, so the borrow outlives them
+- `Api` is `Copy`
+> Nothing is spawned. The join is an ordinary future that lives in the function's frame, so normal borrowing works. This is why psync runs on any executor.
+```
+
 ## Exercises
 
 1. Change `friends` to `api.friends(user.id)`, after giving `User` an `id` field. Draw the new
