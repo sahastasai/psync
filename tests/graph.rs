@@ -1,5 +1,12 @@
 //! `#[psync::graph]` keeps results and errors identical while overlapping independent waits.
 //! Simulated I/O is pending for a number of executor polls; elapsed time is counted in polls.
+// The functions below are inputs for the macro, written the way the code it rewrites is written:
+// arithmetic it must keep, a vector built by pushes, a lock guard held across an await.
+#![allow(
+    clippy::identity_op,
+    clippy::vec_init_then_push,
+    clippy::await_holding_refcell_ref
+)]
 use psync::{Executor, graph};
 use std::{
     cell::{Cell, RefCell},

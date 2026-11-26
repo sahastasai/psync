@@ -88,7 +88,8 @@ async fn sum_row(i: u64) -> u64 {
     sub
 }
 
-const EXPECTED: u64 = 4 * (0 + 1 + 2 + 3) + 10 * 4 * (0 + 1 + 2 + 3);
+// Four items each of 1 + 2 + 3 (the first is 0), counted once and then ten times.
+const EXPECTED: u64 = 4 * (1 + 2 + 3) + 10 * 4 * (1 + 2 + 3);
 
 // One test, because the budget is process-wide and tests run in parallel.
 #[test]

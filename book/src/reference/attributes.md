@@ -18,11 +18,12 @@ works when `psync::graph` is imported.
 | `strict` | off | unclassified awaited calls are writes to an unknown resource: they conflict with every effect and never run speculatively |
 | `calls = read` / `write` / `write_independent` / `independent` | none | a mark for the whole function: unclassified calls read (even with `strict`) or write; the `independent` forms also make every statement `#[psync::independent]` ([Marking a whole function](../safety/effects.md#marking-a-whole-function)) |
 | `speculate` | off | writes may run before earlier exits everywhere in the function |
+| `path_text` | off | compare files by path text, as before 2026-11-26, instead of by identity (device and inode, resolved symlinks); literal paths that differ are then never gated ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)). `owned_files` names the default explicitly |
 | `yield_every = N` | off | insert `psync::yield_now().await` at the start of every loop body in async code, every `N` iterations ([Yield injection](../guide/executor.md#yield-injection)) |
 | `effects(read(a, ..), write(b, ..), ordered(c, ..))` | none | extra verbs (whole names or first `_`-separated words) for the [effect analysis](../safety/effects.md) |
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
-error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, `calls = ..`, `yield_every = N`, `profile` or `crate = path` ``.
+error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path` ``.
 
 ## Hints
 

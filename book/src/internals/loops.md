@@ -48,7 +48,7 @@ says nothing about work done after the loop should have ended.
   [Exposing hidden awaits](./hoisting.md)).
 - `if c { <awaited work>; rest }` becomes a guard binding, `hoist_guard`.
 - `if c { ..; continue }` with a pure `c`, followed by awaited work, becomes an inverted guard,
-  `invert_guard`: `let g = if !(c) { Some(<work>) } else { None };`. The rest of the body then
+  `invert_guard`: `let g = if c { None } else { Some(<work>) };`. The rest of the body then
   unpacks `g` with `let Some(..) = g else { unreachable!(..) }` after the original guard. When the
   guard did not exit, its condition was false, so `g` is `Some`.
 
@@ -123,7 +123,9 @@ repeated separators, so `dir/./a` and `dir/a` are one file. Two paths overlap wh
 other or a directory containing it: an item that writes `out/a` and one that removes `out` are
 ordered. (The first version compared paths for equality, and missed that.) Symlinks, hard links, case-folding
 file systems and a relative path against an absolute one can still make two different strings
-name one file. That is the same assumption psync makes for two different literals.
+name one file under `path_text`. By default items are compared by
+[file identity](./schedule.md#owned-files-files-not-spellings) (`ItemTarget::file`), which sees
+through symlinks and hard links.
 
 A path is evaluated ahead only when that is harmless:
 - it is **total**: names, fields, references, `format!`, `join`, `with_extension`, `to_path_buf`

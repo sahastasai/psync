@@ -158,7 +158,7 @@ for split in splits {
   loop `for split in splits`: prefetch [__psync_g2 = search()], 16 at a time
 ```
 
-psync inverts the guard: the prefix is `if !(split == 0) { Some(search) } else { None }`. So no
+psync inverts the guard: the prefix is `if split == 0 { None } else { Some(search) }`. So no
 search runs for an item that the guard skips. The `continue` is still performed in place.
 
 ## Fission: loop-carried state first

@@ -228,17 +228,27 @@ impl Rewriter<'_> {
             return region.into_iter().map(|(_, n)| n.stmt).collect();
         }
         let (positions, nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
+        // What must stay ordered: under `owned_files`, any two file effects (one file may have
+        // two spellings); otherwise, what the tokens show.
+        let strict = match self.options.owned_files {
+            true => crate::gates::widen_files(&nodes),
+            false => nodes.clone(),
+        };
         // Computed targets the tokens cannot tell apart are compared at run time instead, in
         // asynchronous code (a `Gate`) and in synchronous code (a `SyncGate`, which blocks).
         let relaxed = crate::gates::relax(
             &nodes,
+            &strict,
             &self.scope.mutable,
             &mut self.fresh,
-            &self.options.krate,
+            &crate::gates::Compare {
+                krate: &self.options.krate,
+                owned_files: self.options.owned_files,
+            },
         );
         let (plan, gates, prelude) = match relaxed {
             Some((plan, gates, prelude)) => (plan, gates, prelude),
-            None => (plan(&nodes), Vec::new(), Vec::new()),
+            None => (plan(&strict), Vec::new(), Vec::new()),
         };
         let mut report = plan.report.clone();
         report.runtime_checks = gates.len();

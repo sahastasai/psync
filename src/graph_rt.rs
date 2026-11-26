@@ -315,6 +315,8 @@ pub fn profile_end(start: Option<u64>, line: u32) {
     }
 }
 #[cfg(feature = "std")]
+pub use crate::files::{FileId, files_overlap};
+#[cfg(feature = "std")]
 pub use crate::par::par_run;
 
 /// [`Gate`] for synchronous code: a job on a thread blocks until the earlier job it waits for has
@@ -502,6 +504,51 @@ pub fn keys_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::S
     }
 }
 
+/// A target of one item of a prefetched loop, for the check that items touch different ones.
+#[cfg(feature = "std")]
+pub enum ItemTarget {
+    /// A file path, normalized as [`Gate`]'s are.
+    Path(std::path::PathBuf),
+    /// A file by identity (`owned_files`): inode and resolved path.
+    File(FileId),
+    /// An HTTP URL's text, if it has one.
+    Url(Option<alloc::string::String>),
+    /// A Redis key's text, if it has one.
+    Key(Option<alloc::string::String>),
+}
+
+#[cfg(feature = "std")]
+impl ItemTarget {
+    pub fn path(p: &dyn AsRef<std::path::Path>) -> Self {
+        ItemTarget::Path(
+            p.as_ref()
+                .components()
+                .filter(|c| !matches!(c, std::path::Component::CurDir))
+                .collect(),
+        )
+    }
+
+    /// A file by identity, resolved now (`owned_files`).
+    pub fn file(p: &dyn AsRef<std::path::Path>) -> Self {
+        ItemTarget::File(FileId::of(p))
+    }
+
+    /// Whether two targets may be one. A path contains the paths under it; a URL, those under
+    /// its path. A file and a service never alias; a URL and a key are compared conservatively.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        use ItemTarget::*;
+        match (self, other) {
+            (Path(a), Path(b)) => a.starts_with(b) || b.starts_with(a),
+            (File(a), File(b)) => a.overlaps(b),
+            (Path(_) | File(_), Path(_) | File(_)) => true,
+            (Url(a), Url(b)) => urls_overlap(a.clone(), b.clone()),
+            (Key(a), Key(b)) => keys_overlap(a.clone(), b.clone()),
+            (Path(_) | File(_), _) | (_, Path(_) | File(_)) => false,
+            _ => true,
+        }
+    }
+}
+
 #[cfg(test)]
 mod key_tests {
     use super::*;
@@ -540,47 +587,13 @@ mod key_tests {
     #[test]
     fn keys_without_display_overlap_everything() {
         struct Opaque;
+        // Written as the macro writes it: the borrow picks `KeyText` over `NoKeyText`.
+        #[allow(clippy::needless_borrow)]
         let shown = (&Key(&"k:1")).text();
         let hidden = (&Key(&Opaque)).text();
         assert_eq!(shown.as_deref(), Some("k:1"));
         assert_eq!(hidden, None);
         assert!(!keys_overlap(shown.clone(), Some("k:2".to_string())));
         assert!(keys_overlap(shown, hidden));
-    }
-}
-
-/// A target of one item of a prefetched loop, for the check that items touch different ones.
-#[cfg(feature = "std")]
-pub enum ItemTarget {
-    /// A file path, normalized as [`Gate`]'s are.
-    Path(std::path::PathBuf),
-    /// An HTTP URL's text, if it has one.
-    Url(Option<alloc::string::String>),
-    /// A Redis key's text, if it has one.
-    Key(Option<alloc::string::String>),
-}
-
-#[cfg(feature = "std")]
-impl ItemTarget {
-    pub fn path(p: &dyn AsRef<std::path::Path>) -> Self {
-        ItemTarget::Path(
-            p.as_ref()
-                .components()
-                .filter(|c| !matches!(c, std::path::Component::CurDir))
-                .collect(),
-        )
-    }
-
-    /// Whether two targets may be one. A path contains the paths under it; a URL, those under
-    /// its path. A file and a service never alias; a URL and a key are compared conservatively.
-    pub fn overlaps(&self, other: &Self) -> bool {
-        use ItemTarget::*;
-        match (self, other) {
-            (Path(a), Path(b)) => a.starts_with(b) || b.starts_with(a),
-            (Url(a), Url(b)) => urls_overlap(a.clone(), b.clone()),
-            (Key(a), Key(b)) => keys_overlap(a.clone(), b.clone()),
-            (Path(_), _) | (_, Path(_)) => false,
-            _ => true,
-        }
     }
 }

@@ -281,7 +281,8 @@ Limits:
   hosts behind one service) count as different, the same assumption psync makes for two
   literals;
 - symbolic links, hard links and case-folding file systems can make two different paths one file,
-  the same assumption psync makes for two different literals;
+  but only under `path_text`: by default psync compares
+  [files, not spellings](#owned-files-files-not-spellings);
 - the region's certificate describes the relaxed plan, in which each qualifying path is its own
   place, so it holds only together with the gate;
 - `cargo psync check` knows the gate from `gated_by`, but exempts only the pair's direct `fs`
@@ -291,6 +292,111 @@ Limits:
 `tests/targets.rs` runs a read of `src` and a write of `dst`. With two files they overlap. With
 one file, written as `dir/./a` and `dir/a`, the write waits. Without the gate, the read returns the
 new contents.
+
+## Owned files: files, not spellings
+
+Everything above compares paths as **text**. After lexical normalization (`.` and repeated
+separators are dropped), different text is taken to mean different files. That is wrong in three
+ordinary ways:
+
+| Two spellings | One file because |
+|---|---|
+| `current.json` and `data/v2.json` | `current.json` is a symlink to `data/v2.json` |
+| `a` and `backup/a` | a hard link: two directory entries, one inode |
+| `Readme.md` and `README.md` | a case-insensitive file system (macOS, Windows defaults) |
+
+Comparing text, psync would run a read of one beside a write of the other, and the read could see
+the write. So by default psync takes the file's identity from the operating system instead of the
+path's text. `#[psync::graph(path_text)]` goes back to comparing text (the behaviour before
+2026-11-26), for a function whose paths you know are plain files with one name each.
+
+### What the standard library offers
+
+These are the `#[stable(since)]` versions in the Rust source psync builds with:
+
+| API | Stable since | What it settles |
+|---|---|---|
+| `std::fs::canonicalize` | 1.5 | follows symlinks and resolves `..`, but only for paths that exist |
+| `std::os::unix::fs::MetadataExt::{dev, ino}` | 1.1 | device and inode: the file itself, which hard links share |
+| `std::os::fd::{OwnedFd, AsFd}` | 1.63 | an open file as an owned value, closed on drop (`OwnedHandle` on Windows) |
+| `File::create_new` | 1.77 | create, failing if the file exists, in one system call |
+| `std::path::absolute` | 1.79 | an absolute path without touching the disk: lexical only, symlinks are not followed |
+| `std::fs::exists` | 1.81 | whether a path exists, with errors reported instead of swallowed |
+| `File::lock` | 1.89 | an advisory lock on an open file |
+
+None of these resolves paths by itself. `path::absolute` (1.79) is the one that sounds like it
+does, but it only prefixes the working directory. `canonicalize` needs the file to exist, and the
+inode needs it too. So psync combines them.
+
+### Identity
+
+`psync::__private::FileId` (`src/files.rs`) resolves a path once:
+- **inode**: `(dev, ino)` from `metadata`, when the file exists (Unix);
+- **resolved path**: `canonicalize(p)` when it exists; for a file about to be created, the
+  canonical parent joined with the name; as a last resort, `path::absolute(p)`.
+
+Two identities overlap when their inodes are equal, or when one resolved path is the other or a
+directory containing it. A symlink and its target have one inode and one canonical path. A hard
+link has one inode. A new file written through `sub/../new.txt` resolves to the same place as
+`new.txt`.
+
+### What identity changes
+
+1. **Literal paths are compared at run time too.** Under `path_text`, `"current.json"` and
+   `"data/v2.json"` are different files while compiling, and run side by side with no check.
+   By identity, the *strict* graph (what must stay ordered) widens every file target to "any
+   file" (`gates::widen_files`), while the *relaxed* graph keeps the text. A pair whose text
+   already overlaps (`"out"` and `"out/a.txt"`) stays an edge, with no gate that would always
+   wait. A pair whose text differs is put side by side behind the
+   [run-time gate](#paths-compared-at-run-time), guarded by `files_overlap(&a, &b)`.
+2. **Loop items are compared by identity.** The [per-item check](./loops.md#checking-per-item-files)
+   builds `ItemTarget::file(&path)` instead of `ItemTarget::path(&path)`.
+
+```rust,ignore
+#[psync::graph(speculate)]      // identity is the default
+fn read_then_write(src: &Path, dst: &Path) -> io::Result<String> {
+    #[psync::par]
+    let old = fs::read_to_string(src)?;   // src = dir/link, a symlink to dir/a
+    #[psync::par]
+    fs::write(dst, "new")?;               // dst = dir/a
+    Ok(old)
+}
+```
+
+`tests/sync.rs` (`owned_files_compare_files_not_spellings`) runs this on threads. Under
+`path_text` the read returns `"new"`: it ran beside the write. By identity it returns `"old"`,
+and two really different files still run side by side (under 180 ms for two 100 ms calls).
+`psync-graph`'s `owned_files_compares_even_literal_paths_at_run_time` checks the plan: two
+literal paths give two chains and no check under `path_text`, and two chains with one check by
+identity; `out` against `out/a.txt` is an edge.
+
+### Why not open the files ahead (owned file objects)
+
+The owner's question was whether psync should go further: open every file once, hold an
+`OwnedFd`, and let the statements read and write through it. Then identity would be the open
+file itself. We chose not to, for now:
+- **It changes the program.** `fs::write(p, ..)` truncates, creates, or replaces by rename; doing
+  it through a descriptor opened earlier differs when a file is created or replaced in between
+  (a rename gives a new inode; the old descriptor still names the old file).
+- **It holds resources.** A loop over 10,000 items would hold 10,000 descriptors, past the usual
+  limit of 1,024.
+- **Identity is enough.** The scheduler only needs to know whether two operations may touch one
+  file. `FileId` answers that with two system calls (`metadata` and `canonicalize`) per path, and
+  the program still does its own opening.
+
+### Costs and limits
+
+- **Time**: each compared path costs a `stat` and a `realpath` at the start of the region, about
+  2–5 µs on a local disk. That is nothing beside a 100 µs read, but it adds up for many tiny files.
+- **A race (TOCTOU)**: identity is taken when the region starts. A symlink created or retargeted
+  by another process after that is not seen, the same as any check-then-act. Within the function,
+  a statement that creates a symlink is a file write, so it is already ordered against the others.
+- **Case folding**: two names that differ only in case resolve the same only where the file
+  exists (`canonicalize` returns the stored name). Two files not yet created on a case-insensitive
+  system are still compared as text.
+- **Outside Unix** there is no inode in `FileId`; the resolved path decides.
+- **On by default** (the owner's call, 2026-11-26): correctness first. A function with many
+  literal paths gets more gates; `path_text` removes them where you know the paths are plain.
 
 ## Exercises
 

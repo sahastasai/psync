@@ -17,6 +17,8 @@ extern crate alloc;
 #[path = "graph_rt.rs"]
 pub mod __private;
 mod executor;
+#[cfg(feature = "std")]
+mod files;
 mod future;
 #[cfg(feature = "std")]
 mod multi;

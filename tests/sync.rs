@@ -264,3 +264,38 @@ fn computed_paths_are_compared_at_run_time_on_threads() {
     let caught = std::panic::catch_unwind(|| read_then_write(&p, &dir.join(".").join("panic")));
     assert!(caught.is_err());
 }
+
+#[psync::graph(speculate, path_text)]
+fn read_then_write_text(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<String> {
+    #[psync::par]
+    let old = fs::read_to_string(src)?;
+    #[psync::par]
+    fs::write(dst, "new")?;
+    Ok(old)
+}
+
+#[cfg(unix)]
+#[test]
+fn owned_files_compare_files_not_spellings() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("owned-files");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b, link) = (dir.join("a"), dir.join("b"), dir.join("link"));
+    std::fs::write(&a, "old").unwrap();
+    std::fs::write(&b, "old").unwrap();
+    std::os::unix::fs::symlink(&a, &link).unwrap();
+    // With `path_text`, `link` and `a` differ: the write runs beside the read, which sees "new".
+    assert_eq!(read_then_write_text(&link, &a).unwrap(), "new");
+    // By identity (the default) they are one file: the write waits, and the read sees "old".
+    std::fs::write(&a, "old").unwrap();
+    assert_eq!(read_then_write(&link, &a).unwrap(), "old");
+    // Two different files still run side by side.
+    std::fs::write(&a, "old").unwrap();
+    let start = Instant::now();
+    assert_eq!(read_then_write(&a, &b).unwrap(), "old");
+    assert!(
+        start.elapsed() < Duration::from_millis(180),
+        "{:?}",
+        start.elapsed()
+    );
+}

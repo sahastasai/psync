@@ -101,6 +101,9 @@ pub struct Options {
     pub yield_every: Option<u32>,
     /// Compile the function as written, timing every statement that awaits (`psync::profile`).
     pub profile: bool,
+    /// Files are compared by what they are (device and inode, resolved path) at run time, not by
+    /// how their paths are spelled. On by default; `path_text` turns it off.
+    pub owned_files: bool,
 }
 
 impl Default for Options {
@@ -113,6 +116,7 @@ impl Default for Options {
             effects: EffectConfig::default(),
             yield_every: None,
             profile: false,
+            owned_files: true,
         }
     }
 }
@@ -127,6 +131,8 @@ impl Options {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
                 syn::Meta::Path(p) if p.is_ident("off") => options.off = true,
                 syn::Meta::Path(p) if p.is_ident("profile") => options.profile = true,
+                syn::Meta::Path(p) if p.is_ident("owned_files") => options.owned_files = true,
+                syn::Meta::Path(p) if p.is_ident("path_text") => options.owned_files = false,
                 syn::Meta::Path(p) if p.is_ident("strict") => options.effects.strict = true,
                 syn::Meta::Path(p) if p.is_ident("speculate") => options.effects.speculate = true,
                 syn::Meta::List(list) if list.path.is_ident("effects") => {
@@ -215,7 +221,7 @@ impl Options {
                     return Err(syn::Error::new_spanned(
                         meta,
                         "expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, \
-                         `calls = ..`, `yield_every = N`, `profile` or `crate = path`",
+                         `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path`",
                     ));
                 }
             }
@@ -759,6 +765,56 @@ mod tests {
     /// write to `dir/b-{x}` does not touch. A name that may be absolute (`/a`, a hole first, `C:`)
     /// or a base that may change (`mut`) leaves the target unknown.
     #[test]
+    fn owned_files_compares_even_literal_paths_at_run_time() {
+        // (chains, run-time checks) under the given options; two chains run side by side.
+        let plan = |options: &Options| {
+            let mut f: ItemFn = syn::parse_quote! {
+                fn f() -> std::io::Result<()> {
+                    #[psync::par]
+                    let old = std::fs::read_to_string("current.json")?;
+                    #[psync::par]
+                    std::fs::write("data/v2.json", fetch()?)?;
+                    Ok(())
+                }
+            };
+            let report = transform_fn(&mut f, options);
+            let r = &report.regions[0];
+            (r.chains.len(), r.runtime_checks)
+        };
+        // By text the two paths differ: side by side, nothing checked.
+        let mut text = Options {
+            owned_files: false,
+            ..Options::default()
+        };
+        text.effects.speculate = true;
+        assert_eq!(plan(&text), (2, 0));
+        // `current.json` may be a symlink to `data/v2.json`: still side by side, but gated.
+        let owned = Options {
+            owned_files: true,
+            ..text
+        };
+        assert_eq!(plan(&owned), (2, 1));
+        // A directory and a file in it overlap by their text: an edge, not a gate that always
+        // waits. Text that differs is compared by identity.
+        let mut f: ItemFn = syn::parse_quote! {
+            async fn f() -> std::io::Result<()> {
+                tokio::fs::remove_dir_all("out").await?;
+                let a = tokio::fs::read("out/a.txt").await?;
+                let b = tokio::fs::read("cfg.toml").await?;
+                Ok(())
+            }
+        };
+        let report = transform_fn(&mut f, &owned);
+        let r = &report.regions[0];
+        assert!(
+            r.edges.iter().any(|e| (e.0, e.1) == (0, 1)),
+            "{:?}",
+            r.edges
+        );
+        assert_eq!(r.runtime_checks, 1);
+    }
+
+    #[test]
     fn joined_paths_name_their_files() {
         // The levels of the two `par` statements, and the region's run-time checks.
         fn levels(b: syn::Stmt, base_mut: bool) -> (Vec<usize>, usize) {
@@ -784,7 +840,11 @@ mod tests {
                     Ok(())
                 }
             };
-            let report = transform_fn(&mut f, &Options::default());
+            let text = Options {
+                owned_files: false,
+                ..Options::default()
+            };
+            let report = transform_fn(&mut f, &text);
             let r = &report.regions[0];
             let levels = (0..r.nodes.len())
                 .filter(|&n| r.nodes[n].label.contains("psync :: par"))
@@ -1111,7 +1171,7 @@ mod tests {
     #[test]
     fn files_and_services_order_conflicting_awaits() {
         let r = report(
-            Options::default(),
+            Options::parse(quote!(path_text)).unwrap(),
             syn::parse_quote! {
                 async fn f(api: &Api) -> Result<(), E> {
                     tokio::fs::write("cfg.toml", b"x").await?;
@@ -1138,7 +1198,7 @@ mod tests {
     #[test]
     fn literal_paths_are_compared_when_compiling() {
         let region = |f: ItemFn| {
-            let r = report(Options::parse(quote!(speculate)).unwrap(), f);
+            let r = report(Options::parse(quote!(speculate, path_text)).unwrap(), f);
             r.regions[0].clone()
         };
         // Two literals are compared exactly: a directory and a file inside it stay ordered by an

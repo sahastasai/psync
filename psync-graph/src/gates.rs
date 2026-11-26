@@ -41,6 +41,73 @@ pub(crate) enum How {
     Key,
 }
 
+/// Pairs of keys, one from each of two statements, compared at run time.
+type Pairs = Vec<(Expr, Expr, How)>;
+
+/// How generated code compares targets at run time.
+pub(crate) struct Compare<'a> {
+    /// Path to the psync crate.
+    pub krate: &'a TokenStream,
+    /// `owned_files`: files are compared by identity (inode, resolved path), not path text.
+    pub owned_files: bool,
+}
+
+impl Compare<'_> {
+    /// The text of a URL or key, `None` at run time when its type has no `Display`.
+    fn text(&self, e: &Expr) -> TokenStream {
+        let krate = self.krate;
+        quote!({
+            #[allow(unused_imports)]
+            use #krate::__private::{KeyText as _, NoKeyText as _};
+            (&#krate::__private::Key(&(#e))).text()
+        })
+    }
+
+    /// The test that `a` and `b`, compared as `how`, may be one target.
+    fn test(&self, a: &Expr, b: &Expr, how: How) -> TokenStream {
+        let (krate, ta, tb) = (self.krate, self.text(a), self.text(b));
+        match how {
+            How::Path if self.owned_files => quote!(#krate::__private::files_overlap(&(#a), &(#b))),
+            How::Path => quote!(__psync_overlap(&(#a), &(#b))),
+            How::Url => quote!(#krate::__private::urls_overlap(#ta, #tb)),
+            How::Key => quote!(#krate::__private::keys_overlap(#ta, #tb)),
+        }
+    }
+
+    /// One target of a loop item, for the per-item check.
+    pub fn item(&self, e: &Expr, how: How) -> TokenStream {
+        let (krate, text) = (self.krate, self.text(e));
+        match how {
+            How::Path if self.owned_files => quote!(#krate::__private::ItemTarget::file(&(#e))),
+            How::Path => quote!(#krate::__private::ItemTarget::path(&(#e))),
+            How::Url => quote!(#krate::__private::ItemTarget::Url(#text)),
+            How::Key => quote!(#krate::__private::ItemTarget::Key(#text)),
+        }
+    }
+}
+
+/// Under `owned_files`, two path spellings may name one file (a symlink, a hard link): the
+/// nodes with every file target widened to any file. Planning these orders every pair of file
+/// effects; [`relax`] then compares the paths that differ by text at run time, by identity.
+pub(crate) fn widen_files(nodes: &[Node]) -> Vec<Node> {
+    let mut wide = nodes.to_vec();
+    let files = wide.iter_mut().flat_map(|n| n.effects.iter_mut());
+    for e in files.filter(|e| e.domain == Domain::Fs) {
+        e.target = widen(&e.target);
+    }
+    wide
+}
+
+/// A target that may alias any other (`Expr` is compared with nothing), shown as before.
+fn widen(t: &Target) -> Target {
+    match t {
+        Target::Literal(_) | Target::Prefixed(..) | Target::Template(..) => {
+            Target::Expr(t.shown(), t.names().cloned().unwrap_or_default())
+        }
+        other => other.clone(),
+    }
+}
+
 /// How an effect's target can be compared at run time, if it can.
 pub(crate) fn how(e: &Effect) -> Option<How> {
     if e.domain == Domain::Fs {
@@ -61,9 +128,10 @@ pub(crate) fn how(e: &Effect) -> Option<How> {
 /// compute their conditions; `None` when there is nothing to gain or a gate cannot be placed.
 pub(crate) fn relax(
     nodes: &[Node],
+    strict: &[Node],
     mutable: &Set,
     ids: &mut usize,
-    krate: &TokenStream,
+    compare: &Compare,
 ) -> Option<(Plan, Vec<Gate>, Vec<Stmt>)> {
     // Every name the region binds, with repetitions.
     let mut bound: HashMap<String, usize> = HashMap::new();
@@ -132,18 +200,18 @@ pub(crate) fn relax(
         }
     }
     // Each dependency that dropped must have been only through keyed effect pairs.
-    type Dropped = (usize, usize, Vec<(Expr, Expr, How)>);
+    type Dropped = (usize, usize, Pairs);
     let mut dropped: Vec<Dropped> = Vec::new();
     for j in 0..nodes.len() {
         for i in 0..j {
-            if depends(&nodes[i], &nodes[j]).is_none()
+            if depends(&strict[i], &strict[j]).is_none()
                 || depends(&relaxed[i], &relaxed[j]).is_some()
             {
                 continue;
             }
             let mut pairs = Vec::new();
-            for (a, ka) in nodes[i].effects.iter().zip(&keys[i]) {
-                for (b, kb) in nodes[j].effects.iter().zip(&keys[j]) {
+            for (a, ka) in strict[i].effects.iter().zip(&keys[i]) {
+                for (b, kb) in strict[j].effects.iter().zip(&keys[j]) {
                     if conflict(a, b).is_none() {
                         continue;
                     }
@@ -162,7 +230,7 @@ pub(crate) fn relax(
         return None;
     }
     let relaxed_plan = plan(&relaxed);
-    let strict = plan(nodes);
+    let strict = plan(strict);
     if relaxed_plan.levels.len() >= strict.levels.len()
         && relaxed_plan.chains.len() <= strict.chains.len()
     {
@@ -182,7 +250,7 @@ pub(crate) fn relax(
     }
     // A chain waits for one of its own level: an earlier level has ended before it starts, and a
     // later one would never start.
-    let mut conds: HashMap<(usize, usize), Vec<(Expr, Expr, How)>> = HashMap::new();
+    let mut conds: HashMap<(usize, usize), Pairs> = HashMap::new();
     for (i, j, pairs) in dropped {
         let (x, y) = (chain_of[i], chain_of[j]);
         if x == y || level_of[x] < level_of[y] {
@@ -213,25 +281,8 @@ pub(crate) fn relax(
     for ((on, waits), pairs) in conds {
         *ids += 1;
         let cond = format_ident!("__psync_overlap{}", *ids);
-        let text = |e: &Expr| {
-            quote!({
-                #[allow(unused_imports)]
-                use #krate::__private::{KeyText as _, NoKeyText as _};
-                (&#krate::__private::Key(&(#e))).text()
-            })
-        };
-        let tests = pairs.iter().map(|(a, b, h)| match h {
-            How::Path => quote!(__psync_overlap(&(#a), &(#b))),
-            How::Url => {
-                let (a, b) = (text(a), text(b));
-                quote!(#krate::__private::urls_overlap(#a, #b))
-            }
-            How::Key => {
-                let (a, b) = (text(a), text(b));
-                quote!(#krate::__private::keys_overlap(#a, #b))
-            }
-        });
-        paths |= pairs.iter().any(|(_, _, h)| *h == How::Path);
+        let tests = pairs.iter().map(|(a, b, h)| compare.test(a, b, *h));
+        paths |= !compare.owned_files && pairs.iter().any(|(_, _, h)| *h == How::Path);
         prelude.push(syn::parse_quote!(let #cond: bool = false #(|| #tests)*;));
         gates.push(Gate { on, waits, cond });
     }

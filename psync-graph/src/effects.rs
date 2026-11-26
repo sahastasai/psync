@@ -276,6 +276,26 @@ impl Target {
         }
     }
 
+    /// The target as reports show it: `"cfg.toml"`, `` `path` ``, `"out/"…`; empty for any.
+    pub fn shown(&self) -> String {
+        match self {
+            Target::Literal(l) => format!("{l:?}"),
+            Target::Expr(e, _) => format!("`{}`", short(e)),
+            Target::Prefixed(p, _) => format!("{p:?}…"),
+            Target::Template(pieces, _) => {
+                let text: String = pieces
+                    .iter()
+                    .map(|p| match p {
+                        Piece::Char(c) => c.to_string(),
+                        Piece::Hole(h) => format!("{{{}}}", h.trim_end_matches(':')),
+                    })
+                    .collect();
+                format!("{text:?}")
+            }
+            Target::Any => String::new(),
+        }
+    }
+
     /// The target is computed from one of `names` (per-iteration bindings).
     pub fn mentions_any(&self, names: &Set) -> bool {
         matches!(self, Target::Expr(_, m) | Target::Prefixed(_, m) | Target::Template(_, m) if m.iter().any(|n| names.contains(n)))
@@ -380,21 +400,9 @@ impl Effect {
             Kind::Read => "read",
             Kind::Write => "write",
         };
-        let target = match &self.target {
-            Target::Literal(l) => format!(" {l:?}"),
-            Target::Expr(e, _) => format!(" `{}`", short(e)),
-            Target::Prefixed(p, _) => format!(" {p:?}…"),
-            Target::Template(pieces, _) => {
-                let text: String = pieces
-                    .iter()
-                    .map(|p| match p {
-                        Piece::Char(c) => c.to_string(),
-                        Piece::Hole(h) => format!("{{{}}}", h.trim_end_matches(':')),
-                    })
-                    .collect();
-                format!(" {text:?}")
-            }
-            Target::Any => String::new(),
+        let target = match self.target.shown() {
+            t if t.is_empty() => t,
+            t => format!(" {t}"),
         };
         format!("{kind} {}{target} ({})", self.domain.name(), self.op)
     }
@@ -1452,8 +1460,8 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             return;
         }
         // Macro bodies are not parsed; an await inside one is unclassified.
-        if contains_await(m.tokens.clone()) {
-            if !matches!(
+        if contains_await(m.tokens.clone())
+            && !matches!(
                 name.as_str(),
                 "format"
                     | "vec"
@@ -1464,9 +1472,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
                     | "warn"
                     | "error"
                     | "trace"
-            ) {
-                self.unclassified(format!("{name}!"));
-            }
+            )
+        {
+            self.unclassified(format!("{name}!"));
         }
     }
 

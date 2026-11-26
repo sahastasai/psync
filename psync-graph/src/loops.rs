@@ -14,7 +14,7 @@
 //!
 //! **Guards.** `if c { .. }` around awaited work becomes a prefix binding
 //! `let g = if c { Some(<work>) } else { None };`, and an early exit `if c { ..; continue; }`
-//! followed by awaited work becomes `let g = if !(c) { Some(<work>) } else { None };` (with `c`
+//! followed by awaited work becomes `let g = if c { None } else { Some(<work>) };` (with `c`
 //! pure), so the work runs ahead exactly for the items that reach it.
 //!
 //! **Fission.** When the body starts with statements that update loop-carried state without
@@ -451,10 +451,12 @@ impl Rewriter<'_> {
                 .unwrap_or_else(|| "no awaited statement can run ahead".into()));
         }
         let check = target_check(
-            &self.options.krate,
-            &f.pat,
+            &crate::gates::Compare {
+                krate: &self.options.krate,
+                owned_files: self.options.owned_files,
+            },
+            f,
             &pattern,
-            &f.body,
             &prefix,
             &rest,
             &scope,
@@ -791,7 +793,7 @@ impl Rewriter<'_> {
 
     /// For an exit guard `if c { ..; continue; }` with pure `c`, take the awaited prefix of the
     /// statements after it, guarded by `!c`: returns the prefix node
-    /// `let g = if !(c) { Some(<prefix chain>) } else { None };` and the statements that replace
+    /// `let g = if c { None } else { Some(<prefix chain>) };` and the statements that replace
     /// `after` (unpacking `g`, which is `Some` once the guard has not exited).
     fn invert_guard(
         &mut self,
@@ -817,7 +819,7 @@ impl Rewriter<'_> {
         );
         let body = &code.body;
         let guard: Stmt = syn::parse_quote_spanned! {cond.span()=>
-            let #g = if !(#cond) { ::core::option::Option::Some({ #body }) } else { ::core::option::Option::None };
+            let #g = if #cond { ::core::option::Option::None } else { ::core::option::Option::Some({ #body }) };
         };
         let mut node = match classify(&guard, &self.scope, true) {
             Class::Node(n) if !n.effect && n.awaits => *n,
@@ -1081,15 +1083,15 @@ fn binding_counts(
 /// written when two items share one and either writes it. `Ok(None)`: nothing to check;
 /// `Err(why)`: a path cannot be evaluated ahead, so distinct items are assumed, as before.
 fn target_check(
-    krate: &TokenStream,
-    pat: &syn::Pat,
+    compare: &crate::gates::Compare,
+    f: &ExprForLoop,
     pattern: &[(Ident, bool)],
-    body: &Block,
     prefix: &[Node],
     rest: &[Stmt],
     scope: &LoopScope,
     config: &effects::Config,
 ) -> Result<Option<TokenStream>, String> {
+    let (pat, body, krate) = (&*f.pat, &f.body, compare.krate);
     if scope.independent {
         return Ok(None);
     }
@@ -1165,16 +1167,8 @@ fn target_check(
             ));
         }
         let writes = e.writes();
-        let text = quote!({
-            #[allow(unused_imports)]
-            use #krate::__private::{KeyText as _, NoKeyText as _};
-            (&#krate::__private::Key(&(#expr))).text()
-        });
-        let target = match crate::gates::how(e) {
-            Some(crate::gates::How::Path) => quote!(#krate::__private::ItemTarget::path(&(#expr))),
-            Some(crate::gates::How::Url) => quote!(#krate::__private::ItemTarget::Url(#text)),
-            _ => quote!(#krate::__private::ItemTarget::Key(#text)),
-        };
+        let how = crate::gates::how(e).unwrap_or(crate::gates::How::Key);
+        let target = compare.item(&expr, how);
         keys.push(quote!((#target, #writes)));
     }
     let keys = keys.into_iter();
