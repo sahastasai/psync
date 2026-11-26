@@ -21,7 +21,7 @@ prefix of the other:
 |---|---|
 | ``reads `x` ``, ``rebinds `x` ``, ``shadows `x` `` | `n/x`: written where `x` is bound, read where it is mentioned |
 | ``writes `self.groups` `` | `p/self/groups`, which overlaps `p/self` |
-| an effect conflict | `w/<domain>/t/<target>`: `w/fs/t/` then the characters of `cache.json/`; `w/svc/api/t/…` for a service. An unknown target stops at the domain, and a process or unknown callee at `w` |
+| an effect conflict | `w/<domain>/t/<target>`: `w/fs/t/` then the characters of `cache.json/`; `w/svc/api/t/…` for a service; `w/svc/{receiver}/t/…` for a service reached by a free function such as `redis::cmd(..)`, where `{receiver}` is a hole, so it overlaps every receiver but two different keys still differ. An unknown target stops at the domain, and a process or unknown callee at `w` |
 | ``may exit before `op` runs`` | `x/i`: written by statement `i` if it may exit, read by later writes |
 | `effect order` | `e`: written by every ordinary effect statement |
 
@@ -85,7 +85,7 @@ cargo run -p psync-graph --features cli --bin psync-cert -- src/lib.rs > verify/
 cd verify && lake build GeneratedCerts
 ```
 
-`scripts/certify.sh` does this for the repository's own schedules: 43 certificates from the graph tests,
+`scripts/certify.sh` does this for the repository's own schedules: 44 certificates from the graph tests,
 the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. The checker is
 the same for synchronous code: a level is a set of chains, whether they run as futures or on
 threads. CI regenerates the certificates,

@@ -321,10 +321,12 @@ impl Effect {
             Domain::Fs => place.push("fs".into()),
             Domain::Net => place.push("net".into()),
             Domain::Env => place.push("env".into()),
-            // An unknown service may be any receiver: stop at the domain.
+            // A service reached by a free function (`redis::cmd(..)`) may be behind any
+            // receiver: a hole where the receiver goes, which overlaps every receiver, and then
+            // its target as usual, so two different keys still differ.
             Domain::Service(None) => {
                 place.push("svc".into());
-                return place;
+                place.push("$hole:receiver".into());
             }
             Domain::Service(Some(r)) => {
                 // A service is the receiver; a typed service may be behind any receiver.
