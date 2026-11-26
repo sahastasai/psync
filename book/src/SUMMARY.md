@@ -5,6 +5,7 @@
 [Getting started](./getting-started.md)
 [Project: concurrency by hand](./by-hand.md)
 [Playground](./playground.md)
+[What psync promises, and what it proves](./promise.md)
 
 # Guide
 
