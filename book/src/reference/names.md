@@ -20,7 +20,11 @@ word `delete`, a write verb; `try_send` has `send`, an ordered verb; `list_objec
 `list`, a read verb. The lists are tried in this order, and the first match wins:
 
 1. your `ordered(..)`, then your `write(..)`, then your `read(..)`;
-2. the ordered verbs, then the write verbs, then the read verbs.
+2. the Redis commands (ordered, then writes, then reads);
+3. the ordered verbs, then the write verbs, then the read verbs.
+
+An HTTP method (`Method::GET`) and an SQL statement or Redis command given as a literal decide
+before any of these.
 
 A name in none of them is **unclassified**: the call is taken as a read, or as a write with
 `strict` or `calls = write`, and the explanation lists it. In a method chain, the first verb decides
@@ -43,6 +47,17 @@ Used for any awaited call that is not a file, network, environment, process or S
 
 ```rust,ignore
 {{#include ../../../psync-graph/src/effects.rs:ordered-verbs}}
+```
+
+## Redis (`effects.rs`)
+
+The `redis` crate's methods are named after the commands, and most command names are not verbs.
+These lists are tried before the verbs, by the whole name or its first word, so `get_del` (which
+deletes) is a write. A `redis::cmd("..")` with a literal command is looked up here and then in the
+verbs; one psync cannot read is a write. See [Side effects](../safety/effects.md).
+
+```rust,ignore
+{{#include ../../../psync-graph/src/effects.rs:redis}}
 ```
 
 ## Files and the network (`effects.rs`)

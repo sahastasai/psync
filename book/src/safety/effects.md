@@ -43,6 +43,8 @@ names:
 | environment | `env::` | `env::var`, ... | `set_var`, `remove_var`, `set_current_dir` | the variable name |
 | process | `Command::new`, `process::` | | always a write | conflicts with *every* domain (`cargo psync check`, which knows more, exempts a read of the environment) |
 | SQL | an awaited chain with an SQL statement as a string literal: `sqlx::query("..")`, `sqlx::query!("..")`, `client.query("..", &[])`, `client.execute("..", &[])` | `SELECT`, `SHOW`, `EXPLAIN`, `VALUES`, and a `WITH` that only selects | every other statement (`INSERT`, `UPDATE`, `DELETE`, DDL, `BEGIN`, `SET`, ...), and reads that lock or write (`FOR UPDATE`, `INTO`, `nextval`, `EXPLAIN ANALYZE`) | none: an SQL write conflicts with every service call |
+| HTTP | a `Method::X` argument (`client.request(Method::PUT, url)`, any path ending in `Method::X`) or a builder's `.method(Method::X)` / `.method("X")` | `GET`, `HEAD`, `OPTIONS`, `TRACE` (RFC 9110's *safe* methods) | every other method | the URL argument (`.uri(..)` or `.url(..)` for a builder), compared as a path; a `POST` or an unknown method may touch anything on the service; the receiver is the service |
+| Redis | the `redis` crate's command methods (`con.hget(k, f)`, `con.lpush(q, x)`), and `redis::cmd("..")` with a literal command | `hget`, `mget`, `lrange`, `smembers`, `zrange`, `ttl`, ... | `hset`, `hdel`, `mset`, `sadd`, `zadd`, `get_del`, ...; list pushes and pops and stream appends are ordered; a `redis::cmd` psync cannot read | the key (the first argument, or the first `.arg(..)`) |
 | service | any other **awaited** call | its name starts with a read verb: `get`, `list`, `head`, `fetch`, `query`, `describe`, ... | its name starts with a write verb: `create`, `put`, `post`, `patch`, `delete`, `upload`, `insert`, `update`, `commit`, ... | the receiver path (`api`, `self.s3`) is the domain; the verb's first argument is the target |
 
 Some details:
@@ -60,6 +62,29 @@ Some details:
   receiver from another statement's, even with the same name.
 - **Plain synchronous calls count only when they reach a known domain.** `std::fs::write(..)` is a
   write. `map.get(k)` is not a service call, because it is not awaited.
+
+- **An HTTP method decides.** `client.request(Method::GET, url).send().await` reads, although
+  `send` is an ordered verb: the method says what the request does, RFC 9110 says GET, HEAD,
+  OPTIONS and TRACE are *safe* (they do not change the server), and a write is everything else.
+  Two `GET`s of one URL run together; a `GET` and a `PUT` of it keep their order; a `PUT` to
+  another literal URL does not conflict. URLs compare as paths, so a `DELETE` of `https://h/a`
+  keeps its order with a `GET` of `https://h/a/x`. A `POST` may do anything on the server, so it
+  conflicts with every request to it (test `http_methods_decide_by_rfc_9110`). These are the rules
+  of the HTTP specification in [What psync guarantees](world.md). Safe is a
+  promise the server makes. A server that changes state on a `GET` (a counter, a lazy
+  migration) breaks it. The method decides before any verb list, so `effects(write(..))` cannot
+  override it; mark such a statement `#[psync::seq]`.
+- **Redis commands are known by name.** The `redis` crate names its methods after the commands,
+  and most command names are not verbs: `hget`, `zcard`, `lpush`. psync knows them (the list is on
+  [Names psync knows](../reference/names.md#redis-effectsrs)), matched before the verbs, because `get_del`
+  deletes although its first word reads. `redis::cmd("HGET").arg(key)` is classified by its
+  command, like an SQL statement, with the key as the target; `redis::cmd(name)` with a command
+  psync cannot read is a write (test `redis_commands_classify`). In the audit this mattered.
+  loco's `requeue` (web-34) removes a job from the processing set with `conn.srem(..)` after
+  `job.to_json()?`. `srem` used to be unclassified, so a read, and psync ran it before the `?`:
+  had serialization failed, the job would already have left the processing set, which sequential
+  code never does. Now `srem` is a write and waits for the `?`; web-33 is the same shape with
+  `zrem`.
 
 - **SQL is decided by the statement.** `query` is a read verb, so until this rule
   `sqlx::query("DELETE FROM t").execute(db).await` counted as a read, and ran at the same time as a
@@ -376,6 +401,18 @@ Predict the edges, then check with `psync-expand FILE LINE`.
        Ok(())
    }
    ```
+5. ```rust,ignore
+   async fn f5(c: &Client) -> Result<(), Error> {
+       let a = c.request(Method::GET, "https://h/users/1").send().await?;
+       let b = c.request(Method::GET, "https://h/users/2").send().await?;
+       c.request(Method::DELETE, "https://h/users/2").send().await?;
+       let d = c.request(Method::GET, "https://h/groups").send().await?;
+       c.request(Method::POST, "https://h/audit").send().await?;
+       Ok(())
+   }
+   ```
+   Which requests run together? Why does the `POST` wait for every other request, even the
+   `GET` of `/groups`?
 
 <details>
 <summary>Answers</summary>
@@ -397,5 +434,11 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    `n0 -> n1`, `n1 -> n2` and `n1 -> n3`. The levels are `n0->n1`, then `n2 || n3`. The two
    `get_config` reads would have run together without the command. (`cargo psync check` knows
    more, and lets the environment read through.)
+5. The three `GET`s run together (`level 0: n0 || n1 || n3`): safe methods only read. The
+   `DELETE` waits for the `GET` of the same URL (a conflict) and for the first `GET`'s `?` (a
+   write may not run before an earlier exit). The `POST` comes last: RFC 9110 lets a `POST` do
+   anything the server decides, so its target is the whole service `c`, and it conflicts with
+   every request there, `/groups` included. Levels: `n0 || n1 || n3`, then `n2`, then `n4`.
+   (Check with `psync-expand`.)
 
 </details>

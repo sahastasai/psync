@@ -410,7 +410,10 @@ pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
     if !(a.writes() || b.writes()) || !a.domain.may_alias(&b.domain) {
         return None;
     }
-    let fs = a.domain == Domain::Fs && b.domain == Domain::Fs;
+    // File paths, and URLs of HTTP requests (`world.md`'s HTTP specification: paths commute
+    // only when neither is a prefix of the other), compare as paths.
+    let http = |e: &Effect| e.op.starts_with("HTTP ");
+    let fs = (a.domain == Domain::Fs && b.domain == Domain::Fs) || http(a) || http(b);
     // A process or unknown call may touch any target; ordered operations conflict on any target.
     let anything = |d: &Domain| matches!(d, Domain::Process | Domain::Unknown);
     let ordered = a.ordered && b.ordered;
@@ -698,6 +701,132 @@ const PATH_FS_READS: &[&str] = &[
 const NET_WRITES: &[&str] = &["send_to", "send", "write", "write_all"];
 // ANCHOR_END: net-writes
 
+// ANCHOR: redis
+/// Redis commands, as the `redis` crate names its methods (`con.hget(k, f)`, `con.get_del(k)`)
+/// and as `redis::cmd("HGET")` names them. Matched by the whole name or its first word, before
+/// the verbs: `get_del` deletes, though its first word reads.
+const REDIS_READS: &[&str] = &[
+    "hget",
+    "hgetall",
+    "hmget",
+    "hkeys",
+    "hvals",
+    "hlen",
+    "hexists",
+    "hstrlen",
+    "mget",
+    "lrange",
+    "llen",
+    "lindex",
+    "lpos",
+    "smembers",
+    "sismember",
+    "smismember",
+    "scard",
+    "srandmember",
+    "sdiff",
+    "sinter",
+    "sunion",
+    "zrange",
+    "zrevrange",
+    "zrangebyscore",
+    "zrevrangebyscore",
+    "zscore",
+    "zmscore",
+    "zcard",
+    "zrank",
+    "zrevrank",
+    "zcount",
+    "zlexcount",
+    "ttl",
+    "pttl",
+    "strlen",
+    "getrange",
+    "keys",
+    "xrange",
+    "xrevrange",
+    "xlen",
+    "xread",
+    "pfcount",
+    "bitcount",
+    "getbit",
+    "geopos",
+    "geodist",
+    "georadius",
+    "dbsize",
+    "randomkey",
+];
+const REDIS_WRITES: &[&str] = &[
+    "hset",
+    "hsetnx",
+    "hmset",
+    "hdel",
+    "hincr",
+    "hincrby",
+    "mset",
+    "msetnx",
+    "setex",
+    "setnx",
+    "psetex",
+    "getset",
+    "getdel",
+    "get_del",
+    "getex",
+    "get_ex",
+    "setrange",
+    "setbit",
+    "sadd",
+    "srem",
+    "spop",
+    "smove",
+    "sdiffstore",
+    "sinterstore",
+    "sunionstore",
+    "zadd",
+    "zrem",
+    "zincr",
+    "zincrby",
+    "zpopmin",
+    "zpopmax",
+    "zremrangebyscore",
+    "zremrangebyrank",
+    "lset",
+    "ltrim",
+    "linsert",
+    "lrem",
+    "pexpire",
+    "expireat",
+    "pexpireat",
+    "pfadd",
+    "pfmerge",
+    "geoadd",
+    "xtrim",
+    "xdel",
+    "xgroup",
+    "flushdb",
+    "flushall",
+    "renamenx",
+];
+/// Commands whose order on one key is visible: list pushes and pops, stream appends.
+const REDIS_ORDERED: &[&str] = &[
+    "lpush",
+    "rpush",
+    "lpushx",
+    "rpushx",
+    "lpop",
+    "rpop",
+    "blpop",
+    "brpop",
+    "rpoplpush",
+    "brpoplpush",
+    "lmove",
+    "blmove",
+    "xadd",
+    "xack",
+    "xreadgroup",
+];
+// ANCHOR_END: redis
+
 /// What a function or method name says about the operation, for tools outside the macro
 /// (`cargo psync check` classifies calls into other crates with the same lists).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -740,6 +869,12 @@ impl Config {
         } else if user(&self.writes) {
             Some((Kind::Write, false))
         } else if user(&self.reads) {
+            Some((Kind::Read, false))
+        } else if is(REDIS_ORDERED) {
+            Some((Kind::Write, true))
+        } else if is(REDIS_WRITES) {
+            Some((Kind::Write, false))
+        } else if is(REDIS_READS) {
             Some((Kind::Read, false))
         } else if is(ORDERED_VERBS) {
             Some((Kind::Write, true))
@@ -1154,6 +1289,17 @@ impl Finder<'_> {
         if any && complete {
             return;
         }
+        // A Redis command named by a literal decides: `redis::cmd("HGET").arg(k)` reads `k`.
+        if let Some((kind, ordered, what, target)) = self.redis_of_chain(e, &calls) {
+            self.push(Domain::Service(None), kind, target, what, ordered);
+            return;
+        }
+        // An HTTP method decides by RFC 9110, not the names around it:
+        // `client.request(Method::GET, url).send()` reads, although `send` is an ordered verb.
+        if let Some((kind, what, target)) = http_of_chain(&calls) {
+            self.push(Domain::Service(receiver_path(e)), kind, target, what, false);
+            return;
+        }
         // SQL decides by its statement, not by the method's name: `query("DELETE ..")` writes.
         if let Some((kind, what)) = sql_of_chain(e, &calls) {
             self.push(Domain::Service(None), kind, Target::Any, what, false);
@@ -1433,6 +1579,109 @@ pub(crate) fn sql_kind(text: &str) -> Option<Kind> {
     SQL_WRITES.contains(&first.as_str()).then_some(Kind::Write)
 }
 
+/// RFC 9110: GET, HEAD, OPTIONS and TRACE are *safe* (they behave as reads); every other method
+/// may change the server.
+pub(crate) fn http_kind(method: &str) -> Kind {
+    match method.to_ascii_uppercase().as_str() {
+        "GET" | "HEAD" | "OPTIONS" | "TRACE" => Kind::Read,
+        _ => Kind::Write,
+    }
+}
+
+/// The HTTP method a chain names, if any, with the URL it goes to: `request(Method::PUT, url)`
+/// (`reqwest`, `http`, `hyper`, any path ending in `Method::X`), or a builder's
+/// `.method(Method::PUT)` / `.method("PUT")` with the URL from `.uri(..)` or `.url(..)`.
+fn http_of_chain(calls: &[&syn::ExprMethodCall]) -> Option<(Kind, String, Target)> {
+    let method = |e: &Expr| match e {
+        Expr::Path(p)
+            if p.path.segments.len() >= 2
+                && p.path.segments[p.path.segments.len() - 2].ident == "Method" =>
+        {
+            p.path.segments.last().map(|s| s.ident.to_string())
+        }
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        }) => Some(s.value()),
+        _ => None,
+    };
+    for m in calls {
+        let name = m.method.to_string();
+        let found = match (name.as_str(), m.args.first()) {
+            // A literal counts only as the argument of `.method(..)`; in `request(..)` the
+            // method must be a `Method::X` path.
+            ("method", Some(a)) => method(a),
+            (_, Some(a @ Expr::Path(_))) => method(a),
+            _ => None,
+        };
+        let Some(verb) = found else { continue };
+        let url = if name == "method" {
+            calls
+                .iter()
+                .find(|c| c.method == "uri" || c.method == "url")
+                .and_then(|c| c.args.first())
+        } else {
+            m.args.iter().nth(1)
+        };
+        let verb = verb.to_ascii_uppercase();
+        // GET, HEAD, OPTIONS and TRACE read their URL; PUT, DELETE and PATCH change it. A POST
+        // (or a method psync does not know) does whatever the server does with it: anything.
+        let target = match verb.as_str() {
+            "GET" | "HEAD" | "OPTIONS" | "TRACE" | "PUT" | "DELETE" | "PATCH" => target_of(url),
+            _ => Target::Any,
+        };
+        return Some((http_kind(&verb), format!("HTTP {verb}"), target));
+    }
+    None
+}
+
+impl Finder<'_> {
+    /// `redis::cmd("HGET").arg(key)..`: the command's kind, whether its order is visible, and the
+    /// first `.arg(..)` as the target. An unknown command may do anything, so it writes.
+    fn redis_of_chain(
+        &self,
+        root: &Expr,
+        calls: &[&syn::ExprMethodCall],
+    ) -> Option<(Kind, bool, String, Target)> {
+        let Expr::Call(c) = root else { return None };
+        let Expr::Path(p) = &*c.func else { return None };
+        let segs: Vec<String> = p
+            .path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect();
+        if !(segs.len() >= 2 && segs[segs.len() - 2] == "redis" && segs[segs.len() - 1] == "cmd") {
+            return None;
+        }
+        let command = match c.args.first() {
+            Some(Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(s),
+                ..
+            })) => s.value(),
+            _ => {
+                return Some((
+                    Kind::Write,
+                    false,
+                    "redis::cmd: command not known".into(),
+                    Target::Any,
+                ));
+            }
+        };
+        let name = command.to_ascii_lowercase();
+        let (kind, ordered) = self.config.verb(&name).unwrap_or((Kind::Write, false));
+        // `.arg(k)` in program order: the outermost call is first in `calls`.
+        let target = target_of(
+            calls
+                .iter()
+                .rev()
+                .find(|m| m.method == "arg")
+                .and_then(|m| m.args.first()),
+        );
+        Some((kind, ordered, format!("redis {command}"), target))
+    }
+}
+
 /// The SQL statement in an awaited chain, if any: a string literal argument of its root call
 /// (`sqlx::query("..")`), its root macro (`sqlx::query!("..")`) or one of its methods
 /// (`client.execute("..", &[])`). A statement psync cannot read in a call it knows is SQL
@@ -1515,6 +1764,92 @@ mod tests {
 
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects
+    }
+
+    #[test]
+    fn http_methods_decide_by_rfc_9110() {
+        let one = |stmt: syn::Stmt| {
+            let e = effects(stmt);
+            assert_eq!(e.len(), 1, "{e:?}");
+            e[0].clone()
+        };
+        // `send` is an ordered verb; the method decides instead.
+        let get = one(parse_quote!(let r = client.request(Method::GET, url).send().await?;));
+        assert!(get.kind == Kind::Read && !get.ordered, "{get:?}");
+        let head = one(parse_quote!(let r = c.request(reqwest::Method::HEAD, url).send().await?;));
+        assert_eq!(head.kind, Kind::Read);
+        let put = one(parse_quote!(client.request(http::Method::PUT, url).send().await?;));
+        assert!(put.kind == Kind::Write && !put.ordered);
+        // A builder's `.method(..)`, with a path or a literal; the URL from `.uri(..)`.
+        let b = one(parse_quote!(api.builder().method("DELETE").uri("https://h/a").send().await?;));
+        assert_eq!(b.kind, Kind::Write);
+        let opts = one(parse_quote!(api.builder().method(Method::OPTIONS).send().await?;));
+        assert_eq!(opts.kind, Kind::Read);
+        // Targets: the URL. Two GETs never conflict; a GET and a PUT of one URL do, of two
+        // literal URLs do not.
+        let g = effects(parse_quote!(let r = c.request(Method::GET, "https://h/a").send().await?;));
+        let p = effects(parse_quote!(c.request(Method::PUT, "https://h/a").send().await?;));
+        let q = effects(parse_quote!(c.request(Method::PUT, "https://h/b").send().await?;));
+        assert!(conflicts(&g, &g).is_none());
+        assert!(conflicts(&g, &p).is_some());
+        assert!(conflicts(&g, &q).is_none());
+        // URLs compare as paths: a DELETE of a collection conflicts with a GET inside it.
+        let d = effects(parse_quote!(c.request(Method::DELETE, "https://h/a").send().await?;));
+        let inside =
+            effects(parse_quote!(let r = c.request(Method::GET, "https://h/a/x").send().await?;));
+        assert!(conflicts(&d, &inside).is_some());
+        // A POST may do anything to the service, whatever its URL.
+        let post = effects(parse_quote!(c.request(Method::POST, "https://h/b").send().await?;));
+        assert!(conflicts(&post, &g).is_some());
+        // A string literal as the first argument of anything but `.method` is no method.
+        let e = one(parse_quote!(let r = client.get("POST").send().await?;));
+        assert_eq!(e.kind, Kind::Read);
+    }
+
+    #[test]
+    fn redis_commands_classify() {
+        let one = |stmt: syn::Stmt| {
+            let e = effects(stmt);
+            assert_eq!(e.len(), 1, "{e:?}");
+            (e[0].kind, e[0].ordered)
+        };
+        assert_eq!(
+            one(parse_quote!(let v: String = con.hget("k", "f").await?;)),
+            (Kind::Read, false)
+        );
+        assert_eq!(
+            one(parse_quote!(con.hset("k", "f", 1).await?;)),
+            (Kind::Write, false)
+        );
+        // `get_del` deletes, though its first word reads.
+        assert_eq!(
+            one(parse_quote!(let v: String = con.get_del("k").await?;)),
+            (Kind::Write, false)
+        );
+        assert_eq!(
+            one(parse_quote!(con.lpush("q", 1).await?;)),
+            (Kind::Write, true)
+        );
+        assert_eq!(
+            one(parse_quote!(let n: u64 = con.zcard("z").await?;)),
+            (Kind::Read, false)
+        );
+        // `redis::cmd("..")`: the command decides, and the first `.arg(..)` is the target.
+        let get = effects(
+            parse_quote!(let v: String = redis::cmd("GET").arg("a").query_async(&mut con).await?;),
+        );
+        assert_eq!((get[0].kind, get.len()), (Kind::Read, 1));
+        let set_a =
+            effects(parse_quote!(redis::cmd("SET").arg("a").arg(1).query_async(&mut con).await?;));
+        let set_b =
+            effects(parse_quote!(redis::cmd("SET").arg("b").arg(1).query_async(&mut con).await?;));
+        assert_eq!(set_a[0].kind, Kind::Write);
+        assert!(conflicts(&get, &set_a).is_some());
+        assert!(conflicts(&get, &set_b).is_none());
+        // A command psync cannot read may be anything.
+        let any = effects(parse_quote!(redis::cmd(name).arg("a").query_async(&mut con).await?;));
+        assert_eq!(any[0].kind, Kind::Write);
+        assert!(conflicts(&any, &get).is_some());
     }
 
     #[test]

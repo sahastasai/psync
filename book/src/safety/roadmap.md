@@ -110,6 +110,10 @@ a silent behaviour change.
 
 ## 4. HTTP semantics
 
+> **Built, in part.** A `Method::X` argument now decides read or write by RFC 9110, URLs compare
+> as paths, and a `POST` conflicts with everything on its server
+> ([Side effects](effects.md#domains-and-targets)). Idempotency is not used yet.
+
 **Problem.** A service call is a read or a write, nothing finer. HTTP says more.
 
 **Idea.** When a call names an HTTP method or uses a builder with a method argument
