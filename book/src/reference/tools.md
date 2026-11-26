@@ -18,8 +18,12 @@ cargo psync check [--deny] [--notes] [--facts] [CARGO CHECK ARGS...]
 cargo psync build [--deny] [--notes] [CARGO BUILD ARGS...]
 cargo psync fix [CARGO CHECK ARGS...]
 cargo psync summaries [CRATE] [--all]
-cargo psync pdg [FUNCTION]
+cargo psync pdg [FUNCTION] [--entries] [--from HANDLER]
 ```
+
+`pdg` prints the dependence graphs the last `check` built; `--entries` lists the entry points
+(`main`, axum and actix-web handlers with their routes) and `--from HANDLER` the graphs of what
+one request runs ([Entry points](../internals/compiler.md#entry-points-where-a-request-starts)).
 
 Checks `#[psync::graph]` rewrites against the compiled bodies of callees. Built from `psync-check/`
 with a pinned nightly (`cd psync-check && cargo install --path .`). See

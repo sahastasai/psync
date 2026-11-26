@@ -1168,7 +1168,201 @@ impl<'tcx> Analyzer<'tcx> {
         psync_check::pdg::CratePdg {
             crate_name: tcx.crate_name(LOCAL_CRATE).to_string(),
             functions,
+            entries: self.entries(),
         }
+    }
+
+    /// The crate's entry points: `main`, and every local function or closure handed to a web
+    /// framework's registering call (axum's `get(h)`, `MethodRouter::post(h)`, ...; actix-web's
+    /// `to(h)`, which its `#[get("/x")]` macros also expand to), with the route a string literal
+    /// gives it. axum names the route downstream (`.route("/x", get(h))`), actix-web upstream
+    /// (`Resource::new("/x")...to(h)`) or downstream (`.route("/x", web::get().to(h))`): both
+    /// directions are followed through the framework's own calls.
+    fn entries(&self) -> Vec<psync_check::pdg::PdgEntry> {
+        const AXUM: &[&str] = &[
+            "get", "post", "put", "delete", "patch", "head", "options", "trace", "connect", "any",
+        ];
+        let tcx = self.tcx;
+        let line = |span: Span| {
+            tcx.sess
+                .source_map()
+                .lookup_char_pos(span.source_callsite().lo())
+                .line
+        };
+        let mut out = Vec::new();
+        // A build script's `main` runs at build time, not when the program does.
+        let build_script = tcx
+            .crate_name(LOCAL_CRATE)
+            .as_str()
+            .starts_with("build_script_");
+        if let Some((main, _)) = tcx.entry_fn(())
+            && !build_script
+        {
+            out.push(psync_check::pdg::PdgEntry {
+                framework: "main".into(),
+                handler: display_path(tcx, main),
+                line: line(tcx.def_span(main)),
+                ..Default::default()
+            });
+        }
+        for owner in tcx.hir_body_owners() {
+            let d = owner.to_def_id();
+            if !self.has_body(d) {
+                continue;
+            }
+            let body = tcx.optimized_mir(d);
+            // Every call to a crate's function: its callee, crate, arguments and destination.
+            struct Call<'a, 'tcx> {
+                callee: DefId,
+                krate: String,
+                args: Vec<&'a Operand<'tcx>>,
+                dest: mir::Local,
+                span: Span,
+            }
+            let mut calls: Vec<Call<'_, 'tcx>> = Vec::new();
+            // `_7 = move _5`: what a local's value moves on to.
+            let mut moves: HashMap<mir::Local, Vec<mir::Local>> = HashMap::new();
+            // `_3 = const "/users"`: the string a local holds, when a literal is put in it.
+            let mut strings: HashMap<mir::Local, String> = HashMap::new();
+            for data in body.basic_blocks.iter() {
+                for stmt in &data.statements {
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && let Rvalue::Use(op @ Operand::Constant(_), ..) = &assign.1
+                        && assign.0.projection.is_empty()
+                        && let Some(text) = self.string_constant(op)
+                    {
+                        strings.insert(assign.0.local, text);
+                    }
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && let Rvalue::Use(Operand::Move(p) | Operand::Copy(p), ..) = &assign.1
+                        && p.projection.is_empty()
+                        && assign.0.projection.is_empty()
+                    {
+                        moves.entry(p.local).or_default().push(assign.0.local);
+                    }
+                }
+                if let TerminatorKind::Call {
+                    func,
+                    args,
+                    destination,
+                    fn_span,
+                    ..
+                } = &data.terminator().kind
+                    && let Some((callee, _)) = func.const_fn_def()
+                {
+                    calls.push(Call {
+                        callee,
+                        krate: tcx.crate_name(callee.krate).to_string(),
+                        args: args.iter().map(|a| &a.node).collect(),
+                        dest: destination.local,
+                        span: *fn_span,
+                    });
+                }
+            }
+            let local_of = |op: &Operand<'tcx>| match op {
+                Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => Some(p.local),
+                _ => None,
+            };
+            let literal = |c: &Call<'_, 'tcx>| {
+                c.args.iter().find_map(|a| {
+                    self.string_constant(a)
+                        .or_else(|| local_of(a).and_then(|l| strings.get(&l).cloned()))
+                })
+            };
+            // Downstream: the calls the value of `local` reaches, through moves and the
+            // framework's calls, until one named `route` with a literal path.
+            let downstream = |from: mir::Local, fw: &str| -> Option<String> {
+                let mut todo = vec![from];
+                let mut seen = HashSet::new();
+                while let Some(l) = todo.pop() {
+                    if !seen.insert(l) || seen.len() > 32 {
+                        continue;
+                    }
+                    todo.extend(moves.get(&l).into_iter().flatten().copied());
+                    for c in calls.iter().filter(|c| c.krate == fw) {
+                        if !c.args.iter().any(|a| local_of(a) == Some(l)) {
+                            continue;
+                        }
+                        let name = tcx.item_name(c.callee);
+                        if matches!(name.as_str(), "route" | "resource" | "route_service")
+                            && let Some(r) = literal(c)
+                        {
+                            return Some(r);
+                        }
+                        todo.push(c.dest);
+                    }
+                }
+                None
+            };
+            // Upstream: the receiver's value, through the framework's calls, back to one that
+            // names a path (`Resource::new("/x")`, `web::resource("/x")`, `web::scope("/x")`).
+            let upstream = |from: mir::Local, fw: &str| -> Option<String> {
+                let mut todo = vec![from];
+                let mut seen = HashSet::new();
+                while let Some(l) = todo.pop() {
+                    if !seen.insert(l) || seen.len() > 32 {
+                        continue;
+                    }
+                    for (src, dsts) in &moves {
+                        if dsts.contains(&l) {
+                            todo.push(*src);
+                        }
+                    }
+                    for c in calls.iter().filter(|c| c.krate == fw && c.dest == l) {
+                        let name = tcx.item_name(c.callee);
+                        if matches!(name.as_str(), "new" | "resource" | "scope")
+                            && let Some(r) = literal(c)
+                        {
+                            return Some(r);
+                        }
+                        if let Some(recv) = c.args.first().and_then(|a| local_of(a)) {
+                            todo.push(recv);
+                        }
+                    }
+                }
+                None
+            };
+            for c in &calls {
+                let method = tcx.item_name(c.callee).to_string();
+                let registers = match c.krate.as_str() {
+                    "axum" => AXUM.contains(&method.as_str()),
+                    "actix_web" => method == "to",
+                    _ => false,
+                };
+                if !registers {
+                    continue;
+                }
+                for a in &c.args {
+                    let handler = match a.ty(body, tcx).kind() {
+                        ty::FnDef(h, _) | ty::Closure(h, _) if h.is_local() => *h,
+                        _ => continue,
+                    };
+                    let route = downstream(c.dest, &c.krate)
+                        .or_else(|| {
+                            c.args
+                                .first()
+                                .and_then(|r| local_of(r))
+                                .and_then(|r| upstream(r, &c.krate))
+                        })
+                        .unwrap_or_default();
+                    out.push(psync_check::pdg::PdgEntry {
+                        framework: c.krate.clone(),
+                        method: method.clone(),
+                        route,
+                        handler: if tcx.is_closure_like(handler) {
+                            tcx.def_path_str(handler)
+                        } else {
+                            display_path(tcx, handler)
+                        },
+                        line: line(tcx.def_span(handler)),
+                        registered_at: line(c.span),
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| (a.registered_at, &a.handler).cmp(&(b.registered_at, &b.handler)));
+        out.dedup();
+        out
     }
 
     #[allow(clippy::too_many_lines)]

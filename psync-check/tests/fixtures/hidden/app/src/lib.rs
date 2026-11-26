@@ -367,3 +367,40 @@ pub mod race {
         }
     }
 }
+
+/// Entry points: handlers registered with axum (the route named downstream, by `.route`) and
+/// with actix-web (named upstream, by `Resource::new`). `cargo psync pdg --entries` lists them,
+/// and `--from routes::list_users` prints what one request to `/users` runs.
+pub mod routes {
+    pub async fn list_users() -> String {
+        super::ready().await;
+        load().await
+    }
+
+    async fn load() -> String {
+        std::fs::read_to_string("users.json").unwrap_or_default()
+    }
+
+    pub async fn create_user(body: String) {
+        std::fs::write("users.json", body).unwrap();
+    }
+
+    pub async fn list_items() -> String {
+        std::fs::read_to_string("items.json").unwrap_or_default()
+    }
+
+    pub fn app() -> axum::Router {
+        axum::Router::new()
+            .route(
+                "/users",
+                axum::routing::get(list_users).post(create_user),
+            )
+            .route("/health", axum::routing::get(|| async { "ok" }))
+    }
+
+    pub fn items() -> actix_web::Resource {
+        actix_web::Resource::new("/items")
+            .name("items")
+            .to(list_items)
+    }
+}

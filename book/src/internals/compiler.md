@@ -538,6 +538,92 @@ name, so a macro called `select` that does something else would be misread.
 Effects in the graph are written in terms of the body's own parameters. For a closure or async
 block, those are its captures.
 
+### Entry points: where a request starts
+
+A dependence graph is per function. To diagnose a request, you need the function the request
+enters by, and then everything it calls. `cargo psync pdg --entries` lists the entry points the
+driver found:
+
+- `main`, from rustc's `entry_fn` query;
+- a function or closure of the crate passed to a web framework's registering call: axum's
+  `routing::get(h)`, `post(h)`, ... and `MethodRouter::post(h)`, ...; actix-web's `to(h)`, which
+  its `#[get("/x")]` macros also expand to.
+
+The driver reads every body of the crate for calls into the crates `axum` and `actix_web`. A
+handler is an argument whose type is a local function item (`ty::FnDef`) or a closure. The
+route comes from the string literal that names it. axum names it downstream: the `MethodRouter`
+that `get(h)` returns is moved into `.route("/users", ..)`, so the driver follows the call's
+result through moves and the framework's calls until a `route` with a literal. actix-web names it
+upstream: `Resource::new("/items").name("items").to(h)`, so the driver follows `to`'s receiver
+back to the call that made it (`new`, `resource` or `scope`, and not `name`, whose literal is
+not a path).
+
+The driver fixture registers four handlers, with stand-ins for both frameworks (same crate names
+and shapes, no server):
+
+```rust,ignore
+pub fn app() -> axum::Router {
+    axum::Router::new()
+        .route("/users", axum::routing::get(list_users).post(create_user))
+        .route("/health", axum::routing::get(|| async { "ok" }))
+}
+
+pub fn items() -> actix_web::Resource {
+    actix_web::Resource::new("/items").name("items").to(list_items)
+}
+```
+
+```text
+$ cargo psync pdg --entries
+app: axum post /users -> routes::create_user (line 384, registered at line 396)
+app: axum get /users -> routes::list_users (line 375, registered at line 396)
+app: axum get /health -> routes::app::{closure#0} (line 398, registered at line 398)
+app: actix_web to /items -> routes::list_items (line 388, registered at line 404)
+```
+
+In MIR, the literal usually reaches the call through a local (`_3 = const "/users"`, then
+`route(.., move _3, ..)`), so the driver records which locals hold which string literals. The
+first version read only constants passed directly, and found every handler but no route. A
+build script's `main` runs at build time, so it is not listed.
+
+`--from HANDLER` prints what one request runs: the handler's graph, then the graph of every
+function of the crate it calls, transitively. A trace of that request
+([Predicting the speedup](../guide/predicting.md)) is joined to these graphs.
+
+```text
+$ cargo psync pdg --from routes::list_users
+routes::list_users::{closure#0}
+  b7   line 376  await
+  b25  line 376  call ready
+  b9   line 377  call routes::load  [read file "users.json"]
+  b15  line 377  await
+routes::load::{closure#0}
+  b7   line 381  call std::fs::read_to_string  [read file "users.json"]
+```
+
+On a real project, rumqttd (the MQTT broker of `bytebeamio/rumqtt`, with axum 0.7), `--entries`
+lists the nine routes of its console, as written in `link/console.rs`, and the broker's `main`:
+
+```text
+rumqttd: axum get / -> link::console::root (line 62, registered at line 48)
+rumqttd: axum get /config -> link::console::config (line 66, registered at line 49)
+...
+rumqttd: axum get /device/:device_id -> link::console::device_with_id (line 86, registered at line 51)
+...
+rumqttd: axum post /logs -> link::console::logs (line 147, registered at line 56)
+rumqttd: main -> main (line 34)
+```
+
+`--from link::console::device_with_id` says the handler has nothing to overlap: it puts a
+message on a channel with a synchronous `send` and answers, with no await. The broker's work
+happens in its router thread, which the message reaches, not in the handler. Following a request
+across a channel is not built.
+
+Not found yet: routes built from a `const` or a `format!` (the entry is listed without a route),
+handlers wrapped in a service before registering, other frameworks, and UI event handlers
+(Dioxus's `onclick`, GPUI's actions), whose entry is a closure handed to the framework at render
+time.
+
 ## What is proved, and what is assumed
 
 - **Proved** (`verify/Footprint.lean`), for a fragment of MIR with places, assignments, `if`,

@@ -319,6 +319,42 @@ pub struct FnPdg {
 pub struct CratePdg {
     pub crate_name: String,
     pub functions: Vec<FnPdg>,
+    /// Where requests, commands or events enter the crate: `main`, and the handlers registered
+    /// with a web framework.
+    #[serde(default)]
+    pub entries: Vec<PdgEntry>,
+}
+
+/// An entry point: a function the outside world calls, so the place to start tracing from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PdgEntry {
+    /// `main`, `axum` or `actix_web`.
+    pub framework: String,
+    /// The registering call (`get`, `post`, `to`), empty for `main`.
+    pub method: String,
+    /// The route it is registered under (`/users/{id}`), when a string literal names it.
+    pub route: String,
+    /// The handler, as the graphs name it (`api::list_users`).
+    pub handler: String,
+    /// The handler's line, and the line of the call that registers it (0 for `main`).
+    pub line: usize,
+    pub registered_at: usize,
+}
+
+/// An entry as one line: `axum get /users -> api::list_users (line 12, registered at line 40)`.
+pub fn render_entry(e: &PdgEntry) -> String {
+    if e.framework == "main" {
+        return format!("main -> {} (line {})", e.handler, e.line);
+    }
+    let route = if e.route.is_empty() {
+        "(route not a literal)".to_string()
+    } else {
+        e.route.clone()
+    };
+    format!(
+        "{} {} {route} -> {} (line {}, registered at line {})",
+        e.framework, e.method, e.handler, e.line, e.registered_at
+    )
 }
 
 /// A function's graph as text: each node with the branches it depends on.

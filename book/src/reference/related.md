@@ -93,5 +93,7 @@ program. It proves from the graph which waits may overlap, and it checks the rew
 compiler ([Checking rewrites](../safety/check.md)). The diagnosis features close part of the loop.
 `psync-predict` measures which chains are on the critical path of each path through a function,
 with the share of runs that took it, and `graph_suite` checks the predictions against the measured
-rewrite. Still to come: predicting the gain of a hint such as `speculate` or `independent` before
-adding it, and finding entry points (request handlers, `main`, UI events) to trace from.
+rewrite, and `cargo psync pdg --entries` finds where requests enter (`main`, axum and actix-web
+handlers; [Entry points](../internals/compiler.md#entry-points-where-a-request-starts)). Still to
+come: predicting the gain of a hint such as `speculate` or `independent` before adding it, and UI
+events as entry points.

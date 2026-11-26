@@ -4,7 +4,7 @@
 //! cargo psync check [--deny] [--notes] [CARGO CHECK ARGS...]
 //! cargo psync build [--deny] [--notes] [CARGO BUILD ARGS...]
 //! cargo psync summaries [CRATE] [--all]
-//! cargo psync pdg [FUNCTION]
+//! cargo psync pdg [FUNCTION] [--entries] [--from HANDLER]
 //! ```
 //!
 //! `check` runs `cargo check` with `psync-driver` as `RUSTC_WRAPPER`, in its own target directory
@@ -29,7 +29,7 @@ USAGE:
     cargo psync build [--deny] [--notes] [CARGO BUILD ARGS...]
     cargo psync fix [CARGO CHECK ARGS...]
     cargo psync summaries [CRATE] [--all]
-    cargo psync pdg [FUNCTION]
+    cargo psync pdg [FUNCTION] [--entries] [--from HANDLER]
 
 check       run `cargo check` with psync's driver; warn where a rewrite runs conflicting
             effects at once, writes before an earlier exit, or prefetches loop writes
@@ -44,6 +44,10 @@ fix         check, then insert `#[psync::seq]` before every statement or loop wi
 pdg         print, for each #[psync::graph] function and `async fn` the last `check` saw, its
             calls with effects and its awaits, each with the branches it depends on
   FUNCTION  only functions whose path contains this text
+  --entries list the entry points instead: `main` and the handlers registered with axum or
+            actix-web, with their routes
+  --from H  the graph of handler H (a path, as --entries prints it) and of every function of
+            the crate it calls, transitively: what one request runs
 summaries   print each function's effects as computed by the last `check`
   CRATE     only this crate (default: every crate with findings or rewrites)
   --all     include functions without effects but with opaque calls
@@ -340,7 +344,11 @@ fn fix(args: &[String]) -> ExitCode {
 
 fn summaries(args: &[String]) -> ExitCode {
     let all = args.iter().any(|a| a == "--all");
-    let wanted = args.iter().find(|a| !a.starts_with("--"));
+    let wanted = args
+        .iter()
+        .enumerate()
+        .find(|(i, a)| !a.starts_with("--") && (*i == 0 || args[i - 1] != "--from"))
+        .map(|(_, a)| a);
     let dir = psync_dir();
     let mut crates: Vec<CrateSummaries> = psync_check::read_all(&dir.join("summaries"));
     if crates.is_empty() {
@@ -396,6 +404,65 @@ fn pdg(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     crates.sort_by(|a, b| a.crate_name.cmp(&b.crate_name));
+    if args.iter().any(|a| a == "--entries") {
+        for krate in &crates {
+            for e in &krate.entries {
+                println!(
+                    "{}: {}",
+                    krate.crate_name,
+                    psync_check::pdg::render_entry(e)
+                );
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+    if let Some(at) = args.iter().position(|a| a == "--from") {
+        let Some(from) = args.get(at + 1) else {
+            eprintln!("cargo psync pdg: --from needs a handler");
+            return ExitCode::from(2);
+        };
+        // A function's graphs: its own body, and the async block or closure bodies under it.
+        let bodies = |name: &str| -> Vec<&psync_check::pdg::FnPdg> {
+            crates
+                .iter()
+                .flat_map(|k| &k.functions)
+                .filter(|f| f.path == name || f.path.starts_with(&format!("{name}::{{")))
+                .collect()
+        };
+        let mut todo = vec![from.clone()];
+        let mut seen = std::collections::HashSet::new();
+        let mut printed = 0;
+        while let Some(name) = todo.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            for f in bodies(&name) {
+                print!("{}", psync_check::pdg::render(f));
+                printed += 1;
+                for n in f.nodes.iter().filter(|n| n.kind == "call") {
+                    todo.push(n.callee.clone());
+                }
+            }
+        }
+        if printed == 0 {
+            // A known entry with no graph: it neither awaits nor calls anything with effects or
+            // of the crate's own, so a request to it spends no time psync could overlap.
+            if crates
+                .iter()
+                .flat_map(|k| &k.entries)
+                .any(|e| &e.handler == from)
+            {
+                println!(
+                    "{from}: no awaits, no calls with effects, no calls of the crate's own \
+                     functions: nothing to overlap"
+                );
+                return ExitCode::SUCCESS;
+            }
+            eprintln!("cargo psync pdg: no graph for `{from}`; see --entries");
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
+    }
     for krate in crates {
         for f in &krate.functions {
             if wanted.is_some_and(|w| !f.path.contains(w.as_str())) {

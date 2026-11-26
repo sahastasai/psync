@@ -130,6 +130,39 @@ fn finds_effects_hidden_in_callees() {
     }
     assert!(select.contains("the first to finish wins"), "{select}");
 
+    // Entry points: axum's routes (named downstream, by `.route`) and actix-web's resource
+    // (upstream, by `Resource::new`); the closure handler is named as its graph is.
+    let entries: Vec<String> = graph
+        .entries
+        .iter()
+        .map(psync_check::pdg::render_entry)
+        .collect();
+    for want in [
+        "axum get /users -> routes::list_users (",
+        "axum post /users -> routes::create_user (",
+        "axum get /health -> routes::app::{closure#0} (",
+        "actix_web to /items -> routes::list_items (",
+    ] {
+        assert!(
+            entries.iter().any(|e| e.starts_with(want)),
+            "{want}\n{entries:#?}"
+        );
+    }
+    // What one request to `/users` runs: the handler's graph, then `load`'s, which it calls.
+    let from = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "pdg", "--from", "routes::list_users"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync pdg --from");
+    let from = String::from_utf8_lossy(&from.stdout);
+    assert!(
+        from.contains("routes::list_users::{closure#0}")
+            && from.contains("routes::load::{closure#0}")
+            && !from.contains("create_user"),
+        "{from}"
+    );
+
     // The macro's joins: `keep_both`'s two awaits run as one join of two async blocks, and
     // `stash_both`'s two statements as jobs on threads.
     assert!(
