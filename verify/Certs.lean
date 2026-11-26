@@ -282,208 +282,220 @@ def c19 : Cert where
 The schedule psync generated for `speculative_writes` (tests/sync.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c19_ok : check c19 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0 -/
+/-- tests/sync.rs: `read_then_write`, region 0 -/
 def c20 : Cert where
   nodes := [
-    { reads := [[0, 89], [3, 89]], writes := [[19, 20]] },
-    { reads := [[0, 90], [3, 90], [37, 38, 39]], writes := [[0, 91], [19, 22]] }]
+    { reads := [[0, 89], [0, 90], [3, 89], [3, 90], [37, 86, 61, 71, 91, 54, 6, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88]], writes := [[0, 79], [19, 20]] },
+    { reads := [[0, 92], [0, 85], [3, 92], [3, 85]], writes := [[37, 86, 61, 71, 7, 91, 61, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88], [19, 22]] }]
   levels := [[[0], [1]]]
-  holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c20}) = \mathsf{true}$$
 
-The schedule psync generated for `start` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `read_then_write` (tests/sync.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c20_ok : check c20 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0 -/
 def c21 : Cert where
+  nodes := [
+    { reads := [[0, 93], [3, 93]], writes := [[19, 20]] },
+    { reads := [[0, 94], [3, 94], [37, 38, 39]], writes := [[0, 91], [19, 22]] }]
+  levels := [[[0], [1]]]
+  holes := [39]
+
+/-- $$\operatorname{check}(\mathtt{c21}) = \mathsf{true}$$
+
+The schedule psync generated for `start` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c21_ok : check c21 = true := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
+def c22 : Cert where
   nodes := [
     { reads := [[0, 91], [3, 91], [37, 38, 91]], writes := [[19, 20]] },
     { reads := [[0, 91], [3, 91], [37, 38, 91]], writes := [[0, 61]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c21}) = \mathsf{true}$$
-
-The schedule psync generated for `login` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c21_ok : check c21 = true := by decide
-
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
-def c22 : Cert where
-  nodes := [
-    { reads := [[0, 92], [3, 92], [37, 38, 39, 61, 4, 93, 61, 19, 61, 62]], writes := [[0, 4], [19, 20]] },
-    { reads := [[0, 92], [3, 92], [37, 38, 39, 61, 5, 93, 61, 19, 61, 62]], writes := [[0, 5], [19, 22]] }]
-  levels := [[[0], [1]]]
-  holes := [39]
-
 /-- $$\operatorname{check}(\mathtt{c22}) = \mathsf{true}$$
 
-The schedule psync generated for `sizes` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `login` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c22_ok : check c22 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
 def c23 : Cert where
   nodes := [
-    { reads := [[0, 94], [0, 24], [3, 94], [3, 24]], writes := [[0, 4]] },
-    { reads := [[0, 94], [0, 24], [3, 94], [3, 24]], writes := [[0, 5]] }]
+    { reads := [[0, 95], [3, 95], [37, 38, 39, 61, 4, 96, 61, 19, 61, 62]], writes := [[0, 4], [19, 20]] },
+    { reads := [[0, 95], [3, 95], [37, 38, 39, 61, 5, 96, 61, 19, 61, 62]], writes := [[0, 5], [19, 22]] }]
   levels := [[[0], [1]]]
+  holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c23}) = \mathsf{true}$$
 
-The schedule psync generated for `shared` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `sizes` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c23_ok : check c23 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
 def c24 : Cert where
   nodes := [
-    { reads := [[0, 60], [3, 60]], writes := [[19, 20]] },
-    { reads := [[0, 95], [3, 95], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
+    { reads := [[0, 97], [0, 24], [3, 97], [3, 24]], writes := [[0, 4]] },
+    { reads := [[0, 97], [0, 24], [3, 97], [3, 24]], writes := [[0, 5]] }]
   levels := [[[0], [1]]]
-  holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c24}) = \mathsf{true}$$
 
-The schedule psync generated for `snapshot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `shared` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c24_ok : check c24 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0 -/
 def c25 : Cert where
   nodes := [
-    { reads := [[0, 96], [3, 96]], writes := [[19, 20]] },
-    { reads := [[0, 97], [3, 97], [37, 38, 39]], writes := [[0, 4], [19, 22]] }]
+    { reads := [[0, 60], [3, 60]], writes := [[19, 20]] },
+    { reads := [[0, 98], [3, 98], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
   levels := [[[0], [1]]]
   holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c25}) = \mathsf{true}$$
 
-The schedule psync generated for `walk_then_read` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `snapshot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c25_ok : check c25 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
 def c26 : Cert where
   nodes := [
-    { reads := [[0, 98], [3, 98]], writes := [[19, 20]] },
-    { reads := [[0, 99], [3, 99], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
+    { reads := [[0, 99], [3, 99]], writes := [[19, 20]] },
+    { reads := [[0, 100], [3, 100], [37, 38, 39]], writes := [[0, 4], [19, 22]] }]
   levels := [[[0], [1]]]
   holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c26}) = \mathsf{true}$$
 
-The schedule psync generated for `tour` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `walk_then_read` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c26_ok : check c26 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
 def c27 : Cert where
   nodes := [
-    { reads := [[0, 100], [3, 100]], writes := [[19, 20]] },
-    { reads := [[0, 101], [3, 101], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
+    { reads := [[0, 101], [3, 101]], writes := [[19, 20]] },
+    { reads := [[0, 102], [3, 102], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
   levels := [[[0], [1]]]
   holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c27}) = \mathsf{true}$$
 
-The schedule psync generated for `release` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `tour` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c27_ok : check c27 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
 def c28 : Cert where
   nodes := [
-    { reads := [[0, 102], [3, 102]], writes := [[0, 0]] },
-    { reads := [[0, 103], [3, 103]], writes := [[19, 22]] }]
+    { reads := [[0, 103], [3, 103]], writes := [[19, 20]] },
+    { reads := [[0, 104], [3, 104], [37, 38, 39]], writes := [[0, 0], [19, 22]] }]
   levels := [[[0], [1]]]
+  holes := [39]
 
 /-- $$\operatorname{check}(\mathtt{c28}) = \mathsf{true}$$
 
-The schedule psync generated for `boot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `release` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c28_ok : check c28 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
 def c29 : Cert where
   nodes := [
-    { reads := [[0, 104], [3, 104]], writes := [[0, 105]] },
-    { reads := [[0, 104], [3, 104]], writes := [[0, 106]] }]
+    { reads := [[0, 105], [3, 105]], writes := [[0, 0]] },
+    { reads := [[0, 106], [3, 106]], writes := [[19, 22]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c29}) = \mathsf{true}$$
 
-The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `boot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c29_ok : check c29 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
 def c30 : Cert where
   nodes := [
-    { reads := [[0, 104], [3, 104]], writes := [[0, 105]] },
-    { reads := [[0, 104], [3, 104]], writes := [[0, 106]] }]
+    { reads := [[0, 107], [3, 107]], writes := [[0, 108]] },
+    { reads := [[0, 107], [3, 107]], writes := [[0, 109]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c30}) = \mathsf{true}$$
 
-The schedule psync generated for `stash_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c30_ok : check c30 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
 def c31 : Cert where
   nodes := [
-    { reads := [[0, 107], [3, 107]], writes := [[0, 4]] },
-    { reads := [[0, 107], [3, 107]], writes := [[0, 5]] }]
+    { reads := [[0, 107], [3, 107]], writes := [[0, 108]] },
+    { reads := [[0, 107], [3, 107]], writes := [[0, 109]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c31}) = \mathsf{true}$$
 
-The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `stash_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c31_ok : check c31 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
 def c32 : Cert where
   nodes := [
-    { reads := [[0, 107], [3, 107]], writes := [[0, 4]] },
-    { reads := [[0, 107], [3, 107]], writes := [[0, 5]] }]
+    { reads := [[0, 110], [3, 110]], writes := [[0, 4]] },
+    { reads := [[0, 110], [3, 110]], writes := [[0, 5]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c32}) = \mathsf{true}$$
 
-The schedule psync generated for `keep_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c32_ok : check c32 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
 def c33 : Cert where
   nodes := [
-    { reads := [[0, 104], [3, 104]], writes := [[0, 105]] },
-    { reads := [[0, 104], [3, 104]], writes := [[0, 106]] },
-    { reads := [[0, 105], [3, 105]], writes := [[19, 23], [8]] }]
-  levels := [[[0, 2], [1]]]
+    { reads := [[0, 110], [3, 110]], writes := [[0, 4]] },
+    { reads := [[0, 110], [3, 110]], writes := [[0, 5]] }]
+  levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c33}) = \mathsf{true}$$
 
-The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
+The schedule psync generated for `keep_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c33_ok : check c33 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
 def c34 : Cert where
   nodes := [
-    { reads := [[0, 108], [0, 109], [3, 108], [3, 109], [37, 86, 61, 71, 91, 54, 6, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88]], writes := [[0, 79], [19, 20]] },
-    { reads := [[0, 110], [0, 85], [3, 110], [3, 85]], writes := [[37, 86, 61, 71, 7, 91, 61, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88], [19, 22]] }]
-  levels := [[[0], [1]]]
+    { reads := [[0, 107], [3, 107]], writes := [[0, 108]] },
+    { reads := [[0, 107], [3, 107]], writes := [[0, 109]] },
+    { reads := [[0, 108], [3, 108]], writes := [[19, 23], [8]] }]
+  levels := [[[0, 2], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c34}) = \mathsf{true}$$
 
-The schedule psync generated for `read_then_write` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
 theorem c34_ok : check c34 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0 -/
 def c35 : Cert where
   nodes := [
-    { reads := [[0, 108], [0, 109], [3, 108], [3, 109], [37, 86, 61, 71, 91, 54, 6, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88]], writes := [[0, 79], [19, 20]] },
-    { reads := [[0, 110], [0, 85], [3, 110], [3, 85]], writes := [[37, 86, 61, 71, 7, 91, 61, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88], [19, 22]] },
-    { reads := [[0, 110], [0, 111], [3, 110], [3, 111]], writes := [[19, 23]] }]
-  levels := [[[0], [1], [2]]]
+    { reads := [[0, 89], [0, 90], [3, 89], [3, 90], [37, 86, 61, 71, 91, 54, 6, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88]], writes := [[0, 79], [19, 20]] },
+    { reads := [[0, 92], [0, 85], [3, 92], [3, 85]], writes := [[37, 86, 61, 71, 7, 91, 61, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88], [19, 22]] }]
+  levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c35}) = \mathsf{true}$$
 
-The schedule psync generated for `read_then_log` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
+The schedule psync generated for `read_then_write` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c35_ok : check c35 = true := by decide
 
-/-- examples/graph_suite/chains.rs: `run`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0 -/
 def c36 : Cert where
+  nodes := [
+    { reads := [[0, 89], [0, 90], [3, 89], [3, 90], [37, 86, 61, 71, 91, 54, 6, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88]], writes := [[0, 79], [19, 20]] },
+    { reads := [[0, 92], [0, 85], [3, 92], [3, 85]], writes := [[37, 86, 61, 71, 7, 91, 61, 71, 72, 73, 6, 74, 75, 3, 4, 54, 8, 7, 72, 4, 61, 72, 54, 76, 0, 72, 61, 77, 75, 8, 78, 88], [19, 22]] },
+    { reads := [[0, 92], [0, 111], [3, 92], [3, 111]], writes := [[19, 23]] }]
+  levels := [[[0], [1], [2]]]
+
+/-- $$\operatorname{check}(\mathtt{c36}) = \mathsf{true}$$
+
+The schedule psync generated for `read_then_log` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
+theorem c36_ok : check c36 = true := by decide
+
+/-- examples/graph_suite/chains.rs: `run`, region 0 -/
+def c37 : Cert where
   nodes := [
     { reads := [[0, 112], [3, 112, 41]], writes := [[3, 112, 41], [8]] },
     { reads := [[0, 112], [3, 112, 43], [37, 38, 112, 43]], writes := [[0, 113], [19, 22]] },
@@ -493,26 +505,26 @@ def c36 : Cert where
     { reads := [[0, 48], [0, 130], [0, 132], [0, 133], [0, 131], [0, 129], [0, 112], [0, 54], [0, 58], [3, 48], [3, 130], [3, 132], [3, 133], [3, 131], [3, 129], [3, 112, 41], [3, 54], [3, 58]], writes := [[3, 112, 41], [19, 59], [8]] }]
   levels := [[[0], [1], [3, 4]], [[2]], [[5]]]
 
-/-- $$\operatorname{check}(\mathtt{c36}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c37}) = \mathsf{true}$$
 
 The schedule psync generated for `run` (examples/graph_suite/chains.rs, region 0): 6 statements in 3 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 6 statements in program order. -/
-theorem c36_ok : check c36 = true := by decide
+theorem c37_ok : check c37 = true := by decide
 
 /-- examples/graph_suite/late_start.rs: `put_and_upload_sst`, region 0 -/
-def c37 : Cert where
+def c38 : Cert where
   nodes := [
     { reads := [[0, 134], [0, 135], [3, 134], [3, 135]], writes := [[0, 136], [19, 20]] },
     { reads := [[0, 134], [0, 135], [3, 134], [3, 135]], writes := [[0, 137], [37, 38, 134], [19, 22]] },
     { reads := [[0, 134], [0, 135], [0, 136], [3, 134], [3, 135], [3, 136]], writes := [[0, 138], [37, 38, 134], [19, 23]] }]
   levels := [[[0], [1]], [[2]]]
 
-/-- $$\operatorname{check}(\mathtt{c37}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c38}) = \mathsf{true}$$
 
 The schedule psync generated for `put_and_upload_sst` (examples/graph_suite/late_start.rs, region 0): 3 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
-theorem c37_ok : check c37 = true := by decide
+theorem c38_ok : check c38 = true := by decide
 
 /-- examples/graph_suite/late_start.rs: `checkpoint_sync`, region 0 -/
-def c38 : Cert where
+def c39 : Cert where
   nodes := [
     { reads := [[0, 139], [3, 139], [37, 38, 139, 61, 9, 77, 0, 4, 140, 77, 141, 8, 7, 62]], writes := [[0, 142], [19, 20]] },
     { reads := [[0, 139], [0, 142], [3, 139], [3, 142], [37, 38, 139]], writes := [[0, 143], [19, 22]] },
@@ -520,13 +532,13 @@ def c38 : Cert where
     { reads := [[0, 145], [3, 145]], writes := [[0, 146], [19, 26]] }]
   levels := [[[0, 1, 2], [3]]]
 
-/-- $$\operatorname{check}(\mathtt{c38}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c39}) = \mathsf{true}$$
 
 The schedule psync generated for `checkpoint_sync` (examples/graph_suite/late_start.rs, region 0): 4 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
-theorem c38_ok : check c38 = true := by decide
+theorem c39_ok : check c39 = true := by decide
 
 /-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0 -/
-def c39 : Cert where
+def c40 : Cert where
   nodes := [
     { reads := [[0, 147], [3, 147], [37, 38, 147, 61, 8, 19, 61, 8, 0, 91, 77, 74, 0, 91, 88, 62]], writes := [[0, 148], [19, 20]] },
     { reads := [[0, 30], [3, 30]], writes := [[0, 149]] },
@@ -534,13 +546,13 @@ def c39 : Cert where
     { reads := [[0, 152], [3, 152], [37, 38, 152]], writes := [[0, 153], [19, 26]] }]
   levels := [[[0], [1], [3]], [[2]]]
 
-/-- $$\operatorname{check}(\mathtt{c39}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c40}) = \mathsf{true}$$
 
 The schedule psync generated for `fetch_extensions_from_blob_store` (examples/graph_suite/late_start.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
-theorem c39_ok : check c39 = true := by decide
+theorem c40_ok : check c40 = true := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0 -/
-def c40 : Cert where
+def c41 : Cert where
   nodes := [
     { reads := [[0, 154], [3, 154], [37, 38, 154]], writes := [[0, 155], [19, 20]] },
     { reads := [[0, 154], [3, 154], [37, 38, 154]], writes := [[0, 156], [19, 22]] },
@@ -548,46 +560,46 @@ def c40 : Cert where
     { reads := [[0, 154], [3, 154], [37, 38, 154]], writes := [[0, 158], [19, 26]] }]
   levels := [[[0], [1], [2], [3]]]
 
-/-- $$\operatorname{check}(\mathtt{c40}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c41}) = \mathsf{true}$$
 
 The schedule psync generated for `process_show_validators` (examples/graph_suite/sequential_awaits.rs, region 0): 4 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
-theorem c40_ok : check c40 = true := by decide
+theorem c41_ok : check c41 = true := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0 -/
-def c41 : Cert where
+def c42 : Cert where
   nodes := [
-    { reads := [[0, 43], [3, 43], [37, 38, 43, 61, 75, 93, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 93, 7, 8, 9, 4, 76, 140, 61, 42, 159, 8, 21, 62]], writes := [[0, 160], [19, 20]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 93, 7, 8, 9, 4, 76, 140, 61, 42, 159, 8, 21, 62], [19, 22]] },
-    { reads := [[0, 15], [0, 47], [0, 17], [0, 48], [0, 150], [0, 50], [0, 51], [0, 43], [0, 160], [0, 84], [0, 161], [0, 54], [0, 28], [3, 15], [3, 47], [3, 17], [3, 48], [3, 150], [3, 50], [3, 51], [3, 43], [3, 160], [3, 84], [3, 161], [3, 54], [3, 28]], writes := [[0, 162], [37, 38, 43, 61, 75, 93, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 93, 159, 8, 21, 93, 163, 62]] },
+    { reads := [[0, 43], [3, 43], [37, 38, 43, 61, 75, 96, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 96, 7, 8, 9, 4, 76, 140, 61, 42, 159, 8, 21, 62]], writes := [[0, 160], [19, 20]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 96, 7, 8, 9, 4, 76, 140, 61, 42, 159, 8, 21, 62], [19, 22]] },
+    { reads := [[0, 15], [0, 47], [0, 17], [0, 48], [0, 150], [0, 50], [0, 51], [0, 43], [0, 160], [0, 84], [0, 161], [0, 54], [0, 28], [3, 15], [3, 47], [3, 17], [3, 48], [3, 150], [3, 50], [3, 51], [3, 43], [3, 160], [3, 84], [3, 161], [3, 54], [3, 28]], writes := [[0, 162], [37, 38, 43, 61, 75, 96, 91, 8, 6, 54, 8, 61, 42, 91, 61, 74, 54, 4, 45, 8, 96, 159, 8, 21, 96, 163, 62]] },
     { reads := [[0, 48], [0, 150], [0, 162], [0, 164], [0, 54], [0, 58], [3, 48], [3, 150], [3, 162], [3, 164], [3, 54], [3, 58]], writes := [[19, 26], [8]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 75, 8, 45, 74, 140, 75, 42, 5, 4, 6, 159, 76, 3, 93, 28, 22, 62], [19, 165]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 74, 54, 45, 93, 75, 4, 61, 54, 77, 19, 93, 6, 76, 91, 61, 74, 75, 93, 5, 4, 6, 159, 76, 3, 42, 7, 77, 91, 4, 5, 140, 8, 7, 62], [19, 59]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 93, 75, 4, 91, 61, 8, 54, 62], [19, 166]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 93, 91, 8, 140, 9, 42, 91, 77, 45, 0, 77, 0, 45, 62], [19, 167]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 93, 76, 91, 8, 54, 42, 91, 77, 45, 0, 77, 0, 45, 62], [19, 168]] },
-    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 93, 75, 8, 45, 74, 140, 75, 42, 5, 4, 6, 159, 76, 3, 93, 28, 22, 93, 159, 8, 21, 62], [19, 169]] }]
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 75, 8, 45, 74, 140, 75, 42, 5, 4, 6, 159, 76, 3, 96, 28, 22, 62], [19, 165]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 74, 54, 45, 96, 75, 4, 61, 54, 77, 19, 96, 6, 76, 91, 61, 74, 75, 96, 5, 4, 6, 159, 76, 3, 42, 7, 77, 91, 4, 5, 140, 8, 7, 62], [19, 59]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 96, 75, 4, 91, 61, 8, 54, 62], [19, 166]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 96, 91, 8, 140, 9, 42, 91, 77, 45, 0, 77, 0, 45, 62], [19, 167]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 6, 54, 74, 91, 91, 42, 91, 77, 45, 0, 77, 0, 45, 96, 76, 91, 8, 54, 42, 91, 77, 45, 0, 77, 0, 45, 62], [19, 168]] },
+    { reads := [[0, 43], [3, 43]], writes := [[37, 38, 43, 61, 75, 96, 75, 8, 45, 74, 140, 75, 42, 5, 4, 6, 159, 76, 3, 96, 28, 22, 96, 159, 8, 21, 62], [19, 169]] }]
   levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
   holes := [163]
 
-/-- $$\operatorname{check}(\mathtt{c41}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{true}$$
 
 The schedule psync generated for `disable` (examples/graph_suite/sequential_awaits.rs, region 0): 10 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 10 statements in program order. -/
-theorem c41_ok : check c41 = true := by decide
+theorem c42_ok : check c42 = true := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `fetch_page`, region 0 -/
-def c42 : Cert where
+def c43 : Cert where
   nodes := [
     { reads := [[0, 152], [3, 152], [37, 38, 152, 61, 76, 91, 8, 54, 91, 62]], writes := [[0, 170], [19, 20]] },
     { reads := [[0, 152], [0, 171], [0, 172], [3, 152], [3, 171], [3, 172]], writes := [[0, 173], [19, 22]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c43}) = \mathsf{true}$$
 
 The schedule psync generated for `fetch_page` (examples/graph_suite/sequential_awaits.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c42_ok : check c42 = true := by decide
+theorem c43_ok : check c43 = true := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0 -/
-def c43 : Cert where
+def c44 : Cert where
   nodes := [
     { reads := [[0, 174], [0, 35], [0, 175], [0, 176], [3, 174], [3, 175], [3, 176], [37, 38, 39]], writes := [[19, 20]] },
     { reads := [[0, 174], [0, 35], [0, 175], [0, 176], [3, 174], [3, 175], [3, 176], [37, 38, 39]], writes := [[19, 22]] },
@@ -598,9 +610,9 @@ def c43 : Cert where
   levels := [[[0], [1], [2], [3], [4], [5]]]
   holes := [39]
 
-/-- $$\operatorname{check}(\mathtt{c43}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{true}$$
 
 The schedule psync generated for `check_notifications_allowed` (examples/graph_suite/sequential_awaits.rs, region 0): 6 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 6 statements in program order. -/
-theorem c43_ok : check c43 = true := by decide
+theorem c44_ok : check c44 = true := by decide
 
 end PsyncCerts
