@@ -188,8 +188,19 @@ pub(crate) fn relax(
         if x == y || level_of[x] < level_of[y] {
             continue;
         }
-        // A gate runs from the chain that starts first, so gates cannot wait in a circle.
-        if level_of[x] > level_of[y] || relaxed_plan.chains[x][0] > relaxed_plan.chains[y][0] {
+        // A gate runs from the chain that starts first, so gates cannot wait in a circle. It
+        // also runs from a chain listed earlier in the level: in synchronous code, the level's
+        // jobs start in that order, and jobs the thread pool has no room for run on the calling
+        // thread in that order, so a job only ever waits for one that has started or finished.
+        let index = |c: usize| {
+            relaxed_plan.levels[level_of[c]]
+                .iter()
+                .position(|&d| d == c)
+        };
+        if level_of[x] > level_of[y]
+            || relaxed_plan.chains[x][0] > relaxed_plan.chains[y][0]
+            || index(x) > index(y)
+        {
             return None;
         }
         conds.entry((x, y)).or_default().extend(pairs);

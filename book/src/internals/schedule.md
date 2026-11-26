@@ -138,8 +138,8 @@ Details that matter:
 ## Paths compared at run time
 
 `fs::read_to_string(src)` and `fs::write(dst, ..)` conflict on tokens, because `src` and `dst`
-may name one file. In asynchronous code, when both paths can be evaluated at the start of the
-region, the macro schedules them as if differently written paths named different files, and keeps
+may name one file. When both paths can be evaluated at the start of the region, the macro
+schedules them as if differently written paths named different files, and keeps
 the order at run time instead (`psync-graph/src/gates.rs`).
 
 A path qualifies under the rules the [loop check](./loops.md#checking-per-item-files) uses:
@@ -238,9 +238,46 @@ to decide. Test `redis_keys_are_compared_at_run_time` in `tests/graph.rs` runs a
 through a stand-in client: with two keys they overlap, and with one key the SET waits and the GET
 still returns the old value.
 
+### On threads
+
+In synchronous code ([Phase II](../phase2/design.md)) the chains of a level are jobs on threads,
+and a job that must wait blocks. The gate there is `SyncGate`, a flag behind a mutex with a
+condition variable:
+
+```rust,ignore
+let __psync_gate3_0 = ::psync::__private::SyncGate::new();
+let mut __psync_f0 = Some(job_at::<..>(|| {
+    let __psync_opener = __psync_gate3_0.opener();   // opens the gate when dropped
+    /* chain 0: the read */
+}));
+let mut __psync_f1 = Some(job_at::<..>(|| {
+    ::psync::__private::gated_by::<0>();
+    if __psync_overlap1 { __psync_gate3_0.wait(); }    // blocks this thread
+    /* chain 1: the write */
+}));
+```
+
+Two things differ from the asynchronous gate.
+
+- **The gate opens on drop.** psync catches a job's panic and replays it later, in program order
+  ([Using Phase II](../phase2/using.md)). If the earlier job panicked before opening the gate,
+  the later one would wait forever, and so would `par_run`, which returns only when every job
+  has. The opener is a guard, so the gate opens as the panic unwinds. In the asynchronous version,
+  a panic unwinds the whole join, and the waiting chain is never polled again.
+- **Blocking must not deadlock.** `par_run` runs the first job on the calling thread, and gives
+  every other job a worker of its own, up to 256 workers. Past that, jobs run on the calling
+  thread, in order, after the first. A waiting job is always later in the level than the job it
+  waits for, which `relax` checks: in program order and in the level's job order. So the job it
+  waits for has a thread of its own, or ran on the calling thread before the waiting job started
+  there.
+
+Test `computed_paths_are_compared_at_run_time_on_threads` in `tests/sync.rs` runs a blocking read
+and write of two computed paths: they overlap when the files differ, the write waits when they are
+one file (written `dir/./a` and `dir/a`), and when the read panics, the write is released and the
+panic reaches the caller.
+
 Limits:
-- only asynchronous code. Phase II's threads would need a different gate. Prefetched loops
-  compare only file paths per item;
+- prefetched loops compare only file paths per item;
 - a URL is compared as text: two spellings of one resource (`/users/1` and `/users/01`, or two
   hosts behind one service) count as different, the same assumption psync makes for two
   literals;

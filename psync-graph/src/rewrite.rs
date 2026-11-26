@@ -228,17 +228,14 @@ impl Rewriter<'_> {
             return region.into_iter().map(|(_, n)| n.stmt).collect();
         }
         let (positions, nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
-        // Computed paths the tokens cannot tell apart are compared at run time instead.
-        let relaxed = (!self.scope.sync)
-            .then(|| {
-                crate::gates::relax(
-                    &nodes,
-                    &self.scope.mutable,
-                    &mut self.fresh,
-                    &self.options.krate,
-                )
-            })
-            .flatten();
+        // Computed targets the tokens cannot tell apart are compared at run time instead, in
+        // asynchronous code (a `Gate`) and in synchronous code (a `SyncGate`, which blocks).
+        let relaxed = crate::gates::relax(
+            &nodes,
+            &self.scope.mutable,
+            &mut self.fresh,
+            &self.options.krate,
+        );
         let (plan, gates, prelude) = match relaxed {
             Some((plan, gates, prelude)) => (plan, gates, prelude),
             None => (plan(&nodes), Vec::new(), Vec::new()),

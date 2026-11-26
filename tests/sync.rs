@@ -198,3 +198,69 @@ fn speculative_writes_overlap_and_keep_the_error() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A blocking file system for the gate tests: a read returns what the file held at the end of
+/// 100 ms, a write lands at once and then takes 100 ms. Reading a file named `panic` panics.
+mod fs {
+    use std::path::Path;
+    use std::time::Duration;
+
+    pub fn read_to_string(p: &Path) -> std::io::Result<String> {
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            p.file_name().is_none_or(|n| n != "panic"),
+            "read of `panic`"
+        );
+        std::fs::read_to_string(p)
+    }
+
+    pub fn write(p: &Path, s: &str) -> std::io::Result<()> {
+        std::fs::write(p, s)?;
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }
+}
+
+#[psync::graph(speculate)]
+fn read_then_write(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<String> {
+    #[psync::par]
+    let old = fs::read_to_string(src)?;
+    #[psync::par]
+    fs::write(dst, "new")?;
+    Ok(old)
+}
+
+#[test]
+fn computed_paths_are_compared_at_run_time_on_threads() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("sync-gates");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    std::fs::write(&a, "old").unwrap();
+    std::fs::write(&b, "old").unwrap();
+    // Two files: the read and the write run side by side.
+    let start = Instant::now();
+    assert_eq!(read_then_write(&a, &b).unwrap(), "old");
+    assert!(
+        start.elapsed() < Duration::from_millis(180),
+        "{:?}",
+        start.elapsed()
+    );
+    // One file, written two ways: the write waits for the read, which still sees the old text.
+    std::fs::write(&a, "old").unwrap();
+    let start = Instant::now();
+    assert_eq!(
+        read_then_write(&a, &dir.join(".").join("a")).unwrap(),
+        "old"
+    );
+    assert!(
+        start.elapsed() >= Duration::from_millis(200),
+        "{:?}",
+        start.elapsed()
+    );
+    // The read panics while the write waits for it: the gate opens as the panic unwinds, and the
+    // panic reaches the caller instead of the program hanging.
+    let p = dir.join("panic");
+    std::fs::write(&p, "old").unwrap();
+    let caught = std::panic::catch_unwind(|| read_then_write(&p, &dir.join(".").join("panic")));
+    assert!(caught.is_err());
+}

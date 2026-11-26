@@ -440,7 +440,11 @@ pub(crate) fn emit(
         for &c in level {
             if gates.iter().any(|g| g.on == c) {
                 let g = gate_of(c);
-                futures.push(quote!(let #g = #krate::__private::Gate::new();));
+                if sync {
+                    futures.push(quote!(let #g = #krate::__private::SyncGate::new();));
+                } else {
+                    futures.push(quote!(let #g = #krate::__private::Gate::new();));
+                }
             }
         }
         for (k, &c) in level.iter().enumerate() {
@@ -489,11 +493,42 @@ pub(crate) fn emit(
             let indep = members.iter().any(|n| n.independent);
             let slot_idents = code.slot_idents();
             let taken = format_ident!("__psync_taken{}", k);
+            // Gated: wait for an earlier chain whose targets turned out to overlap this one's,
+            // and let later chains waiting for this one go when it ends. `gated_by::<ORDER>()`
+            // names the chain waited on (by its first statement) for `cargo psync check`, which
+            // then knows the pair's targets are compared.
+            let waits: Vec<TokenStream> = gates
+                .iter()
+                .filter(|g| g.waits == c)
+                .map(|g| {
+                    let (gate, cond) = (gate_of(g.on), &g.cond);
+                    let on =
+                        proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
+                    let wait = if sync {
+                        quote!(#gate.wait();)
+                    } else {
+                        quote!(#gate.wait().await;)
+                    };
+                    quote! {
+                        #krate::__private::gated_by::<#on>();
+                        if #cond { #wait }
+                    }
+                })
+                .collect();
+            let opens = gates.iter().any(|g| g.on == c);
             if sync {
                 // A job: the chain as a closure, run once, its panic caught with the member
-                // that raised it.
+                // that raised it. A gate it opens is opened by a guard, so a panic opens it too.
+                let opener = opens.then(|| {
+                    let gate = gate_of(c);
+                    quote!(let __psync_opener = #gate.opener();)
+                });
                 futures.push(quote!(let mut #f = ::core::option::Option::Some(
-                    #krate::__private::job_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(|| { #body })
+                    #krate::__private::job_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(|| {
+                        #(#waits)*
+                        #opener
+                        #body
+                    })
                 );));
                 let nones = slot_idents
                     .iter()
@@ -509,20 +544,7 @@ pub(crate) fn emit(
                     };
                 });
             } else {
-                // Gated: wait for an earlier chain whose files turned out to overlap this one's,
-                // and let later chains waiting for this one go when it ends.
-                // `gated_by::<ORDER>()` names the chain waited on (by its first statement) for
-                // `cargo psync check`, which then knows the pair's file paths are compared.
-                let waits = gates.iter().filter(|g| g.waits == c).map(|g| {
-                    let (gate, cond) = (gate_of(g.on), &g.cond);
-                    let on =
-                        proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
-                    quote! {
-                        #krate::__private::gated_by::<#on>();
-                        if #cond { #gate.wait().await; }
-                    }
-                });
-                let opens = gates.iter().any(|g| g.on == c).then(|| {
+                let opens = opens.then(|| {
                     let gate = gate_of(c);
                     quote!(#gate.open();)
                 });

@@ -1,6 +1,9 @@
 //! Runtime support for `#[psync::graph]` expansions. Not a public API: the macro's
 //! generated code is the only intended caller, and these items may change freely.
 
+#[cfg(feature = "std")]
+extern crate std;
+
 use alloc::boxed::Box;
 /// For generated code, which cannot name `alloc` itself.
 pub use alloc::vec::Vec;
@@ -313,6 +316,60 @@ pub fn profile_end(start: Option<u64>, line: u32) {
 }
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
+
+/// [`Gate`] for synchronous code: a job on a thread blocks until the earlier job it waits for has
+/// ended. Opened by the guard [`SyncGate::opener`] returns, so it opens even when the earlier job
+/// panics (its panic is caught and replayed later, and the waiting job must not block forever).
+///
+/// It cannot deadlock in [`par_run`]: a job only waits for a job before it in the level, the first
+/// job runs on the calling thread, every other job gets a worker of its own, and jobs past the
+/// pool's limit run on the calling thread in order, after every job before them.
+#[cfg(feature = "std")]
+pub struct SyncGate {
+    open: std::sync::Mutex<bool>,
+    done: std::sync::Condvar,
+}
+
+#[cfg(feature = "std")]
+impl Default for SyncGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(feature = "std")]
+impl SyncGate {
+    pub const fn new() -> Self {
+        Self {
+            open: std::sync::Mutex::new(false),
+            done: std::sync::Condvar::new(),
+        }
+    }
+
+    /// Opens the gate when dropped: at the end of the job, or as its panic unwinds.
+    pub fn opener(&self) -> SyncGateOpener<'_> {
+        SyncGateOpener(self)
+    }
+
+    /// Block until the gate opens.
+    pub fn wait(&self) {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        while !*open {
+            open = self.done.wait(open).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+pub struct SyncGateOpener<'a>(&'a SyncGate);
+
+#[cfg(feature = "std")]
+impl Drop for SyncGateOpener<'_> {
+    fn drop(&mut self) {
+        *self.0.open.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.0.done.notify_all();
+    }
+}
 
 /// Orders two chains of one join at run time: the later one waits for the earlier one's end when
 /// the files they touch turn out to overlap (the macro could not tell them apart from tokens).

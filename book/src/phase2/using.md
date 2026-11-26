@@ -101,6 +101,12 @@ their own socket `s` do not conflict, although both call `s.write_all(..)`.
 everywhere, and these are different receivers that happen to share a name. Two identical
 statements still conflict.
 
+Two blocking statements whose computed paths the tokens cannot tell apart (`fs::read_to_string(src)`
+and `fs::write(dst, ..)`) still run side by side: the paths are compared when the function runs,
+and the write's thread blocks until the read ends if they are one file
+([On threads](../internals/schedule.md#on-threads)). The same holds for computed HTTP URLs and
+Redis keys.
+
 ## What stays as it was
 
 **Errors.** Every chain records its `?`, `return`, `break` and `continue` instead of performing

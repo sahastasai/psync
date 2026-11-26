@@ -760,7 +760,8 @@ mod tests {
     /// or a base that may change (`mut`) leaves the target unknown.
     #[test]
     fn joined_paths_name_their_files() {
-        fn levels(b: syn::Stmt, base_mut: bool) -> Vec<usize> {
+        // The levels of the two `par` statements, and the region's run-time checks.
+        fn levels(b: syn::Stmt, base_mut: bool) -> (Vec<usize>, usize) {
             let first: syn::Stmt = if base_mut {
                 syn::parse_quote!(let mut dir = root.to_path_buf();)
             } else {
@@ -785,16 +786,18 @@ mod tests {
             };
             let report = transform_fn(&mut f, &Options::default());
             let r = &report.regions[0];
-            (0..r.nodes.len())
+            let levels = (0..r.nodes.len())
                 .filter(|&n| r.nodes[n].label.contains("psync :: par"))
                 .map(|n| {
                     let c = r.chains.iter().position(|c| c.contains(&n)).unwrap();
                     r.levels.iter().position(|l| l.contains(&c)).unwrap()
                 })
-                .collect()
+                .collect();
+            (levels, r.runtime_checks)
         }
         let apart: syn::Stmt = syn::parse_quote!(let b = dir.join(format!("b-{x}")););
-        let together = |l: Vec<usize>| l[0] == l[1];
+        // Side by side with nothing to check at run time: the tokens show the files differ.
+        let together = |(l, checks): (Vec<usize>, usize)| l[0] == l[1] && checks == 0;
         assert!(together(levels(apart.clone(), false)));
         assert!(!together(levels(apart, true)), "a `mut` base");
         for b in [
@@ -807,6 +810,10 @@ mod tests {
             let shown = quote::quote!(#b).to_string();
             assert!(!together(levels(b, false)), "{shown}");
         }
+        // `format!("{x}")` may be `a.json`: the two run side by side only behind a check of the
+        // paths when the function runs.
+        let (l, checks) = levels(syn::parse_quote!(let b = dir.join(format!("{x}"));), false);
+        assert_eq!((l[0] == l[1], checks), (true, 1));
     }
 
     /// `handle.join()` waits for a thread: unlike `path.join(name)`, it is not a pure value.
