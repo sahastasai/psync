@@ -273,6 +273,15 @@ The first half (`guard`, `size += 1`) runs as a plain `while` loop and collects 
 `guard`. The connections are then made concurrently. This is sqlx's `try_min_connections`: reserve
 in order, connect concurrently.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Mowry, Demke, Krieger (OSDI 1996) | A compiler inserts I/O prefetch hints into loops of out-of-core programs. The hints are non-binding, so they can never change the result. | psync runs the *real* call early. That is why it needs per-item checks: two items naming the same file must stay in order. |
+| `futures::StreamExt::buffered(n)` and `buffer_unordered(n)` | Run up to `n` futures at once, without threads. | This is the hand-written form of psync's bounded prefetch; psync writes it for you and checks the items' effects. |
+| ReSynchronizer (ECOOP 2021) | Does not move statements across a loop test. | Loops are where psync gains most: nine of the sixteen shapes in the [graph suite](../case-studies/graph-suite.md) are loops, at 3.1× to 6.9×. |
+| Polyhedral compilers (Polly) and DOALL | Parallelize loops whose iterations are independent, for memory. | psync's loops are independent in their *effects*: requests and files, not array cells. |
+
 ## Exercises
 
 Predict the `loop` line of the report, then check with `psync-expand FILE LINE` on a file holding

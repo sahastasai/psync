@@ -174,6 +174,14 @@ ETags.
   [Footprints, proved for a fragment of MIR](./certificates.md#footprints-proved-for-a-fragment-of-mir)).
   For the rest of Rust, `cargo psync check` checks it and nothing proves it.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| The Scalable Commutativity Rule (Clements et al., SOSP 2013) | Defines when operations commute *as seen through an interface*, depending on the state, and checks 18 POSIX calls. | The same notion of commutativity, used for a different end: psync uses it to justify reordering a client's calls, not to design scalable kernels. |
+| Linearizability (Herlihy and Wing, 1990) | Each operation appears to take effect at one instant between its call and its return. | psync's world model makes each server operation one atomic step of a transition system; that is an assumption of linearizability, stated here. |
+| CompCert (2009) | Treats I/O as a trace that must not change. | psync allows the trace to change where the specification says the operations commute, and must therefore state the specification, and test it against server logs. |
+
 ## Exercises
 
 1. An API's `get_item(k)` returns the item and the number of times it has been read. psync runs

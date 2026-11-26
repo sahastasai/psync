@@ -159,3 +159,12 @@ of this work.
    already hashes with rayon, and each rustic backup already parallelizes internally) are the
    expected reasons. Report the misses as prominently as the
    wins.
+
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Thread-level speculation (Steffan et al., ISCA 2000) | Runs possibly dependent code in parallel threads with hardware rollback. A thread that makes a system call stalls until it is safe. | I/O is exactly what Phase II overlaps. psync runs the real calls, and orders writes ahead of time instead of rolling back. |
+| SpecHint (Chang and Gibson, OSDI 1999) | Pre-executes an unmodified program speculatively to issue prefetch hints for its future reads. | Reads only, as hints. psync performs the real reads, and writes in order. |
+| AutoFutures (KIT, 2012) | Turns independent Java calls into futures on threads. | The closest precursor, without an effect model. |
+| Rayon | Data parallelism you write by hand (`par_iter`, `join`), free of data races by Rust's types. | Rayon does not order I/O; that is left to you. psync chooses what to run in parallel and orders effects. |

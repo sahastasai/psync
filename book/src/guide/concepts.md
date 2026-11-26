@@ -260,6 +260,23 @@ After the rewrite:
 What can differ is **work that the sequential code would have skipped after an exit**. That is the
 speculation you opt into with the attribute, and the next chapters come back to it.
 
+## Prior work and novelty
+
+Overlapping independent waits automatically is not new, and neither is grouping statements into
+chains joined in levels:
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| ReSynchronizer (Arteca, Tip, Schäfer, ECOOP 2021) | Rewrites JavaScript: starts each promise as early as its inputs allow and awaits it as late as possible, within one block. A side-effect analysis, with file-system and network calls in a table, keeps conflicting calls in order. | psync compares effects by *target* (two different files can overlap), works across `?`, `return` and loops, adds run-time gates and certificates, and runs at compile time with no source change. ReSynchronizer's authors say its analysis is unsound; psync's assumptions are listed in [What is checked](../internals/soundness.md). |
+| ApplicativeDo (Marlow et al., Haskell 2016) | GHC splits a `do` block into independent segments and joins them, the same shape as psync's chains and levels, decided from the bindings. | ApplicativeDo never reorders effects. psync does, when the effects are independent. |
+| Haxl (Marlow et al., ICFP 2014) | Runs the data fetches of both sides of `<*>` concurrently, and batches them. | Haxl forbids observable writes; psync orders them. Haxl batches; psync does not. |
+| AutoFutures (KIT, 2012) | Turns independent consecutive Java calls into futures. | AutoFutures has no effect model (its ImageJ port needed a hand fix); psync's effect table exists for exactly that. |
+
+**What is new here** is the combination: Rust, at compile time, effects by target, and a join
+that is one future on the caller's task, so the chains may borrow and need no runtime.
+**Where the speedup comes from:** the sum of the waits becomes the longest chain per level; see
+the figure in [What is new, and what is not](../novelty.md#where-the-speedup-comes-from).
+
 ## Exercises
 
 Predict the report, then check with `psync-expand FILE LINE`

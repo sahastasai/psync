@@ -634,6 +634,18 @@ time.
   do, which the borrow checker makes true for safe code; that opaque calls are reported, not
   missed; and the closed world of the link step.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Zhou, Sun, Criswell (arXiv 2023) | Summarizes every MIR function per crate, analyses the summaries together, and feeds the result back, after ThinLTO. | The same architecture. psync's summaries hold outside-world effects and their targets, for scheduling, instead of unsafe memory accesses. |
+| MirChecker (CCS 2021) | Abstract interpretation on MIR for crashes and memory bugs. Calls into dependency crates are skipped. | psync's summaries cross crates, and `dyn` calls are resolved at link time. |
+| Charon and Aeneas (2022–2025) | Extract MIR into a cleaner form (LLBC) and translate it to a prover. | psync uses Charon for its footprint proof (`verify/CharonDrain.lean`). |
+| Prusti (OOPSLA 2019) | Verifies Rust functions against specifications the user writes. | psync needs no specifications for its summaries; it proves schedules, not functional correctness. |
+
+Writing a rustc driver and hooking it into cargo is standard engineering. The contribution is
+what the summaries contain and how the macro uses them.
+
 ## Exercises
 
 1. Run `cargo psync build` on `psync-check/tests/fixtures/hidden` (with `CARGO_TARGET_DIR` set),

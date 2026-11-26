@@ -81,10 +81,11 @@ a lot of time but is not on the critical path shows no effect.
 
 **For psync.** psync's question before a rewrite is the same: if these waits overlapped, how much
 faster would the function be? The schedule implies an answer: each level takes as long as its
-slowest chain. psync does not compute that number yet. Today [Comparing builds](../guide/comparing.md)
-measures the real answer. A what-if report that predicts from measured spans and is checked by a
-measurement would be a causal profile for one kind of change, reordering waits, with the
-graph saying which reorderings are allowed.
+slowest chain. `psync-predict` computes it from measured spans ([Predicting the speedup](../guide/predicting.md)),
+and [Comparing builds](../guide/comparing.md) measures the real answer to check it. That is a causal
+profile for one kind of change, reordering waits, with the graph saying which reorderings are
+allowed. WebProphet (Li et al., NSDI 2010) made the same kind of what-if prediction from a graph of
+a web page's fetches; [What is new, and what is not](../novelty.md) compares the two.
 
 ## Where psync differs
 

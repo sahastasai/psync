@@ -32,4 +32,4 @@
 <text x="580.0" y="492" fill="currentColor" opacity="0.6" text-anchor="middle">7×</text>
 <line x1="297.1" y1="34" x2="297.1" y2="478" stroke="currentColor" stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>
 </svg>
-<figcaption>Geometric mean 3.8×. The dashed line is 1×. Data: <a href="../case-studies/graph-suite.html">Sixteen real-world shapes</a>.</figcaption></figure>
+<figcaption>Geometric mean 3.8×. The dashed line is 1×. Data: <a href="/case-studies/graph-suite.html">Sixteen real-world shapes</a>.</figcaption></figure>

@@ -195,6 +195,15 @@ What the fragment leaves out, and so stays assumed for real Rust:
   not yet record each statement's exits.
 - **The generated Rust**, which rustc type- and borrow-checks.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Translation validation (Pnueli et al., TACAS 1998; Necula, PLDI 2000) | After each compilation, a validator checks that the output means the same as the input. | psync's certificates are translation validation for a concurrency rewrite. Note the difference: Pnueli and Necula validate the output *code*; psync validates an abstract certificate (reads, writes, levels), and its link to the Rust code is proved only for a MIR fragment. |
+| CompCert (Leroy, 2009) | A compiler proved correct in Coq. Its I/O trace must be identical before and after. | psync lets I/O events reorder where a specification says they commute. That is weaker than identical traces, and it is why psync needs a model of the world. |
+| Safe Futures for Java (OOPSLA 2005) | Proves every safe schedule equivalent to a serial one, by permutation, for memory. | psync's theorems have the same shape, with outside-world effects in the trace, and are checked per function by a Lean checker that is itself proved sound. |
+| Bell, *A Proof Theory for Loop-Parallelizing Transformations* (Princeton, 2014) | Coq proofs for DOALL, DOACROSS and pipelining, for memory. | psync covers I/O, per function. |
+
 ## Exercises
 
 Each answer is what `check` returns. To try them, add the lines to a file that imports `Cert`

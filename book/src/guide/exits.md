@@ -227,6 +227,16 @@ body, the unknown writes stop the loop from being prefetched; mark the loop
 `select!` itself is where cancellation happens: the branches that lose are dropped. If you put a
 `#[psync::graph]` function in a `select!` branch, the first case above applies to it.
 
+## Prior work and novelty
+
+Raising failures in the order the sequential program would have is an old idea:
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Haxl (ICFP 2014, §8.1) | When both sides of `<*>` may throw, the left exception wins, "otherwise the result would be non-determinism". | psync does the same for Rust `?`, `return`, `break` and `continue`, across chains on one task, and handles the values each exit carries. |
+| Safe Futures for Java (OOPSLA 2005) | An exception in a future is delivered at the point the sequential program would have raised it. | Safe Futures rolls back speculative work. psync cannot roll back I/O, so a write after a possible exit waits for it, unless you mark it `speculate`. |
+| ReSynchronizer (ECOOP 2021) | Never moves a statement across a `return` or an `if` test. | psync moves calls across `?` and re-raises in source order, which matters in Rust, where calls are usually followed by `?`. |
+
 ## Exercises
 
 Predict, then check by running the tests named (`cargo test --no-default-features --test graph`).

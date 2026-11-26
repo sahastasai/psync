@@ -220,6 +220,15 @@ the statements it took.
   can become the bottleneck ([Patterns and pitfalls](./patterns.md#overlap-moves-the-bottleneck-to-the-cpu)),
   and servers may slow down under the extra load.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Critical path analysis (Yang and Miller, ICDCS 1988) | The longest weighted path in the program activity graph decides the run time. | psync's per-path critical path is this analysis, on the graph of the *proposed* schedule, grouped by control path with the share of runs that took each path. |
+| Coz (Curtsinger and Berger, SOSP 2015) | Measures what would happen if a line were faster, by slowing everything else. | Coz runs an experiment per line. psync predicts one kind of change, overlapping waits, from traces and the static graph, without running it. |
+| WebProphet (Li et al., NSDI 2010) | Predicts how a page's load time changes when its fetches change, from a dependency graph inferred by perturbing timings. | The closest precursor. psync's graph comes from the code, not from perturbation, and the change it predicts is an automatic rewrite. |
+| Kremlin (PLDI 2011) | Reportedly predicts the speedup of parallelizing regions of C programs. | Not read yet. Until it is, psync does not claim its predictor is new. |
+
 ## Exercises
 
 1. In the `profile_page` trace, `avatar` takes 90 ms instead of 60. What does `psync-predict`

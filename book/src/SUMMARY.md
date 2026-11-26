@@ -61,6 +61,10 @@
 - [Sixteen real-world shapes](./case-studies/graph-suite.md)
 - [kube-rs and DataFusion](./case-studies/kube-datafusion.md)
 
+# Prior work and novelty
+
+- [What is new, and what is not](./novelty.md)
+
 # Contributing
 
 - [A tour of the repository](./contributing/index.md)

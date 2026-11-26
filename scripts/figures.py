@@ -92,11 +92,11 @@ def hbars(name, title, groups, xmax, note):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hbars("graph-suite", "Speedup over the sequential code, 16 real-world shapes", GRAPH_SUITE, 7,
-          "Geometric mean 3.8×. The dashed line is 1×. Data: <a href=\"../case-studies/graph-suite.html\">Sixteen real-world shapes</a>.")
+          "Geometric mean 3.8×. The dashed line is 1×. Data: <a href=\"/case-studies/graph-suite.html\">Sixteen real-world shapes</a>.")
     hbars("under-load", "kube-rs and DataFusion under load", UNDER_LOAD, 6,
-          "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href=\"../case-studies/kube-datafusion.html\">kube-rs and DataFusion</a>.")
+          "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href=\"/case-studies/kube-datafusion.html\">kube-rs and DataFusion</a>.")
     hbars("phase2-spec", "Phase II: speculated download, by latency", PHASE2_SPEC, 3,
-          "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href=\"../phase2/audit.html\">The audit</a>.")
+          "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href=\"/phase2/audit.html\">The audit</a>.")
 
 
 if __name__ == "__main__":

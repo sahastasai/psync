@@ -363,6 +363,15 @@ This is still a token-level analysis:
   [`cargo psync check`](./check.md) reports such a write, and with
   [compiler facts](./facts.md) the macro keeps it in order.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| ReSynchronizer (ECOOP 2021, Table 1) | Models the file system and the network as one pseudo-variable each; `exec`, `spawn` and `eval` touch everything. | psync's effects have *targets*: a path, a URL, a key. A file read waits only for writes that may touch the same file, not for every file write. |
+| Deterministic Parallel Java (OOPSLA 2009) | Methods declare reads and writes of nested regions, and the compiler checks that parallel tasks do not interfere. Regions nest, and overlap by prefix. | psync infers its effects instead of asking for annotations, and its places (`w/fs/t/<path>`, see [Certified schedules](./certificates.md)) resemble DPJ's region paths: nested, overlapping by prefix, here for files, URLs and keys. |
+| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and since #197 file identity: device and inode), for resources outside the program. |
+| Commutativity analysis (Rinard and Diniz, 1997) | Proves that in-memory operations commute, by symbolic execution. | psync takes commutativity of outside services as a *specification* ([The outside world](./world.md)). |
+
 ## Exercises
 
 Predict the edges, then check with `psync-expand FILE LINE`.
