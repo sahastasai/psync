@@ -283,3 +283,45 @@ pub async fn backup_each(paths: &[String]) -> Result<usize, Error> {
     }
     Ok(polls)
 }
+
+/// Two computed paths the tokens cannot tell apart: psync compares them when the function runs,
+/// and orders the write after the read if they are one file (a gate). The checker knows the gate:
+/// no conflict for `read_then_write`. `read_then_log` also writes a file the gate does not
+/// compare (in a helper), and that is still a conflict.
+pub mod gated {
+    use std::path::Path;
+
+    mod fs {
+        use std::path::Path;
+        pub async fn read_to_string(p: &Path) -> std::io::Result<String> {
+            super::super::ready().await;
+            std::fs::read_to_string(p)
+        }
+        pub async fn write(p: &Path, d: &str) -> std::io::Result<()> {
+            super::super::ready().await;
+            std::fs::write(p, d)
+        }
+    }
+
+    async fn note(src: &Path) -> std::io::Result<()> {
+        super::ready().await;
+        std::fs::write(src.with_extension("log"), "read")
+    }
+
+    #[psync::graph]
+    pub async fn read_then_write(src: &Path, dst: &Path) -> std::io::Result<String> {
+        let old = fs::read_to_string(src).await?;
+        #[psync::speculate]
+        fs::write(dst, "new").await?;
+        Ok(old)
+    }
+
+    #[psync::graph]
+    pub async fn read_then_log(src: &Path, dst: &Path) -> std::io::Result<String> {
+        let old = fs::read_to_string(src).await?;
+        #[psync::speculate]
+        fs::write(dst, "new").await?;
+        note(dst).await?;
+        Ok(old)
+    }
+}

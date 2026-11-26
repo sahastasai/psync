@@ -2007,6 +2007,9 @@ struct Chain {
     /// A job of synchronous code (`job_at`), not a future: it cannot be dropped halfway.
     sync: bool,
     span: Span,
+    /// The chains (by first statement) it waits for at run time when their file paths overlap
+    /// (`gated_by::<ON>()` in its body).
+    gated_by: Vec<u64>,
 }
 
 /// A prefetched loop prefix, as the macro tagged it.
@@ -2125,7 +2128,9 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
                     let Some(body) = coroutine_of(gargs.type_at(7)) else {
                         continue;
                     };
+                    let gated_by = gated_by_of(tcx, body);
                     let chain = Chain {
+                        gated_by,
                         body,
                         order,
                         last,
@@ -2174,11 +2179,18 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
             for (i, earlier) in chains[..j].iter().enumerate() {
                 // Two chains touch the same resource, at least one writing.
                 if !(earlier.indep || later.indep) {
+                    // A gate orders the pair at run time when the files they name overlap, so
+                    // the file effects it compares are not a conflict; everything else is.
+                    let gated = later.gated_by.contains(&earlier.order)
+                        || earlier.gated_by.contains(&later.order);
                     let pair = summaries[i].effects.iter().find_map(|a| {
                         summaries[j]
                             .effects
                             .iter()
-                            .find(|b| conflict(&a.effect, &b.effect))
+                            .find(|b| {
+                                conflict(&a.effect, &b.effect)
+                                    && !(gated && direct_fs(&a.effect) && direct_fs(&b.effect))
+                            })
                             .map(|b| (a, b))
                     });
                     if let Some((a, b)) = pair {
@@ -2419,6 +2431,41 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
 }
 
 /// The body of an `async` block or async closure passed to a marker.
+/// The `ON` of every `psync::__private::gated_by::<ON>()` call in a chain's body.
+fn gated_by_of(tcx: TyCtxt<'_>, body: DefId) -> Vec<u64> {
+    if !tcx.is_mir_available(body) {
+        return Vec::new();
+    }
+    let mir = tcx.optimized_mir(body);
+    mir.basic_blocks
+        .iter()
+        .filter_map(|data| {
+            let TerminatorKind::Call { func, .. } = &data.terminator().kind else {
+                return None;
+            };
+            let (callee, gargs) = func.const_fn_def()?;
+            (tcx.crate_name(callee.krate).as_str() == "psync"
+                && tcx.item_name(callee).as_str() == "gated_by")
+                .then_some(())?;
+            match gargs.const_at(0).kind() {
+                ty::ConstKind::Value(v) => v.try_to_target_usize(tcx),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// A file effect made by a call into a `fs` module from the chain itself (`fs::write(dst, ..)`,
+/// `tokio::fs::read(src)`): what the macro saw in the tokens and compares at run time for a gate.
+/// An effect reached through another function (a helper writing some other file) is not.
+fn direct_fs(effect: &Effect) -> bool {
+    effect.domain == Domain::Fs
+        && effect
+            .via
+            .first()
+            .is_some_and(|f| f.rsplit("::").nth(1) == Some("fs"))
+}
+
 fn coroutine_of(ty: Ty<'_>) -> Option<DefId> {
     match ty.kind() {
         ty::Coroutine(def_id, _) | ty::CoroutineClosure(def_id, _) | ty::Closure(def_id, _) => {

@@ -59,8 +59,8 @@ note: the conflicting effect
    = note: in the code `#[psync::graph]` generated for `start`
 ```
 
-The fixture has eleven annotated functions, each hiding something different. The same run finds
-seven more findings. The first three:
+The fixture has eighteen annotated functions, each hiding something different. The same run
+finds more. The first three:
 
 - `session.get_token()` writes a file although its name reads. psync starts it before `check()?`
   has succeeded (`speculative-write`):
@@ -91,7 +91,7 @@ seven more findings. The first three:
 - With `--notes`, two concurrent chains that both use one `&RefCell<Vec<u32>>`: their updates now
   interleave (`interior-mutability`).
 
-The other four come from cases explained elsewhere in the book:
+Others come from cases explained elsewhere in the book:
 
 | Function | Finding | Explained in |
 |---|---|---|
@@ -99,10 +99,11 @@ The other four come from cases explained elsewhere in the book:
 | `tour` | `conflict`: `visit` writes `walk.log` through mutual recursion with `walk` | [Effects and summaries](../foundations/effects.md) |
 | `release` | `conflict`: `fs::copy` writes its second path, `site.html` | [Adding an effect rule](../contributing/effect-rule.md) |
 | `boot` | `speculative-write`: a write starts before a call that may panic (`unwrap`) | [Adding a check](../contributing/check.md) |
+| `gated::read_then_log` | `conflict`: a helper writes a file next to two gated chains, and the gate does not compare it | [What it does not check](#what-it-does-not-check) |
 
-That is eight in all, counting the `--notes` one. Functions with nothing to report get no finding:
-`sizes` and `walk_then_read` read files nobody writes. The test
-(`psync-check/tests/fixture.rs`) checks each finding and the total.
+Functions with nothing to report get no finding: `sizes` and `walk_then_read` read files nobody
+writes, and `gated::read_then_write`'s two paths are compared at run time. The test
+(`psync-check/tests/fixture.rs`) checks each of these findings, and the absence of the others.
 
 ## Walkthrough: check, fix, build
 
@@ -282,8 +283,12 @@ warnings. The findings summary covers only crates recompiled in this run.
 - **Targets computed at run time.** `fs::write(&path)` writes "some file". Two such writes
   conflict, even when the paths differ at run time. The macro can run them concurrently with
   a gate that orders them when the paths overlap
-  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The driver
-  does not see the gate in MIR, so it may report the pair as a conflict.
+  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The gated
+  chain carries a `gated_by::<ON>()` marker, so the driver knows the pair is gated and does not
+  report the file calls the gate compares: calls into an `fs` module made by the chain itself.
+  A file written *through another function* in either chain (a helper, `note(dst)`) is not
+  compared by the gate, and is still a conflict. The fixture has both cases: `gated::read_then_write`
+  (no finding) and `gated::read_then_log` (a conflict through the helper).
 - **Loop items naming different objects.** The macro assumes that targets computed from the loop
   item differ between iterations. For files whose path it can evaluate ahead, the generated code
   checks this at run time instead ([Loop rewriting](../internals/loops.md#checking-per-item-files)).

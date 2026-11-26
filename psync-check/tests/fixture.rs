@@ -191,6 +191,20 @@ fn finds_effects_hidden_in_callees() {
         app.findings
     );
     assert!(!app.findings.iter().any(|f| f.function == "stash_both"));
+    // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
+    // it is not compared, and still is.
+    assert!(
+        !app.findings.iter().any(|f| f.function.ends_with("read_then_write")),
+        "{:#?}",
+        app.findings
+    );
+    assert!(
+        app.findings
+            .iter()
+            .any(|f| f.kind == "conflict" && f.function.ends_with("read_then_log")),
+        "{:#?}",
+        app.findings
+    );
     // An exit after the other chain's write, in program order, is no speculation.
     assert!(
         !app.findings.iter().any(|f| f.function == "stash_tail"),
@@ -342,11 +356,11 @@ fn fix_inserts_seq_hints_until_clean() {
     };
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 9 `#[psync::seq]` hint(s)"),
+        fixed.contains("inserted 10 `#[psync::seq]` hint(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");
-    assert_eq!(source.matches("#[psync::seq]").count(), 9);
+    assert_eq!(source.matches("#[psync::seq]").count(), 10);
     assert!(
         source.contains("#[psync::seq]\n    for d in dirs"),
         "{source}"

@@ -174,6 +174,7 @@ let (__psync_taken0, __psync_taken1) = {
         __psync_r
     });
     let mut __psync_f1 = maybe_done_at::<..>(async {
+        ::psync::__private::gated_by::<0>();   // for `cargo psync check`: waits on the chain at statement 0
         if __psync_overlap1 { __psync_gate2_0.wait().await; }
         let __psync_r = { /* chain 1: the write */ };
         __psync_r
@@ -190,6 +191,10 @@ The relaxed plan is not used when:
 - a gate would wait for a chain in a later level, which would never start;
 - a gate would wait for a chain that starts later in program order. That rule makes gates
   acyclic, so they cannot deadlock.
+
+`gated_by::<ON>()` does nothing at run time. It is a marker, like `maybe_done_at`: it tells
+[`cargo psync check`](../safety/check.md) which chain the gated one waits for (by its first
+statement), so the checker does not report the file effects the gate compares as a conflict.
 
 `Gate` is an atomic flag and one waker. Every chain of a join is polled by one task, so that waker
 is the join's. It is `Sync`, so the function's future stays `Send`.
