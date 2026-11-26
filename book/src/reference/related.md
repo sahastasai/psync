@@ -3,7 +3,7 @@
 psync rewrites programs, but two questions it raises come from older work on measuring them. Which
 waits sit on the critical path of a request? Would making one part faster make the whole faster?
 This page lists the work psync's diagnosis features build on: the conditional critical path
-([Predicting a schedule](../guide/predicting.md), partly built) and a dependence graph of async
+([Predicting the speedup](../guide/predicting.md), built: per path, from traces of several runs) and a dependence graph of async
 code from MIR ([Dependence graphs](../internals/compiler.md#dependence-graphs-which-branch-decides-a-call), built). For each,
 it says what the work does and what psync takes from it.
 
@@ -90,6 +90,8 @@ graph saying which reorderings are allowed.
 
 All four diagnosis tools observe a program and tell a person where to look. psync changes the
 program. It proves from the graph which waits may overlap, and it checks the rewrite with the
-compiler ([Checking rewrites](../safety/check.md)). The diagnosis features, when complete, close the
-loop. They would measure which chains are on the critical path, predict the gain of a hint such as
-`speculate` or `independent`, and verify the prediction by building and measuring both versions.
+compiler ([Checking rewrites](../safety/check.md)). The diagnosis features close part of the loop.
+`psync-predict` measures which chains are on the critical path of each path through a function,
+with the share of runs that took it, and `graph_suite` checks the predictions against the measured
+rewrite. Still to come: predicting the gain of a hint such as `speculate` or `independent` before
+adding it, and finding entry points (request handlers, `main`, UI events) to trace from.

@@ -46,8 +46,8 @@ or `avatar` faster would not help. Making `posts` faster would, down to 100 ms.
 ## How the prediction works
 
 The trace is of the code as written, so the calls in it are the ones that run took: a call on a
-branch that was not taken has no line in the trace. The prediction is for **that path**. Run it on
-one trace per path you care about, for example a cache hit and a cache miss.
+branch that was not taken has no line in the trace. The prediction is for **that path**. To cover
+several paths, give several runs ([below](#several-runs-a-critical-path-per-path)).
 
 - **A region** costs, per level, its slowest chain, where a chain costs the sum of its calls.
   Levels run one after another.
@@ -81,6 +81,80 @@ Time there is counted in executor rounds, and a simulated call is ready a fixed 
 after it starts, as a timer would be. (An earlier version of the test counted each call's own
 polls. That made calls in a bounded join look faster than they are, because the join polls some
 futures more than once per round.)
+
+## Several runs: a critical path per path
+
+A function with a branch has more than one critical path. Here the avatar comes from a cache,
+and only a miss asks the API:
+
+```rust,ignore
+#[psync::graph]
+async fn profile_page(api: &Api, cache: &Cache, user_id: u64) -> Result<Page, Error> {
+    let user = api.user(user_id).await?;
+    let posts = api.posts(user_id).await?;
+    let mut avatar = cache.get_avatar(&user.avatar_url).await;
+    if avatar.is_none() {
+        let fetched = api.avatar(&user.avatar_url).await?;
+        avatar = Some(fetched);
+    }
+    let friends = api.friends(user_id).await?;
+    Ok(Page { user, posts, avatar, friends })
+}
+```
+
+Put several runs in one trace, separated by `---`. Two hits and a miss:
+
+```text
+# three runs of the function as written, in ms: LINE COST
+3 40
+4 120
+5 2
+10 80
+---
+3 40
+4 120
+5 2
+7 60
+10 80
+---
+3 45
+4 110
+5 2
+10 85
+```
+
+`psync-predict` groups the runs by the lines they ran, which is the path they took, and predicts
+each path:
+
+```text
+profile_page: 3 runs, 2 path(s); mean 262.0 as measured, 138.7 predicted with psync
+path 0: 2 of 3 runs (67%), lines [3, 4, 5, 10]: 242.0 -> 117.0 (2.07x)
+  its slowest run (run 0): 242 -> 122
+    region: 242 -> 122
+      level 0: 120, set by n1 (line 4)
+      level 1: 2, set by n2 (line 5)
+path 1: 1 of 3 runs (33%), lines [3, 4, 5, 7, 10]: 302.0 -> 182.0 (1.66x)
+  its slowest run (run 1): 302 -> 182
+    region: 302 -> 182
+      level 0: 120, set by n1 (line 4)
+      level 1: 2, set by n2 (line 5)
+      level 2: 60, set by n3 (line 6)
+```
+
+Each path is a **condition** (here: the cache missed, line 7 ran) with its own critical path,
+and the share of runs that took it says how much that critical path matters. On a hit, `posts`
+(line 4) sets the time. On a miss, the avatar request adds a level of its own, 60 ms after
+everything in level 0, although it only needs `user`. That is psync's schedule: the `if` waits for
+the cache read, which waits for `user`, and `user` has two later statements depending on it, so
+they are not fused into one chain with it, and each starts a new level
+([Chain fusion](../internals/schedule.md#chain-fusion)). The what-if says what fixing it is
+worth: overlapping the miss with `posts` would take path 1 from 182 to about 120 ms (the chain
+`user`, cache, miss is 102 ms, under `posts`' 120), on a third of the runs. Levels with no measured time (a branch not taken, a generated statement) are not
+printed.
+
+A path is told apart only by a statement that awaits inside the branch and is timed on its own
+line. A `match` whose arm awaits (`None => api.avatar(..).await?`) is one statement, timed once,
+so its hits and misses look like one path with two costs. Each group's mean is then a mixture.
 
 ## Getting a trace
 
@@ -154,6 +228,8 @@ the statements it took.
    item. Predict its time with `bound = 4` and with `bound = 16`.
 3. You trace a run in which `fetch()?` fails on its first item and the function returns early.
    What is wrong with predicting from that trace?
+4. In the cache example, the miss rate rises to 90% (nine misses and one hit, same costs). What is
+   the mean predicted time? Which line is worth making faster first?
 
 <details>
 <summary>Answers</summary>
@@ -167,5 +243,10 @@ the statements it took.
 3. The trace has the path the run took: one request and an exit, not the loop. The `?` also left
    its statement before `profile` reported it, so even that request's time is missing. Trace a
    run that takes the path you want predicted.
+4. 0.9 × 182 + 0.1 × 122 = 176 ms, against 0.9 × 302 + 0.1 × 242 = 296 ms measured. On the
+   common path now, the miss's level (60 ms, line 7) comes after the 120 ms level, so both add
+   up: `posts` (line 4) and the avatar request (line 7) are both on the critical path, and
+   shortening either one helps. Removing the extra level (overlapping the miss with `posts`)
+   would save the 60 ms outright.
 
 </details>

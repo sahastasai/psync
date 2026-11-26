@@ -81,6 +81,62 @@ pub fn predict(report: &Report, trace: &[Sample]) -> Prediction {
     out
 }
 
+/// The runs that took one path through a function, and their predictions.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PathTiming {
+    /// The path: the distinct source lines of its samples, in order. A call on a branch the runs
+    /// did not take has no sample, so two paths differ in the lines they contain.
+    pub lines: Vec<usize>,
+    /// Indices of the runs (in the order given) that took it.
+    pub runs: Vec<usize>,
+    /// Mean measured and predicted time of those runs.
+    pub sequential: f64,
+    pub predicted: f64,
+    /// The prediction of its slowest measured run, whose levels name the critical path.
+    pub slowest: Prediction,
+}
+
+/// Predict many runs and group them by path, most frequent path first (ties: the order the paths
+/// first appear). Each path gets its own critical path; the runs' share of each path is the
+/// condition under which that critical path is the one that matters.
+pub fn predict_paths(report: &Report, runs: &[Vec<Sample>]) -> Vec<PathTiming> {
+    let mut paths: Vec<PathTiming> = Vec::new();
+    let mut slowest: Vec<u64> = Vec::new();
+    for (k, run) in runs.iter().enumerate() {
+        let mut lines: Vec<usize> = run.iter().map(|s| s.line).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        let p = predict(report, run);
+        let i = match paths.iter().position(|q| q.lines == lines) {
+            Some(i) => i,
+            None => {
+                paths.push(PathTiming {
+                    lines,
+                    ..Default::default()
+                });
+                slowest.push(0);
+                paths.len() - 1
+            }
+        };
+        let path = &mut paths[i];
+        path.runs.push(k);
+        path.sequential += p.sequential as f64;
+        path.predicted += p.predicted as f64;
+        if path.runs.len() == 1 || p.sequential > slowest[i] {
+            slowest[i] = p.sequential;
+            path.slowest = p;
+        }
+    }
+    for p in &mut paths {
+        let n = p.runs.len() as f64;
+        p.sequential /= n;
+        p.predicted /= n;
+    }
+    // Stable: equal counts keep the order of first appearance.
+    paths.sort_by_key(|p| std::cmp::Reverse(p.runs.len()));
+    paths
+}
+
 /// Whether `line` falls in the lines `first..=last` of a statement (never for unknown lines).
 fn within(line: usize, (first, last): (usize, usize)) -> bool {
     first != 0 && first <= line && line <= last.max(first)
@@ -203,6 +259,47 @@ mod tests {
         assert_eq!(makespan(&[30, 10, 10, 10], 2), 30);
         // The long job starts last, when the first two end.
         assert_eq!(makespan(&[10, 10, 10, 30], 2), 40);
+    }
+
+    #[test]
+    fn runs_group_by_path() {
+        // n0 (line 3) and n1 (line 4) run together; line 5 is a branch some runs take.
+        let node = |line| crate::NodeReport {
+            line,
+            awaits: true,
+            ..Default::default()
+        };
+        let report = Report {
+            regions: vec![RegionReport {
+                nodes: vec![node(3), node(4)],
+                chains: vec![vec![0], vec![1]],
+                levels: vec![vec![0, 1]],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let run = |v: &[(usize, u64)]| {
+            v.iter()
+                .map(|&(line, cost)| Sample { line, cost })
+                .collect()
+        };
+        let runs: Vec<Vec<Sample>> = vec![
+            run(&[(3, 10), (4, 20)]),
+            run(&[(3, 10), (4, 20), (5, 50)]),
+            run(&[(3, 30), (4, 20)]),
+        ];
+        let paths = predict_paths(&report, &runs);
+        assert_eq!(paths.len(), 2);
+        // The common path: two runs, 30 and 50 measured, 20 and 30 predicted.
+        assert_eq!(
+            (paths[0].lines.clone(), paths[0].runs.clone()),
+            (vec![3, 4], vec![0, 2])
+        );
+        assert_eq!((paths[0].sequential, paths[0].predicted), (40.0, 25.0));
+        // Its slowest run is the third, whose level is set by n0 (line 3, 30).
+        assert_eq!(paths[0].slowest.regions[0].levels, vec![(30, 0)]);
+        // The branch costs what it costs: 80 measured, 70 predicted.
+        assert_eq!((paths[1].sequential, paths[1].predicted), (80.0, 70.0));
     }
 
     #[test]

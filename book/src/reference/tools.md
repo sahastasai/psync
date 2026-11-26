@@ -94,7 +94,10 @@ cargo run -p psync-graph --features cli --bin psync-predict -- FILE LINE TRACE [
 
 Predicts the time of one measured run under psync's schedule. `TRACE` has one `LINE COST` pair per
 line, for each call of the function as written. Prints the measured and predicted time, and the
-chain that sets each level. See [Predicting the speedup](../guide/predicting.md).
+chain that sets each level. A trace of several runs separated by `---` lines is grouped by path
+(the lines each run ran): each path gets its share of the runs, its mean measured and predicted
+time, and the critical path of its slowest run. See [Predicting the
+speedup](../guide/predicting.md).
 
 ## `graph_suite`
 
