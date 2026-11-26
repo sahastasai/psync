@@ -32,7 +32,7 @@ pub(crate) struct Gate {
 
 /// How two targets of one kind are compared at run time.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum How {
+pub(crate) enum How {
     /// File paths: overlap when one is the other or a directory containing it.
     Path,
     /// HTTP URLs: the same, on the path after the host, without query or fragment.
@@ -42,7 +42,7 @@ enum How {
 }
 
 /// How an effect's target can be compared at run time, if it can.
-fn how(e: &Effect) -> Option<How> {
+pub(crate) fn how(e: &Effect) -> Option<How> {
     if e.domain == Domain::Fs {
         Some(How::Path)
     } else if matches!(e.target, Target::Any) {

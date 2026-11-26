@@ -277,7 +277,6 @@ one file (written `dir/./a` and `dir/a`), and when the read panics, the write is
 panic reaches the caller.
 
 Limits:
-- prefetched loops compare only file paths per item;
 - a URL is compared as text: two spellings of one resource (`/users/1` and `/users/01`, or two
   hosts behind one service) count as different, the same assumption psync makes for two
   literals;

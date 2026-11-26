@@ -451,6 +451,7 @@ impl Rewriter<'_> {
                 .unwrap_or_else(|| "no awaited statement can run ahead".into()));
         }
         let check = target_check(
+            &self.options.krate,
             &f.pat,
             &pattern,
             &f.body,
@@ -1080,6 +1081,7 @@ fn binding_counts(
 /// written when two items share one and either writes it. `Ok(None)`: nothing to check;
 /// `Err(why)`: a path cannot be evaluated ahead, so distinct items are assumed, as before.
 fn target_check(
+    krate: &TokenStream,
     pat: &syn::Pat,
     pattern: &[(Ident, bool)],
     body: &Block,
@@ -1091,8 +1093,9 @@ fn target_check(
     if scope.independent {
         return Ok(None);
     }
+    // Files, HTTP URLs and Redis keys: the targets the runtime can compare.
     let per_item =
-        |e: &&Effect| e.domain == effects::Domain::Fs && e.target.mentions_any(&scope.local);
+        |e: &&Effect| crate::gates::how(e).is_some() && e.target.mentions_any(&scope.local);
     let ahead: Vec<&Effect> = prefix
         .iter()
         .flat_map(|n| &n.effects)
@@ -1162,38 +1165,36 @@ fn target_check(
             ));
         }
         let writes = e.writes();
-        keys.push(quote!((&(#expr), #writes)));
+        let text = quote!({
+            #[allow(unused_imports)]
+            use #krate::__private::{KeyText as _, NoKeyText as _};
+            (&#krate::__private::Key(&(#expr))).text()
+        });
+        let target = match crate::gates::how(e) {
+            Some(crate::gates::How::Path) => quote!(#krate::__private::ItemTarget::path(&(#expr))),
+            Some(crate::gates::How::Url) => quote!(#krate::__private::ItemTarget::Url(#text)),
+            _ => quote!(#krate::__private::ItemTarget::Key(#text)),
+        };
+        keys.push(quote!((#target, #writes)));
     }
     let keys = keys.into_iter();
+    // Each item's targets are compared with every earlier item's: two overlap, and either
+    // writes, and the loop runs as written. Targets of one item never conflict with each other
+    // here: an item runs in order.
     Ok(Some(quote! {{
-        let mut __psync_seen = ::std::collections::HashMap::<::std::path::PathBuf, bool>::new();
+        let mut __psync_seen =
+            ::std::vec::Vec::<(#krate::__private::ItemTarget, bool)>::new();
         __psync_iter.iter().all(|__psync_r| {
             #[allow(unused_variables, unused_mut)]
             let #pat = __psync_r;
-            let mut __psync_mine = ::std::vec::Vec::<(::std::path::PathBuf, bool)>::new();
-            #({
-                let (__psync_p, __psync_w) = #keys;
-                let __psync_k: ::std::path::PathBuf =
-                    ::std::path::Path::new(__psync_p)
-                        .components()
-                        .filter(|c| !::core::matches!(c, ::std::path::Component::CurDir))
-                        .collect();
-                match __psync_mine.iter_mut().find(|(k, _)| *k == __psync_k) {
-                    ::core::option::Option::Some(m) => m.1 |= __psync_w,
-                    ::core::option::Option::None => __psync_mine.push((__psync_k, __psync_w)),
-                }
-            })*
-            __psync_mine.into_iter().all(|(k, w)| match __psync_seen.get_mut(&k) {
-                ::core::option::Option::Some(seen) => {
-                    let ok = !(*seen || w);
-                    *seen |= w;
-                    ok
-                }
-                ::core::option::Option::None => {
-                    __psync_seen.insert(k, w);
-                    true
-                }
-            })
+            let __psync_mine = [#(#keys),*];
+            let __psync_ok = __psync_mine.iter().all(|(k, w)| {
+                __psync_seen
+                    .iter()
+                    .all(|(s, sw)| !((*w || *sw) && k.overlaps(s)))
+            });
+            __psync_seen.extend(__psync_mine);
+            __psync_ok
         })
     }}))
 }

@@ -518,6 +518,25 @@ mod key_tests {
         assert!(urls_overlap(None, Some("/a".to_string())));
     }
 
+    #[cfg(feature = "std")]
+    #[test]
+    fn item_targets_overlap_by_kind() {
+        use std::path::Path;
+        let p = |s: &str| ItemTarget::path(&Path::new(s));
+        let u = |s: &str| ItemTarget::Url(Some(s.to_string()));
+        let k = |s: &str| ItemTarget::Key(Some(s.to_string()));
+        // A directory contains the files under it; `./` is nothing; `ab` is not under `a`.
+        assert!(p("d/a").overlaps(&p("d/a/b")));
+        assert!(p("d/./a").overlaps(&p("d/a")));
+        assert!(!p("d/a").overlaps(&p("d/ab")));
+        assert!(u("https://h/items").overlaps(&u("/items/7")));
+        assert!(!u("/items/7").overlaps(&u("/items/8")));
+        assert!(!k("q:1").overlaps(&k("q:2")));
+        // A file and a service never alias; a URL and a key are taken to.
+        assert!(!p("/items").overlaps(&u("/items")));
+        assert!(u("/x").overlaps(&k("y")));
+    }
+
     #[test]
     fn keys_without_display_overlap_everything() {
         struct Opaque;
@@ -527,5 +546,41 @@ mod key_tests {
         assert_eq!(hidden, None);
         assert!(!keys_overlap(shown.clone(), Some("k:2".to_string())));
         assert!(keys_overlap(shown, hidden));
+    }
+}
+
+/// A target of one item of a prefetched loop, for the check that items touch different ones.
+#[cfg(feature = "std")]
+pub enum ItemTarget {
+    /// A file path, normalized as [`Gate`]'s are.
+    Path(std::path::PathBuf),
+    /// An HTTP URL's text, if it has one.
+    Url(Option<alloc::string::String>),
+    /// A Redis key's text, if it has one.
+    Key(Option<alloc::string::String>),
+}
+
+#[cfg(feature = "std")]
+impl ItemTarget {
+    pub fn path(p: &dyn AsRef<std::path::Path>) -> Self {
+        ItemTarget::Path(
+            p.as_ref()
+                .components()
+                .filter(|c| !matches!(c, std::path::Component::CurDir))
+                .collect(),
+        )
+    }
+
+    /// Whether two targets may be one. A path contains the paths under it; a URL, those under
+    /// its path. A file and a service never alias; a URL and a key are compared conservatively.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        use ItemTarget::*;
+        match (self, other) {
+            (Path(a), Path(b)) => a.starts_with(b) || b.starts_with(a),
+            (Url(a), Url(b)) => urls_overlap(a.clone(), b.clone()),
+            (Key(a), Key(b)) => keys_overlap(a.clone(), b.clone()),
+            (Path(_), _) | (_, Path(_)) => false,
+            _ => true,
+        }
     }
 }

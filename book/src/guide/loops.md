@@ -341,7 +341,7 @@ the function.
    ``would write file "out.json" (fs::write) in every iteration at once``. Every iteration
    writes the same file, and the last write must win. `#[psync::speculate]` does not change
    this, because it is about exits, not about order. The second is rewritten:
-   ``prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item files checked at run time``.
+   ``prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item targets checked at run time``.
    The names differ per item, but psync cannot prove that two items never have the same `id`.
    It compares the paths before starting, and falls back to the sequential loop if two are the
    same ([Checking per-item files](../internals/loops.md)).

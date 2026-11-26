@@ -584,7 +584,7 @@ pub fn explain(report: &Report) -> String {
             let check = if l.check.is_empty() {
                 String::new()
             } else {
-                format!("; per-item files {}", l.check)
+                format!("; per-item targets {}", l.check)
             };
             format!(
                 "prefetch [{}], {} at a time{check}",
@@ -1291,6 +1291,17 @@ mod tests {
             async fn f(names: &[String]) -> Result<(), E> {
                 for (i, name) in names.iter().enumerate() {
                     tokio::fs::write(format!("{name}.json"), b"x").await?;
+                }
+                Ok(())
+            }
+        }));
+        // URLs and Redis keys are checked like files: a PUT per item, to the item's own URL.
+        checked(check(syn::parse_quote! {
+            async fn f(client: &Client, ids: &[u64]) -> Result<(), E> {
+                for id in ids {
+                    let url = format!("/items/{id}");
+                    let old = client.request(Method::GET, &url).send().await?;
+                    client.request(Method::PUT, &url).send().await?;
                 }
                 Ok(())
             }
