@@ -11,7 +11,7 @@
 //! - every other call costs what it cost.
 //!
 //! The levels' slowest chains are the critical path. The model is psync's own: a level waits for
-//! all of its chains (see [Levels](https://psync.sahasta.com/internals/schedule#levels)), so it
+//! all of its chains (see [Levels](https://psync.used.rs/internals/schedule#levels)), so it
 //! predicts what psync does, not what a dataflow schedule could do.
 //!
 //! A sample belongs to the statement whose lines contain it. A loop's items are told apart by

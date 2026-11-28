@@ -168,6 +168,6 @@ and the `priority_demo` terminal demo are not checked into this branch yet. `car
 
 ## Publishing
 
-The book is served at <https://psync.sahasta.com> by a Cloudflare Worker with static assets
-(`book/wrangler.jsonc`), with the Rustdoc of every crate under [/api/](https://psync.sahasta.com/api/). To
+The book is served at <https://psync.used.rs> by a Cloudflare Worker with static assets
+(`book/wrangler.jsonc`, `book/worker.js`; the old host psync.sahasta.com redirects there), with the Rustdoc of every crate under [/api/](https://psync.used.rs/api/). To
 update it: `scripts/build-site.sh && cd book && npx wrangler@4 deploy`.

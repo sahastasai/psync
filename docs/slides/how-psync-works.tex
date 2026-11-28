@@ -1,0 +1,475 @@
+% How psync works: the Beamer version of how-psync-works.html (same 15 slides).
+% Build: ~/.local/bin/tectonic how-psync-works.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\definecolor{cA}{HTML}{2A78D6}  % blue: lane 1
+\definecolor{cB}{HTML}{EB6834}  % orange: psync, hints
+\definecolor{cC}{HTML}{1BAF7A}  % aqua: lane 3
+\definecolor{ink}{HTML}{1B1B1A}
+\definecolor{muted}{HTML}{5D5C57}
+\definecolor{card}{HTML}{F2F1EC}
+\definecolor{rule}{HTML}{D6D4CD}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{footline}{\hfill{\color{muted}\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace{1.2em}\vspace{0.8em}}
+\setbeamertemplate{itemize item}{\color{muted}\textbullet}
+\setbeamersize{text margin left=2.2em,text margin right=2.2em}
+
+\newcommand{\kicker}[1]{{\color{cB}\scriptsize\bfseries\MakeUppercase{#1}}\par\vspace{0.2em}}
+\newcommand{\muted}[1]{{\color{muted}#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{basicstyle=\ttfamily\footnotesize,keywordstyle=\color{cA}\bfseries,
+  commentstyle=\color{muted},columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{card},frame=none,xleftmargin=0.6em,xrightmargin=0.6em,
+  aboveskip=0.4em,belowskip=0.4em,
+  morekeywords={async,fn,let,await,Ok},
+  moredelim=[is][\color{cB}\bfseries]{@@}{@@}}
+
+\tikzset{
+  bar/.style={rounded corners=2pt,minimum height=0.42cm,inner sep=0pt},
+  node box/.style={draw,line width=1.2pt,rounded corners=3pt,minimum width=2.1cm,minimum height=0.75cm,font=\small},
+  lane/.style={rounded corners=3pt,minimum width=2.4cm,minimum height=0.6cm,font=\small\color{white}},
+  cardbox/.style={fill=card,rounded corners=4pt,inner sep=6pt,font=\small},
+  arr/.style={-{Stealth[length=2.2mm]},line width=0.9pt},
+}
+
+\begin{document}
+
+% 1 -------------------------------------------------------------------------
+\begin{frame}
+\kicker{psync}
+{\huge\bfseries Programs that wait less,\\[0.15em] with no hand-written concurrency\par}
+\vspace{0.8em}
+{\large\muted{psync looks at an async Rust function, finds the waits that do not depend on each
+other, and runs them at the same time. It changes the speed, never the result, and it can show
+why.}\par}
+\vspace{1.2em}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[anchor=west,font=\small\color{muted}] at (0,0) {before};
+  \foreach \i in {0,1,2,3} \fill[cA,rounded corners=2pt] (1.6+\i*2.05,-0.2) rectangle ++(2,0.4);
+  \node[anchor=west,font=\small] at (9.9,0) {400 ms};
+  \node[anchor=west,font=\small\color{muted}] at (0,-1) {after};
+  \fill[cA,rounded corners=2pt] (1.6,-1.2) rectangle ++(2,0.4);
+  \fill[cA,rounded corners=2pt] (3.65,-1.2) rectangle ++(2,0.4);
+  \fill[cB,rounded corners=2pt] (1.6,-1.7) rectangle ++(2,0.4);
+  \fill[cC,rounded corners=2pt] (1.6,-2.2) rectangle ++(2,0.4);
+  \node[anchor=west,font=\small] at (5.9,-1) {200 ms};
+\end{tikzpicture}
+\end{frame}
+
+% timeline helper: \tl{label}{row}{start}{color}, units of 100 ms = 2.3 cm
+\newcommand{\tlaxis}{%
+  \draw[rule,line width=0.8pt] (2,-4.4) -- (11.2,-4.4);
+  \foreach \t/\l in {0/0,1/100 ms,2/200 ms,3/300 ms,4/400 ms}
+    \node[font=\scriptsize\color{muted}] at (2+\t*2.3,-4.75) {\l};}
+\newcommand{\tl}[4]{%
+  \node[anchor=west,font=\small] at (0,-#2) {#1};
+  \fill[#4,rounded corners=2pt] (2+#3*2.3,-#2-0.27) rectangle ++(2.25,0.54);}
+
+% 2 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{The problem}}\\[-0.1em] Most of a request's time is spent waiting}
+\vspace{-0.6em}
+\muted{A web handler asks a database, then an API, then a file store. Each question waits for the
+answer to the one before, even when it does not need it.}
+\vspace{0.8em}
+
+\centering
+\begin{tikzpicture}[x=1cm,y=0.8cm]
+  \tl{user}{1}{0}{cA}\tl{posts}{2}{1}{cA}\tl{avatar}{3}{2}{cA}\tl{friends}{4}{3}{cA}
+  \begin{scope}[y=1cm]\end{scope}
+  \draw[rule,line width=0.8pt] (2,-4.6) -- (11.2,-4.6);
+  \foreach \t/\l in {0/0,1/100 ms,2/200 ms,3/300 ms,4/400 ms}
+    \node[font=\scriptsize\color{muted}] at (2+\t*2.3,-5.0) {\l};
+\end{tikzpicture}
+
+\raggedright
+\vspace{0.4em}
+{\small\muted{Each bar is a request to another computer. The program itself is idle while the bar runs.}}
+\end{frame}
+
+% 3 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{The idea}}\\[-0.1em] Ask the questions that don't depend on each other at the same time}
+\centering
+\begin{tikzpicture}[x=1cm,y=0.8cm]
+  \tl{user}{1}{0}{cA}\tl{avatar}{2}{1}{cA}\tl{posts}{3}{0}{cB}\tl{friends}{4}{0}{cC}
+  \draw[arr] (4.25,-1.27) -- (4.3,-1.73);
+  \node[anchor=west,font=\small\color{muted}] at (6.9,-2) {avatar waits: it needs user's picture};
+  \draw[rule,line width=0.8pt] (2,-4.6) -- (11.2,-4.6);
+  \foreach \t/\l in {0/0,1/100 ms,2/200 ms,3/300 ms,4/400 ms}
+    \node[font=\scriptsize\color{muted}] at (2+\t*2.3,-5.0) {\l};
+\end{tikzpicture}
+
+\raggedright
+\vspace{0.6em}
+Same four requests, same answers. \textbf{Half the time}: measured 401 ms before, 200 ms after.
+\end{frame}
+
+% 4 -------------------------------------------------------------------------
+\begin{frame}[fragile]
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{A small program}}\\[-0.1em] One line on top is all you write}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+@@#[psync::graph]@@
+async fn profile_page(api: &Api, id: u64)
+    -> Result<Page>
+{
+    let user    = api.user(id).await?;
+    let posts   = api.posts(id).await?;
+    let avatar  = api.avatar(&user.avatar_url).await?;
+    let friends = api.friends(id).await?;
+    Ok(Page { user, posts, avatar, friends })
+}
+\end{lstlisting}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{tikzpicture}
+  \node[cardbox,text width=0.85\linewidth] (a) {\textbf{You keep writing plain code}\\ One step after another, the way you think about it.};
+  \node[cardbox,text width=0.85\linewidth,below=0.25cm of a] (b) {\textbf{psync rewrites it while compiling}\\ No new library calls, no threads, nothing to change in the rest of the program.};
+  \node[cardbox,text width=0.85\linewidth,below=0.25cm of b] {\textbf{\code{.await} means ``wait here''}\\ \code{?} means ``if this failed, stop and return the error''.};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+% 5 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Step 1}}\\[-0.1em] Draw who needs whom}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[node box,draw=cA] (u) at (0,0) {user};
+  \node[node box,draw=cB] (p) at (2.3,0) {posts};
+  \node[node box,draw=cC] (f) at (4.5,0) {friends};
+  \node[node box,draw=cA] (a) at (0,-2.6) {avatar};
+  \draw[arr] (u) -- node[right,font=\scriptsize\color{muted}] {uses \code{user.avatar\_url}} (a);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+Each line of the function is a box. Draw an arrow when a line \textbf{uses something an earlier
+line produced}.
+
+\medskip
+Here there is one arrow: \code{avatar} needs \code{user}. Nothing else needs anything but
+\code{id}, which we had from the start.
+
+\medskip
+{\small\muted{This picture is called a dependency graph. psync builds it from the code's names:
+what each line reads and what it defines.}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% 6 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Step 2}}\\[-0.1em] Each path through the picture becomes a lane}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}
+  \foreach \n/\y in {1/0,2/-1.1,3/-2.2} \node[font=\scriptsize\color{muted},anchor=east] at (-0.1,\y) {lane \n};
+  \node[lane,fill=cA,anchor=west] at (0,0) {user};
+  \node[lane,fill=cA,anchor=west] at (2.5,0) {avatar};
+  \node[lane,fill=cB,anchor=west] at (0,-1.1) {posts};
+  \node[lane,fill=cC,anchor=west] at (0,-2.2) {friends};
+  \draw[rule,line width=0.8pt] (0,-2.9) -- (4.9,-2.9);
+  \node[font=\tiny\color{muted},anchor=north west] at (0,-2.95) {start together};
+  \node[font=\tiny\color{muted},anchor=north east] at (4.9,-2.95) {done when the longest lane is};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+Lines joined by arrows must stay in order, so they share a lane. Lines with no arrow between
+them get lanes of their own.
+
+\medskip
+All lanes start together. The function finishes when the \textbf{longest lane} does: two
+requests instead of four.
+
+\medskip
+{\small\muted{When arrows cross between lanes, psync runs a few rounds of lanes, one after
+another. Each round is as long as its slowest lane.}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% 7 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Step 3}}\\[-0.1em] One worker juggles the lanes. No threads.}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[draw,circle,line width=1pt,minimum size=2.3cm,align=center,font=\small] (t) at (0,0) {one task\\[-0.2em]{\tiny\color{muted}the function itself}};
+  \node[lane,fill=cA] (l1) at (3.6,1.3) {lane 1};
+  \node[lane,fill=cB] (l2) at (3.6,0) {lane 2};
+  \node[lane,fill=cC] (l3) at (3.6,-1.3) {lane 3};
+  \draw[arr] (t) to[bend left=15] (l1.west);
+  \draw[arr] (t) -- (l2.west);
+  \draw[arr] (t) to[bend right=15] (l3.west);
+  \node[font=\scriptsize\color{muted}] at (1.8,-2.15) {``is your answer here yet?''};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+While a lane waits for its answer, the same worker checks the other lanes. Nothing is copied
+to another thread, so the lanes may use the function's own variables.
+
+\medskip
+That is why psync works with any async runtime, including on a small chip with one core.
+\end{column}
+\end{columns}
+\end{frame}
+
+% 8 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Errors}}\\[-0.1em] If something fails, you get the same error as before}
+\begin{columns}[c]
+\begin{column}{0.49\textwidth}
+\begin{tikzpicture}
+  \node[font=\scriptsize\color{muted},anchor=west] at (0,0.6) {order in the code};
+  \node[font=\scriptsize\color{muted},anchor=west] at (3.3,0.6) {order the answers arrive};
+  \node[node box,draw=cA,anchor=west,minimum width=2.8cm,align=left] at (0,0) {1. user fails};
+  \node[node box,draw=cB,anchor=west,minimum width=2.8cm] at (0,-1) {2. posts fails};
+  \node[anchor=west,font=\small] at (3.3,0) {posts fails first};
+  \node[anchor=west,font=\small] at (3.3,-1) {then user fails};
+  \node[cardbox,anchor=west,text width=5.6cm] at (0,-2.3) {psync returns: \textbf{the user error}, as before};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.47\textwidth}
+Answers arrive in whatever order the network likes. psync waits for the lanes, then reports
+problems \textbf{in the order the code was written}.
+
+\medskip
+So the result never depends on which server happened to be faster today.
+\end{column}
+\end{columns}
+\end{frame}
+
+% 9 -------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{The outside world}}\\[-0.1em] Reading is safe to overlap. Writing to the same thing is not.}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{tikzpicture}
+  \node[anchor=west,font=\small\bfseries] at (0,0.6) {different files: side by side};
+  \node[lane,fill=cB,anchor=west] at (0,0) {write a.json};
+  \node[lane,fill=cA,anchor=west] at (2.7,0) {read b.json};
+  \node[anchor=west,font=\small\bfseries] at (0,-1.1) {same file: keep the order};
+  \node[lane,fill=cB,anchor=west] (w) at (0,-1.7) {write a.json};
+  \node[lane,fill=cA,anchor=west] (r) at (0,-3.0) {read a.json};
+  \draw[arr] (1.2,-2.0) -- (1.2,-2.7);
+  \node[anchor=west,font=\scriptsize\color{muted}] at (1.4,-2.35) {the read must see the write};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+Requests also change things outside the program: files, databases, servers. psync knows what
+common library calls do (read a file, send a request, delete a key) and \textbf{which file,
+address or key} each one touches.
+
+\medskip
+Two calls may overlap only if neither writes something the other uses.
+\end{column}
+\end{columns}
+\end{frame}
+
+% 10 ------------------------------------------------------------------------
+\begin{frame}[fragile]
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{When it can't know yet}}\\[-0.1em] If the file names are only known while running, psync checks them then}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{lstlisting}
+let data = fs::read(src).await?;
+fs::write(dst, report).await?;
+\end{lstlisting}
+\centering
+\begin{tikzpicture}
+  \node[draw,rounded corners=8pt,line width=1pt,minimum width=2.6cm,minimum height=0.6cm,font=\small] (q) at (0,0) {same file?};
+  \node[cardbox,minimum width=2.6cm,align=center] (y) at (-1.7,-1.5) {one after another};
+  \node[cardbox,minimum width=2.6cm,align=center] (n) at (1.7,-1.5) {side by side};
+  \draw[line width=0.8pt] (q) -- node[left,font=\scriptsize\color{muted}] {yes} (y);
+  \draw[line width=0.8pt] (q) -- node[right,font=\scriptsize\color{muted}] {no} (n);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\code{src} and \code{dst} might be the same file. The code can't tell; the running program can.
+
+\medskip
+psync adds a tiny check that compares the two files \textbf{by what they are} on disk, not by
+how their names are spelled, so a link or a \code{./} can't fool it.
+\end{column}
+\end{columns}
+\end{frame}
+
+% 11 ------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{What is proved}}\\[-0.1em] Every rewritten function comes with a proof you can check}
+\begin{columns}[c]
+\begin{column}{0.45\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[cardbox,text width=2.2cm,align=center,font=\scriptsize] (in) at (0,0) {the function's lanes, and what each line touches};
+  \node[draw=cA,line width=1.2pt,rounded corners=4pt,text width=2.5cm,align=center,font=\scriptsize,inner sep=6pt] (ch) at (3.3,0) {\small a small checker\\[0.2em]{\color{muted}(its own correctness is proved in Lean)}};
+  \node[cardbox,text width=3.3cm,align=center,font=\scriptsize] (ok) at (3.2,-2.3) {\small\textbf{\checkmark\ same end result}\\ \color{muted}as running the lines in order};
+  \draw[arr] (in) -- (ch);
+  \draw[arr] (ch) -- (ok);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.51\textwidth}
+The claim checked is simple: \textbf{running the lanes side by side, in any interleaving, ends
+exactly as running the lines one by one}, including what the servers end up holding.
+
+\medskip
+A schedule that breaks the rule fails the check. The checks run with the project's tests.
+
+\medskip
+{\footnotesize\muted{What the proof takes on trust: that psync's list of what each line touches is
+right. A second tool, \code{cargo psync check}, reads the compiled code of every function called
+to catch where that list is wrong.}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% 12 ------------------------------------------------------------------------
+\begin{frame}[fragile]
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Hints}}\\[-0.1em] A hint is a fact you know that the code doesn't show}
+\begin{columns}[c]
+\begin{column}{0.555\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+client.set_account_data(enabled).await?;
+@@#[psync::independent]@@ // other key
+@@#[psync::speculate]@@   // harmless
+client.set_account_data(disabled).await?;
+\end{lstlisting}
+\begin{tikzpicture}
+  \node[lane,fill=cB,minimum width=2.2cm,font=\scriptsize\color{white}] (e) at (0,0) {set enabled};
+  \node[lane,fill=cB,minimum width=2.2cm,font=\scriptsize\color{white}] (d) at (0,-2.0) {set disabled};
+  \draw[arr] (e) -- (d);
+  \node[anchor=west,font=\scriptsize] at (0.25,-0.65) {waits, for two reasons:};
+  \node[anchor=west,font=\scriptsize] at (0.4,-1.05) {1. might be the same setting};
+  \node[anchor=west,font=\scriptsize] at (0.4,-1.4) {2. the first might fail};
+  \node[anchor=west,font=\scriptsize\bfseries\color{cB}] at (4.5,-1.05) {$\leftarrow$ independent};
+  \node[anchor=west,font=\scriptsize\bfseries\color{cB}] at (4.5,-1.4) {$\leftarrow$ speculate};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.41\textwidth}
+\small The setting's name is inside the value, so psync can't tell the two writes apart. And if the
+first fails, the original code never sends the second.
+
+\medskip
+Each hint answers \textbf{exactly one} of those reasons. With both, the writes run side by
+side; with one, they still wait.
+
+\medskip
+{\scriptsize\muted{If the code names the settings (\code{"backup.enabled"},
+\code{"backup.disabled"}), psync sees they differ, and only \textbf{speculate} is needed. Other
+hints: \textbf{seq} keep this line where it is; \textbf{fresh} give each lane its own database
+connection.}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% 13 ------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{How a hint is checked}}\\[-0.1em] A hint lifts one rule, for one line. Everything else stays checked.}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{beamercolorbox}[rounded=true,wd=\linewidth,sep=6pt]{}
+\setbeamercolor{itemize item}{fg=muted}
+\textbf{Still checked, hint or not}
+\begin{itemize}\small
+\item a line still waits for any value it uses from earlier lines
+\item Rust's own rules: two lanes can never change the same variable at once
+\item every other line keeps all of psync's checks
+\item run-time file checks still run
+\item the proof still checks the whole schedule
+\end{itemize}
+\end{beamercolorbox}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{tikzpicture}
+\node[draw=cB,line width=1.4pt,rounded corners=4pt,fill=card,text width=0.82\linewidth,inner sep=7pt] {%
+\textbf{Your promise}
+\begin{itemize}\small
+\item the one fact each hint states: ``a different setting'', ``harmless to send anyway''
+\item the proof \textbf{assumes} it is true; it can't see your server's rules
+\item it sits in the code, next to the line it affects, where a reviewer reads it
+\end{itemize}};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vfill
+{\small\muted{In the audit of real projects, 10 of the 90 real-world cases needed a hint; the other 80 needed none.}}
+\end{frame}
+
+% 14 ------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{Results}}\\[-0.1em] 16 real functions from popular Rust projects}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[anchor=west,font=\small\bfseries] at (0,0.5) {average speedup (geometric mean)};
+  \node[anchor=west,font=\small] at (0,-0.1) {earlier tool's rules};
+  \fill[cA,rounded corners=1.5pt] (3.0,-0.3) rectangle ++(1.28*0.62,0.4); \node[anchor=west,font=\small] at (3.0+1.28*0.62,-0.1) {1.28$\times$};
+  \node[anchor=west,font=\small] at (0,-0.7) {psync};
+  \fill[cB,rounded corners=1.5pt] (3.0,-0.9) rectangle ++(3.79*0.62,0.4); \node[anchor=west,font=\small\bfseries] at (3.0+3.79*0.62,-0.7) {3.79$\times$};
+  \node[anchor=west,font=\small\bfseries] at (0,-1.7) {functions with loops (9 of 16)};
+  \node[anchor=west,font=\small] at (0,-2.3) {earlier tool's rules};
+  \fill[cA,rounded corners=1.5pt] (3.0,-2.5) rectangle ++(1.00*0.62,0.4); \node[anchor=west,font=\small] at (3.0+0.62,-2.3) {1.00$\times$};
+  \node[anchor=west,font=\small] at (0,-2.9) {psync};
+  \fill[cB,rounded corners=1.5pt] (3.0,-3.1) rectangle ++(4.99*0.62,0.4); \node[anchor=west,font=\small] at (3.0+4.99*0.62,-2.9) {4.99$\times$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+The earlier tool is ReSynchronizer (2021, for JavaScript), the closest prior work. We applied
+its published rules to the same Rust functions.
+
+\medskip
+Where its rules apply (plain reads one after another), it is \textbf{exactly as fast} as psync.
+psync's gain is in what it can reach: loops, work past a loop, and telling apart writes to
+different things.
+\end{column}
+\end{columns}
+\end{frame}
+
+% 15 ------------------------------------------------------------------------
+\begin{frame}
+\frametitle{{\color{cB}\scriptsize\bfseries\MakeUppercase{In one slide}}\\[-0.1em] What psync does}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{tikzpicture}\node[cardbox,text width=0.8\linewidth,minimum height=4.2cm,anchor=north,align=left] {%
+{\color{cA}\fontsize{40}{40}\selectfont\bfseries 1}\\[0.4em]
+\textbf{Finds who needs whom}\\[0.2em]
+from the names in the code, and what each call does to files, servers and keys};\end{tikzpicture}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{tikzpicture}\node[cardbox,text width=0.8\linewidth,minimum height=4.2cm,anchor=north,align=left] {%
+{\color{cB}\fontsize{40}{40}\selectfont\bfseries 2}\\[0.4em]
+\textbf{Runs the rest side by side}\\[0.2em]
+in one task, with errors reported in the original order};\end{tikzpicture}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{tikzpicture}\node[cardbox,text width=0.8\linewidth,minimum height=4.2cm,anchor=north,align=left] {%
+{\color{cC}\fontsize{40}{40}\selectfont\bfseries 3}\\[0.4em]
+\textbf{Shows its work}\\[0.2em]
+a report of the graph, run-time checks where it can't know, and a proof per function};\end{tikzpicture}
+\end{column}
+\end{columns}
+\vfill
+{\small\muted{Hints let you add what only you know. The book, with every chapter, measurement and
+proof: psync.used.rs}}
+\end{frame}
+
+\end{document}

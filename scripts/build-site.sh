@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds https://psync.sahasta.com into book/book/: the book, and the Rustdoc of every crate
+# Builds https://psync.used.rs into book/book/: the book, and the Rustdoc of every crate
 # (public API and internals) under /api/. Deploy with `cd book && npx wrangler@4 deploy`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
