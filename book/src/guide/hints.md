@@ -16,7 +16,7 @@ Inside one, the graph macro reads the hint and removes it before the compiler se
 | Hint | Goes on | Means |
 |---|---|---|
 | `#[psync::seq]` | a statement | keep this statement exactly where it is |
-| `#[psync::fresh]` | a `let` | each concurrent branch evaluates the initializer again, instead of sharing the value |
+| `#[psync::fresh]` | a `let` | each concurrent chain evaluates the initializer again, instead of sharing the value |
 | `#[psync::independent]` | a `for` or `while` loop, or a statement | on a loop: iterations do not depend on each other, even where psync cannot prove it. On a statement: its outside effects commute with the others' |
 | `#[psync::speculate]` | a statement, a loop, or the function (`#[psync::graph(speculate)]`) | its writes may run before an earlier statement that might exit, because doing them anyway is harmless |
 
@@ -51,9 +51,12 @@ their order, when all three of these hold:
 
 So `store.get("index.html")` and `store.delete("draft.html")` have no effect edge, but
 `es.post_search(a)` and `es.post_search(b)` do: `post_search` writes, by its name, and `a` may
-equal `b`. A `&mut` handle passed to a call counts as a write to it, because the call may change
-what is behind it ([Unique handles stay ordered](./concepts.md#unique-handles-stay-ordered)).
-[Side effects](../safety/effects.md) has the full rules.
+equal `b`. [Side effects](../safety/effects.md) has the full rules.
+
+One rule is about memory, not the outside world, and it explains many edges: a `&mut` handle
+passed to a call counts as a **memory write** of that handle, because the call may change what
+is behind it. The report shows it as ``writes `pool` ``, and no hint can remove it
+([Unique handles stay ordered](./concepts.md#unique-handles-stay-ordered)).
 
 ## Which hint, if any?
 
@@ -100,9 +103,9 @@ and the reason tells you which hint, if any, applies:
     <text x="590" y="246" text-anchor="middle" fill="var(--psync-series-2)">seq</text>
   </g>
   <g fill="currentColor" opacity="0.75" font-size="12">
-    <text x="80" y="266" text-anchor="middle">restructure, or a shared</text>
-    <text x="80" y="282" text-anchor="middle">&amp;mut that is cheap to</text>
-    <text x="80" y="298" text-anchor="middle">re-create: fresh</text>
+    <text x="80" y="266" text-anchor="middle">restructure the code; a</text>
+    <text x="80" y="282" text-anchor="middle">cheap shared &amp;mut can be</text>
+    <text x="80" y="298" text-anchor="middle">un-shared with fresh</text>
     <text x="250" y="266" text-anchor="middle">no: leave it</text>
     <text x="420" y="266" text-anchor="middle">no (payments, deletes,</text>
     <text x="420" y="282" text-anchor="middle">messages): leave it</text>
@@ -167,8 +170,11 @@ async fn fresh_pool(context: &Context) -> Result<u32, Error> {
 ```
 
 Each chain begins with its own `let pool = &mut context.pool();`. Uses of `pool` do not count as
-conflicts. The `{read service `pool`}` in the report is `read_row`'s own effect, a read by its
-name; with no shared `&mut` left, nothing turns it into a write. Without the hint, both reads would go through the same `&mut` and stay sequential. In the audit,
+conflicts: psync draws no edge for `pool` at all, because each chain will have its own. The
+`let pool` itself is a barrier, so it runs first and stays out of the region, which is why the
+report starts at `n0: a = ..`. The `{read service `pool`}` effect is `read_row`'s own: a read,
+by its name. Without the hint, the `let` would be node `n0`, the two reads `n1` and `n2`, and the
+shared `&mut` would add the memory edge ``writes `pool` ``. Without the hint, both reads would go through the same `&mut` and stay sequential. In the audit,
 this hint was needed once, for a Lemmy handler (`web-16`). Four other findings needed `independent` on a
 loop. Five more have needed a hint since psync started tracking side effects: `speculate` where a
 loop writes behind a `?`, or `independent` (or `effects(..)`) where two calls on one resource
