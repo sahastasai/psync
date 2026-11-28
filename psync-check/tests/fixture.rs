@@ -1,4 +1,9 @@
 //! Runs `cargo psync check` on `tests/fixtures/hidden` and checks what it finds.
+
+// The fixture's rewrites all say `calls = read`: their helpers are declared to only read, as a
+// programmer might declare them (and as psync assumed of verb-less calls before 2026-11-28).
+// psync orders unclassified calls by default; the declaration is what lets them overlap, and
+// `cargo psync check` is what finds the declarations that the callees' bodies contradict.
 use psync_check::{CrateFindings, Severity};
 use std::path::Path;
 use std::process::Command;

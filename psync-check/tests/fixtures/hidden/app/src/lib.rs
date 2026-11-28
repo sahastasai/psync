@@ -18,7 +18,7 @@ async fn load() -> std::io::Result<String> {
     std::fs::read_to_string("cache.json")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn start() -> Result<String, Error> {
     warm().await?;
     let s = load().await?;
@@ -37,7 +37,7 @@ impl Session {
     }
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn login(s: &Session) -> Result<String, Error> {
     s.check().await?;
     let t = s.get_token().await;
@@ -45,7 +45,7 @@ pub async fn login(s: &Session) -> Result<String, Error> {
 }
 
 /// A loop whose prefix writes through a dependency, in a body that can end the loop.
-#[graph]
+#[graph(calls = read)]
 pub async fn sync_dirs(dirs: Vec<String>) -> Result<(), Error> {
     for d in dirs {
         helpers::stamp(&d).await?;
@@ -54,7 +54,7 @@ pub async fn sync_dirs(dirs: Vec<String>) -> Result<(), Error> {
 }
 
 /// Safe: two reads of different files.
-#[graph]
+#[graph(calls = read)]
 pub async fn sizes() -> Result<usize, Error> {
     let a = helpers::inspect("a.txt").await?;
     let b = helpers::inspect("b.txt").await?;
@@ -66,7 +66,7 @@ async fn bump(log: &RefCell<Vec<u32>>, v: u32) -> u32 {
     log.borrow_mut().push(v);
     v
 }
-#[graph]
+#[graph(calls = read)]
 pub async fn shared(log: &RefCell<Vec<u32>>) -> u32 {
     let a = bump(log, 1).await;
     let b = bump(log, 2).await;
@@ -82,7 +82,7 @@ impl Catalog {
     }
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn views(c: &Catalog) -> Result<usize, Error> {
     let a = c.create_view("a.sql").await?;
     let b = c.create_view("b.sql").await?;
@@ -105,7 +105,7 @@ async fn inspect_db() -> std::io::Result<usize> {
     Ok(std::fs::read("store.db")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;
     let n = inspect_db().await?;
@@ -136,7 +136,7 @@ async fn read_notes() -> std::io::Result<usize> {
 
 /// Checked first, without findings (`read_notes` reads another file, after `walk`'s exit):
 /// summarizes `walk`, and inside the cycle `visit`, before `tour` asks for `visit`.
-#[graph]
+#[graph(calls = read)]
 pub async fn walk_then_read() -> Result<usize, Error> {
     walk(1).await?;
     let a = read_notes().await?;
@@ -144,7 +144,7 @@ pub async fn walk_then_read() -> Result<usize, Error> {
 }
 
 /// `visit` writes `walk.log` through `walk`: `read_log` conflicts with it.
-#[graph]
+#[graph(calls = read)]
 pub async fn tour() -> Result<usize, Error> {
     visit(2).await?;
     let n = read_log().await?;
@@ -159,7 +159,7 @@ async fn read_site() -> std::io::Result<usize> {
     Ok(std::fs::read("site.html")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn release() -> Result<usize, Error> {
     promote().await?;
     let n = read_site().await?;
@@ -175,7 +175,7 @@ async fn stamp_run() -> std::io::Result<()> {
     std::fs::write("run.stamp", b"1")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn boot() -> Result<usize, Error> {
     let n = parse_config().await;
     stamp_run().await?;
@@ -192,7 +192,7 @@ fn write_it(p: &std::path::Path, d: &str) -> std::io::Result<()> {
 }
 
 /// Safe: two different files.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_both() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("a.json", "a");
@@ -202,7 +202,7 @@ pub fn stash_both() -> std::io::Result<()> {
 }
 
 /// The same file twice: the second write must stay second.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_same() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("a.json", "1");
@@ -220,7 +220,7 @@ async fn keep(path: &str, data: &str) -> std::io::Result<()> {
 }
 
 /// Safe: two different files.
-#[graph]
+#[graph(calls = read)]
 pub async fn keep_both() -> std::io::Result<()> {
     let a = keep("x.json", "1").await;
     let b = keep("y.json", "2").await;
@@ -228,7 +228,7 @@ pub async fn keep_both() -> std::io::Result<()> {
 }
 
 /// The same file twice.
-#[graph]
+#[graph(calls = read)]
 pub async fn keep_same() -> std::io::Result<()> {
     let a = keep("x.json", "1").await;
     let b = keep("x.json", "2").await;
@@ -237,7 +237,7 @@ pub async fn keep_same() -> std::io::Result<()> {
 
 /// Safe: the exit `r1?` comes after the second write in program order, so running that write
 /// early is what sequential code does too.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_tail() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("c.json", "c");
@@ -308,7 +308,7 @@ pub mod gated {
         std::fs::write(src.with_extension("log"), "read")
     }
 
-    #[psync::graph]
+    #[psync::graph(calls = read)]
     pub async fn read_then_write(src: &Path, dst: &Path) -> std::io::Result<String> {
         let old = fs::read_to_string(src).await?;
         #[psync::speculate]
@@ -316,7 +316,7 @@ pub mod gated {
         Ok(old)
     }
 
-    #[psync::graph]
+    #[psync::graph(calls = read)]
     pub async fn read_then_log(src: &Path, dst: &Path) -> std::io::Result<String> {
         let old = fs::read_to_string(src).await?;
         #[psync::speculate]

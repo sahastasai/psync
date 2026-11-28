@@ -95,7 +95,7 @@ other does nothing, so a call *may* write `state.db`. The fixture has the real t
 file called `store.db`:
 
 ```rust,ignore
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;          // FileStore's implementation writes store.db
     let n = inspect_db().await?;        // reads store.db

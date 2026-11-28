@@ -105,7 +105,7 @@ example! {
 
 Add the module's `example()` to its file's `examples()` list. Keep the code as close to the
 original as the stubs allow, and cite the file and function in `origin`. The suite's geometric
-mean (about 3.8×) is quoted in the book, so update [Sixteen real-world shapes](../case-studies/graph-suite.md)
+mean (about 2.7×) is quoted in the book, so update [Sixteen real-world shapes](../case-studies/graph-suite.md)
 when it changes.
 
 ## Proofs

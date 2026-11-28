@@ -16,16 +16,16 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / "book" / "src" / "figures
 # Measured in book/src/case-studies/graph-suite.md (graph_suite, sequential vs psync).
 GRAPH_SUITE = [
     ("P1 independent awaits", [
-        ("anza-xyz/agave", 3.41), ("matrix-org/matrix-rust-sdk", 4.50),
-        ("loco-rs/loco", 1.57), ("LemmyNet/lemmy", 5.99)]),
+        ("anza-xyz/agave", 3.42), ("matrix-org/matrix-rust-sdk", 4.50),
+        ("loco-rs/loco", 1.00), ("LemmyNet/lemmy", 5.98)]),
     ("P2 await in a loop", [
-        ("delta-io/delta-rs", 5.99), ("apache/datafusion", 5.98), ("LemmyNet/lemmy", 4.99),
-        ("jdx/mise (fission)", 3.49), ("launchbadge/sqlx (fission, hinted)", 5.99),
+        ("delta-io/delta-rs", 5.99), ("apache/datafusion", 5.98), ("LemmyNet/lemmy", 1.00),
+        ("jdx/mise (fission)", 3.50), ("launchbadge/sqlx (fission, hinted)", 5.98),
         ("apache/iggy (fission)", 3.99)]),
     ("P3 per-item chains", [
-        ("kube-rs/kube", 5.88), ("neondatabase/neon", 3.15), ("quickwit-oss/quickwit", 6.89)]),
+        ("kube-rs/kube", 4.07), ("neondatabase/neon", 3.16), ("quickwit-oss/quickwit", 1.00)]),
     ("P4 late start", [
-        ("GreptimeTeam/greptimedb", 1.57), ("sigp/lighthouse", 1.66), ("zed-industries/zed", 2.50)]),
+        ("GreptimeTeam/greptimedb", 1.00), ("sigp/lighthouse", 1.00), ("zed-industries/zed", 1.75)]),
 ]
 
 # Measured in book/src/case-studies/kube-datafusion.md ("under load").
@@ -44,22 +44,23 @@ PHASE2_SPEC = [
         ("100 ms, 20 MB/s", 1.92), ("100 ms, 5 MB/s", 1.79)]),
 ]
 
-# Measured with `graph_suite --brief --resync` (2026-11-28, two runs agreed to 0.02x): each example
+# Measured with `graph_suite --brief --resync` (2026-11-28, after verb-less calls became ordered
+# writes; two runs agreed to 0.02x): each example
 # under ReSynchronizer's rules (`baseline = resync`) and under psync. Book: novelty.md.
 VS_RESYNC = [
     ("P1 independent awaits", [
-        ("anza-xyz/agave", 3.41, 3.41), ("matrix-org/matrix-rust-sdk", 1.00, 4.49),
-        ("loco-rs/loco", 1.57, 1.57), ("LemmyNet/lemmy", 5.98, 5.97)]),
+        ("anza-xyz/agave", 3.41, 3.42), ("matrix-org/matrix-rust-sdk", 1.00, 4.50),
+        ("loco-rs/loco", 1.00, 1.00), ("LemmyNet/lemmy", 5.96, 5.98)]),
     ("P2 await in a loop", [
-        ("delta-io/delta-rs", 1.00, 5.99), ("apache/datafusion", 1.00, 5.99),
-        ("LemmyNet/lemmy", 1.00, 4.99), ("jdx/mise (fission)", 1.00, 3.49),
-        ("launchbadge/sqlx (fission, hinted)", 1.00, 5.99), ("apache/iggy (fission)", 1.00, 3.99)]),
+        ("delta-io/delta-rs", 1.00, 5.99), ("apache/datafusion", 1.00, 5.98),
+        ("LemmyNet/lemmy", 1.00, 1.00), ("jdx/mise (fission)", 1.00, 3.50),
+        ("launchbadge/sqlx (fission, hinted)", 1.00, 5.98), ("apache/iggy (fission)", 1.00, 3.99)]),
     ("P3 per-item chains", [
-        ("kube-rs/kube", 1.00, 5.88), ("neondatabase/neon", 1.00, 3.15),
-        ("quickwit-oss/quickwit", 1.00, 6.83)]),
+        ("kube-rs/kube", 1.00, 4.07), ("neondatabase/neon", 1.00, 3.16),
+        ("quickwit-oss/quickwit", 1.00, 1.00)]),
     ("P4 late start", [
-        ("GreptimeTeam/greptimedb", 1.00, 1.57), ("sigp/lighthouse", 1.67, 1.66),
-        ("zed-industries/zed", 1.00, 2.50)]),
+        ("GreptimeTeam/greptimedb", 1.00, 1.00), ("sigp/lighthouse", 1.00, 1.00),
+        ("zed-industries/zed", 1.00, 1.75)]),
 ]
 
 
@@ -163,14 +164,14 @@ def hbars_pair(name, title, series, groups, xmax, note):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hbars("graph-suite", "Speedup over the sequential code, 16 real-world shapes", GRAPH_SUITE, 7,
-          "Geometric mean 3.8×. The dashed line is 1×. Data: <a href=\"/case-studies/graph-suite.html\">Sixteen real-world shapes</a>.")
+          "Geometric mean 2.7× (3.8× when verb-less helpers were assumed to read). The dashed line is 1×. Data: <a href=\"/case-studies/graph-suite.html\">Sixteen real-world shapes</a>.")
     hbars("under-load", "kube-rs and DataFusion under load", UNDER_LOAD, 6,
           "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href=\"/case-studies/kube-datafusion.html\">kube-rs and DataFusion</a>.")
     hbars("phase2-spec", "Phase II: speculated download, by latency", PHASE2_SPEC, 3,
           "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href=\"/phase2/audit.html\">The audit</a>.")
     hbars_pair("vs-resync", "The same 16 functions: ReSynchronizer's rules vs psync",
                ["ReSynchronizer's rules", "psync"], VS_RESYNC, 7,
-               "Geometric means: ReSynchronizer's rules 1.28×, psync 3.79× (without a scheduling hint: 1.44× vs 3.89×). "
+               "Geometric means: ReSynchronizer's rules 1.21×, psync 2.66× (without a scheduling hint: 1.31× vs 2.42×). "
                "Measured with <code>graph_suite --resync</code>; the baseline is ReSynchronizer's rules applied to Rust by psync, not the JavaScript tool.")
 
 

@@ -32,10 +32,13 @@
 //! have performed it. `#[psync::speculate]` on the statement (or loop, or `speculate` on the
 //! whole function) asserts that running it anyway is harmless, for idempotent operations.
 //!
-//! An awaited call whose name has no known verb (`client.request(req)`, `do_work(x)`) is
-//! *unclassified*. By default it is assumed to read (the behavior before effects existed), and
-//! reported. Under `#[psync::graph(strict)]` it is a write to an unknown resource, which
-//! conflicts with every effect and never runs speculatively.
+//! An awaited call that no spec, shipped rule, compiler fact or verb describes is *unclassified*.
+//! It is an ordered write to an unknown resource: it conflicts with every effect and never runs
+//! speculatively. A name's verb (`get_user` reads) still decides by default (`guess = verbs`);
+//! `guess = none`, the planned default, makes the verb only a suggestion in the report, so that
+//! only declared specs remove order. `#[psync::graph(guess)]`, for experiments, also lets a
+//! verb-less name read, with a compile-time warning: a name can lie, and
+//! `verify/Conflict.lean`'s first fact (reads change nothing) then rests on it.
 
 use crate::access::{Set, mentions, overlaps};
 use proc_macro2::TokenStream;
@@ -472,6 +475,8 @@ pub struct Config {
     pub writes: Vec<String>,
     /// Extra verbs whose order is observable, from `effects(ordered(..))`.
     pub ordered: Vec<String>,
+    /// How far names are taken as facts (`guess`). The default takes none.
+    pub guess: Guess,
     /// `calls = ..`: how the function's calls are taken, overriding `strict`.
     pub calls: Option<Calls>,
     /// Declared resource specs: the project's `psync.toml` and the function's first-use hints.
@@ -496,10 +501,13 @@ pub enum Calls {
 impl Config {
     /// Unclassified awaited calls are writes to an unknown resource.
     pub fn unclassified_writes(&self) -> bool {
+        if self.calls.is_none() && !self.strict && self.guess == Guess::All {
+            return false;
+        }
         match self.calls {
             Some(Calls::Write | Calls::WriteIndependent) => true,
             Some(Calls::Read | Calls::Independent) => false,
-            None => self.strict,
+            None => true,
         }
     }
     /// Every statement is `#[psync::independent]`.
@@ -927,15 +935,47 @@ pub enum Verb {
     Ordered,
 }
 
+/// How far `#[psync::graph]` takes a call's name as a fact about its effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Guess {
+    /// `guess = none`: names decide nothing; a call no spec, shipped rule or fact describes is an
+    /// ordered write to anything. Its name's verb is shown in the report as a suggestion. The
+    /// planned default, once specs cover the benchmarks.
+    None,
+    /// The default: a name's verb decides (`get_*` reads, `delete_*` writes); a call with no
+    /// known verb is an ordered write to anything.
+    #[default]
+    Verbs,
+    /// `guess`: as `Verbs`, and a call with no known verb reads (psync before 2026-11-28).
+    All,
+}
+
+impl Guess {
+    /// `PSYNC_GUESS=none|verbs|all` in the compiler's environment, for experiments that compare
+    /// the levels over a whole crate. Cargo does not track it: build each level in its own
+    /// target directory.
+    pub fn from_env() -> Option<Guess> {
+        match std::env::var("PSYNC_GUESS").ok()?.as_str() {
+            "none" => Some(Guess::None),
+            "verbs" => Some(Guess::Verbs),
+            "all" => Some(Guess::All),
+            _ => None,
+        }
+    }
+}
+
 /// The verb a name starts with, if psync knows it.
 pub fn verb_of(name: &str) -> Option<Verb> {
-    Config::default()
-        .verb(name)
-        .map(|(kind, ordered)| match (kind, ordered) {
-            (Kind::Read, _) => Verb::Read,
-            (Kind::Write, true) => Verb::Ordered,
-            (Kind::Write, false) => Verb::Write,
-        })
+    Config {
+        guess: Guess::All,
+        ..Config::default()
+    }
+    .verb(name)
+    .map(|(kind, ordered)| match (kind, ordered) {
+        (Kind::Read, _) => Verb::Read,
+        (Kind::Write, true) => Verb::Ordered,
+        (Kind::Write, false) => Verb::Write,
+    })
 }
 
 /// True for file-system functions that only read (`read_to_string`, `metadata`, `open`, ...).
@@ -991,6 +1031,8 @@ impl Config {
             Some((Kind::Write, false))
         } else if is(REDIS_READS) {
             Some((Kind::Read, false))
+        } else if self.guess == Guess::None {
+            None
         } else if is(ORDERED_VERBS) {
             Some((Kind::Write, true))
         } else if is(WRITE_VERBS) {
@@ -1302,7 +1344,14 @@ impl Finder<'_> {
             if !applied.certain {
                 // The receiver's type is not written, so the spec may be for another type.
                 // Use it only where it orders more than the name's guess.
-                let guess = self.config.verb(&name).map_or(0, |(kind, ordered)| {
+                // With no verb, the call would be unclassified: an ordered write (rank 3), or
+                // nothing under `guess` (rank 0).
+                let fallback = if self.config.unclassified_writes() {
+                    3
+                } else {
+                    0
+                };
+                let guess = self.config.verb(&name).map_or(fallback, |(kind, ordered)| {
                     crate::specs::Access {
                         kind,
                         ordered,
@@ -2260,16 +2309,30 @@ mod tests {
     #[test]
     fn unclassified_calls() {
         let s: syn::Stmt = parse_quote!(let r = client.request(req).await?;);
-        let lax = of_stmt(&s, &Config::default());
-        assert!(lax.effects.is_empty() && lax.unclassified == ["request"]);
-        let strict = of_stmt(
+        // By default: an ordered write to anything, and reported.
+        let plain = of_stmt(&s, &Config::default());
+        assert!(plain.effects[0].domain == Domain::Unknown && plain.effects[0].ordered);
+        assert_eq!(plain.unclassified, ["request"]);
+        // `guess` (an experiment): assumed to read, so no effect.
+        let lax = of_stmt(
             &s,
             &Config {
-                strict: true,
+                guess: Guess::All,
                 ..Default::default()
             },
         );
-        assert!(strict.effects[0].domain == Domain::Unknown);
+        assert!(lax.effects.is_empty() && lax.unclassified == ["request"]);
+        // `guess = none`: a verb is only a suggestion, so `get_user` is unclassified too.
+        let get: syn::Stmt = parse_quote!(let u = api.get_user(id).await?;);
+        let none = of_stmt(
+            &get,
+            &Config {
+                guess: Guess::None,
+                ..Default::default()
+            },
+        );
+        assert!(none.effects[0].domain == Domain::Unknown && none.unclassified == ["get_user"]);
+        assert!(of_stmt(&get, &Config::default()).unclassified.is_empty());
         // Plain constructors are not effects at all.
         assert!(effects(parse_quote!(let m = HashMap::new();)).is_empty());
     }

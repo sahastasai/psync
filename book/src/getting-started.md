@@ -114,7 +114,7 @@ async fn work(polls: u32, value: u32) -> u32 {
     .await
 }
 
-#[psync::graph]
+#[psync::graph(effects(read(work)))]
 async fn sum() -> u32 {
     let a = work(10, 1).await;
     let b = work(10, 2).await;

@@ -103,7 +103,7 @@ Run all of these. Each takes from seconds to a couple of minutes.
 cargo test --no-default-features                                    # graph + scheduling tests
 cargo test --no-default-features --features std --test multi        # MultiExecutor
 cargo test -p psync-graph                                           # analysis unit tests, Foundations examples
-cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~3.8x
+cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
 (cd psync-check && cargo test)                                      # driver: check, --facts, fix
 lean verify/Schedule.lean && lean verify/Tutorial.lean              # proofs
 (cd book && mdbook build)                                           # the book

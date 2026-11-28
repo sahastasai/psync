@@ -1,9 +1,10 @@
 # Checking rewrites: `cargo psync check`
 
 `#[psync::graph]` sees only the tokens of the function it rewrites. When it meets
-`warm().await` or `session.get_token().await`, it can only go by the name. `warm` has no verb,
-so it is assumed to read. `get_token` starts with `get`, so it reads. If their bodies write files,
-the macro cannot know.
+`warm().await` or `session.get_token().await`, it can only go by the name or by what you
+declared. `warm` has no verb, so psync orders it, unless the function declares it a read
+(`calls = read`, `effects(read(warm))`). `get_token` starts with `get`, so it reads. If their
+bodies write files, the macro cannot know that the declaration or the name is wrong.
 
 `cargo psync check` reads those bodies. It runs the compiler with a custom driver, the way
 `cargo clippy` does, that sees the program after type checking. It computes what every function
@@ -25,16 +26,16 @@ hint (`#[psync::seq]`, `#[psync::speculate]`, `effects(..)`).
 `tests/fixtures/hidden` in `psync-check` is a workspace whose rewrites look safe from their tokens:
 
 ```rust,ignore
-async fn warm() -> std::io::Result<()> {          // no verb: assumed to read
+async fn warm() -> std::io::Result<()> {          // no verb: declared to read, below
     std::fs::write("cache.json", b"{}")
 }
 async fn load() -> std::io::Result<String> {
     std::fs::read_to_string("cache.json")
 }
 
-#[graph]
+#[graph(calls = read)]                             // "these helpers only read"
 pub async fn start() -> Result<String, Error> {
-    warm().await?;                                 // these two now run concurrently
+    warm().await?;                                 // so these two run concurrently
     let s = load().await?;
     Ok(s)
 }
@@ -114,7 +115,7 @@ async fn refresh() -> io::Result<()> { std::fs::write("cache.json", b"{}") }
 async fn load() -> io::Result<String> { std::fs::read_to_string("cache.json") }
 async fn motd() -> io::Result<String> { std::fs::read_to_string("motd.txt") }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn start() -> io::Result<(String, String)> {
     refresh().await?;
     let cache = load().await?;
@@ -123,7 +124,9 @@ pub async fn start() -> io::Result<(String, String)> {
 }
 ```
 
-From tokens, `refresh`, `load` and `motd` say nothing, so the macro runs all three at once.
+From tokens, `refresh`, `load` and `motd` say nothing, and psync would keep them in order. But
+the function declares them all reads (`calls = read`), so the macro runs all three at once. The
+declaration is wrong for `refresh`, and nothing in the tokens shows it.
 
 **1. `cargo psync check`** compiles the crate with the driver and reports what the schedule got
 wrong:
@@ -312,7 +315,7 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    ```rust,ignore
    async fn banner_or_panic() -> String { std::fs::read_to_string("motd.txt").unwrap() }
 
-   #[graph]
+   #[graph(calls = read)]
    pub async fn start() -> io::Result<(String, String)> {
        let banner = banner_or_panic().await;
        refresh().await?;

@@ -140,6 +140,9 @@ impl Options {
     /// Parse the attribute's arguments.
     pub fn parse(attr: TokenStream) -> syn::Result<Self> {
         let mut options = Options::default();
+        if let Some(level) = effects::Guess::from_env() {
+            options.effects.guess = level;
+        }
         let metas = Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated.parse2(attr)?;
         for meta in metas {
             match &meta {
@@ -149,6 +152,27 @@ impl Options {
                 syn::Meta::Path(p) if p.is_ident("owned_files") => options.owned_files = true,
                 syn::Meta::Path(p) if p.is_ident("path_text") => options.owned_files = false,
                 syn::Meta::Path(p) if p.is_ident("strict") => options.effects.strict = true,
+                syn::Meta::Path(p) if p.is_ident("guess") => {
+                    options.effects.guess = effects::Guess::All;
+                }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("guess") => {
+                    use effects::Guess;
+                    let name = match &nv.value {
+                        Expr::Path(p) => p.path.get_ident().map(|i| i.to_string()),
+                        _ => None,
+                    };
+                    options.effects.guess = match name.as_deref() {
+                        Some("none") => Guess::None,
+                        Some("verbs") => Guess::Verbs,
+                        Some("all") => Guess::All,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &nv.value,
+                                "expected `guess`, `guess = verbs`, `guess = all` or `guess = none`",
+                            ));
+                        }
+                    };
+                }
                 syn::Meta::Path(p) if p.is_ident("speculate") => options.effects.speculate = true,
                 syn::Meta::List(list) if list.path.is_ident("effects") => {
                     list.parse_nested_meta(|kind| {
@@ -246,7 +270,7 @@ impl Options {
                 _ => {
                     return Err(syn::Error::new_spanned(
                         meta,
-                        "expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, \
+                        "expected `bound = N`, `explain`, `off`, `strict`, `guess`, `speculate`, `effects(..)`, \
                          `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path`",
                     ));
                 }
@@ -387,6 +411,23 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             syn::parse_quote!(
                 const _: &[u8] = include_bytes!(#path);
             ),
+        );
+    }
+    // Verb-less names taken as reads: warn at every build, so an experiment does not stay.
+    if options.effects.guess == effects::Guess::All {
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote!({
+                #[deprecated(
+                    note = "psync `guess`: calls psync cannot classify are taken as reads, \
+                                which can be wrong; declare specs instead \
+                                (psync.used.rs/guide/specs)"
+                )]
+                #[allow(non_upper_case_globals)]
+                const psync_guess: () = ();
+                #[allow(clippy::let_unit_value)]
+                let _ = psync_guess;
+            }),
         );
     }
     if options.explain {
@@ -667,16 +708,39 @@ pub fn explain(report: &Report) -> String {
     }
     if !unclassified.is_empty() {
         let how = if report.unclassified_writes {
-            "taken as writes"
+            "ordered writes to anything"
         } else {
-            "assumed to read; `strict` treats them as writes"
+            "assumed to read: `guess`"
         };
-        out += &format!("  unclassified ({how}): {}\n", unclassified.join(", "));
+        let shown: Vec<String> = unclassified
+            .iter()
+            .map(|call| match suggestion(call) {
+                Some(kind) => format!("{call} (looks like a {kind})"),
+                None => call.clone(),
+            })
+            .collect();
+        out += &format!("  unclassified ({how}): {}\n", shown.join(", "));
+        if report.unclassified_writes && unclassified.iter().any(|c| suggestion(c).is_some()) {
+            out += "  to declare one: `\"Type::method\" = \"read\"` under `[spec]` in psync.toml, \
+                    or `#[psync::spec(read)]` at its first use\n";
+        }
     }
     for b in &report.barriers {
         out += &format!("  barrier: {b}\n");
     }
     out
+}
+
+/// What an unclassified call's name suggests: the verb of the first of its `.`-separated methods
+/// that has one.
+fn suggestion(call: &str) -> Option<&'static str> {
+    call.split('.').find_map(|name| {
+        effects::verb_of(name).map(|v| match v {
+            effects::Verb::Read => "read",
+            effects::Verb::Write => "write",
+            effects::Verb::Ordered => "ordered write",
+        })
+    })
 }
 
 #[cfg(test)]
@@ -742,7 +806,8 @@ mod tests {
                 show(node1, node2)
             }
         };
-        let report = transform_fn(&mut f, &Options::default());
+        // `repo.node` has no verb: the function says its calls read.
+        let report = transform_fn(&mut f, &Options::parse(quote!(calls = read)).unwrap());
         let r = &report.regions[0];
         let level_of = |name: &str| {
             let n = r
@@ -982,8 +1047,8 @@ mod tests {
             Options::default(),
             syn::parse_quote! {
                 async fn f(api: &Api) -> u32 {
-                    let a = { let x: u32 = api.one().await; x };
-                    let b = { let y: u32 = api.two().await; y };
+                    let a = { let x: u32 = api.get_one().await; x };
+                    let b = { let y: u32 = api.get_two().await; y };
                     a + b
                 }
             },
@@ -1270,12 +1335,13 @@ mod tests {
             let e: Vec<(usize, usize)> = r.regions[0].edges.iter().map(|e| (e.0, e.1)).collect();
             move |i: usize, j: usize| e.contains(&(i, j))
         };
-        // Unmarked and lax: n1 and n2 read, run ahead of n0's `?` and beside each other. The
-        // puts write, so they wait for the `?` and for each other.
-        let e = has(quote!());
+        // `guess` (an experiment): n1 and n2 read, run ahead of n0's `?` and beside each other.
+        // The puts write, so they wait for the `?` and for each other.
+        let e = has(quote!(guess));
         assert!(!e(0, 1) && !e(1, 2) && e(0, 3) && e(3, 4));
-        // `strict` and `calls = write`: n1 and n2 write; they wait for the `?` and each other.
-        for attr in [quote!(strict), quote!(calls = write)] {
+        // Unmarked, `strict` and `calls = write`: n1 and n2 write; they wait for the `?` and
+        // each other.
+        for attr in [quote!(), quote!(strict), quote!(calls = write)] {
             let e = has(attr);
             assert!(e(0, 1) && e(0, 2) && e(1, 2));
         }
@@ -1511,7 +1577,7 @@ mod tests {
             check(syn::parse_quote! {
                 async fn f(api: &Api, names: &[String]) -> Result<(), E> {
                     for name in names {
-                        let path = api.locate(name).await?;
+                        let path = api.get_path(name).await?;
                         tokio::fs::write(&path, b"x").await?;
                     }
                     Ok(())

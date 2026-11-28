@@ -36,7 +36,7 @@ Everything else needs a hint. Most slow calls in real code go through a helper (
 `#[psync::par]`:
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(calls = write_independent)]
 fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
     #[psync::par]
     let a = slow(log, "a", 100, 1);
@@ -50,17 +50,21 @@ fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
 
 ```text
   region 0:
-    n0: a = slow (log , "a" , 100 ,… [blocks]
-    n1: b = slow (log , "b" , 100 ,… [blocks]
-    n2: c = slow (log , "c" , 100 ,… [blocks]
+    n0: a = slow (log , "a" , 100 ,… [blocks] {write unknown (slow)}
+    n1: b = slow (log , "b" , 100 ,… [blocks] {write unknown (slow)}
+    n2: c = slow (log , "c" , 100 ,… [blocks] {write unknown (slow)}
     n0 -> n2 (reads `a`)
     level 0: n0->n2 || n1
-  unclassified (assumed to read; `strict` treats them as writes): slow
+  unclassified (ordered writes to anything): slow
 ```
 
 `[blocks]` is the synchronous counterpart of `[await]`. `slow` is unclassified: psync cannot tell
-from its name what it does to the world, so it assumes a read. See the next section. The schedule is the one async code would
-get: `c` waits for `a`, and `b` runs beside both. The function takes two steps instead of three.
+from its name what it does to the world, so it takes it as a write to anything (see the next
+section). That is true here: `slow` appends to `log`. But nothing in the function depends on the
+log's order, so the calls commute, and `calls = write_independent` says exactly that: unclassified
+calls write, and every statement's effects commute with the others'. The schedule is then the one
+async code would get: `c` waits for `a`, and `b` runs beside both. The function takes two steps
+instead of three. Without the option, the three writes would keep their order.
 
 Two kinds of statement are deliberately *not* recognized as slow:
 
@@ -89,10 +93,10 @@ the two keep their order:
 This only ever adds conflicts. A call without a known verb (`len`, `Vec::new`) has no effect and
 is not reported, because most calls in synchronous code are computations. A blocking statement
 whose calls all lack a verb is reported as **unclassified**, as an unclassified awaited call is,
-and under `strict` it is a write to anything:
+and is an ordered write to anything:
 
 ```text
-  unclassified (assumed to read; `strict` treats them as writes): slow
+  unclassified (ordered writes to anything): slow
 ```
 
 A receiver bound *inside* a statement belongs to that statement. Two downloads that each open

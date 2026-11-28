@@ -4,6 +4,7 @@ This chapter follows one function through code generation. The output below is r
 output, lightly trimmed.
 
 ```rust,ignore
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;

@@ -16,13 +16,12 @@ annotated crate is rebuilt:
 ```text
 psync::graph `profile_page`:
   region 0:
-    n0: user = user()? [await]
-    n1: posts = posts()? [await]
-    n2: avatar = avatar()? [await]
-    n3: friends = friends()? [await]
+    n0: user = user()? [await] {read `api` `user_id` (user)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
-  unclassified (assumed to read; `strict` treats them as writes): user, posts, avatar, friends
 ```
 
 Line by line:
@@ -37,11 +36,12 @@ Line by line:
   these are in [Side effects](../safety/effects.md).
 - **`nA -> nB (reason)`**: `nB` waits for `nA`. The reasons are listed in
   [Basic concepts](./concepts.md#nodes-and-edges).
-- **`unclassified (..): names`** lists the awaited calls whose names say nothing about what they
-  do (`user`, not `get_user`). psync assumes they only read, so they may run concurrently. Check
-  that list: a call in it that really writes is the one place a token-level analysis can be wrong.
-  `#[psync::graph(strict)]` treats them as writes instead, and `cargo psync check` checks them
-  against the compiled callees.
+- **`unclassified (..): names`** lists the awaited calls that nothing describes: no spec, no
+  shipped rule, no compiler fact and no verb in the name (`user`, not `get_user`). psync takes
+  each as an ordered write to anything, so it keeps its place relative to every other effect.
+  If a call in the list only reads, say so: `effects(read(user))` on the function, a
+  [resource spec](./specs.md), or `cargo psync check`, which reads the compiled callee. Until
+  2026-11-28 psync assumed such calls read, which a call that really writes made wrong.
 - **`level L: chain || chain`** lists chains (`n0->n2`) that run concurrently in level `L`.
 - **`loop `for x in xs`: prefetch [labels], N at a time`** names a rewritten loop. A loop that was
   left alone shows the reason instead.
@@ -123,19 +123,20 @@ default bodies all work. The output is one JSON object:
   "end_line": 7,
   "bound": 16,
   "changed": true,
-  "explain": "  region 0:\n    n0: user = user()? [await]\n ...",
+  "explain": "  region 0:\n    n0: user = user()? [await] {read `api` `user_id` (user)}\n ...",
   "report": {
     "regions": [
       {
         "nodes": [
-          { "label": "user = user()?", "awaits": true, "effect": false, "effects": [],
-            "exits": true, "line": 2, "speculate": false },
+          { "label": "user = user()?", "awaits": true, "blocks": false, "effect": false,
+            "effects": ["read `api` `user_id` (user)"], "exits": true, "line": 3,
+            "end_line": 3, "speculate": false },
           ...
         ],
         "edges": [[0, 2, "reads `user`"]],
         "chains": [[0, 2], [1], [3]],
         "levels": [[0, 1, 2]],
-        "unclassified": [[2, "user"], [3, "posts"], [4, "avatar"], [5, "friends"]],
+        "unclassified": [],
         "changed": true
       }
     ],
@@ -185,14 +186,14 @@ finding's source lines.
        n1: first = fetch() [await] {read `api` `ids [0]` (fetch)}
        n2: seen += first . len () ;
        n3: second = fetch() [await] {read `api` `ids [1]` (fetch)}
-       n4: rank = rank() [await]
+       n4: rank = rank() [await] {write unknown (rank)}
        n0 -> n2 (reads `seen`)
        n1 -> n2 (reads `first`)
        n1 -> n4 (reads `first`)
        n3 -> n4 (reads `second`)
        level 0: n0 || n1 || n3
        level 1: n2 || n4
-     unclassified (assumed to read; `strict` treats them as writes): rank
+     unclassified (ordered writes to anything): rank
    ```
 
    1. Which requests are in flight together?
@@ -203,8 +204,8 @@ finding's source lines.
    to the edge, and why?
 3. In the same example, rename `cache.lookup` to `cache.refresh`. The level does not change. What
    else changes in the report, and what should you do about it?
-4. Put `strict` on `profile_page`: `#[psync::graph(strict)]`. How many levels are there? Why does
-   `unclassified` still list all four calls?
+4. Remove `effects(read(user, posts, avatar, friends))` from `profile_page`. How many levels are
+   there, and what does the `unclassified` line say?
 
 <details>
 <summary>Answers</summary>
@@ -213,25 +214,30 @@ finding's source lines.
    2. A chain needs an edge from a node with exactly one successor, and `n1` has two (`n2` and
       `n4`). Neither edge fuses, so both `n2` and `n4` are in level 1.
    3. `fetch` is a read verb, so it gets an effect: a read of `api` with the target `ids [0]`.
-      `rank` says nothing about what it does. psync assumes it reads and lists it so that you
-      can check.
+      `rank` says nothing about what it does, so psync takes it as an ordered write to anything
+      and lists it so that you can declare what it really does. Here that costs nothing: `rank`
+      already waits for both requests.
    4. `"chains": [[0], [1], [2], [3], [4]]`, one chain per node, and
       `"levels": [[0, 1, 3], [2, 4]]`, indices into `chains`.
 2. The edge disappears, and the level becomes `n0 || n1 || n2`. The write is now to `db`
    `"sales"` and the read to `db` `"orders"`. Two different literal targets in the same domain
    are taken to be different things ([Side effects](../safety/effects.md)).
-3. `n2` loses its effect, which had been ``{read `cache` "sales" (lookup)}``, and `refresh` is listed
-   under `unclassified`. `refresh` is not a read verb, and it is not in psync's list of write
-   names either. If it rebuilds the cache on the server, it is a write. Run `cargo psync check`,
-   which reads its body, or say so with `effects(write(refresh))`. That does change the schedule,
-   though nothing else touches `cache`: a write may not start before an earlier statement that
-   may exit, so `refresh` now waits for both `?`s
-   (``n0 -> n2 (may exit before `refresh` runs)``), and the region is `(unchanged)`. If a
-   refresh that sequential code would have skipped is harmless, `#[psync::speculate]` on it
-   lets it overlap again.
-4. Four levels: every call becomes ``{write unknown (user)}``, two unknown writes always
-   conflict, and the region is `(unchanged)`. The `unclassified` line lists names, not what
-   psync did with them, and its text still says "assumed to read". With `strict`, they are the
-   calls that were made writes.
+3. The level *does* change, so the question's premise no longer holds. Since psync stopped
+   assuming that unknown calls read, the report shows
+   ``n2: hits = refresh() [await] {write unknown (refresh)}``, two new edges
+   (`n0 -> n2` and `n1 -> n2`, each "vs write unknown (refresh)"), three levels, and
+   `refresh` under `unclassified`. `refresh` is not a read verb, and it is not in psync's list of
+   write names either, so psync orders it against everything. If it rebuilds the cache on the
+   server, that is right, and you can say so precisely with `effects(write(refresh))`: the
+   effect becomes ``{write `cache` "sales" (refresh)}``. It still waits for both `?`s, now for
+   another reason (``n0 -> n2 (may exit before `refresh` runs)``): a write may not start before
+   an earlier statement that may exit. If a refresh that sequential code would have skipped is
+   harmless, `#[psync::speculate]` on it lets it overlap. If `refresh` only reads,
+   `effects(read(refresh))` restores the original level.
+4. Four levels, and the region is `(unchanged)`. Every call becomes ``{write unknown (user)}``,
+   two unknown writes always conflict, and the line reads
+   `unclassified (ordered writes to anything): user, posts, avatar, friends`. The names `user`
+   and `posts` say nothing, so psync does not guess; the declaration is what made the four
+   requests overlap.
 
 </details>

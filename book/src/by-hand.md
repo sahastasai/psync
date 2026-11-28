@@ -207,7 +207,7 @@ Ok(Page { user, posts, avatar, friends })
 Now put the attribute on the original function, and ask it to explain itself:
 
 ```rust,ignore
-#[psync::graph(explain)]
+#[psync::graph(effects(read(user, posts, avatar, friends)), explain)]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -220,13 +220,12 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
 ```text
 psync::graph `profile_page`:
   region 0:
-    n0: user = user()? [await]
-    n1: posts = posts()? [await]
-    n2: avatar = avatar()? [await]
-    n3: friends = friends()? [await]
+    n0: user = user()? [await] {read `api` `user_id` (user)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
-  unclassified (assumed to read; `strict` treats them as writes): user, posts, avatar, friends
 ```
 
 Read it against your drawing:

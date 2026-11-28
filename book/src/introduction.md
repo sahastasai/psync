@@ -22,10 +22,13 @@ the dependency graph by hand, and rewrite the function into a shape that is hard
 practice this is often skipped. Even when someone does it, the result is usually not the best
 schedule.
 
-psync does that rewrite for you. Add one attribute:
+psync does that rewrite for you. Add one attribute, and say in it what the four calls do: they
+only read. psync does not guess that from names like `user`, because a name can lie, and a call
+that writes would then run out of order. (Calls psync knows, such as HTTP methods, SQL, Redis
+commands, S3 operations and `std::fs`, need no declaration; see [Resource specs](./guide/specs.md).)
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -84,7 +87,7 @@ process effects and keeps them from running speculatively.
 | **0 failures in 320 runs** | both builds printed the same output and sent the same API requests |
 | **7 and 11 lines** | the whole patch to kube-rs and to DataFusion: attributes, no rewrites |
 | **79 of 90** | confirmed real-world findings that psync rewrites from the code as written; 10 more need one hint line |
-| **3.79×** | geometric mean over the 16 real-world shapes in `graph_suite` |
+| **2.66×** | geometric mean over the 16 real-world shapes in `graph_suite`, with no declarations (3.79× when their verb-less helpers were assumed to read) |
 
 The "findings" are from **the audit** that motivated psync: a search of 35 popular async Rust
 repositories, at pinned commits, for awaits that ran one after another but did not need to. It found

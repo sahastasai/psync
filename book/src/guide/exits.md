@@ -11,7 +11,7 @@ the chain stops. After the join, psync goes through the recorded exits **in prog
 performs the first one. Here is the `first_error_wins` test:
 
 ```rust,ignore
-#[graph]
+#[graph(effects(read(io)))]
 async fn first_error_wins(fail: [bool; 3]) -> Result<u32, Error> {
     let x = io(T, if fail[0] { Err(Error("x")) } else { Ok(1) }).await?;
     let y = io(T, if fail[1] { Err(Error("y")) } else { Ok(2) }).await?;
@@ -74,6 +74,7 @@ recorded as an index, and a `match` re-performs it. Exits aimed at loops or labe
 ## `return` in the middle
 
 ```rust,ignore
+#[psync::graph(effects(read(one, two)))]
 async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
     let a = api.one().await;
     if stop {
@@ -86,11 +87,10 @@ async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
 
 ```text
   region 0:
-    n0: a = one() [await]
+    n0: a = one() [await] {read `api` (one)}
     n1: if stop { return Ok (0) ?
-    n2: b = two() [await]
+    n2: b = two() [await] {read `api` (two)}
     level 0: n0 || n1 || n2
-  unclassified (assumed to read; `strict` treats them as writes): one, two
 ```
 
 All three run in one level. After the join:
@@ -113,9 +113,9 @@ later ordinary statement waits for it (`effect order`).
 
 For reads this is harmless. For writes it is not, so psync does not speculate the writes it
 recognizes: an awaited `delete`, `put`, `upload`, `create`, a file write or a process waits for
-every earlier statement that may exit. What you still assert by adding `#[psync::graph]` is that
-the awaited calls psync could *not* classify tolerate running speculatively. `explain` lists them,
-and `#[psync::graph(strict)]` treats them as writes instead.
+every earlier statement that may exit. So does an awaited call psync could *not* classify: it is
+an ordered write to anything. What you still assert is what you declared: a call you declared a
+read (`effects(read(..))`, `calls = read`, a [spec](./specs.md)) may run speculatively.
 
 These tools keep speculation away from code that must not speculate:
 

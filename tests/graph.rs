@@ -1,5 +1,8 @@
-//! `#[psync::graph]` keeps results and errors identical while overlapping independent waits.
+//! `#[psync::graph(effects(read(io, hit, lock_buffer, logged, op, record)))]` keeps results and errors identical while overlapping independent waits.
 //! Simulated I/O is pending for a number of executor polls; elapsed time is counted in polls.
+
+// The helpers (io, hit, lock_buffer, logged, op, record) are timers standing in for reads. psync no longer takes a
+// name without a verb as a read, so each function declares them: `effects(read(..))`.
 // The functions below are inputs for the macro, written the way the code it rewrites is written:
 // arithmetic it must keep, a vector built by pushes, a lock guard held across an await.
 #![allow(
@@ -84,7 +87,7 @@ async fn sequential_tree() -> u64 {
     io(T, (e + f) * 2 + 1).await
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn graph_tree() -> u64 {
     let a = io(T, 1 * 2 + 1).await;
     let b = io(T, 2 * 2 + 1).await;
@@ -107,7 +110,7 @@ fn tree_overlaps_independent_waits() {
 }
 
 // Per-item chains fuse: each a_i -> b_i runs as soon as its own a_i finishes.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn chains() -> (u32, u32) {
     let a1 = io(T, 1).await;
     let a2 = io(2 * T, 2).await;
@@ -128,7 +131,7 @@ fn chains_do_not_wait_for_each_other() {
 #[derive(Debug, PartialEq)]
 struct Error(&'static str);
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn first_error_wins(fail: [bool; 3]) -> Result<u32, Error> {
     let x = io(T, if fail[0] { Err(Error("x")) } else { Ok(1) }).await?;
     let y = io(T, if fail[1] { Err(Error("y")) } else { Ok(2) }).await?;
@@ -163,7 +166,7 @@ async fn logged(log: &RefCell<Vec<u32>>, v: u32, fail: bool) -> Result<u32, Erro
 // `three` waits for two requests, so it runs a level after `four`. If `four` fails, its exit
 // must not be replayed before `three` has run: sequential code runs `three` first, records it,
 // and returns `three`'s error if both fail.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn exit_after_later_level(fail: [bool; 2], log: &RefCell<Vec<u32>>) -> Result<u32, Error> {
     let a = io(T, 1).await;
     let b = io(T, 2).await;
@@ -190,7 +193,7 @@ fn exits_wait_for_earlier_statements_in_later_levels() {
     }
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn options(a: Option<u32>, b: Option<u32>) -> Option<u32> {
     let a = io(T, a).await?;
     let b = io(T, b).await?;
@@ -204,7 +207,7 @@ fn option_question_mark() {
     assert_eq!(run(options(Some(1), Some(2))).2, 2);
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn shadowing_and_mut() -> Vec<u32> {
     let x = io(T, 1).await;
     let mut v = io(T, vec![0]).await;
@@ -220,7 +223,7 @@ fn shadowing_and_mut_bindings() {
     assert_eq!(peak, 2);
 }
 
-#[graph(bound = 3)]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)), bound = 3)]
 async fn fan_out(items: Vec<u32>) -> Result<Vec<u32>, Error> {
     let mut out = Vec::new();
     for item in items {
@@ -250,7 +253,7 @@ fn loops_prefetch_in_order_with_a_bound() {
     assert_eq!(run(fan_out(vec![1, 99, 3])).0, Err(Error("bad item")));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn carried(items: Vec<u32>) -> u32 {
     let mut total = 0;
     for item in items {
@@ -266,7 +269,7 @@ fn loop_carried_dependency_stays_sequential() {
     assert_eq!((total, peak), (6, 1));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn pinned() -> u32 {
     let a = io(T, 1).await;
     #[psync::seq]
@@ -289,7 +292,7 @@ impl Counter {
         self.hits
     }
     // `&mut self` is a unique handle, so these stay ordered (and still compile).
-    #[graph]
+    #[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
     async fn twice(&mut self) -> (u32, u32) {
         let a = self.hit().await;
         let b = self.hit().await;
@@ -305,7 +308,7 @@ fn mutable_receiver_stays_sequential() {
 
 // ---- early exits inside concurrent nodes ----
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn early_return(stop: bool) -> Result<u32, Error> {
     let a = io(T, 1).await;
     if stop {
@@ -321,7 +324,7 @@ fn return_is_performed_in_program_order() {
     assert_eq!(run(early_return(false)).0, Ok(3));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn let_else_and_continue(items: Vec<Option<u32>>) -> Vec<u32> {
     let mut out = Vec::new();
     for item in items {
@@ -358,7 +361,7 @@ struct Discovery {
     mode: Mode,
 }
 impl Discovery {
-    #[graph(bound = 8)]
+    #[graph(effects(read(io, hit, lock_buffer, logged, op, record)), bound = 8)]
     async fn run(mut self, all: Vec<u32>) -> Result<Self, Error> {
         self.groups.clear();
         for g in all {
@@ -396,7 +399,7 @@ fn guarded_loop_bodies_prefetch_with_field_sensitivity() {
     );
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn awaited_arguments(names: Vec<&'static str>) -> Vec<usize> {
     let mut lens = Vec::new();
     lens.push(io(T, names[0].len()).await);
@@ -410,7 +413,7 @@ fn awaits_in_arguments_are_hoisted() {
     assert_eq!((lens, peak), (vec![1, 3], 2));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn effects_keep_order() -> Vec<u32> {
     let mut log = Vec::new();
     log.push(1);
@@ -435,7 +438,7 @@ async fn lock<'a>(
     state.borrow_mut()
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn lock_is_a_barrier(state: &RefCell<Vec<&'static str>>) -> usize {
     let before = io(T, 1).await;
     let mut guard = lock(state).await;
@@ -465,7 +468,7 @@ async fn read_row(_conn: &mut Connection, v: u32) -> Result<u32, Error> {
     io(T, Ok(v)).await
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn fresh_pool(context: &Context) -> Result<u32, Error> {
     #[psync::fresh]
     let pool = &mut context.pool();
@@ -481,7 +484,7 @@ fn fresh_bindings_give_each_branch_its_own_value() {
     assert_eq!(run(fresh_pool(context)).2, 2);
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn deduplicated(keys: Vec<u32>) -> Vec<(u32, u32)> {
     let mut cache = std::collections::BTreeMap::new();
     #[psync::independent]
@@ -503,7 +506,7 @@ fn independent_loops_run_ahead_of_their_cache() {
 // ---- loop fission ----
 
 // mise's remote task cache: a dedupe set guards each upload.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn dedupe_then_upload(digests: Vec<u32>) -> Result<Vec<u32>, Error> {
     let mut published = std::collections::BTreeSet::new();
     let mut uploaded = Vec::new();
@@ -526,7 +529,7 @@ fn fission_runs_carried_state_first() {
     );
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn take_then_write(
     mut pending: std::collections::BTreeMap<u32, u32>,
     tables: Vec<u32>,
@@ -563,7 +566,7 @@ fn fission_defers_exits_until_earlier_items_finish() {
 }
 
 // sqlx's `try_min_connections`: reserve sequentially, connect concurrently.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn fill_pool(min: usize) -> Vec<u32> {
     let mut size = 0;
     let mut idle = Vec::new();
@@ -582,7 +585,7 @@ fn while_loops_split_with_a_hint() {
     assert_eq!((idle, peak), (vec![0, 1, 2], 3));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn scoped_lock(buffers: Vec<std::rc::Rc<RefCell<Vec<u32>>>>) -> u32 {
     let mut total = 0;
     for buffer in buffers {
@@ -609,7 +612,7 @@ fn critical_sections_inside_a_statement_may_move() {
 }
 
 // quickwit's delete planner: an early-`continue` guard between two per-item awaits.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn guard_then_search(splits: Vec<u32>) -> Result<(Vec<u32>, Vec<u32>), Error> {
     let mut with = Vec::new();
     let mut without = Vec::new();
@@ -650,7 +653,7 @@ fn exit_guards_let_later_awaits_run_ahead() {
 }
 
 // `kubectl get all`: groups, then each group's resources.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn nested(groups: Vec<Vec<u32>>) -> Result<Vec<u32>, Error> {
     let mut listed = Vec::new();
     for group in &groups {
@@ -679,7 +682,7 @@ struct Aggregated {
     groups: Vec<u32>,
 }
 impl Aggregated {
-    #[graph]
+    #[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
     async fn run(mut self, fail_core: bool) -> Result<Self, Error> {
         self.groups.clear();
         let apis = io(T, Ok::<_, Error>(vec![self.client, self.client + 1])).await?;
@@ -722,7 +725,7 @@ fn guarded_branch_work_overlaps_and_borrows_end_before_moves() {
 }
 
 // Timing code: a clock read measures the waits before it, so it must not move ahead of them.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn timed() -> (u32, u32) {
     let started = now();
     let a = io(T, 1).await;
@@ -758,7 +761,7 @@ impl Finish for Part {
     }
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn finish_all(parts: Vec<Box<dyn Finish + Send + Unpin>>, tag: String) -> Result<u32, Error> {
     let mut total = 0;
     for mut part in parts.into_iter() {
@@ -819,7 +822,7 @@ impl Store {
     }
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn recreate(store: &Store, name: &str) -> Result<u32, Error> {
     store.delete(name).await?;
     let n = store.create(name).await?;
@@ -834,7 +837,7 @@ fn writes_to_one_service_keep_their_order() {
     assert_eq!(*store.log.borrow(), ["delete pod", "create pod"]);
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn reads_then_one_write(store: &Store) -> Result<u32, Error> {
     let a = store.get("a").await?;
     let b = store.get("bb").await?;
@@ -853,7 +856,7 @@ fn reads_overlap_but_writes_wait_for_earlier_exits() {
     assert!(!failing.log.borrow().iter().any(|l| l.starts_with("create")));
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn upload_all(store: &Store, keys: Vec<&'static str>) -> Result<u32, Error> {
     let mut total = 0;
     for k in keys {
@@ -862,7 +865,7 @@ async fn upload_all(store: &Store, keys: Vec<&'static str>) -> Result<u32, Error
     Ok(total)
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn upload_all_speculatively(store: &Store, keys: Vec<&'static str>) -> Result<u32, Error> {
     let mut total = 0;
     #[psync::speculate]
@@ -886,7 +889,7 @@ fn loop_writes_need_a_hint_to_run_past_a_failure() {
     assert_eq!(store.log.borrow().len(), 4);
 }
 
-#[graph(effects(write(bump)))]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record), write(bump)))]
 async fn bumps(store: &Store) -> Result<u32, Error> {
     let a = store.bump("x").await?;
     let b = store.bump("x").await?;
@@ -906,7 +909,7 @@ fn declared_and_strict_effects_stay_ordered() {
     assert_eq!(run(strict_unknown(Store::new(""))).2, 1);
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn upload_all_in_order(store: &Store, keys: Vec<&'static str>) -> Result<u32, Error> {
     let mut total = 0;
     #[psync::seq]
@@ -925,7 +928,10 @@ fn seq_on_a_loop_keeps_it_sequential() {
 // ---- yield injection ----
 
 /// A CPU-bound loop that wakes a higher-priority task midway.
-#[graph(yield_every = 2)]
+#[graph(
+    effects(read(io, hit, lock_buffer, logged, op, record)),
+    yield_every = 2
+)]
 async fn crunch(log: Rc<RefCell<Vec<&'static str>>>, urgent: psync::TaskHandle) {
     for i in 0..6 {
         if i == 1 {
@@ -971,7 +977,7 @@ async fn record(log: &RefCell<Vec<u32>>, v: u32) {
 }
 
 // A loop body that ends in an await without `;` (as DataFusion's join fuzz tests are written).
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn tail_await_loop(log: &'static RefCell<Vec<u32>>) {
     for x in [1u32, 2, 3] {
         let y = io(T, x * 10).await;
@@ -992,7 +998,7 @@ fn combine(a: u32, b: u32) -> u32 {
     a * 100 + b
 }
 
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn await_inside_a_binding() -> (u32, Vec<u32>) {
     let mut order = Vec::new();
     let a = io(T, 1).await;
@@ -1022,7 +1028,7 @@ fn awaits_inside_bindings_overlap() {
 
 // The answer to an exercise in the book's chapter on the schedule: a crossing edge makes a level
 // wait for all of its chains.
-#[graph]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)))]
 async fn crossing() -> (u32, u32) {
     let a1 = io(T, 1).await;
     let a2 = io(3 * T, 2).await;
@@ -1104,7 +1110,7 @@ mod redis {
     }
 }
 
-#[graph(speculate)]
+#[graph(effects(read(io, hit, lock_buffer, logged, op, record)), speculate)]
 async fn get_then_set(store: &redis::Store, a: &str, b: &str) -> Result<String, ()> {
     let old = redis::cmd("GET").arg(a).query_async(store).await?;
     redis::cmd("SET")

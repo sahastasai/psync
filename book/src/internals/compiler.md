@@ -286,7 +286,7 @@ async fn inspect_db() -> io::Result<usize> {
     Ok(std::fs::read("store.db")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;
     let n = inspect_db().await?;

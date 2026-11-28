@@ -98,6 +98,7 @@ by a rule above:
 Predict the edges, then check with `psync-expand FILE LINE`:
 
 ```rust,ignore
+#[psync::graph(effects(read(three)))]
 async fn f(&mut self, api: &Api) -> usize {
     let mut seen = Vec::new();
     let a = self.client.fetch(1).await;

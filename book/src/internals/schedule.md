@@ -69,7 +69,7 @@ different kind of join. psync does not do this yet.
 ### Exercise: when levels cost time
 
 ```rust,ignore
-#[graph]
+#[graph(effects(read(io)))]
 async fn crossing() -> (u32, u32) {
     let a1 = io(T, 1).await;
     let a2 = io(3 * T, 2).await;
@@ -404,7 +404,7 @@ file itself. We chose not to, for now:
    and returns `v`:
 
    ```rust,ignore
-   #[graph]
+   #[graph(effects(read(io)))]
    async fn crossing() -> (u32, u32) {
        let a1 = io(T, 1).await;
        let a2 = io(3 * T, 2).await;

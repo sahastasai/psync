@@ -60,7 +60,7 @@ async fn read_site() -> std::io::Result<usize> {
     Ok(std::fs::read("site.html")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn release() -> Result<usize, Error> {
     promote().await?;
     let n = read_site().await?;

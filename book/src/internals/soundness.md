@@ -38,11 +38,14 @@ These hold as long as the token analysis sees the dependency:
 
 When you add `#[psync::graph]`, you assert:
 
-1. **Unclassified calls tolerate speculation.** Awaited calls that psync recognizes as writes never
-   run before an earlier exit (see [Side effects](../safety/effects.md)). Calls it cannot classify
-   are assumed to read, and may run when sequential code would have stopped at an earlier exit. In
-   loops, every item's prefix runs, even after an earlier item fails. `strict` removes this
-   assumption.
+1. **Declared reads tolerate speculation.** Awaited calls that psync recognizes as writes never
+   run before an earlier exit (see [Side effects](../safety/effects.md)), and neither do calls it
+   cannot classify: since 2026-11-28 they are ordered writes to anything. A call *declared* to
+   read (`effects(read(..))`, `calls = read`, a [spec](../guide/specs.md)) may run when sequential
+   code would have stopped at an earlier exit, and in loops every item's prefix runs, even after
+   an earlier item fails. `verify/Conflict.lean` proves the conflict rule sound given that
+   every "read" changes nothing; this assumption is that fact. `#[psync::graph(guess)]` brings
+   back the old one, that verb-less calls read, with a warning.
 2. **Different handles are different resources.** Two calls through different receivers
    (`self.cache`, `self.db`) may run at the same time. That includes two handles to the same
    server, and interior mutability behind `&self`. A `RefCell` borrowed twice at once panics. It

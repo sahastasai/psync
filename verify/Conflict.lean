@@ -16,14 +16,25 @@ commute. It needs four facts, each about a single kind of resource, and nothing 
 4. `declared`: two calls of one method that a spec marks `commutes` commute.
 
 Facts 2 and 3 are what `Specs.lean` proves for its servers (requests whose targets are apart
-commute). Fact 4 is the user's or the crate's spec. Fact 1 is where the shipped tables matter:
-psync assumes an unclassified call reads, so a write with an unrecognised name breaks it.
-`scripts/check-redis-table.py` checks the Redis table against the server's own flags.
+commute). Fact 4 is the user's or the crate's spec.
 
-`Eff` mirrors the Rust `Effect`. A domain or a target of `none` is unknown: it may be anything
-(`Domain::Process`/`Domain::Unknown`, or a target that is not a literal). A domain id stands for
-everything the Rust `Domain::may_alias` lets alias (receiver paths that overlap are one id).
-Literal keys are compared by equality here. Paths compare by prefix in the Rust; `Specs.lean` covers that case.
+**Fact 1 is the gap, and nothing proves it.** It says every effect psync marks as a read really
+changes nothing at the server. Where that mark comes from decides how far to trust it:
+
+* *A spec* (shipped for HTTP, S3, Redis; `psync.toml`; `#[psync::spec]`): trusted as written.
+  The shipped Redis table is checked against the server's own `COMMAND` flags in CI
+  (`scripts/check-redis-table.py`, pinned Redis). That check found 55 errors on 2026-11-28. HTTP
+  and S3 rest on the RFC and on `Specs.lean`'s models, not on a running server. A `read` flag
+  is still a claim about the server's *data*: a `GET` that bumps a rate-limit counter breaks
+  fact 1, and no client-side tool can see that (`World.lean`).
+* *A compiler fact* (`cargo psync check`): what the callee's body does, as far as it is visible.
+* *A name's verb* (`get_user` reads): still a fact by default (`guess = verbs`), and fact 1
+  then rests on the name. `unclassified_write_breaks_it` shows that is enough to be wrong.
+  `guess = none` (the planned default, once specs cover the benchmarks) makes the verb only a
+  suggestion.
+* *No verb at all* (`client.request(r)`): since 2026-11-28 an ordered write to anything, which
+  satisfies fact 1 vacuously. Before, it was taken as a read; `#[psync::graph(guess)]` still
+  does that, with a warning at every build.
 -/
 
 namespace PsyncConflict

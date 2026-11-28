@@ -29,7 +29,7 @@ and a write never runs before an earlier statement that might leave.
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
 | **5** | of them need a one-line hint to rewrite at all (now 79 of 90 automatic and 10 with hints; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
-| **3.79×** | `graph_suite` geometric mean (3.82× before); 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
+| **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 
 ## Domains and targets
 
@@ -256,24 +256,92 @@ this), or mark the loop `#[psync::seq]`.
 | `#[psync::independent]` on a statement | its effects commute with the statements around it (two writes to different objects through one client) | lifts effect conflicts for that statement; data dependencies stay |
 | `#[psync::independent]` on a loop | iterations do not depend on each other | lifts the cross-iteration rules; the speculation rule stays |
 | `#[psync::graph(effects(read(..), write(..), ordered(..)))]` | the listed names (whole names or first words) read, write, or write in order | extends the verb lists, for your own APIs |
-| `#[psync::graph(strict)]` | unclassified awaited calls may do anything | see below |
+| `#[psync::graph(strict)]` | unclassified awaited calls may do anything | the default since 2026-11-28; kept for clarity |
+| `#[psync::graph(guess)]` | take unclassified calls for reads, as psync did before | an experiment: warns at every build |
 | `#[psync::graph(calls = ..)]` | how the whole function's calls behave | see [Marking a whole function](#marking-a-whole-function) |
 
 Hints are assertions. psync does not check them.
 
-## Unclassified calls and `strict`
+## Unclassified calls
 
-An awaited call whose name has no known verb, such as `client.request(req)` or `do_work(x)`, is
-*unclassified*. By default it is assumed to read, which is how psync behaved before effects
-existed. `explain` lists every such call, so you can see what you are trusting:
+An awaited call that nothing describes (no [spec](../guide/specs.md), no shipped rule, no
+compiler fact, and no verb in its name), such as `client.request(req)` or `do_work(x)`, is
+*unclassified*. It is an **ordered write to an unknown resource**: it conflicts with every effect
+and never runs speculatively. `explain` lists every such call:
 
 ```text
-  unclassified (assumed to read; `strict` treats them as writes): request
+  unclassified (ordered writes to anything): request
 ```
 
-Under `#[psync::graph(strict)]`, an unclassified call is a write to an unknown resource. It
-conflicts with every effect and never runs speculatively. Use `strict` where a wrong guess is
-expensive, and teach psync your API's names with `effects(..)` to get the concurrency back.
+To get concurrency back, say what the call does: a [resource spec](../guide/specs.md), or
+`effects(read(request))` on the function, or `calls = read` for all of them.
+
+Until 2026-11-28 an unclassified call was assumed to *read*. That was unsound in a way the
+[conflict rule's proof](../internals/soundness.md) makes precise: the proof needs every effect
+marked "read" to change nothing, and a call that writes under a name without a verb broke it.
+A check of psync's Redis table against Redis's own command flags found 55 such commands.
+
+`#[psync::graph(guess)]` restores the old assumption, for experiments only. It prints a warning
+at every build, because the schedule then rests on names.
+
+### Verbs are still guesses
+
+A name's *verb* (`get_user`, `delete_row`, `query`) still decides by default, and a verb can be
+wrong too. Here is the case that is easiest to miss, from [Patterns](../guide/patterns.md): a
+`&mut` handle that the tokens cannot see.
+
+```rust,ignore
+#[psync::graph]
+pub async fn two_queries(pool: &mut Pool) -> u32 {
+    let conn = pool.conn();          // a `&mut Conn`, but nothing in the tokens says so
+    let a = conn.query(1).await;
+    let b = conn.query(2).await;
+    a + b
+}
+```
+
+```text
+  region 0:
+    n0: conn = pool . conn ()
+    n1: a = query() [await] {read `conn` `1` (query)}
+    n2: b = query() [await] {read `conn` `2` (query)}
+    n0 -> n1 (reads `conn`)
+    n0 -> n2 (reads `conn`)
+    level 0: n0
+    level 1: n1 || n2
+```
+
+`query` is a read verb, so psync puts the two queries in one level, through one `&mut Conn`.
+Here rustc catches it and rejects the generated code (`E0524`, see
+[Patterns](../guide/patterns.md)). With a connection behind `&self` and interior mutability, it
+would compile, and the two queries would interleave on one connection. Under `#[psync::graph(guess = none)]` a verb is only a
+suggestion, and only a declaration removes order:
+
+```rust,ignore
+#[psync::graph(guess = none)]
+pub async fn two_queries(pool: &mut Pool) -> u32 {
+    let conn = pool.conn();
+    let a = conn.query(1).await;
+    let b = conn.query(2).await;
+    a + b
+}
+```
+
+```text
+  region 0 (unchanged):
+    n0: conn = pool . conn ()
+    n1: a = query() [await] {write unknown (query)}
+    n2: b = query() [await] {write unknown (query)}
+    n0 -> n1 (reads `conn`)
+    n0 -> n2 (reads `conn`)
+    n1 -> n2 (write unknown (query) vs write unknown (query))
+    level 0: n0->n1->n2
+  unclassified (ordered writes to anything): query (looks like a read)
+  to declare one: `"Type::method" = "read"` under `[spec]` in psync.toml, or `#[psync::spec(read)]` at its first use
+```
+
+`guess = none` is the planned default, once psync's own benchmarks declare their specs (today
+they would lose every speedup: 2.66× falls to 1.00× without declarations).
 
 ## Marking a whole function
 
@@ -281,9 +349,9 @@ expensive, and teach psync your API's names with `effects(..)` to get the concur
 
 | Option | Unclassified calls | Statements' effects |
 |---|---|---|
-| none | read (write with `strict`) | ordered where they conflict |
-| `calls = read` | read, even with `strict` | ordered where they conflict |
-| `calls = write` | write (the same as `strict`) | ordered where they conflict |
+| none | ordered write to anything | ordered where they conflict |
+| `calls = read` | read | ordered where they conflict |
+| `calls = write` | write (the default, said explicitly) | ordered where they conflict |
 | `calls = write_independent` | write: never run ahead of an earlier exit | commute: no effect order between statements |
 | `calls = independent` | read | commute: no effect order between statements |
 
@@ -313,8 +381,8 @@ option:
 
 | Option | Schedule |
 |---|---|
-| none | `level 0: n0 \|\| n1->n3 \|\| n2`: the email may go out although `check_quota` failed |
-| `calls = write` | `n0`, then `n1`, then `n2 \|\| n3`, then `n4`: safe, and one call at a time |
+| none, or `calls = write` | `n0`, then `n1`, then `n2 \|\| n3`, then `n4`: safe, and one call at a time |
+| `guess` (the old default) | `level 0: n0 \|\| n1->n3 \|\| n2`: the email may go out although `check_quota` failed |
 | `calls = write_independent` | `n0`, then `n1->n3 \|\| n2`, then `n4`: after the quota check, both at once |
 
 With `mail.welcome(email).await?` on each line instead, every call would wait for the one
@@ -350,7 +418,8 @@ memory. psync reads `create` as a write and no longer prefetches that loop. One 
 
 This is still a token-level analysis:
 
-- **Names can lie.** A `get` that writes, or an unclassified call that deletes, is trusted as named.
+- **Names can lie.** A `get` that writes is trusted as named (until `guess = none` is the
+  default). An unclassified call is no longer trusted: it is an ordered write to anything.
   `strict` removes the second risk. Only types can remove the first (see the
   [roadmap](./roadmap.md)).
 - **Aliasing outside the program is invisible.** Two receivers that reach the same server, a

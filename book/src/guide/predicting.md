@@ -14,7 +14,7 @@ cargo run -p psync-graph --features cli --bin psync-predict -- src/profile.rs 3 
 Take `profile_page` from the introduction, and one measured run of it, in milliseconds:
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -88,7 +88,7 @@ A function with a branch has more than one critical path. Here the avatar comes 
 and only a miss asks the API:
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, cache: &Cache, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;

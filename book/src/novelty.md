@@ -22,7 +22,7 @@ Almost every *single* idea in psync has been done before, often decades ago:
 - **Predicting a speedup from a dependency graph.** WebProphet does it for web pages.
 
 Measured on the same 16 real-world functions, scheduling them by ReSynchronizer's rules gives a
-geometric mean of **1.28×**, and psync **3.79×**
+geometric mean of **1.21×**, and psync **2.66×**
 ([details below](#measured-the-same-functions-under-resynchronizers-rules)).
 
 What psync adds is the **combination**, and a few specific differences in each idea that the
@@ -97,26 +97,34 @@ functions three ways: as written, by these rules, and by psync. Two runs agreed 
 
 | | Functions | ReSynchronizer's rules | psync |
 |---|---|---|---|
-| all | 16 | **1.28×** | **3.79×** |
-| without a scheduling hint (`speculate`, `independent`) | 11 | 1.44× | 3.89× |
-| loops (P2, P3) | 9 | 1.00× | 4.99× |
-| straight-line code (P1, P4) | 7 | 1.77× | 2.67× |
+| all | 16 | **1.21×** | **2.66×** |
+| without a scheduling hint (`speculate`, `independent`) | 11 | 1.31× | 2.42× |
+| loops (P2, P3) | 9 | 1.00× | 3.23× |
+| straight-line code (P1, P4) | 7 | 1.54× | 2.07× |
+
+Both columns use psync's effect analysis, and since 2026-11-28 it takes a call whose name has no
+verb as an ordered write. Five functions call such helpers, and both columns lost them: the
+figures were 1.28× and 3.79× when those helpers were assumed to read. With the helpers' effects
+declared, they come back.
 
 Read the figure row by row and the differences have three causes:
 
-1. **Loops: 1.00× against 3.1× to 6.9×.** All nine loops stay sequential under the rules, because
-   nothing moves across a loop test. psync prefetches the items, with a check per item.
+1. **Loops: 1.00× against up to 6.0×.** All nine loops stay sequential under the rules, because
+   nothing moves across a loop test. psync prefetches the items, with a check per item (seven of
+   the nine; lemmy's mention lookups and quickwit's splits call helpers psync now orders).
 2. **Moving past a loop or a branch.** zed reads the database after a loop over S3 manifests, and
-   the read needs nothing from the loop. psync starts it before the loop: 2.50×. By the rules it
-   must wait: 1.00×.
+   the read needs nothing from the loop. psync starts it before the loop: 1.75× (2.50× when its
+   verb-less helpers were assumed to read). By the rules it must wait: 1.00×.
 3. **Targets, and hints.** matrix-rust-sdk makes eight PUTs to distinct account-data event types;
    greptimedb uploads a Parquet file that does not need the index it builds first. By the rules
    every write is "the network", so each waits for the one before: 1.00×. psync compares the
    targets, and with the function's `speculate` hint (the PUTs and the upload are idempotent, so
-   they may run before an earlier call has succeeded) reaches 4.49× and 1.57×.
+   they may run before an earlier call has succeeded) reaches 4.50× for matrix-rust-sdk.
+   (greptimedb reached 1.57×, and is at 1.00× now that its verb-less helpers are ordered.)
 
-Where the rules apply, they **match psync exactly**: agave, loco, lemmy's six reads and
-lighthouse run at the same speed both ways (3.41×, 1.57×, 5.98×, 1.67×). For straight-line awaits
+Where the rules apply, they **match psync exactly**: agave and lemmy's six reads run at the same
+speed both ways (3.41×, 5.96× against 3.42×, 5.98×), and loco and lighthouse at 1.00× both ways
+now that their verb-less helpers are ordered (1.57× and 1.67× before). For straight-line awaits
 without writes, ReSynchronizer already had the idea, and psync adds nothing to the speed.
 
 Two cautions. The baseline is psync's reading of ReSynchronizer's published rules, applied to Rust;
@@ -127,7 +135,7 @@ ReSynchronizer's authors might show a smaller gap.
 ## What psync does not claim
 
 - **It is not sound on its own.** It assumes that names mean what they say (`get` reads, `put`
-  writes), that unknown calls only read, and that different receivers are different resources
+  writes), that calls you declare as reads only read, and that different receivers are different resources
   ([What is checked, what is assumed](./internals/soundness.md)). A certificate proves a schedule
   safe *given* the effects psync found, not that it found the right ones; the proof that summaries
   over-approximate real accesses covers a fragment of MIR ([Certified schedules](./safety/certificates.md)).

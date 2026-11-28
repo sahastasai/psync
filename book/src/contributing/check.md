@@ -46,7 +46,7 @@ async fn stamp_run() -> std::io::Result<()> {
     std::fs::write("run.stamp", b"1")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn boot() -> Result<usize, Error> {
     let n = parse_config().await;          // no `?`: the macro sees no exit
     stamp_run().await?;                    // runs alongside it

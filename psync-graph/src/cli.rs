@@ -64,8 +64,8 @@ pub fn options_of(function: &ItemFn) -> syn::Result<Options> {
     {
         Some(a) => match &a.meta {
             syn::Meta::List(l) => Options::parse(l.tokens.clone()),
-            _ => Ok(Options::default()),
+            _ => Options::parse(Default::default()),
         },
-        None => Ok(Options::default()),
+        None => Options::parse(Default::default()),
     }
 }

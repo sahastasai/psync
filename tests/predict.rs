@@ -3,6 +3,9 @@
 //! function's time exactly. Time is counted in rounds: every poll of the function is one round,
 //! and simulated I/O is ready a number of rounds after it starts, as a timer is, however often it
 //! is polled in between. Both copies of each function have the same body.
+
+// The helpers (tio) are timers standing in for reads. psync no longer takes a
+// name without a verb as a read, so each function declares them: `effects(read(..))`.
 use psync::{Executor, graph};
 use psync_graph::predict::{Sample, predict};
 use std::{
@@ -18,7 +21,7 @@ thread_local! {
     static TRACE: RefCell<Vec<Sample>> = const { RefCell::new(Vec::new()) };
     /// The current round.
     static NOW: Cell<u64> = const { Cell::new(0) };
-    /// What `#[graph(profile)]` functions report.
+    /// What `#[graph(effects(read(tio)), profile)]` functions report.
     static PROFILE: RefCell<Vec<Sample>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -71,7 +74,7 @@ fn run<T: 'static>(future: impl Future<Output = T> + 'static) -> (T, u64, Vec<Sa
     (value, polls.get() - 1, TRACE.with_borrow(Vec::clone))
 }
 
-/// The trace a `#[graph(profile)]` copy reports, timed in rounds.
+/// The trace a `#[graph(effects(read(tio)), profile)]` copy reports, timed in rounds.
 fn profiled<T: 'static>(future: impl Future<Output = T> + 'static) -> Vec<Sample> {
     psync::profile::install(
         || NOW.get(),
@@ -94,10 +97,12 @@ fn report_of(name: &str, bound: usize) -> psync_graph::Report {
         })
         .expect("function in this file");
     f.attrs.clear();
-    let options = psync_graph::Options {
+    let mut options = psync_graph::Options {
         bound,
         ..Default::default()
     };
+    // As the annotated copies declare: `tio` reads.
+    options.effects.reads.push("tio".into());
     psync_graph::transform_fn(&mut f, &options)
 }
 
@@ -132,7 +137,7 @@ async fn tree_seq() -> u32 {
     let d = tio(3 * T, 4).await;
     c + d
 }
-#[graph]
+#[graph(effects(read(tio)))]
 async fn tree() -> u32 {
     let a = tio(T, 1).await;
     let b = tio(2 * T, 2).await;
@@ -149,7 +154,7 @@ async fn crossing_seq() -> (u32, u32) {
     let b2 = tio(T, a1 + a2).await;
     (b1, b2)
 }
-#[graph]
+#[graph(effects(read(tio)))]
 async fn crossing() -> (u32, u32) {
     let a1 = tio(T, 1).await;
     let a2 = tio(3 * T, 2).await;
@@ -166,7 +171,7 @@ async fn guarded_seq(slow: bool) -> u32 {
     let c = tio(2 * T, 3).await;
     a + b + c
 }
-#[graph]
+#[graph(effects(read(tio)))]
 async fn guarded(slow: bool) -> u32 {
     let a = tio(T, 1).await;
     let b = if slow { tio(4 * T, 2).await } else { 0 };
@@ -183,7 +188,7 @@ async fn sizes_seq(costs: Vec<u32>) -> u32 {
     }
     total
 }
-#[graph(bound = 3)]
+#[graph(effects(read(tio)), bound = 3)]
 async fn sizes(costs: Vec<u32>) -> u32 {
     let mut total = 0;
     for c in costs {
@@ -193,7 +198,7 @@ async fn sizes(costs: Vec<u32>) -> u32 {
     total
 }
 
-#[graph]
+#[graph(effects(read(tio)))]
 async fn sizes_unbounded(costs: Vec<u32>) -> u32 {
     let mut total = 0;
     for c in costs {
@@ -203,8 +208,8 @@ async fn sizes_unbounded(costs: Vec<u32>) -> u32 {
     total
 }
 
-// `#[graph(profile)]` copies, which time their own statements.
-#[graph(profile)]
+// `#[graph(effects(read(tio)), profile)]` copies, which time their own statements.
+#[graph(effects(read(tio)), profile)]
 async fn tree_profiled() -> u32 {
     let a = tio(T, 1).await;
     let b = tio(2 * T, 2).await;
@@ -212,14 +217,14 @@ async fn tree_profiled() -> u32 {
     let d = tio(3 * T, 4).await;
     c + d
 }
-#[graph(profile)]
+#[graph(effects(read(tio)), profile)]
 async fn guarded_profiled(slow: bool) -> u32 {
     let a = tio(T, 1).await;
     let b = if slow { tio(4 * T, 2).await } else { 0 };
     let c = tio(2 * T, 3).await;
     a + b + c
 }
-#[graph(profile)]
+#[graph(effects(read(tio)), profile)]
 async fn sizes_profiled(costs: Vec<u32>) -> u32 {
     let mut total = 0;
     for c in costs {

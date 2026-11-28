@@ -33,7 +33,7 @@ An **edge** `a -> b` means `b` must wait for `a`. psync adds an edge when one of
 Here is the example from the introduction:
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -45,13 +45,12 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
 
 ```text
   region 0:
-    n0: user = user()? [await]
-    n1: posts = posts()? [await]
-    n2: avatar = avatar()? [await]
-    n3: friends = friends()? [await]
+    n0: user = user()? [await] {read `api` `user_id` (user)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
-  unclassified (assumed to read; `strict` treats them as writes): user, posts, avatar, friends
 ```
 
 There is one edge: `avatar` reads `user`. Everything else is free. The final `Ok(Page { .. })` is
@@ -80,7 +79,7 @@ Chains matter. Without them, a per-item pipeline would be held back by its slowe
 Here is the `chains` test from `tests/graph.rs`:
 
 ```rust,ignore
-#[graph]
+#[graph(effects(read(io)))]
 async fn chains() -> (u32, u32) {
     let a1 = io(T, 1).await;
     let a2 = io(2 * T, 2).await;
@@ -97,6 +96,7 @@ When edges cross between chains, you get more than one level. In this example tw
 are hidden inside other statements (an argument of `push` and the scrutinee of a `match`):
 
 ```rust,ignore
+#[psync::graph(effects(read(len, kind)))]
 async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
     let mut lens = Vec::new();
     lens.push(api.len(&names[0]).await);
@@ -111,10 +111,10 @@ async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
 ```text
   region 0:
     n0: lens = Vec :: new ()
-    n1: __psync_h2 = len() [await]
+    n1: __psync_h2 = len() [await] {read `api` `names [0]` (len)}
     n2: lens . push (__psync_h2)
-    n3: __psync_s3 = kind() [await]
-    n4: match __psync_s3 { Kind
+    n3: __psync_s3 = kind() [await] {read `api` `names [1]` (kind)}
+    n4: match __psync_s3 { Kind 
     n0 -> n2 (reads `lens`)
     n1 -> n2 (reads `__psync_h2`)
     n0 -> n4 (reads `lens`)
@@ -123,7 +123,6 @@ async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
     level 0: n0 || n1 || n3
     level 1: n2
     level 2: n4
-  unclassified (assumed to read; `strict` treats them as writes): len, kind
 ```
 
 psync first moved both awaits into their own bindings (`__psync_h2`, `__psync_s3`). This step
@@ -151,6 +150,7 @@ A statement is a barrier when:
 Here is a lock:
 
 ```rust,ignore
+#[psync::graph(effects(read(two, three)))]
 async fn with_lock(state: &Mutex<State>, api: &Api) -> u32 {
     let a = api.one().await;
     let mut guard = state.lock().await;
@@ -166,12 +166,11 @@ async fn with_lock(state: &Mutex<State>, api: &Api) -> u32 {
   region 0:
     n0: guard . count += 1 ;
     n1: drop (guard) ;
-    n2: b = two() [await]
-    n3: c = three() [await]
+    n2: b = two() [await] {read `api` (two)}
+    n3: c = three() [await] {read `api` (three)}
     n0 -> n1 (writes `guard.count`)
     level 0: n0->n1 || n2 || n3
-  unclassified (assumed to read; `strict` treats them as writes): two, three
-  barrier: line 3: `let mut guard = state . lock () . await ;`: awaits `lock`, whose position is meaningful
+  barrier: line 4: `let mut guard = state . lock () . await ;`: awaits `lock`, whose position is meaningful
 ```
 
 `a` is alone in the region before the lock, so there is nothing for it to overlap with. The lock
@@ -196,7 +195,7 @@ The critical section is contained in the statement, and the lock itself keeps it
 A `&mut` receiver is one handle. psync treats calls through it as writes, so they stay in order:
 
 ```rust,ignore
-#[graph]
+#[graph(effects(read(hit)))]
 async fn twice(&mut self) -> (u32, u32) {
     let a = self.hit().await;
     let b = self.hit().await;
@@ -206,11 +205,10 @@ async fn twice(&mut self) -> (u32, u32) {
 
 ```text
   region 0 (unchanged):
-    n0: a = hit() [await]
-    n1: b = hit() [await]
+    n0: a = hit() [await] {read `self` (hit)}
+    n1: b = hit() [await] {read `self` (hit)}
     n0 -> n1 (writes `self`)
     level 0: n0->n1
-  unclassified (assumed to read; `strict` treats them as writes): hit
 ```
 
 `(unchanged)` means psync found nothing to overlap, so it emits the region exactly as written.
@@ -223,6 +221,7 @@ Some calls take `&self` but still have an order you can observe. A channel's `se
 `next`, an I/O `write`. psync treats these as writes to their receiver, whatever the receiver is:
 
 ```rust,ignore
+#[psync::graph(effects(read(one, two)))]
 async fn send_both(tx: &Sender<u32>, api: &Api) {
     let a = api.one().await;
     let b = api.two().await;
@@ -233,8 +232,8 @@ async fn send_both(tx: &Sender<u32>, api: &Api) {
 
 ```text
   region 0:
-    n0: a = one() [await]
-    n1: b = two() [await]
+    n0: a = one() [await] {read `api` (one)}
+    n1: b = two() [await] {read `api` (two)}
     n2: send() [await] {write `tx` `a` (send)}
     n3: send() [await] {write `tx` `b` (send)}
     n0 -> n2 (reads `a`)
@@ -242,7 +241,6 @@ async fn send_both(tx: &Sender<u32>, api: &Api) {
     n2 -> n3 (writes `tx`)
     level 0: n0->n2 || n1
     level 1: n3
-  unclassified (assumed to read; `strict` treats them as writes): one, two
 ```
 
 Both requests run together, and `a` is sent as soon as it arrives. `b` is still sent second. The
@@ -291,6 +289,7 @@ types need not exist: the macro reads tokens.
 3. Put `let t = std::time::Instant::now();` between `b` and `c` in this function:
 
    ```rust,ignore
+   #[psync::graph(effects(read(one, two, three, four)))]
    async fn with_clock(api: &Api) -> u32 {
        let a = api.one().await;
        let b = api.two().await;

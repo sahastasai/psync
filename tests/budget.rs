@@ -1,5 +1,8 @@
 //! The process-wide in-flight budget (`psync::set_in_flight_budget`). In its own test binary:
 //! the budget is global, and the other tests measure peaks with it unlimited.
+
+// The helpers (io, sum_row) are timers standing in for reads. psync no longer takes a
+// name without a verb as a read, so each function declares them: `effects(read(..))`.
 use psync::{Executor, graph, in_flight_beyond_first, set_in_flight_budget};
 use std::{
     cell::{Cell, RefCell},
@@ -68,7 +71,7 @@ fn run<T: 'static>(
 
 const T: u32 = 10;
 
-#[graph]
+#[graph(effects(read(io, sum_row)))]
 async fn nested() -> u64 {
     let mut total = 0;
     for i in 0..4u64 {
@@ -78,7 +81,7 @@ async fn nested() -> u64 {
     total
 }
 
-#[graph]
+#[graph(effects(read(io, sum_row)))]
 async fn sum_row(i: u64) -> u64 {
     let mut sub = 0;
     for j in 0..4u64 {
