@@ -851,6 +851,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
             *r = format!("{r}@{:x}", h.finish() & 0xffff_ffff);
         }
     }
+    // ANCHOR: hint_flags
     let speculate = scope.effects.speculate || attrs.iter().any(|a| is_psync_attr(a, "speculate"));
     Class::Node(Box::new(Node {
         effects: found.effects,
@@ -859,6 +860,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         speculate,
         independent: scope.effects.independent()
             || attrs.iter().any(|a| is_psync_attr(a, "independent")),
+        // ANCHOR_END: hint_flags
         stmt: stmt.clone(),
         label: label_for(&defs, stmt, &x),
         defs,

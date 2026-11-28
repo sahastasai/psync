@@ -37,6 +37,7 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
     {
         return Some(format!("writes `{x}`"));
     }
+    // ANCHOR: hint_edges
     // Effects on the same file, service or other outside resource keep their order.
     if !(a.independent || b.independent)
         && let Some(why) = crate::effects::conflicts(&a.effects, &b.effects)
@@ -53,6 +54,7 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         let op = w.op.strip_suffix(", per the compiler").unwrap_or(&w.op);
         return Some(format!("may exit before `{op}` runs"));
     }
+    // ANCHOR_END: hint_edges
     // Ordinary statements keep their order relative to each other. A binding or await may still
     // run ahead of one that might leave the block: that is the speculation the attribute allows,
     // and the exit is still performed in program order.
@@ -208,6 +210,7 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
             for p in &n.acc.wpaths {
                 c.writes.push(path(p));
             }
+            // ANCHOR: hint_footprint
             if !n.independent {
                 for e in &n.effects {
                     if e.writes() {
@@ -227,6 +230,7 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
                     }
                 }
             }
+            // ANCHOR_END: hint_footprint
             if n.effect {
                 c.writes.push(one("e", &[]));
             }

@@ -69,6 +69,7 @@
 
 - [A tour of the repository](./contributing/index.md)
 - [Adding an effect rule](./contributing/effect-rule.md)
+- [Adding a hint](./contributing/hints.md)
 - [Adding a check](./contributing/check.md)
 - [Adding a test](./contributing/tests.md)
 
