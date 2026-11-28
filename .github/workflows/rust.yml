@@ -54,3 +54,19 @@ jobs:
       run: lake build PsyncVerify GeneratedCerts
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
+
+  redis-table:
+    # psync's shipped Redis spec against the server's own command flags. Pinned: a new Redis
+    # adds commands, and bumping this version is how we learn of them.
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8.8.1
+        ports:
+        - 6379:6379
+    steps:
+    - uses: actions/checkout@v4
+    - name: Every Redis write is a write in psync's table
+      run: |
+        docker exec "$(docker ps -qf ancestor=redis:8.8.1)" redis-cli --json COMMAND > command.json
+        ./scripts/check-redis-table.py command.json
