@@ -104,6 +104,19 @@ pub struct Options {
     /// Files are compared by what they are (device and inode, resolved path) at run time, not by
     /// how their paths are spelled. On by default; `path_text` turns it off.
     pub owned_files: bool,
+    /// `baseline = resync`: schedule the way an earlier tool would, for comparisons only.
+    pub baseline: Option<Baseline>,
+}
+
+/// Earlier tools' rules, applied to the same code so their speedups can be measured against
+/// psync's (book: *What is new, and what is not*).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Baseline {
+    /// ReSynchronizer (Arteca, Tip and Schäfer, ECOOP 2021): awaits are started early and awaited
+    /// late within one block, never across a loop or a branch; effects are one per environment
+    /// (all files, all network), so any write orders every access to its environment; no
+    /// run-time checks and no hints.
+    Resync,
 }
 
 impl Default for Options {
@@ -117,6 +130,7 @@ impl Default for Options {
             yield_every: None,
             profile: false,
             owned_files: true,
+            baseline: None,
         }
     }
 }
@@ -178,6 +192,17 @@ impl Options {
                         }
                     });
                 }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("baseline") => match &nv.value {
+                    Expr::Path(p) if p.path.is_ident("resync") => {
+                        options.baseline = Some(Baseline::Resync);
+                    }
+                    _ => {
+                        return Err(syn::Error::new_spanned(
+                            &nv.value,
+                            "expected `baseline = resync`",
+                        ));
+                    }
+                },
                 syn::Meta::NameValue(nv) if nv.path.is_ident("bound") => {
                     let Expr::Lit(syn::ExprLit {
                         lit: syn::Lit::Int(n),
@@ -1031,6 +1056,76 @@ mod tests {
     fn report(options: Options, f: ItemFn) -> Report {
         let mut f = f;
         transform_fn(&mut f, &options)
+    }
+
+    fn resync() -> Options {
+        Options::parse(quote!(baseline = resync)).expect("baseline parses")
+    }
+
+    #[test]
+    fn baseline_option_parses_and_rejects_unknown_tools() {
+        assert_eq!(resync().baseline, Some(Baseline::Resync));
+        assert_eq!(Options::default().baseline, None);
+        assert!(Options::parse(quote!(baseline = haxl)).is_err());
+    }
+
+    #[test]
+    fn baseline_keeps_loops_as_written() {
+        let f: ItemFn = syn::parse_quote! {
+            async fn sizes(client: &Client, keys: &[String]) -> Result<Vec<u64>, E> {
+                let mut out = Vec::new();
+                for key in keys {
+                    out.push(client.size(key).await?);
+                }
+                Ok(out)
+            }
+        };
+        assert!(!report(Options::default(), f.clone()).loops.is_empty());
+        assert!(report(resync(), f).loops.is_empty());
+    }
+
+    #[test]
+    fn baseline_orders_writes_per_environment() {
+        let f: ItemFn = syn::parse_quote! {
+            async fn save(a: &[u8]) -> std::io::Result<Vec<u8>> {
+                tokio::fs::write("a.json", a).await?;
+                let b = tokio::fs::read("b.json").await?;
+                Ok(b)
+            }
+        };
+        // A write and a read of different files overlap under psync (a read may run ahead of
+        // the write's `?`); one "file system" orders them.
+        assert!(
+            report(Options::default(), f.clone())
+                .regions
+                .iter()
+                .any(|r| r.changed)
+        );
+        assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
+    }
+
+    #[test]
+    fn baseline_moves_nothing_across_a_loop() {
+        // zed's `fetch_extensions_from_blob_store`: the database read needs nothing from the loop,
+        // but starting it earlier means moving it above the loop.
+        let f: ItemFn = syn::parse_quote! {
+            async fn fetch(store: &Store, db: &Db) -> Result<Vec<String>, E> {
+                let keys = store.list().await?;
+                let mut manifests = Vec::new();
+                for key in keys {
+                    manifests.push(store.get(&key).await?);
+                }
+                let known = db.known().await?;
+                Ok(filter(manifests, known))
+            }
+        };
+        assert!(
+            report(Options::default(), f.clone())
+                .regions
+                .iter()
+                .any(|r| r.changed)
+        );
+        assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
     }
 
     fn edges(r: &Report) -> Vec<String> {

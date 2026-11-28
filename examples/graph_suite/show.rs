@@ -24,6 +24,9 @@ pub struct Example {
     pub graph: Run,
     /// The sequential version, timing each statement that awaits (`#[psync::graph(profile)]`).
     pub profiled: Run,
+    /// The same function under ReSynchronizer's rules (`#[psync::graph(baseline = resync)]`),
+    /// without the example's hints, which that tool does not have.
+    pub resync: Run,
     /// The file the example is declared in, for its line numbers.
     pub file: &'static str,
 }
@@ -59,6 +62,12 @@ macro_rules! example {
                 #[psync::graph(profile, $($options)*)]
                 pub async fn $name $($rest)*
             }
+            pub mod resync {
+                #[allow(unused_imports)]
+                use super::*;
+                #[psync::graph(baseline = resync)]
+                pub async fn $name $($rest)*
+            }
             pub fn example() -> $crate::show::Example {
                 $crate::show::Example {
                     origin: $origin,
@@ -76,6 +85,10 @@ macro_rules! example {
                     }),
                     profiled: Box::new(|| {
                         let $f = profiled::$name;
+                        Box::pin(async move { format!("{:?}", $call.await) })
+                    }),
+                    resync: Box::new(|| {
+                        let $f = resync::$name;
                         Box::pin(async move { format!("{:?}", $call.await) })
                     }),
                     file: file!(),

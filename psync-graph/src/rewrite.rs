@@ -16,7 +16,7 @@ use crate::effects::{Target, value_target};
 use crate::schedule::{emit, plan};
 use crate::{Options, Report, hoist};
 use quote::{ToTokens, format_ident};
-use syn::{Block, Expr, Stmt, spanned::Spanned, visit_mut::VisitMut};
+use syn::{Block, Expr, Local, Stmt, spanned::Spanned, visit_mut::VisitMut};
 
 /// How many times a statement may be split while exposing nested awaits.
 const MAX_HOIST_DEPTH: usize = 8;
@@ -68,7 +68,10 @@ impl VisitMut for Rewriter<'_> {
                 // Loops are rewritten from their original bodies (the loop code visits the parts
                 // it keeps); other statements have their inner blocks rewritten first.
                 // Loops of synchronous code are not prefetched yet.
-                Stmt::Expr(Expr::ForLoop(f), semi) if self.in_async && !self.scope.sync => {
+                // A baseline that does not rewrite loops keeps them as written (a barrier).
+                Stmt::Expr(Expr::ForLoop(f), semi)
+                    if self.in_async && !self.scope.sync && self.rewrites_loops() =>
+                {
                     self.visit_expr_mut(&mut f.expr);
                     if let Some(rewritten) = self.rewrite_loop(f) {
                         stmts.push(Stmt::Expr(rewritten, *semi));
@@ -76,7 +79,9 @@ impl VisitMut for Rewriter<'_> {
                     }
                     self.visit_block_mut(&mut f.body);
                 }
-                Stmt::Expr(Expr::While(w), semi) if self.in_async && !self.scope.sync => {
+                Stmt::Expr(Expr::While(w), semi)
+                    if self.in_async && !self.scope.sync && self.rewrites_loops() =>
+                {
                     if let Some(rewritten) = self.rewrite_while(w) {
                         stmts.push(Stmt::Expr(rewritten, *semi));
                         continue;
@@ -96,6 +101,11 @@ impl VisitMut for Rewriter<'_> {
 }
 
 impl Rewriter<'_> {
+    /// Whether loops are rewritten: always, except under `baseline = resync`.
+    fn rewrites_loops(&self) -> bool {
+        self.options.baseline != Some(crate::Baseline::Resync)
+    }
+
     /// A fresh number for generated names.
     pub(crate) fn next(&mut self) -> usize {
         self.fresh += 1;
@@ -153,7 +163,13 @@ impl Rewriter<'_> {
                 let split = hoist::scrutinee(&stmt, n)
                     .map(|(value, rest)| (vec![value], rest))
                     .or_else(|| hoist::operands(&stmt, &mut self.fresh))
-                    .or_else(|| self.hoist_branch(&stmt).map(|(g, rest)| (vec![g], rest)));
+                    // Work moved out of an `if` crosses a branch, which a baseline does not.
+                    .or_else(|| {
+                        self.rewrites_loops()
+                            .then(|| self.hoist_branch(&stmt))
+                            .flatten()
+                            .map(|(g, rest)| (vec![g], rest))
+                    });
                 if let Some((values, rest)) = split {
                     work.push((rest, depth + 1));
                     work.extend(values.into_iter().rev().map(|v| (v, depth + 1)));
@@ -205,6 +221,14 @@ impl Rewriter<'_> {
                 }
                 barrier => barrier,
             };
+            // ReSynchronizer moves nothing across a control-flow construct (its §4.6): under the
+            // baseline, an `if`, `match` or loop is a barrier even when psync could order it.
+            let class = match class {
+                Class::Node(_) if !self.rewrites_loops() && is_control_flow(&stmt) => {
+                    Class::Barrier(None)
+                }
+                class => class,
+            };
             bind_values(&mut values, &stmt, &self.scope.mutable);
             match class {
                 Class::Node(n) => region.push((index, *n)),
@@ -227,7 +251,11 @@ impl Rewriter<'_> {
         if region.iter().filter(|(_, n)| n.awaits).count() < 2 {
             return region.into_iter().map(|(_, n)| n.stmt).collect();
         }
-        let (positions, nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
+        let (positions, mut nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
+        let baseline = self.options.baseline == Some(crate::Baseline::Resync);
+        if baseline {
+            crate::effects::per_environment(&mut nodes);
+        }
         // What must stay ordered: under `owned_files`, any two file effects (one file may have
         // two spellings); otherwise, what the tokens show.
         let strict = match self.options.owned_files {
@@ -236,16 +264,20 @@ impl Rewriter<'_> {
         };
         // Computed targets the tokens cannot tell apart are compared at run time instead, in
         // asynchronous code (a `Gate`) and in synchronous code (a `SyncGate`, which blocks).
-        let relaxed = crate::gates::relax(
-            &nodes,
-            &strict,
-            &self.scope.mutable,
-            &mut self.fresh,
-            &crate::gates::Compare {
-                krate: &self.options.krate,
-                owned_files: self.options.owned_files,
-            },
-        );
+        let relaxed = (!baseline)
+            .then(|| {
+                crate::gates::relax(
+                    &nodes,
+                    &strict,
+                    &self.scope.mutable,
+                    &mut self.fresh,
+                    &crate::gates::Compare {
+                        krate: &self.options.krate,
+                        owned_files: self.options.owned_files,
+                    },
+                )
+            })
+            .flatten();
         let (plan, gates, prelude) = match relaxed {
             Some((plan, gates, prelude)) => (plan, gates, prelude),
             None => (plan(&strict), Vec::new(), Vec::new()),
@@ -270,6 +302,21 @@ impl Rewriter<'_> {
         ));
         out
     }
+}
+
+/// A statement that is, or binds, a branch or a loop.
+fn is_control_flow(stmt: &Stmt) -> bool {
+    let expr = match stmt {
+        Stmt::Expr(e, _) => e,
+        Stmt::Local(Local {
+            init: Some(init), ..
+        }) => &init.expr,
+        _ => return false,
+    };
+    matches!(
+        expr,
+        Expr::If(_) | Expr::Match(_) | Expr::ForLoop(_) | Expr::While(_) | Expr::Loop(_)
+    )
 }
 
 /// Record what `stmt`'s bindings name. A `let` of one immutable name binds the target its value

@@ -21,6 +21,10 @@ Almost every *single* idea in psync has been done before, often decades ago:
 - **Cross-crate summaries over MIR.** These exist for memory-safety analysis.
 - **Predicting a speedup from a dependency graph.** WebProphet does it for web pages.
 
+Measured on the same 16 real-world functions, scheduling them by ReSynchronizer's rules gives a
+geometric mean of **1.28×**, and psync **3.79×**
+([details below](#measured-the-same-functions-under-resynchronizers-rules)).
+
 What psync adds is the **combination**, and a few specific differences in each idea that the
 earlier systems do not have:
 
@@ -73,12 +77,52 @@ whose second half must wait for its first gains little.
 
 {{#include figures/graph-suite.svg}}
 
-The other systems in the table get their speedups from the same place; none of them reports
-results on these Rust shapes, so the figure has no comparison bar. What psync's differences buy is
-*coverage*: the share of real functions it may rewrite at all. Nine of the sixteen shapes above
-are loops (P2 and P3), and ReSynchronizer only moves statements within one block, never across a
-loop test (its §4.6). Those nine, with speedups of 3.1× to 6.9×, are the part of the figure that
-needs psync's loop rewriting. Comparing the tools on the same code, by measurement, is still to do.
+## Measured: the same functions under ReSynchronizer's rules
+
+The closest earlier tool, ReSynchronizer, works on JavaScript, so it cannot run on these Rust
+functions. Instead, psync can schedule a function *by ReSynchronizer's rules*, with
+`#[psync::graph(baseline = resync)]`:
+
+- an await may start earlier and be awaited later, but only **within one block**: nothing moves
+  across a loop or a branch (its §4.6);
+- effects are **one per environment** (its §4.4): every file effect touches "the file system",
+  every network or service call "the network", so a write orders every other access to its
+  environment;
+- no run-time checks, and none of psync's hints (`speculate`, `independent`).
+
+`cargo run --example graph_suite --no-default-features -- --brief --resync` times each of the 16
+functions three ways: as written, by these rules, and by psync. Two runs agreed to 0.02×.
+
+{{#include figures/vs-resync.svg}}
+
+| | Functions | ReSynchronizer's rules | psync |
+|---|---|---|---|
+| all | 16 | **1.28×** | **3.79×** |
+| without a scheduling hint (`speculate`, `independent`) | 11 | 1.44× | 3.89× |
+| loops (P2, P3) | 9 | 1.00× | 4.99× |
+| straight-line code (P1, P4) | 7 | 1.77× | 2.67× |
+
+Read the figure row by row and the differences have three causes:
+
+1. **Loops: 1.00× against 3.1× to 6.9×.** All nine loops stay sequential under the rules, because
+   nothing moves across a loop test. psync prefetches the items, with a check per item.
+2. **Moving past a loop or a branch.** zed reads the database after a loop over S3 manifests, and
+   the read needs nothing from the loop. psync starts it before the loop: 2.50×. By the rules it
+   must wait: 1.00×.
+3. **Targets, and hints.** matrix-rust-sdk makes eight PUTs to distinct account-data event types;
+   greptimedb uploads a Parquet file that does not need the index it builds first. By the rules
+   every write is "the network", so each waits for the one before: 1.00×. psync compares the
+   targets, and with the function's `speculate` hint (the PUTs and the upload are idempotent, so
+   they may run before an earlier call has succeeded) reaches 4.49× and 1.57×.
+
+Where the rules apply, they **match psync exactly**: agave, loco, lemmy's six reads and
+lighthouse run at the same speed both ways (3.41×, 1.57×, 5.98×, 1.67×). For straight-line awaits
+without writes, ReSynchronizer already had the idea, and psync adds nothing to the speed.
+
+Two cautions. The baseline is psync's reading of ReSynchronizer's published rules, applied to Rust;
+it is not the JavaScript tool, whose analysis of particular libraries may differ. And these 16
+shapes come from psync's own audit, which looked for what psync rewrites; a sample chosen by
+ReSynchronizer's authors might show a smaller gap.
 
 ## What psync does not claim
 

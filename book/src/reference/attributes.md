@@ -21,6 +21,7 @@ works when `psync::graph` is imported.
 | `path_text` | off | compare files by path text, as before 2026-11-26, instead of by identity (device and inode, resolved symlinks); literal paths that differ are then never gated ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)). `owned_files` names the default explicitly |
 | `yield_every = N` | off | insert `psync::yield_now().await` at the start of every loop body in async code, every `N` iterations ([Yield injection](../guide/executor.md#yield-injection)) |
 | `effects(read(a, ..), write(b, ..), ordered(c, ..))` | none | extra verbs (whole names or first `_`-separated words) for the [effect analysis](../safety/effects.md) |
+| `baseline = resync` | none | for comparisons only: schedule by ReSynchronizer's rules (within one block, one effect per environment, no gates, no hints); see [Measured: the same functions under ReSynchronizer's rules](../novelty.md#measured-the-same-functions-under-resynchronizers-rules) |
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
 error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path` ``.

@@ -72,3 +72,11 @@ html.ayu .psync-chart {
 .psync-chart svg g:hover path {
   opacity: 0.8;
 }
+.psync-chart {
+  --psync-series-2: #eb6834;
+}
+html.coal .psync-chart,
+html.navy .psync-chart,
+html.ayu .psync-chart {
+  --psync-series-2: #d95926;
+}

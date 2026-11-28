@@ -2085,3 +2085,17 @@ mod tests {
         assert!(of_stmt(&s, &config).effects[0].writes());
     }
 }
+
+/// `baseline = resync`: effects as ReSynchronizer (ECOOP 2021, §4.4) models them, one
+/// pseudo-variable per environment. Every file effect acts on "the file system" and every network
+/// or service effect on "the network", whatever its target, so a write orders every other access
+/// to its environment.
+pub(crate) fn per_environment(nodes: &mut [crate::classify::Node]) {
+    for effect in nodes.iter_mut().flat_map(|n| n.effects.iter_mut()) {
+        if matches!(effect.domain, Domain::Service(_)) {
+            effect.domain = Domain::Net;
+        }
+        effect.target = Target::Any;
+        effect.source = None;
+    }
+}

@@ -11,7 +11,11 @@
 //! cargo run --example graph_suite --no-default-features            # everything
 //! cargo run --example graph_suite --no-default-features -- --brief # timings only
 //! cargo run --example graph_suite --no-default-features -- kube    # matching examples
+//! cargo run --example graph_suite --no-default-features -- --brief --resync  # vs ReSynchronizer's rules
 //! ```
+//!
+//! `--resync` also times each function under ReSynchronizer's rules (`baseline = resync`: within
+//! one block only, one effect per environment, no hints) and prints the three side by side.
 
 mod runtime;
 mod show;
@@ -43,6 +47,8 @@ fn sink(line: usize, cost: u64) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let brief = args.iter().any(|a| a == "--brief");
+    let resync = args.iter().any(|a| a == "--resync");
+    let mut baseline_rows = Vec::new();
     let filter: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
 
     let examples: Vec<_> = [
@@ -99,6 +105,20 @@ fn main() {
             ms(predicted)
         );
         println!("speedup: {speedup:.2}x");
+        if resync {
+            let (value, t_resync) = runtime::time((example.resync)());
+            assert_eq!(
+                before, value,
+                "{}: the baseline changed the result",
+                example.origin
+            );
+            let baseline = t_before.as_secs_f64() / t_resync.as_secs_f64();
+            println!(
+                "ReSynchronizer's rules: {}   speedup {baseline:.2}x",
+                ms(t_resync)
+            );
+            baseline_rows.push((example.pattern, example.origin, t_resync, baseline, speedup));
+        }
         rows.push((
             example.pattern,
             example.origin,
@@ -131,5 +151,36 @@ fn main() {
     println!(
         "geometric mean speedup over {} examples: {geo:.2}x",
         rows.len()
+    );
+    if resync {
+        print_baseline(&baseline_rows);
+    }
+}
+
+/// The comparison with ReSynchronizer's rules: per example, its time and speedup next to psync's.
+fn print_baseline(rows: &[(&str, &str, Duration, f64, f64)]) {
+    println!(
+        "{}\n{:<46} {:>10} {:>9} {:>9}  origin",
+        "=".repeat(100),
+        "pattern",
+        "resync",
+        "resync",
+        "psync"
+    );
+    for (pattern, origin, t, baseline, psync) in rows {
+        let origin = origin.split("  ").next().unwrap_or(origin);
+        println!(
+            "{pattern:<46} {:>10} {baseline:>8.2}x {psync:>8.2}x  {origin}",
+            ms(*t)
+        );
+    }
+    let geo = |f: fn(&(&str, &str, Duration, f64, f64)) -> f64| {
+        (rows.iter().map(|r| f(r).ln()).sum::<f64>() / rows.len().max(1) as f64).exp()
+    };
+    println!(
+        "geometric mean over {} examples: ReSynchronizer's rules {:.2}x, psync {:.2}x",
+        rows.len(),
+        geo(|r| r.3),
+        geo(|r| r.4)
     );
 }

@@ -44,6 +44,24 @@ PHASE2_SPEC = [
         ("100 ms, 20 MB/s", 1.92), ("100 ms, 5 MB/s", 1.79)]),
 ]
 
+# Measured with `graph_suite --brief --resync` (2026-11-28, two runs agreed to 0.02x): each example
+# under ReSynchronizer's rules (`baseline = resync`) and under psync. Book: novelty.md.
+VS_RESYNC = [
+    ("P1 independent awaits", [
+        ("anza-xyz/agave", 3.41, 3.41), ("matrix-org/matrix-rust-sdk", 1.00, 4.49),
+        ("loco-rs/loco", 1.57, 1.57), ("LemmyNet/lemmy", 5.98, 5.97)]),
+    ("P2 await in a loop", [
+        ("delta-io/delta-rs", 1.00, 5.99), ("apache/datafusion", 1.00, 5.99),
+        ("LemmyNet/lemmy", 1.00, 4.99), ("jdx/mise (fission)", 1.00, 3.49),
+        ("launchbadge/sqlx (fission, hinted)", 1.00, 5.99), ("apache/iggy (fission)", 1.00, 3.99)]),
+    ("P3 per-item chains", [
+        ("kube-rs/kube", 1.00, 5.88), ("neondatabase/neon", 1.00, 3.15),
+        ("quickwit-oss/quickwit", 1.00, 6.83)]),
+    ("P4 late start", [
+        ("GreptimeTeam/greptimedb", 1.00, 1.57), ("sigp/lighthouse", 1.67, 1.66),
+        ("zed-industries/zed", 1.00, 2.50)]),
+]
+
 
 def hbars(name, title, groups, xmax, note):
     """Horizontal bars, one row per measurement, grouped, with a reference line at 1x."""
@@ -89,6 +107,59 @@ def hbars(name, title, groups, xmax, note):
     (OUT / f"{name}.svg").write_text("\n".join(out) + "\n")
 
 
+def bar(x0, x1, y, h):
+    """A bar rounded at its data end only, square at the baseline."""
+    r = min(4, (x1 - x0) / 2, h / 2)
+    return (f"M{x0:.1f},{y} H{x1 - r:.1f} Q{x1:.1f},{y} {x1:.1f},{y + r} "
+            f"V{y + h - r} Q{x1:.1f},{y + h} {x1 - r:.1f},{y + h} H{x0:.1f} Z")
+
+
+def hbars_pair(name, title, series, groups, xmax, note):
+    """Two bars per row (series 1 above series 2), grouped, with a legend and a 1x line."""
+    label_w, plot_w, row_h, bar_h, top = 250, 330, 30, 11, 56
+    rows = sum(len(items) for _, items in groups) + len(groups)
+    height = top + rows * row_h + 30
+    width = label_w + plot_w + 60
+    x = lambda v: label_w + v / xmax * plot_w  # noqa: E731
+    out = [
+        f'<figure class="psync-figure psync-chart">',
+        f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{html.escape(title)}" '
+        f'style="max-width:{width}px;width:100%;font-size:12px">',
+        f'<text x="0" y="16" fill="currentColor" font-weight="600" font-size="14">{html.escape(title)}</text>',
+    ]
+    # Legend, in series order.
+    lx = 0
+    for i, s in enumerate(series, 1):
+        out.append(f'<rect x="{lx}" y="28" width="12" height="12" rx="2" fill="var(--psync-series-{i})"/>'
+                   f'<text x="{lx + 17}" y="38" fill="currentColor">{html.escape(s)}</text>')
+        lx += 30 + 7 * len(s)
+    y = top
+    for group, items in groups:
+        out.append(f'<text x="0" y="{y + 18}" fill="currentColor" font-weight="600">{html.escape(group)}</text>')
+        y += row_h
+        for label, *values in items:
+            tip = "; ".join(f"{s}: {v:.2f}×" for s, v in zip(series, values))
+            g = [f'<g><title>{html.escape(label)}: {html.escape(tip)}</title>',
+                 f'<rect x="0" y="{y}" width="{width}" height="{row_h}" fill="transparent"/>',
+                 f'<text x="{label_w - 8}" y="{y + 19}" fill="currentColor" text-anchor="end" opacity="0.85">{html.escape(label)}</text>']
+            for i, v in enumerate(values):
+                by = y + 3 + i * (bar_h + 2)
+                x1 = x(min(v, xmax))
+                g.append(f'<path d="{bar(x(0), x1, by, bar_h)}" fill="var(--psync-series-{i + 1})"/>')
+                g.append(f'<text x="{max(x1, x(1)) + 5:.1f}" y="{by + 10}" fill="currentColor" font-size="11">{v:.2f}×</text>')
+            out.append("".join(g) + "</g>")
+            y += row_h
+    base = y + 4
+    out.append(f'<line x1="{x(0)}" y1="{top}" x2="{x(0)}" y2="{base}" stroke="currentColor" opacity="0.4"/>')
+    for t in range(0, int(xmax) + 1):
+        out.append(f'<text x="{x(t):.1f}" y="{base + 14}" fill="currentColor" opacity="0.6" text-anchor="middle">{t}×</text>')
+    out.append(f'<line x1="{x(1):.1f}" y1="{top}" x2="{x(1):.1f}" y2="{base}" stroke="currentColor" '
+               f'stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>')
+    out.append("</svg>")
+    out.append(f"<figcaption>{note}</figcaption></figure>")
+    (OUT / f"{name}.svg").write_text("\n".join(out) + "\n")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hbars("graph-suite", "Speedup over the sequential code, 16 real-world shapes", GRAPH_SUITE, 7,
@@ -97,6 +168,10 @@ def main():
           "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href=\"/case-studies/kube-datafusion.html\">kube-rs and DataFusion</a>.")
     hbars("phase2-spec", "Phase II: speculated download, by latency", PHASE2_SPEC, 3,
           "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href=\"/phase2/audit.html\">The audit</a>.")
+    hbars_pair("vs-resync", "The same 16 functions: ReSynchronizer's rules vs psync",
+               ["ReSynchronizer's rules", "psync"], VS_RESYNC, 7,
+               "Geometric means: ReSynchronizer's rules 1.28×, psync 3.79× (without a scheduling hint: 1.44× vs 3.89×). "
+               "Measured with <code>graph_suite --resync</code>; the baseline is ReSynchronizer's rules applied to Rust by psync, not the JavaScript tool.")
 
 
 if __name__ == "__main__":
