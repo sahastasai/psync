@@ -168,6 +168,10 @@ about a server, a file system or a business rule that no tool in psync can see.
 We now add a hint. The finished change is on the branch `tutorial/reads-hint` of the repository:
 four files, 46 lines. Try each step before you look.
 
+> **Note.** psync now has [resource specs](../guide/specs.md), and `#[psync::spec(read)]` does
+> what this tutorial's `reads` does, remembered for later calls. The tutorial stays as an exercise
+> in the mechanics of a hint, and step 5's question, who checks it, applies to specs too.
+
 ### The problem
 
 Many search APIs take the query as the body of a `POST`. Elasticsearch's `_search` is one example.

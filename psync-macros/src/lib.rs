@@ -80,6 +80,18 @@ pub fn par(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 
+/// A resource spec at its first use: what a method of a resource does, declared instead of
+/// guessed, e.g. `#[psync::spec(read)] let hits = es.post_search(q).await?;` (a search sent as
+/// `POST` only reads). `#[psync::spec(post_search = read)]` names the method when the statement
+/// calls several. The spec is remembered for later calls of the same method on receivers of the
+/// same written type (or the same receiver, if its type is not written) in this function. The
+/// same form goes in the crate's `psync.toml` under `[spec]`. Outside `#[psync::graph]`, stable
+/// Rust rejects a custom attribute on a statement (E0658).
+#[proc_macro_attribute]
+pub fn spec(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
+}
+
 /// Hint on a statement or `for` loop: its writes (to files, services, the network) may run ahead
 /// of an earlier `?`, `return` or `break`, or for later loop items before an earlier item ends the
 /// loop. The programmer asserts that performing them when sequential code would not have is

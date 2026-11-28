@@ -74,6 +74,7 @@ pub mod predict;
 mod profile;
 mod rewrite;
 mod schedule;
+mod specs;
 
 use classify::{Scope, is_psync_attr, pat_idents};
 pub use effects::Config as EffectConfig;
@@ -376,7 +377,18 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         }
         return Ok(function.into_token_stream());
     }
+    prepare_specs(&function, &mut options)?;
+    let toml = options.effects.specs.toml.clone();
     let report = transform_fn(&mut function, &options);
+    // The schedule depends on `psync.toml`: make cargo rebuild when it changes.
+    if let Some(path) = toml {
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote!(
+                const _: &[u8] = include_bytes!(#path);
+            ),
+        );
+    }
     if options.explain {
         eprintln!(
             "psync::graph `{}`:\n{}",
@@ -385,6 +397,24 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         );
     }
     Ok(function.into_token_stream())
+}
+
+/// Collect the resource specs `function` is scheduled with (the crate's `psync.toml` and the
+/// function's `#[psync::spec(..)]` first-use hints) into `options`. Fails when two declared specs
+/// for the same method disagree, naming both.
+pub fn prepare_specs(function: &ItemFn, options: &mut Options) -> syn::Result<()> {
+    options.effects.specs = specs::prepare(function, None)?;
+    Ok(())
+}
+
+/// [`prepare_specs`] for tools run outside cargo: `psync.toml` is looked for in `crate_dir`.
+pub fn prepare_specs_in(
+    function: &ItemFn,
+    options: &mut Options,
+    crate_dir: Option<&std::path::Path>,
+) -> syn::Result<()> {
+    options.effects.specs = specs::prepare(function, crate_dir)?;
+    Ok(())
 }
 
 /// Rewrite every async block in `function` (its body if it is `async`, and any async blocks or

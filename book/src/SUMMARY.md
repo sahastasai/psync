@@ -10,6 +10,7 @@
 - [Loops](./guide/loops.md)
 - [Early exits and errors](./guide/exits.md)
 - [Hints](./guide/hints.md)
+- [Resource specs](./guide/specs.md)
 - [Reading the report](./guide/explain.md)
 - [Comparing builds](./guide/comparing.md)
 - [Predicting the speedup](./guide/predicting.md)

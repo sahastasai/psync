@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import os
 import textwrap
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -22,7 +23,7 @@ subprocess.run(
     cwd=root,
     check=True,
 )
-expand = root / "target" / "debug" / "psync-expand"
+expand = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", root / "target")) / "debug" / "psync-expand"
 blocks = re.compile(r"```(\S*)\n(.*?)```", re.S)
 
 

@@ -29,6 +29,21 @@ fn main() {
     if let Some(b) = rest.first() {
         options.bound = b.parse().expect("BOUND");
     }
+    // The crate's `psync.toml`: in the nearest directory above FILE with a `Cargo.toml`.
+    let crate_dir = std::path::Path::new(file)
+        .canonicalize()
+        .ok()
+        .and_then(|p| {
+            p.ancestors()
+                .skip(1)
+                .find(|d| d.join("Cargo.toml").exists())
+                .map(|d| d.to_path_buf())
+        });
+    if let Err(e) = psync_graph::prepare_specs_in(&function, &mut options, crate_dir.as_deref()) {
+        let at = e.span().start();
+        eprintln!("{file}:{}:{}: {e}", at.line, at.column + 1);
+        std::process::exit(1);
+    }
     let report = transform_fn(&mut function, &options);
     let changed =
         report.regions.iter().any(|r| r.changed) || report.loops.iter().any(|l| l.changed);

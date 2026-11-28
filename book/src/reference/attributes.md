@@ -20,7 +20,7 @@ works when `psync::graph` is imported.
 | `speculate` | off | writes may run before earlier exits everywhere in the function |
 | `path_text` | off | compare files by path text, as before 2026-11-26, instead of by identity (device and inode, resolved symlinks); literal paths that differ are then never gated ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)). `owned_files` names the default explicitly |
 | `yield_every = N` | off | insert `psync::yield_now().await` at the start of every loop body in async code, every `N` iterations ([Yield injection](../guide/executor.md#yield-injection)) |
-| `effects(read(a, ..), write(b, ..), ordered(c, ..))` | none | extra verbs (whole names or first `_`-separated words) for the [effect analysis](../safety/effects.md) |
+| `effects(read(a, ..), write(b, ..), ordered(c, ..))` | none | extra verbs (whole names or first `_`-separated words) for the [effect analysis](../safety/effects.md). For one method of one API, prefer a [resource spec](../guide/specs.md) |
 | `baseline = resync` | none | for comparisons only: schedule by ReSynchronizer's rules (within one block, one effect per environment, no gates, no hints); see [Measured: the same functions under ReSynchronizer's rules](../novelty.md#measured-the-same-functions-under-resynchronizers-rules) |
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
@@ -36,8 +36,11 @@ error: ``expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects
 | `#[psync::independent]` | any other statement | its effects commute with those of the statements around it; data dependencies still apply |
 | `#[psync::par]` | a statement of a synchronous (`fn`) function | worth a thread: it may run on another thread beside independent statements; does nothing in async code |
 | `#[psync::speculate]` | statement or `for` loop | its writes may run before earlier exits, or for later items before an earlier item ends the loop |
+| `#[psync::spec(access)]`, `#[psync::spec(method = access)]` | a statement | a [resource spec](../guide/specs.md) at its first use: the method's calls read, write or are ordered as declared, here and in later calls of the same method in the function |
 
-Outside a `#[psync::graph]` function, the hints expand to their input unchanged.
+Outside a `#[psync::graph]` function, a hint on a statement or expression does not compile
+(`error[E0658]: custom attributes cannot be applied to statements`): stable Rust runs no
+attribute macro there, and only `#[psync::graph]` removes hints before the compiler sees them.
 
 ## Names psync treats specially
 

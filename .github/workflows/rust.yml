@@ -22,6 +22,8 @@ jobs:
       run: cargo test --verbose
     - name: Run the threaded tests (MultiExecutor, Phase II)
       run: cargo test --verbose --no-default-features --features std --test multi --test sync --test targets --lib
+    - name: psync-graph tests with source locations (resource specs remembered at first use)
+      run: cargo test -p psync-graph --features cli --lib
     - name: Certificates are up to date with the macro
       run: |
         cargo run -q -p psync-graph --features cli --bin psync-cert -- tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs > verify/Certs.lean

@@ -536,7 +536,7 @@ pub(crate) fn pat_has_ref(pat: &Pat) -> bool {
 
 // ANCHOR: hints
 /// The hint attributes psync reads and removes from its output.
-pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par"];
+pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par", "spec"];
 // ANCHOR_END: hints
 
 /// The attributes of an expression statement (`#[psync::speculate] api.delete(x).await?;`).
@@ -834,6 +834,8 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 op: op.clone(),
                 ordered: true,
                 source: None,
+                origin: None,
+                commutes: false,
             });
         }
         found.unclassified.push(op);

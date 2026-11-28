@@ -316,6 +316,11 @@ pub(crate) struct Effect {
     /// The target's expression as written in the call (a file path), when there is one: the
     /// runtime check of a loop's targets evaluates it for each item.
     pub source: Option<String>,
+    /// Where a declared spec for the call came from (`psync.toml:3`, `psync redis`), for reports;
+    /// `None` when the access was guessed from the name or found by the compiler.
+    pub origin: Option<String>,
+    /// Two calls of the same method with this flag commute (`write(commutes)` in a spec).
+    pub commutes: bool,
 }
 
 impl Effect {
@@ -404,7 +409,14 @@ impl Effect {
             t if t.is_empty() => t,
             t => format!(" {t}"),
         };
-        format!("{kind} {}{target} ({})", self.domain.name(), self.op)
+        match &self.origin {
+            Some(origin) => format!(
+                "{kind} {}{target} ({}; spec: {origin})",
+                self.domain.name(),
+                self.op
+            ),
+            None => format!("{kind} {}{target} ({})", self.domain.name(), self.op),
+        }
     }
 }
 
@@ -418,6 +430,10 @@ fn short(s: &str) -> String {
 /// Why two effects conflict, if they do.
 pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
     if !(a.writes() || b.writes()) || !a.domain.may_alias(&b.domain) {
+        return None;
+    }
+    // Two calls of one method that a spec declares commuting (`write(commutes)`).
+    if a.commutes && b.commutes && a.op == b.op {
         return None;
     }
     // File paths, and URLs of HTTP requests (`world.md`'s HTTP specification: paths commute
@@ -458,6 +474,8 @@ pub struct Config {
     pub ordered: Vec<String>,
     /// `calls = ..`: how the function's calls are taken, overriding `strict`.
     pub calls: Option<Calls>,
+    /// Declared resource specs: the project's `psync.toml` and the function's first-use hints.
+    pub specs: crate::specs::Specs,
 }
 
 /// `#[psync::graph(calls = ..)]`: a function-wide mark for the calls psync cannot classify, and
@@ -868,7 +886,32 @@ fn first_word(name: &str) -> &str {
     name.split('_').next().unwrap_or(name)
 }
 
+/// The Redis command lists, as `(names, kind, ordered)`, most cautious first: the shipped
+/// `redis` specs are built from them.
+pub(crate) fn redis_tables() -> [(&'static [&'static str], Kind, bool); 3] {
+    [
+        (REDIS_ORDERED, Kind::Write, true),
+        (REDIS_WRITES, Kind::Write, false),
+        (REDIS_READS, Kind::Read, false),
+    ]
+}
+
 impl Config {
+    /// How the function's `effects(..)` lists classify `name`, if they do.
+    fn user_verb(&self, name: &str) -> Option<(Kind, bool)> {
+        let word = first_word(name);
+        let user = |list: &[String]| list.iter().any(|v| v == name || v == word);
+        if user(&self.ordered) {
+            Some((Kind::Write, true))
+        } else if user(&self.writes) {
+            Some((Kind::Write, false))
+        } else if user(&self.reads) {
+            Some((Kind::Read, false))
+        } else {
+            None
+        }
+    }
+
     /// How a call named `name` acts on a service, if its name says.
     fn verb(&self, name: &str) -> Option<(Kind, bool)> {
         let word = first_word(name);
@@ -1147,7 +1190,81 @@ impl Finder<'_> {
             op,
             ordered,
             source: None,
+            origin: None,
+            commutes: false,
         });
+    }
+
+    /// Push the effect a spec declares for a call of `name` whose arguments are `args`.
+    fn push_spec(
+        &mut self,
+        domain: Domain,
+        spec: &crate::specs::Spec,
+        name: String,
+        args: &[Expr],
+        origin: String,
+    ) {
+        let a = spec.access;
+        let arg = a.target.and_then(|t| args.get(t));
+        self.found.effects.push(Effect {
+            domain,
+            kind: a.kind,
+            target: match a.target {
+                Some(_) => target_of(arg),
+                None => Target::Any,
+            },
+            op: name,
+            ordered: a.ordered,
+            source: None,
+            origin: Some(origin),
+            commutes: a.commutes,
+        });
+        self.sourced(arg);
+    }
+
+    /// A declared spec (from `psync.toml` or a first-use hint) for a call in the chain. It comes
+    /// before the compiler's facts and every guess: it is the programmer's statement of what the
+    /// method does. Returns true when it decided the chain.
+    fn declared_chain(&mut self, root: &Expr, calls: &[&syn::ExprMethodCall]) -> bool {
+        for m in calls {
+            let name = m.method.to_string();
+            let at = crate::specs::pos(m.method.span());
+            let Some(applied) = self.config.specs.declared_for(&m.receiver, &name, at) else {
+                continue;
+            };
+            let spec = applied.spec.clone();
+            let mut origin = spec.origin.shown();
+            if applied.remembered {
+                origin = format!("remembered from {origin}");
+            }
+            if !applied.certain {
+                // The receiver's type is not written, so the spec may be for another type.
+                // Use it only where it orders more than the name's guess.
+                let guess = self.config.verb(&name).map_or(0, |(kind, ordered)| {
+                    crate::specs::Access {
+                        kind,
+                        ordered,
+                        target: None,
+                        commutes: false,
+                    }
+                    .rank()
+                });
+                if spec.access.rank() <= guess {
+                    continue;
+                }
+                origin = format!("{origin}, kept: receiver type unknown, spec is more cautious");
+            }
+            let args: Vec<Expr> = m.args.iter().cloned().collect();
+            self.push_spec(
+                Domain::Service(receiver_path(root)),
+                &spec,
+                name,
+                &args,
+                origin,
+            );
+            return true;
+        }
+        false
     }
 
     /// Record the expression the last effect's target was taken from.
@@ -1277,6 +1394,9 @@ impl Finder<'_> {
                 _ => break,
             }
         }
+        if self.declared_chain(e, &calls) {
+            return;
+        }
         // Facts from the compiler for any call of the chain replace the names' guesses.
         // A chain counts as known when at least one call has a fact and none is opaque.
         let mut any = false;
@@ -1309,6 +1429,9 @@ impl Finder<'_> {
         // `client.request(Method::GET, url).send()` reads, although `send` is an ordered verb.
         if let Some((kind, what, target, url)) = http_of_chain(&calls) {
             self.push(Domain::Service(receiver_path(e)), kind, target, what, false);
+            if let Some(last) = self.found.effects.last_mut() {
+                last.origin = Some("psync http".into());
+            }
             self.sourced(url);
             return;
         }
@@ -1347,6 +1470,18 @@ impl Finder<'_> {
         let domain = Domain::Service(receiver_path(e));
         for m in &calls {
             let name = m.method.to_string();
+            // The function's own `effects(..)` lists first, then psync's shipped specs for open
+            // standards, then the verb the name starts with.
+            if let Some((kind, ordered)) = self.config.user_verb(&name) {
+                self.push(domain, kind, target_of(m.args.first()), name, ordered);
+                return;
+            }
+            if let Some(spec) = crate::specs::shipped_for(&name, first_word(&name)) {
+                let args: Vec<Expr> = m.args.iter().cloned().collect();
+                let origin = spec.origin.shown();
+                self.push_spec(domain, spec, name, &args, origin);
+                return;
+            }
             if let Some((kind, ordered)) = self.config.verb(&name) {
                 self.push(domain, kind, target_of(m.args.first()), name, ordered);
                 return;

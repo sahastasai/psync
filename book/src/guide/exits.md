@@ -205,7 +205,7 @@ async fn put_with_timeout(store: &Store, key: &str) -> Result<Obj, Error> {
 
 ```text
 region 0:
-  n0: obj = get_object()? [await] {read `store` `key` (get_object)}
+  n0: obj = get_object()? [await] {read `store` `key` (get_object; spec: psync s3)}
   n1: other = get_other()? [await] {read `store` `key` (get_other)}
   level 0: n0 || n1
 barrier: line 3: `let done = tokio :: select ! { r = store . put_object (key) `: `select!` awaits calls psync cannot see inside the macro

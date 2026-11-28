@@ -36,7 +36,7 @@ pub use future::{BoxFuture, LocalBoxFuture, YieldNow, yield_now};
 pub use multi::{MultiExecutor, MultiHandle};
 pub use park::{DefaultPark, Park};
 pub use pool::{DefaultPool, Pool};
-pub use psync_macros::{fresh, graph, independent, par, seq, speculate};
+pub use psync_macros::{fresh, graph, independent, par, seq, spec, speculate};
 pub use task::{Task, TaskHandle};
 
 /// Limit how many prefetched loop items may be in flight at once across the whole process,

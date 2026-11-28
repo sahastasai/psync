@@ -97,6 +97,8 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                         op: format!("{name}, per the compiler"),
                         ordered,
                         source: None,
+                        origin: None,
+                        commutes: false,
                     },
                     arg,
                 ))
