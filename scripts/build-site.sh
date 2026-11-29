@@ -48,7 +48,7 @@ cat > book/book/api/index.html <<'HTML'
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#182c3c}
 a{color:#006d77}li{margin:.4rem 0}@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}a{color:#6cc}}</style>
 <h1>psync API reference (Rustdoc)</h1>
-<p>Generated from the source, internals included. Back to <a href="/">the book</a>.</p>
+<p>Generated from the source, internals included. Back to <a href="../index.html">the book</a>.</p>
 <ul>
 <li><a href="psync/index.html">psync</a>: the attributes, the executors, runtime support for generated code</li>
 <li><a href="psync_macros/index.html">psync-macros</a>: the attribute entry points</li>

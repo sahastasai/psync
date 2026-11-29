@@ -164,11 +164,11 @@ def hbars_pair(name, title, series, groups, xmax, note):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hbars("graph-suite", "Speedup over the sequential code, 16 real-world shapes", GRAPH_SUITE, 7,
-          "Geometric mean 2.7× (3.8× when verb-less helpers were assumed to read). The dashed line is 1×. Data: <a href=\"/case-studies/graph-suite.html\">Sixteen real-world shapes</a>.")
+          "Geometric mean 2.7× (3.8× when verb-less helpers were assumed to read). The dashed line is 1×.")
     hbars("under-load", "kube-rs and DataFusion under load", UNDER_LOAD, 6,
-          "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href=\"/case-studies/kube-datafusion.html\">kube-rs and DataFusion</a>.")
+          "Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server.")
     hbars("phase2-spec", "Phase II: speculated download, by latency", PHASE2_SPEC, 3,
-          "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href=\"/phase2/audit.html\">The audit</a>.")
+          "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise.")
     hbars_pair("vs-resync", "The same 16 functions: ReSynchronizer's rules vs psync",
                ["ReSynchronizer's rules", "psync"], VS_RESYNC, 7,
                "Geometric means: ReSynchronizer's rules 1.21×, psync 2.66× (without a scheduling hint: 1.31× vs 2.42×). "

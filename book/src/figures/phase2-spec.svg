@@ -13,4 +13,4 @@
 <text x="580.0" y="162" fill="currentColor" opacity="0.6" text-anchor="middle">3×</text>
 <line x1="360.0" y1="34" x2="360.0" y2="148" stroke="currentColor" stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>
 </svg>
-<figcaption>Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise. Data: <a href="/phase2/audit.html">The audit</a>.</figcaption></figure>
+<figcaption>Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise.</figcaption></figure>
