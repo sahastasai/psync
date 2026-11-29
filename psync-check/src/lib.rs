@@ -436,6 +436,10 @@ pub struct CrateFindings {
     /// Per rewritten function: `(concurrent levels, prefetched loops)`.
     #[serde(default)]
     pub functions: BTreeMap<String, (usize, usize)>,
+    /// Regions whose compiled schedule, recovered from MIR, is the plan the macro embedded
+    /// (P5). A region where it is not is a `cert-mismatch` finding.
+    #[serde(default)]
+    pub validated_regions: usize,
     pub findings: Vec<Finding>,
 }
 

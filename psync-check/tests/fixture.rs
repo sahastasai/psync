@@ -28,6 +28,13 @@ fn finds_effects_hidden_in_callees() {
         .iter()
         .find(|c| c.crate_name == "app")
         .expect("app was checked");
+    // P5: every region the macro changed runs, as compiled, the schedule it planned.
+    assert!(
+        !app.findings.iter().any(|f| f.kind == "cert-mismatch"),
+        "{:#?}",
+        app.findings
+    );
+    assert_eq!(app.validated_regions, 22, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -398,6 +405,13 @@ fn finds_effects_hidden_in_callees() {
         .iter()
         .find(|c| c.crate_name == "app")
         .expect("app was checked");
+    // With the facts, fewer regions change, and each that does still runs its plan.
+    assert!(
+        !app.findings.iter().any(|f| f.kind == "cert-mismatch"),
+        "{:#?}",
+        app.findings
+    );
+    assert_eq!(app.validated_regions, 10, "regions validated with facts");
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
