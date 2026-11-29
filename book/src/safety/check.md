@@ -1,9 +1,10 @@
 # Checking rewrites: `cargo psync check`
 
 `#[psync::graph]` sees only the tokens of the function it rewrites. When it meets
-`warm().await` or `session.get_token().await`, it can only go by the name. `warm` has no verb,
-so it is assumed to read. `get_token` starts with `get`, so it reads. If their bodies write files,
-the macro cannot know.
+`warm().await` or `session.get_token().await`, it can only go by the name or by what you
+declared. `warm` has no verb, so psync orders it, unless the function declares it a read
+(`calls = read`, `effects(read(warm))`). `get_token` starts with `get`, so it reads. If their
+bodies write files, the macro cannot know that the declaration or the name is wrong.
 
 `cargo psync check` reads those bodies. It runs the compiler with a custom driver, the way
 `cargo clippy` does, that sees the program after type checking. It computes what every function
@@ -12,7 +13,7 @@ does to the outside world and compares that with the concurrency the macro gener
 ```sh
 cargo psync check            # warnings, like clippy's
 cargo psync check --deny     # findings are errors (exit status 1), for CI
-cargo psync check --notes    # also output order and shared Cell/RefCell/Mutex state
+cargo psync check --notes    # also output order, shared Cell/RefCell/Mutex state, cancellation
 cargo psync summaries        # what each function was found to do
 cargo psync pdg guarded      # its calls and awaits, and the branches that decide them
 ```
@@ -25,16 +26,16 @@ hint (`#[psync::seq]`, `#[psync::speculate]`, `effects(..)`).
 `tests/fixtures/hidden` in `psync-check` is a workspace whose rewrites look safe from their tokens:
 
 ```rust,ignore
-async fn warm() -> std::io::Result<()> {          // no verb: assumed to read
+async fn warm() -> std::io::Result<()> {          // no verb: declared to read, below
     std::fs::write("cache.json", b"{}")
 }
 async fn load() -> std::io::Result<String> {
     std::fs::read_to_string("cache.json")
 }
 
-#[graph]
+#[graph(calls = read)]                             // "these helpers only read"
 pub async fn start() -> Result<String, Error> {
-    warm().await?;                                 // these two now run concurrently
+    warm().await?;                                 // so these two run concurrently
     let s = load().await?;
     Ok(s)
 }
@@ -92,7 +93,7 @@ other findings of the same run, the first three:
   `&RefCell<Vec<u32>>` it is given. Their updates now interleave (`shared-state`, a warning; with
   `--notes` also the older `interior-mutability` note for the captured `RefCell`).
 
-The other four come from cases explained elsewhere in the book:
+Others come from cases explained elsewhere in the book:
 
 | Function | Finding | Explained in |
 |---|---|---|
@@ -100,17 +101,21 @@ The other four come from cases explained elsewhere in the book:
 | `tour` | `conflict`: `visit` writes `walk.log` through mutual recursion with `walk` | [Effects and summaries](../foundations/effects.md) |
 | `release` | `conflict`: `fs::copy` writes its second path, `site.html` | [Adding an effect rule](../contributing/effect-rule.md) |
 | `boot` | `speculative-write`: a write starts before a call that may panic (`unwrap`) | [Adding a check](../contributing/check.md) |
+| `gated::read_then_log` | `conflict`: a helper writes a file next to two gated chains, and the gate does not compare it | [What it does not check](#what-it-does-not-check) |
 
 Four more plant hidden state, each touched by two statements that psync runs on two threads:
 `counted` (a static atomic), `journaled` (a static `Mutex`), `nested` (a `thread_local!`) and
 `appended` (a `Mutex` behind a reference). Each gets a `shared-state` warning that names the state
 (``write state `app::HITS` ``, ``write state behind parameter 0``).
 
-Functions with nothing to report get no finding: `sizes` and `walk_then_read` read files nobody
-writes, `hit_and_miss` touches two different statics, and `probed` bumps a counter marked
-`#[psync::observed]` (state measured on purpose, see
-[Observed state](./certificates.md#observed-state)). The test
-(`psync-check/tests/fixture.rs`) checks each finding and the total.
+Functions with nothing to report get no finding: `walk_then_read` reads a file nobody writes,
+`gated::read_then_write`'s two paths are compared at run time, `hit_and_miss` touches two
+different statics, and `probed` bumps a counter marked `#[psync::observed]` (state measured on
+purpose, see [Observed state](./certificates.md#observed-state)). `sizes` reads two files nobody
+writes, through two free functions declared `calls = read`, so its only finding is a note: they
+are unnamed services run at once, which relies on premise P11a ([The shared
+world](./shared-world.md)). The test (`psync-check/tests/fixture.rs`) checks each finding and the
+total.
 
 ## Walkthrough: check, fix, build
 
@@ -121,7 +126,7 @@ async fn refresh() -> io::Result<()> { std::fs::write("cache.json", b"{}") }
 async fn load() -> io::Result<String> { std::fs::read_to_string("cache.json") }
 async fn motd() -> io::Result<String> { std::fs::read_to_string("motd.txt") }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn start() -> io::Result<(String, String)> {
     refresh().await?;
     let cache = load().await?;
@@ -130,7 +135,9 @@ pub async fn start() -> io::Result<(String, String)> {
 }
 ```
 
-From tokens, `refresh`, `load` and `motd` say nothing, so the macro runs all three at once.
+From tokens, `refresh`, `load` and `motd` say nothing, and psync would keep them in order. But
+the function declares them all reads (`calls = read`), so the macro runs all three at once. The
+declaration is wrong for `refresh`, and nothing in the tokens shows it.
 
 **1. `cargo psync check`** compiles the crate with the driver and reports what the schedule got
 wrong:
@@ -247,6 +254,7 @@ program order:
 | `shared-state` | two chains of one level touch the same hidden state, one writing: a `static` or `thread_local!` of the workspace, reached through any callee, or a cell, lock or atomic behind references that hold the same variable of the annotated function (or a reference the driver cannot follow, which may be any state). `#[psync::observed]` statics and `observe(x)` bindings are skipped, and `independent` does not cover hidden state ([Hidden state](./certificates.md#hidden-state-statics-thread-locals-and-cells)) |
 | `interior-mutability` (note) | two chains capture the same variable whose type, behind references, `Rc`, `Arc` or `Box`, is a `Cell`, `RefCell`, `OnceCell`, `Mutex`, `RwLock` or atomic |
 | `output-order` (note) | two chains both print |
+| `cancellation` (note) | two or more chains of one level write (outside standard output) in an `async` function: if its future is dropped, each may stop halfway ([Cancellation](../guide/exits.md#cancellation-timeouts-and-select)) |
 
 Every finding the driver reports is one the macro could not see. When the macro *does* recognize
 a conflict, it does not put the two chains in one level at all.
@@ -290,8 +298,12 @@ warnings. The findings summary covers only crates recompiled in this run.
 - **Targets computed at run time.** `fs::write(&path)` writes "some file". Two such writes
   conflict, even when the paths differ at run time. The macro can run them concurrently with
   a gate that orders them when the paths overlap
-  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The driver
-  does not see the gate in MIR, so it may report the pair as a conflict.
+  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The gated
+  chain carries a `gated_by::<ON>()` marker, so the driver knows the pair is gated and does not
+  report the file calls the gate compares: calls into an `fs` module made by the chain itself.
+  A file written *through another function* in either chain (a helper, `note(dst)`) is not
+  compared by the gate, and is still a conflict. The fixture has both cases: `gated::read_then_write`
+  (no finding) and `gated::read_then_log` (a conflict through the helper).
 - **Loop items naming different objects.** The macro assumes that targets computed from the loop
   item differ between iterations. For files whose path it can evaluate ahead, the generated code
   checks this at run time instead ([Loop rewriting](../internals/loops.md#checking-per-item-files)).
@@ -315,7 +327,7 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    ```rust,ignore
    async fn banner_or_panic() -> String { std::fs::read_to_string("motd.txt").unwrap() }
 
-   #[graph]
+   #[graph(calls = read)]
    pub async fn start() -> io::Result<(String, String)> {
        let banner = banner_or_panic().await;
        refresh().await?;
@@ -369,3 +381,11 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    opaque calls. Look there, and declare the effect with `effects(write(refresh))`.
 
 </details>
+
+## Where to start reading
+
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking what a compiler produced.
+- Zhuohua Li, Jincheng Wang, Mingshen Sun and John C. S. Lui, *MirChecker: detecting bugs in Rust programs via static analysis*, CCS 2021: checking Rust's MIR.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: what a checker must do to be used.
+
+Forward from Bessey et al., papers on *false positives* in deployed checkers. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

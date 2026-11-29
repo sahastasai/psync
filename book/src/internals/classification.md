@@ -15,7 +15,7 @@ pub(crate) struct Node {
     pub effect: bool,             // an ordinary statement: keeps its order with other effects
     pub exits: bool,              // contains ?, return, break or continue that leave it
     pub effects: Vec<Effect>,     // what it does to files, services, processes, the environment
-    pub unclassified: Vec<String>,// awaited calls whose names say nothing (assumed to read)
+    pub unclassified: Vec<String>,// awaited calls nothing describes (ordered writes)
     pub speculate: bool,          // #[psync::speculate]: its writes may run ahead of exits
     pub panics: bool,             // compiler facts: it may panic on purpose (an exit for speculation)
     pub independent: bool,        // #[psync::independent]: its effects commute with the region's
@@ -89,6 +89,7 @@ Classify each statement of this function as a barrier, an effect or another node
 with `psync-expand FILE LINE` (the JSON report's nodes have `"effect"`):
 
 ```rust,ignore
+#[psync::graph(effects(read(one, lock, two, three, four)))]
 async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
     let a = api.one().await;
     let k = id * 10;
@@ -108,8 +109,8 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
 
 1. Which statements are barriers, and how many regions are there?
 2. Which nodes are effects? Why is there an edge `n2 -> n4 (effect order)`?
-3. The report also says ``barrier: line 7: `let g = m . lock () . await ;` ``. Is the lock a
-   barrier of `f`?
+3. The report also lists ``barrier: line 6: `let g = m . lock () . await ;` `` (line 6 of the
+   function as printed). Is the lock a barrier of `f`?
 
 <details>
 <summary>Answers</summary>
@@ -126,3 +127,10 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
    block.
 
 </details>
+
+## Where to start reading
+
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: which statements must stay ordered.
+- James Smith and Andrew Pleszkun, *Implementation of precise interrupts in pipelined processors*, ISCA 1985: why exits stay in program order.
+
+Forward from Ferrante et al., papers on *control dependence* in the presence of exceptions. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

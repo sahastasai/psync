@@ -1,4 +1,9 @@
 //! Runs `cargo psync check` on `tests/fixtures/hidden` and checks what it finds.
+
+// The fixture's rewrites all say `calls = read`: their helpers are declared to only read, as a
+// programmer might declare them (and as psync assumed of verb-less calls before 2026-11-28).
+// psync orders unclassified calls by default; the declaration is what lets them overlap, and
+// `cargo psync check` is what finds the declarations that the callees' bodies contradict.
 use psync_check::{CrateFindings, Severity};
 use std::path::Path;
 use std::process::Command;
@@ -6,7 +11,7 @@ use std::process::Command;
 #[test]
 fn finds_effects_hidden_in_callees() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/hidden");
-    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/fixture-hidden");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-hidden");
     // Re-check from scratch: cargo does not re-run the driver on unchanged crates.
     let _ = std::fs::remove_dir_all(target.join("psync"));
     let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
@@ -79,6 +84,90 @@ fn finds_effects_hidden_in_callees() {
         !find(&chained, "call ready").contains("uses"),
         "{chained:#?}"
     );
+    // Loop summaries: the `for` loop runs once per item of the slice and holds the read and the
+    // write; it is left when the items run out, at either `?`, and at the `break`. The `while`
+    // loop runs until its condition is false.
+    let backup = body("backup_each::{closure#0}");
+    let read = find(&backup, "call std::fs::read_to_string");
+    let write = find(&backup, "call std::fs::write");
+    let block = |l: &str| l.split_whitespace().next().unwrap().to_string();
+    let per_item = find(
+        &backup,
+        "runs once per item of `std::slice::Iter<'_, std::string::String>`",
+    );
+    assert!(
+        per_item.contains(&format!(": {}, {};", block(&read), block(&write))),
+        "{per_item}"
+    );
+    assert!(
+        per_item.contains("= None") && per_item.contains("= exits") && per_item.contains("= true"),
+        "{per_item}"
+    );
+    let until = find(&backup, "runs until a branch leaves it");
+    assert!(
+        until.contains("leaves at") && until.ends_with("= false"),
+        "{until}"
+    );
+    assert!(find(&backup, "call ready").contains("= true"));
+
+    // A `select!` in the code: the two `fetch` calls build its futures before the await; the two
+    // `keep` calls are its handlers, and run only after it.
+    let race = body("race::first_of::{closure#0}");
+    let select = find(&race, "select! b");
+    let blocks_of = |what: &str| -> Vec<String> {
+        race.iter()
+            .filter(|l| l.contains(what))
+            .map(|l| l.split_whitespace().next().unwrap().to_string())
+            .collect()
+    };
+    let (fetches, keeps) = (blocks_of("call race::fetch"), blocks_of("call race::keep"));
+    assert_eq!((fetches.len(), keeps.len()), (2, 2), "{race:#?}");
+    assert!(
+        select.contains(&format!("futures {}, {};", fetches[0], fetches[1]))
+            || select.contains(&format!("futures {}, {};", fetches[1], fetches[0])),
+        "{select}"
+    );
+    for k in &keeps {
+        assert!(
+            select.contains(k.as_str()) && select.contains("handlers"),
+            "{select}"
+        );
+    }
+    assert!(select.contains("the first to finish wins"), "{select}");
+
+    // Entry points: axum's routes (named downstream, by `.route`) and actix-web's resource
+    // (upstream, by `Resource::new`); the closure handler is named as its graph is.
+    let entries: Vec<String> = graph
+        .entries
+        .iter()
+        .map(psync_check::pdg::render_entry)
+        .collect();
+    for want in [
+        "axum get /users -> routes::list_users (",
+        "axum post /users -> routes::create_user (",
+        "axum get /health -> routes::app::{closure#0} (",
+        "actix_web to /items -> routes::list_items (",
+    ] {
+        assert!(
+            entries.iter().any(|e| e.starts_with(want)),
+            "{want}\n{entries:#?}"
+        );
+    }
+    // What one request to `/users` runs: the handler's graph, then `load`'s, which it calls.
+    let from = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "pdg", "--from", "routes::list_users"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync pdg --from");
+    let from = String::from_utf8_lossy(&from.stdout);
+    assert!(
+        from.contains("routes::list_users::{closure#0}")
+            && from.contains("routes::load::{closure#0}")
+            && !from.contains("create_user"),
+        "{from}"
+    );
+
     // The macro's joins: `keep_both`'s two awaits run as one join of two async blocks, and
     // `stash_both`'s two statements as jobs on threads.
     assert!(
@@ -181,9 +270,17 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    // `sizes` reads two files, `walk_then_read` reads another file after a write: nothing to
-    // report.
-    assert!(!app.findings.iter().any(|f| f.function == "sizes"));
+    // `sizes` reads through two free functions declared `calls = read`: no effect conflicts,
+    // but they are unnamed services run at once, so a P11a note and nothing else.
+    // `walk_then_read` reads another file after a write: nothing to report.
+    let sizes: Vec<_> = app.findings.iter().filter(|f| f.function == "sizes").collect();
+    assert!(
+        sizes.len() == 1
+            && sizes[0].kind == "shared-world"
+            && sizes[0].severity == Severity::Note
+            && sizes[0].message.contains("calls on unnamed services (1 pair(s)) run at once"),
+        "{sizes:#?}"
+    );
     assert!(!app.findings.iter().any(|f| f.function == "walk_then_read"));
     // `stash` writes the file it is given: the same file twice conflicts, two files do not.
     assert!(
@@ -194,6 +291,22 @@ fn finds_effects_hidden_in_callees() {
         app.findings
     );
     assert!(!app.findings.iter().any(|f| f.function == "stash_both"));
+    // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
+    // it is not compared, and still is.
+    assert!(
+        !app.findings
+            .iter()
+            .any(|f| f.function.ends_with("read_then_write")),
+        "{:#?}",
+        app.findings
+    );
+    assert!(
+        app.findings
+            .iter()
+            .any(|f| f.kind == "conflict" && f.function.ends_with("read_then_log")),
+        "{:#?}",
+        app.findings
+    );
     // An exit after the other chain's write, in program order, is no speculation.
     assert!(
         !app.findings.iter().any(|f| f.function == "stash_tail"),
@@ -332,13 +445,13 @@ fn copy_dir(dir: &Path, to: &Path) {
     }
 }
 
-#[test]
-fn fix_inserts_seq_hints_until_clean() {
+/// A copy of the fixture in `name`, pointed at psync and the pinned toolchain, and a way to run
+/// `cargo psync COMMAND` in it: `(succeeded, stderr)`.
+fn fixture_copy(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, String)) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = root.join("target/fixture-fix");
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&work);
     copy_dir(&root.join("tests/fixtures/hidden"), &work);
-    // The copy is elsewhere: point it at psync, and at the pinned toolchain.
     let manifest = work.join("app/Cargo.toml");
     let text = std::fs::read_to_string(&manifest).expect("manifest");
     let psync = root.parent().expect("repository").display().to_string();
@@ -348,22 +461,70 @@ fn fix_inserts_seq_hints_until_clean() {
         work.join("rust-toolchain.toml"),
     )
     .expect("toolchain");
-    let run = |command: &str| {
+    let dir = work.clone();
+    let run = move |args: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
-            .args(["psync", command])
-            .current_dir(&work)
-            .env("CARGO_TARGET_DIR", work.join("target"))
+            .arg("psync")
+            .args(args)
+            .current_dir(&dir)
+            .env("CARGO_TARGET_DIR", dir.join("target"))
             .output()
             .expect("run cargo psync");
-        String::from_utf8_lossy(&output.stderr).to_string()
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        (output.status.success(), stderr)
     };
+    (work, run)
+}
+
+/// Two reads of one service, overlapped: a note, and under `consistency = "strict"` an error.
+#[test]
+fn strict_consistency_fails_check_on_unchecked_overlap() {
+    let (work, run) = fixture_copy("fixture-strict");
+    let lib = work.join("app/src/lib.rs");
+    let mut source = std::fs::read_to_string(&lib).expect("source");
+    source += r#"
+pub struct Remote;
+impl Remote {
+    pub async fn get(&self, _key: &str) -> u64 {
+        0
+    }
+}
+
+#[psync::graph]
+pub async fn two_reads(kv: &Remote) -> u64 {
+    let a = kv.get("a").await;
+    let b = kv.get("b").await;
+    a + b
+}
+"#;
+    std::fs::write(&lib, source).expect("source");
+    // Present from the start: cargo rebuilds when a `psync.toml` the macro saw changes.
+    let toml = work.join("app/psync.toml");
+    std::fs::write(&toml, "# consistency = \"strict\"\n").expect("toml");
+    let (ok, notes) = run(&["check", "--notes"]);
+    assert!(ok, "{notes}");
+    assert!(notes.contains("note: calls on `kv` run at once"), "{notes}");
+    std::fs::write(&toml, "consistency = \"strict\"\n").expect("toml");
+    let (ok, strict) = run(&["check"]);
+    assert!(!ok, "{strict}");
+    assert!(
+        strict.contains("error: calls on `kv` run at once"),
+        "{strict}"
+    );
+    assert!(strict.contains("two_reads"), "{strict}");
+}
+
+#[test]
+fn fix_inserts_seq_hints_until_clean() {
+    let (work, run) = fixture_copy("fixture-fix");
+    let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 14 `#[psync::seq]` hint(s)"),
+        fixed.contains("inserted 15 `#[psync::seq]` hint(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");
-    assert_eq!(source.matches("#[psync::seq]").count(), 14);
+    assert_eq!(source.matches("#[psync::seq]").count(), 15);
     assert!(
         source.contains("#[psync::seq]\n    for d in dirs"),
         "{source}"

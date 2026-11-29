@@ -20,11 +20,12 @@ psync = { path = "../psync", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 ```
 
-> **Which version.** This book describes `main` on GitHub
-> (`psync = { git = "https://github.com/sahastasai/psync", branch = "main" }`). The older branch
-> `claude/initial_psync_graph` has an earlier `#[psync::graph]`, with the scheduling of the Guide
-> but without side effects, `#[psync::speculate]`, `strict`, `effects(..)`, the `MultiExecutor`
-> or `cargo psync`. Everything in [Safety](./safety/effects.md) needs `main`.
+> **Which version.** This book describes the development branch, which is not published yet.
+> The branch `claude/initial_psync_graph` on GitHub
+> (`psync = { git = "https://github.com/sahastasai/psync", branch = "claude/initial_psync_graph" }`)
+> has an earlier `#[psync::graph]`, with the scheduling of the Guide but without side effects,
+> `#[psync::speculate]`, `strict`, `effects(..)`, the `MultiExecutor` or `cargo psync`. Everything
+> in [Safety](./safety/effects.md) needs the development branch.
 
 On a desktop or server, use `default-features = false`. The default feature, `rp235x`, adds the
 RP2350 heap and hardware support, and you only want that for firmware.
@@ -67,6 +68,7 @@ psync::graph `dashboard`:
     n1: orders = fetch()? [await] {read service "orders" (fetch)}
     n2: weather = fetch()? [await] {read service "weather" (fetch)}
     level 0: n0 || n1 || n2
+    relies on P11a for unnamed services (3 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Each statement is a node (`n0`, `n1`, `n2`). No edges are listed, so nothing waits for anything
@@ -113,7 +115,7 @@ async fn work(polls: u32, value: u32) -> u32 {
     .await
 }
 
-#[psync::graph]
+#[psync::graph(effects(read(work)))]
 async fn sum() -> u32 {
     let a = work(10, 1).await;
     let b = work(10, 2).await;
@@ -194,3 +196,10 @@ cargo run --example graph_suite --no-default-features    # 16 real-world shapes,
    function runs exactly as written.
 
 </details>
+
+## Where to start reading
+
+- Barbara Liskov and Liuba Shrira, *Promises: linguistic support for efficient asynchronous procedure calls in distributed systems*, PLDI 1988: futures for remote calls, the ancestor of `async fn`.
+- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: why overlapping fetches is worth an abstraction.
+
+Backward from Haxl to Multilisp's `future`; forward, look for papers citing Haxl that mention *batching*. [The literature, mapped](literature.md#futures-and-async) places this line among the others.

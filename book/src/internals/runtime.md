@@ -44,6 +44,34 @@ It does not stop early on errors. Errors are values recorded in exit slots, and 
 replays them in order. Every item's future is therefore run to completion. This is the speculation
 described in [Loops](../guide/loops.md).
 
-All generated code names `core` or `#krate::__private`, never `std`, so it compiles in `no_std`
-crates that have `alloc` (the RP2350 build is one). Fission's first loop collects into the
-re-exported `Vec`.
+Generated async code names `core` or `#krate::__private`, so it compiles in `no_std` crates that
+have `alloc` (the RP2350 build is one). Fission's first loop collects into the re-exported `Vec`.
+Three pieces name `std`, and each is generated only for code that already needs it: the
+comparison of file paths at run time (`std::path`, for a function that uses `std::fs` or
+`tokio::fs`), the per-item file check of a loop (`std::collections::HashMap` and `std::path`), and
+the replay of a panic in synchronous `#[psync::par]` code (`std::panic::resume_unwind`, which
+needs threads).
+
+## Exercise
+
+A prefetched loop runs four items with `bound = 2`. Item 0 takes 3T, and items 1, 2 and 3 take
+T each. Item 1 fails. How long does the join take, in what order are the outputs, and do items 2
+and 3 still run? How long would it take if the join started items in batches of two?
+
+<details>
+<summary>Answer</summary>
+
+3T. Item 0 holds one slot the whole time, and items 1, 2 and 3 take turns in the other, each
+starting in the same poll in which the one before it finishes. The outputs come back in input
+order, `[Ok(0), Err("one"), Ok(2), Ok(3)]`, and items 2 and 3 do run: an error is a value, which
+the loop body replays in order afterwards. Batches of two would take 4T: (3T, T), then (T, T).
+Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
+
+</details>
+
+## Where to start reading
+
+- Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures.
+- Adam Dunkels, Oliver Schmidt, Thiemo Voigt and Muneeb Ali, *Protothreads: simplifying event-driven programming of memory-constrained embedded systems*, SenSys 2006: cooperative tasks without threads.
+
+Forward from Dunkels et al., papers on *stackless coroutines*. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

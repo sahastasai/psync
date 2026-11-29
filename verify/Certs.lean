@@ -8,17 +8,18 @@ open PsyncCert
 /-- tests/graph.rs: `graph_tree`, region 0 -/
 def c0 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 14], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 16], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 17]] },
-    { reads := [[0, 1], [0, 9], [0, 12], [0, 2], [3, 1], [3, 9], [3, 12], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 18], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 19]] },
-    { reads := [[0, 1], [0, 14], [0, 16], [0, 2], [3, 1], [3, 14], [3, 16], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 20], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 21]] },
-    { reads := [[0, 1], [0, 18], [0, 20], [0, 2], [3, 1], [3, 18], [3, 20], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 22], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 23]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 17], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 19], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 20]] },
+    { reads := [[0, 1], [0, 12], [0, 15], [0, 2], [3, 1], [3, 12], [3, 15], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 21], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 22]] },
+    { reads := [[0, 1], [0, 17], [0, 19], [0, 2], [3, 1], [3, 17], [3, 19], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 23], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 24]] },
+    { reads := [[0, 1], [0, 21], [0, 23], [0, 2], [3, 1], [3, 21], [3, 23], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 25], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 26]] }]
   levels := [[[0], [1], [2], [3]], [[4], [5]], [[6]]]
+  holes := [6]
 
 /-- The places of `c0` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c0_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c0_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c0})) = \mathsf{true}$$
 
@@ -33,14 +34,15 @@ theorem c0_strict : check c0 = false := by decide
 /-- tests/graph.rs: `chains`, region 0 -/
 def c1 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 24], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 25], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 1], [0, 24], [0, 2], [3, 1], [3, 24], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 26], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 1], [0, 25], [0, 2], [3, 1], [3, 25], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 27], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 17]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 27], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 28], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 1], [0, 27], [0, 2], [3, 1], [3, 27], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 29], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 1], [0, 28], [0, 2], [3, 1], [3, 28], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 30], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 20]] }]
   levels := [[[0, 2], [1, 3]]]
+  holes := [6]
 
 /-- The places of `c1` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c1_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c1_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c1})) = \mathsf{true}$$
 
@@ -55,13 +57,14 @@ theorem c1_strict : check c1 = false := by decide
 /-- tests/graph.rs: `first_error_wins`, region 0 -/
 def c2 : Cert where
   nodes := [
-    { reads := [[0, 28], [0, 29], [0, 30], [0, 1], [0, 31], [0, 2], [3, 28], [3, 29], [3, 30], [3, 1], [3, 31], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 10], [10, 11], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 28], [0, 29], [0, 30], [0, 1], [0, 31], [0, 2], [3, 28], [3, 29], [3, 30], [3, 1], [3, 31], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 32], [10, 13], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 28], [0, 29], [0, 30], [0, 1], [0, 31], [0, 2], [3, 28], [3, 29], [3, 30], [3, 1], [3, 31], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[10, 15], [4, 5, 6], [4, 5, 7], [4, 5, 8]] }]
+    { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 34], [0, 2], [3, 31], [3, 32], [3, 33], [3, 1], [3, 34], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 13], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 34], [0, 2], [3, 31], [3, 32], [3, 33], [3, 1], [3, 34], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 35], [13, 16], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 34], [0, 2], [3, 31], [3, 32], [3, 33], [3, 1], [3, 34], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[13, 18], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
   levels := [[[0], [1], [2]]]
+  holes := [6]
 
 /-- The places of `c2` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c2_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c2_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c2})) = \mathsf{true}$$
 
@@ -76,14 +79,15 @@ theorem c2_strict : check c2 = false := by decide
 /-- tests/graph.rs: `exit_after_later_level`, region 0 -/
 def c3 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 9], [0, 12], [0, 31], [0, 33], [0, 34], [3, 9], [3, 12], [3, 31], [3, 33], [3, 34], [4, 35], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11], [10, 13]], writes := [[10, 15], [0, 33, 36], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 28], [0, 29], [0, 30], [0, 1], [0, 31], [0, 2], [3, 28], [3, 29], [3, 30], [3, 1], [3, 31], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 14], [10, 17], [4, 5, 6], [4, 5, 7], [4, 5, 8]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 12], [0, 15], [0, 34], [0, 36], [0, 37], [3, 12], [3, 15], [3, 34], [3, 36], [3, 37], [4, 5, 6], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14], [13, 16]], writes := [[13, 18], [0, 36, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 34], [0, 2], [3, 31], [3, 32], [3, 33], [3, 1], [3, 34], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 17], [13, 20], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
   levels := [[[0], [1], [3]], [[2]]]
+  holes := [6]
 
 /-- The places of `c3` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c3_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c3_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c3})) = \mathsf{true}$$
 
@@ -98,12 +102,13 @@ theorem c3_strict : check c3 = false := by decide
 /-- tests/graph.rs: `options`, region 0 -/
 def c4 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 9], [0, 2], [3, 1], [3, 9], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [10, 11], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 1], [0, 12], [0, 2], [3, 1], [3, 12], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [10, 13], [4, 5, 6], [4, 5, 7], [4, 5, 8]] }]
+    { reads := [[0, 1], [0, 12], [0, 2], [3, 1], [3, 12], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 1], [0, 15], [0, 2], [3, 1], [3, 15], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [13, 16], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- The places of `c4` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c4_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c4_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c4})) = \mathsf{true}$$
 
@@ -118,14 +123,15 @@ theorem c4_strict : check c4 = false := by decide
 /-- tests/graph.rs: `shadowing_and_mut`, region 0 -/
 def c5 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 10], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 1], [0, 2], [0, 37], [3, 1], [3, 2], [3, 37], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 38], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 1], [0, 2], [0, 10], [3, 1], [3, 2], [3, 10], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 10], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 38], [0, 10], [3, 38], [3, 10]], writes := [[3, 38], [18]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 13], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 1], [0, 2], [0, 40], [3, 1], [3, 2], [3, 40], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 41], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 1], [0, 2], [0, 13], [3, 1], [3, 2], [3, 13], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 13], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 41], [0, 13], [3, 41], [3, 13]], writes := [[3, 41], [21]] }]
   levels := [[[0], [1]], [[2]], [[3]]]
+  holes := [6]
 
 /-- The places of `c5` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c5_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c5_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c5})) = \mathsf{true}$$
 
@@ -140,13 +146,14 @@ theorem c5_strict : check c5 = false := by decide
 /-- tests/graph.rs: `early_return`, region 0 -/
 def c6 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 30], [0, 39], [3, 30], [3, 39]], writes := [[10, 13], [18]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 33], [0, 42], [3, 33], [3, 42]], writes := [[13, 16], [21]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] }]
   levels := [[[0], [1], [2]]]
+  holes := [6]
 
 /-- The places of `c6` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c6_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c6_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c6})) = \mathsf{true}$$
 
@@ -161,15 +168,16 @@ theorem c6_strict : check c6 = false := by decide
 /-- tests/graph.rs: `awaited_arguments`, region 0 -/
 def c7 : Cert where
   nodes := [
-    { reads := [[0, 40], [3, 40]], writes := [[0, 41]] },
-    { reads := [[0, 1], [0, 2], [0, 42], [3, 1], [3, 2], [3, 42], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 43], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 43], [0, 41], [3, 43], [3, 41]], writes := [[3, 41], [18]] },
-    { reads := [[0, 1], [0, 2], [0, 42], [3, 1], [3, 2], [3, 42], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 44], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 17]] },
-    { reads := [[0, 44], [0, 41], [3, 44], [3, 41]], writes := [[3, 41], [18]] }]
+    { reads := [[0, 43], [3, 43]], writes := [[0, 44]] },
+    { reads := [[0, 1], [0, 2], [0, 45], [3, 1], [3, 2], [3, 45], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 46], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 46], [0, 44], [3, 46], [3, 44]], writes := [[3, 44], [21]] },
+    { reads := [[0, 1], [0, 2], [0, 45], [3, 1], [3, 2], [3, 45], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 47], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 20]] },
+    { reads := [[0, 47], [0, 44], [3, 47], [3, 44]], writes := [[3, 44], [21]] }]
   levels := [[[0], [1], [3]], [[2]], [[4]]]
+  holes := [6]
 
 /-- The places of `c7` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c7_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c7_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c7})) = \mathsf{true}$$
 
@@ -184,16 +192,17 @@ theorem c7_strict : check c7 = false := by decide
 /-- tests/graph.rs: `effects_keep_order`, region 0 -/
 def c8 : Cert where
   nodes := [
-    { reads := [[0, 40], [3, 40]], writes := [[0, 33]] },
-    { reads := [[0, 33], [3, 33]], writes := [[3, 33], [18]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 9], [0, 33], [3, 9], [3, 33]], writes := [[3, 33], [18]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 19]] },
-    { reads := [[0, 12], [0, 33], [3, 12], [3, 33]], writes := [[3, 33], [18]] }]
+    { reads := [[0, 43], [3, 43]], writes := [[0, 36]] },
+    { reads := [[0, 36], [3, 36]], writes := [[3, 36], [21]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 12], [0, 36], [3, 12], [3, 36]], writes := [[3, 36], [21]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 22]] },
+    { reads := [[0, 15], [0, 36], [3, 15], [3, 36]], writes := [[3, 36], [21]] }]
   levels := [[[0, 1], [2], [4]], [[3]], [[5]]]
+  holes := [6]
 
 /-- The places of `c8` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c8_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c8_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c8})) = \mathsf{true}$$
 
@@ -208,12 +217,13 @@ theorem c8_strict : check c8 = false := by decide
 /-- tests/graph.rs: `fresh_pool`, region 0 -/
 def c9 : Cert where
   nodes := [
-    { reads := [[0, 45], [0, 46], [3, 46], [47, 48], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [10, 11], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 45], [0, 46], [3, 46], [47, 48], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [10, 13], [4, 5, 6], [4, 5, 7], [4, 5, 8]] }]
+    { reads := [[0, 48], [0, 49], [3, 49], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 48], [0, 49], [3, 49], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [13, 16], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- The places of `c9` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c9_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c9_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c9})) = \mathsf{true}$$
 
@@ -228,16 +238,17 @@ theorem c9_strict : check c9 = false := by decide
 /-- tests/graph.rs: `run`, region 0 -/
 def c10 : Cert where
   nodes := [
-    { reads := [[0, 49], [3, 49, 50]], writes := [[3, 49, 50], [18]] },
-    { reads := [[0, 29], [0, 1], [0, 51], [0, 2], [0, 49], [0, 37], [3, 29], [3, 1], [3, 51], [3, 2], [3, 49, 52], [3, 37], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 53], [10, 13], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 53], [0, 54], [0, 49], [3, 53], [3, 54], [3, 49, 50]], writes := [[3, 49, 50], [18]] },
-    { reads := [[0, 49], [3, 49, 52]], writes := [[0, 55]] },
-    { reads := [[0, 28], [0, 29], [0, 56], [0, 30], [0, 57], [0, 1], [0, 58], [0, 59], [0, 60], [0, 61], [0, 55], [0, 62], [0, 2], [0, 63], [0, 49], [0, 38], [3, 28], [3, 29], [3, 56], [3, 30], [3, 57], [3, 1], [3, 58], [3, 59], [3, 60], [3, 61], [3, 55], [3, 62], [3, 2], [3, 63], [3, 49, 64], [3, 38], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 65], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 19]] },
-    { reads := [[0, 57], [0, 58], [0, 65], [0, 66], [0, 61], [0, 55], [0, 63], [0, 67], [0, 49], [3, 57], [3, 58], [3, 65], [3, 66], [3, 61], [3, 55], [3, 63], [3, 67], [3, 49, 50]], writes := [[3, 49, 50], [10, 21], [18]] }]
+    { reads := [[0, 50], [3, 50, 51]], writes := [[3, 50, 51], [21]] },
+    { reads := [[0, 32], [0, 1], [0, 52], [0, 2], [0, 50], [0, 40], [3, 32], [3, 1], [3, 52], [3, 2], [3, 50, 53], [3, 40], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 54], [13, 16], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 54], [0, 55], [0, 50], [3, 54], [3, 55], [3, 50, 51]], writes := [[3, 50, 51], [21]] },
+    { reads := [[0, 50], [3, 50, 53]], writes := [[0, 56]] },
+    { reads := [[0, 31], [0, 32], [0, 57], [0, 33], [0, 58], [0, 1], [0, 59], [0, 60], [0, 61], [0, 62], [0, 56], [0, 63], [0, 2], [0, 64], [0, 50], [0, 41], [3, 31], [3, 32], [3, 57], [3, 33], [3, 58], [3, 1], [3, 59], [3, 60], [3, 61], [3, 62], [3, 56], [3, 63], [3, 2], [3, 64], [3, 50, 65], [3, 41], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 66], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 22]] },
+    { reads := [[0, 58], [0, 59], [0, 66], [0, 67], [0, 62], [0, 56], [0, 64], [0, 68], [0, 50], [3, 58], [3, 59], [3, 66], [3, 67], [3, 62], [3, 56], [3, 64], [3, 68], [3, 50, 51]], writes := [[3, 50, 51], [13, 24], [21]] }]
   levels := [[[0], [1], [3, 4]], [[2]], [[5]]]
+  holes := [6]
 
 /-- The places of `c10` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c10_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c10_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c10})) = \mathsf{true}$$
 
@@ -252,13 +263,13 @@ theorem c10_strict : check c10 = false := by decide
 /-- tests/graph.rs: `reads_then_one_write`, region 0 -/
 def c11 : Cert where
   nodes := [
-    { reads := [[0, 68], [3, 68], [47, 48, 68, 69, 9, 70], [4, 35], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [10, 11], [0, 68, 36], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 68], [3, 68], [47, 48, 68, 69, 12, 12, 70], [4, 35], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 12], [10, 13], [0, 68, 36], [4, 5, 6], [4, 5, 7], [4, 5, 8]] },
-    { reads := [[0, 68], [3, 68], [10, 11], [10, 13], [4, 35], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 14], [47, 48, 68, 69, 14, 14, 14, 70], [10, 15], [0, 68, 36], [4, 5, 6], [4, 5, 7], [4, 5, 8]] }]
+    { reads := [[0, 69], [3, 69], [4, 5, 69, 70, 12, 71], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 69], [3, 69], [4, 5, 69, 70, 15, 15, 71], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 15], [13, 16], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 69], [3, 69], [13, 14], [13, 16], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 17], [4, 5, 69, 70, 17, 17, 17, 71], [13, 18], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
   levels := [[[0], [1]], [[2]]]
 
 /-- The places of `c11` that hold state measured on purpose: n/store/$state, h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c11_observed : List Place := [[0, 68, 36], [4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c11_observed : List Place := [[0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c11})) = \mathsf{true}$$
 
@@ -273,18 +284,19 @@ theorem c11_strict : check c11 = false := by decide
 /-- tests/graph.rs: `await_inside_a_binding`, region 0 -/
 def c12 : Cert where
   nodes := [
-    { reads := [[0, 40], [3, 40]], writes := [[0, 71]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 9], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 72], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 72], [0, 9], [0, 73], [3, 72], [3, 9], [3, 73]], writes := [[0, 74], [18]] },
-    { reads := [[0, 1], [0, 2], [0, 71], [3, 1], [3, 2], [3, 71], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 75], [3, 71], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 19]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 76], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 21]] },
-    { reads := [[0, 75], [0, 76], [3, 75], [3, 76]], writes := [[0, 77]] },
-    { reads := [[0, 71], [3, 71]], writes := [[3, 71], [18]] }]
+    { reads := [[0, 43], [3, 43]], writes := [[0, 72]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 73], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 73], [0, 12], [0, 74], [3, 73], [3, 12], [3, 74]], writes := [[0, 75], [21]] },
+    { reads := [[0, 1], [0, 2], [0, 72], [3, 1], [3, 2], [3, 72], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 76], [3, 72], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 22]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 77], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 24]] },
+    { reads := [[0, 76], [0, 77], [3, 76], [3, 77]], writes := [[0, 78]] },
+    { reads := [[0, 72], [3, 72]], writes := [[3, 72], [21]] }]
   levels := [[[0, 4], [1], [2], [5]], [[3], [6]], [[7]]]
+  holes := [6]
 
 /-- The places of `c12` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c12_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c12_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c12})) = \mathsf{true}$$
 
@@ -299,14 +311,15 @@ theorem c12_strict : check c12 = false := by decide
 /-- tests/graph.rs: `crossing`, region 0 -/
 def c13 : Cert where
   nodes := [
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 24], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 11]] },
-    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 25], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 13]] },
-    { reads := [[0, 1], [0, 24], [0, 2], [3, 1], [3, 24], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 26], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 15]] },
-    { reads := [[0, 1], [0, 24], [0, 25], [0, 2], [3, 1], [3, 24], [3, 25], [3, 2], [4, 5, 6], [4, 5, 7], [4, 5, 8]], writes := [[0, 27], [4, 5, 6], [4, 5, 7], [4, 5, 8], [10, 17]] }]
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 27], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
+    { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 28], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 16]] },
+    { reads := [[0, 1], [0, 27], [0, 2], [3, 1], [3, 27], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 29], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 18]] },
+    { reads := [[0, 1], [0, 27], [0, 28], [0, 2], [3, 1], [3, 27], [3, 28], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 30], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 20]] }]
   levels := [[[0], [1]], [[2], [3]]]
+  holes := [6]
 
 /-- The places of `c13` that hold state measured on purpose: h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
-def c13_observed : List Place := [[4, 5, 6], [4, 5, 7], [4, 5, 8]]
+def c13_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c13})) = \mathsf{true}$$
 
@@ -318,20 +331,20 @@ theorem c13_ok : check (c13.hiding c13_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c13_strict : check c13 = false := by decide
 
-/-- tests/sync.rs: `three_downloads`, region 0 -/
+/-- tests/graph.rs: `get_then_set`, region 0 -/
 def c14 : Cert where
   nodes := [
-    { reads := [[0, 33], [0, 78], [3, 33], [3, 78], [4, 35]], writes := [[0, 9], [0, 33, 36], [10, 11]] },
-    { reads := [[0, 33], [0, 78], [3, 33], [3, 78], [4, 35]], writes := [[0, 12], [0, 33, 36], [10, 13]] },
-    { reads := [[0, 9], [0, 33], [0, 78], [3, 9], [3, 33], [3, 78], [4, 35]], writes := [[0, 14], [0, 33, 36], [10, 15]] }]
-  levels := [[[0, 2], [1]]]
+    { reads := [[0, 12], [0, 79], [0, 69], [3, 12], [3, 79], [3, 69], [4, 5, 6, 70, 80, 12, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 71], [7, 38], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 88], [13, 14], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
+    { reads := [[0, 15], [0, 79], [0, 69], [3, 15], [3, 79], [3, 69], [7, 38], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[4, 5, 6, 70, 80, 15, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 71], [13, 16], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
 
-/-- The places of `c14` that hold state measured on purpose: n/log/$state. -/
-def c14_observed : List Place := [[0, 33, 36]]
+/-- The places of `c14` that hold state measured on purpose: n/store/$state, h/graph/ACTIVE, h/graph/PEAK, h/graph/TICKS. -/
+def c14_observed : List Place := [[0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c14})) = \mathsf{true}$$
 
-The schedule psync generated for `three_downloads` (tests/sync.rs, region 0): 3 statements in 1 level(s). Every concurrent execution of it equals running the 3 statements in program order, on everything but the observed state. -/
+The schedule psync generated for `get_then_set` (tests/graph.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
 theorem c14_ok : check (c14.hiding c14_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c14}) = \mathsf{false}$$
@@ -339,19 +352,20 @@ theorem c14_ok : check (c14.hiding c14_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c14_strict : check c14 = false := by decide
 
-/-- tests/sync.rs: `first_error_wins`, region 0 -/
+/-- tests/sync.rs: `three_downloads`, region 0 -/
 def c15 : Cert where
   nodes := [
-    { reads := [[0, 28], [0, 33], [0, 78], [3, 28], [3, 33], [3, 78], [4, 35]], writes := [[0, 9], [10, 11], [0, 33, 36]] },
-    { reads := [[0, 28], [0, 33], [0, 78], [3, 28], [3, 33], [3, 78], [4, 35]], writes := [[0, 12], [10, 13], [0, 33, 36]] }]
-  levels := [[[0], [1]]]
+    { reads := [[0, 36], [0, 89], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [0, 36, 39], [13, 14]] },
+    { reads := [[0, 36], [0, 89], [3, 36], [3, 89], [7, 38]], writes := [[0, 15], [0, 36, 39], [13, 16]] },
+    { reads := [[0, 12], [0, 36], [0, 89], [3, 12], [3, 36], [3, 89], [7, 38]], writes := [[0, 17], [0, 36, 39], [13, 18]] }]
+  levels := [[[0, 2], [1]]]
 
 /-- The places of `c15` that hold state measured on purpose: n/log/$state. -/
-def c15_observed : List Place := [[0, 33, 36]]
+def c15_observed : List Place := [[0, 36, 39]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c15})) = \mathsf{true}$$
 
-The schedule psync generated for `first_error_wins` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+The schedule psync generated for `three_downloads` (tests/sync.rs, region 0): 3 statements in 1 level(s). Every concurrent execution of it equals running the 3 statements in program order, on everything but the observed state. -/
 theorem c15_ok : check (c15.hiding c15_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c15}) = \mathsf{false}$$
@@ -359,19 +373,19 @@ theorem c15_ok : check (c15.hiding c15_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c15_strict : check c15 = false := by decide
 
-/-- tests/sync.rs: `panic_after_error`, region 0 -/
+/-- tests/sync.rs: `first_error_wins`, region 0 -/
 def c16 : Cert where
   nodes := [
-    { reads := [[0, 28], [0, 30], [0, 31], [0, 33], [0, 78], [3, 28], [3, 30], [3, 31], [3, 33], [3, 78], [4, 35]], writes := [[0, 9], [10, 11], [0, 33, 36]] },
-    { reads := [[0, 33], [0, 78], [0, 79], [3, 33], [3, 78], [3, 79], [4, 35]], writes := [[0, 12], [0, 33, 36], [10, 13]] }]
+    { reads := [[0, 31], [0, 36], [0, 89], [3, 31], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [13, 14], [0, 36, 39]] },
+    { reads := [[0, 31], [0, 36], [0, 89], [3, 31], [3, 36], [3, 89], [7, 38]], writes := [[0, 15], [13, 16], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
 /-- The places of `c16` that hold state measured on purpose: n/log/$state. -/
-def c16_observed : List Place := [[0, 33, 36]]
+def c16_observed : List Place := [[0, 36, 39]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c16})) = \mathsf{true}$$
 
-The schedule psync generated for `panic_after_error` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+The schedule psync generated for `first_error_wins` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
 theorem c16_ok : check (c16.hiding c16_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c16}) = \mathsf{false}$$
@@ -379,392 +393,373 @@ theorem c16_ok : check (c16.hiding c16_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c16_strict : check c16 = false := by decide
 
-/-- tests/sync.rs: `returns_future`, region 0 -/
+/-- tests/sync.rs: `panic_after_error`, region 0 -/
 def c17 : Cert where
   nodes := [
-    { reads := [[0, 10], [3, 10]], writes := [[0, 9]] },
-    { reads := [[0, 10], [3, 10]], writes := [[0, 12]] }]
+    { reads := [[0, 31], [0, 33], [0, 34], [0, 36], [0, 89], [3, 31], [3, 33], [3, 34], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [13, 14], [0, 36, 39]] },
+    { reads := [[0, 36], [0, 89], [0, 90], [3, 36], [3, 89], [3, 90], [7, 38]], writes := [[0, 15], [13, 16], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c17}) = \mathsf{true}$$
+/-- The places of `c17` that hold state measured on purpose: n/log/$state. -/
+def c17_observed : List Place := [[0, 36, 39]]
 
-The schedule psync generated for `returns_future` (tests/sync.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c17_ok : check c17 = true := by decide
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c17})) = \mathsf{true}$$
 
-/-- tests/sync.rs: `speculative_writes`, region 0 -/
-def c18 : Cert where
-  nodes := [
-    { reads := [[0, 28], [0, 30], [0, 51], [0, 80], [0, 81], [0, 31], [0, 82], [0, 33], [0, 40], [0, 78], [0, 79], [0, 83], [3, 28], [3, 30], [3, 51], [3, 80], [3, 81], [3, 31], [3, 82], [3, 33], [3, 40], [3, 78], [3, 79], [3, 83], [47, 84, 69, 85, 86, 87, 0, 18, 86], [47, 48], [4, 35]], writes := [[47, 84, 69, 85, 86, 87, 0, 18, 86], [47, 84, 69, 85, 86, 87, 0, 18, 86], [10, 11], [0, 33, 36]] },
-    { reads := [[0, 30], [0, 51], [0, 80], [0, 81], [0, 82], [0, 33], [0, 40], [0, 78], [0, 79], [0, 83], [3, 30], [3, 51], [3, 80], [3, 81], [3, 82], [3, 33], [3, 40], [3, 78], [3, 79], [3, 83], [47, 84, 69, 85, 86, 69, 47, 87, 86], [47, 48], [4, 35]], writes := [[47, 84, 69, 85, 86, 69, 47, 87, 86], [47, 84, 69, 85, 86, 69, 47, 87, 86], [10, 13], [0, 33, 36]] }]
-  levels := [[[0], [1]]]
-  holes := [85]
+The schedule psync generated for `panic_after_error` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+theorem c17_ok : check (c17.hiding c17_observed) = true := by decide
 
-/-- The places of `c18` that hold state measured on purpose: n/log/$state. -/
-def c18_observed : List Place := [[0, 33, 36]]
-
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c18})) = \mathsf{true}$$
-
-The schedule psync generated for `speculative_writes` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
-theorem c18_ok : check (c18.hiding c18_observed) = true := by decide
-
-/-- $$\operatorname{check}(\mathtt{c18}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c17}) = \mathsf{false}$$
 
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c18_strict : check c18 = false := by decide
+theorem c17_strict : check c17 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0 -/
+/-- tests/sync.rs: `returns_future`, region 0 -/
+def c18 : Cert where
+  nodes := [
+    { reads := [[0, 13], [3, 13]], writes := [[0, 12]] },
+    { reads := [[0, 13], [3, 13]], writes := [[0, 15]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c18}) = \mathsf{true}$$
+
+The schedule psync generated for `returns_future` (tests/sync.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c18_ok : check c18 = true := by decide
+
+/-- tests/sync.rs: `speculative_writes`, region 0 -/
 def c19 : Cert where
   nodes := [
-    { reads := [[0, 88], [3, 88]], writes := [[10, 11], [47, 84, 69, 14, 9, 14, 4, 18, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 92], [3, 92], [47, 48], [47, 84, 69, 14, 9, 14, 4, 18, 89, 90, 91, 87, 0, 86]], writes := [[0, 91], [10, 13]] }]
+    { reads := [[0, 31], [0, 33], [0, 52], [0, 91], [0, 92], [0, 34], [0, 93], [0, 36], [0, 43], [0, 89], [0, 90], [0, 94], [3, 31], [3, 33], [3, 52], [3, 91], [3, 92], [3, 34], [3, 93], [3, 36], [3, 43], [3, 89], [3, 90], [3, 94], [4, 95, 70, 80, 96, 70, 19, 81, 97, 97, 81, 3, 12, 70, 7, 81, 97, 97, 81, 98, 12, 70, 7, 81, 97, 97, 81, 0, 21, 4, 81, 82, 99, 81, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 5, 6], [7, 38]], writes := [[4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 14], [0, 36, 39]] },
+    { reads := [[0, 33], [0, 52], [0, 91], [0, 92], [0, 93], [0, 36], [0, 43], [0, 89], [0, 90], [0, 94], [3, 33], [3, 52], [3, 91], [3, 92], [3, 93], [3, 36], [3, 43], [3, 89], [3, 90], [3, 94], [4, 95, 70, 80, 96, 70, 19, 81, 97, 97, 81, 3, 12, 70, 7, 81, 97, 97, 81, 98, 12, 70, 7, 81, 97, 97, 81, 0, 21, 4, 81, 82, 99, 81, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 70, 4, 83, 101, 87, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 5, 6], [7, 38]], writes := [[4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 70, 4, 83, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 70, 4, 83, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16], [0, 36, 39]] }]
   levels := [[[0], [1]]]
+  holes := [6]
+
+/-- The places of `c19` that hold state measured on purpose: n/log/$state. -/
+def c19_observed : List Place := [[0, 36, 39]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c19})) = \mathsf{true}$$
+
+The schedule psync generated for `speculative_writes` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+theorem c19_ok : check (c19.hiding c19_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c19}) = \mathsf{false}$$
 
-The schedule psync generated for `start` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs/t/c/a/c/h/e/./j/s/o/n//; reads n/warm, p/warm) and n1 (writes n/s, x/1; reads n/load, p/load, w/svc, w/fs/t/c/a/c/h/e/./j/s/o/n//). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c19_rejected : check c19 = false := by decide
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c19_strict : check c19 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
+/-- tests/sync.rs: `read_then_write`, region 0 -/
 def c20 : Cert where
   nodes := [
-    { reads := [[0, 91], [3, 91], [47, 48, 91]], writes := [[10, 11]] },
-    { reads := [[0, 91], [3, 91], [47, 48, 91], [10, 11]], writes := [[0, 69], [47, 84, 69, 69, 87, 93, 18, 0, 86]] }]
+    { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14], [7, 107, 95, 108], [7, 107, 95, 10]] },
+    { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16], [7, 107, 95, 108], [7, 107, 95, 10]] }]
   levels := [[[0], [1]]]
+
+/-- The places of `c20` that hold state measured on purpose: h/sync/fs/IN_FLIGHT, h/sync/fs/PEAK. -/
+def c20_observed : List Place := [[7, 107, 95, 108], [7, 107, 95, 10]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c20})) = \mathsf{true}$$
+
+The schedule psync generated for `read_then_write` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+theorem c20_ok : check (c20.hiding c20_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c20}) = \mathsf{false}$$
 
-The schedule psync generated for `login` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0; reads n/s, p/s, w/svc/s) and n1 (writes n/t, w/fs/t/t/o/k/e/n//; reads n/s, p/s, w/svc/s, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c20_rejected : check c20 = false := by decide
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c20_strict : check c20 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
+/-- tests/sync.rs: `read_then_write_text`, region 0 -/
 def c21 : Cert where
   nodes := [
-    { reads := [[0, 94], [3, 94], [47, 48], [47, 84, 69, 9, 89, 69, 10, 69, 86]], writes := [[0, 9], [10, 11]] },
-    { reads := [[0, 94], [3, 94], [47, 48], [47, 84, 69, 12, 89, 69, 10, 69, 86]], writes := [[0, 12], [10, 13]] }]
+    { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14], [7, 107, 95, 108], [7, 107, 95, 10]] },
+    { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16], [7, 107, 95, 108], [7, 107, 95, 10]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c21}) = \mathsf{true}$$
+/-- The places of `c21` that hold state measured on purpose: h/sync/fs/IN_FLIGHT, h/sync/fs/PEAK. -/
+def c21_observed : List Place := [[7, 107, 95, 108], [7, 107, 95, 10]]
 
-The schedule psync generated for `sizes` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c21_ok : check c21 = true := by decide
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c21})) = \mathsf{true}$$
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
+The schedule psync generated for `read_then_write_text` (tests/sync.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
+theorem c21_ok : check (c21.hiding c21_observed) = true := by decide
+
+/-- $$\operatorname{check}(\mathtt{c21}) = \mathsf{false}$$
+
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c21_strict : check c21 = false := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0 -/
 def c22 : Cert where
   nodes := [
-    { reads := [[0, 95], [0, 33], [3, 95], [3, 33], [4, 35]], writes := [[0, 9], [0, 33, 36]] },
-    { reads := [[0, 95], [0, 33], [3, 95], [3, 33], [4, 35]], writes := [[0, 12], [0, 33, 36]] }]
+    { reads := [[0, 110], [3, 110]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 111], [3, 111], [4, 5, 6], [4, 95]], writes := [[0, 96], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- $$\operatorname{check}(\mathtt{c22}) = \mathsf{false}$$
 
-The schedule psync generated for `shared` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `start` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/warm, p/warm) and n1 (writes n/s, x/1; reads n/load, p/load, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c22_rejected : check c22 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
 def c23 : Cert where
   nodes := [
-    { reads := [[0, 68], [3, 68]], writes := [[10, 11], [47, 84, 69, 91, 69, 87, 63, 18, 89, 16, 12, 86]] },
-    { reads := [[0, 96], [3, 96], [47, 48], [47, 84, 69, 91, 69, 87, 63, 18, 89, 16, 12, 86]], writes := [[0, 0], [10, 13]] }]
+    { reads := [[0, 96], [3, 96], [4, 5, 96]], writes := [[13, 14]] },
+    { reads := [[0, 96], [3, 96], [4, 5, 96], [13, 14]], writes := [[0, 70], [4, 95]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c23}) = \mathsf{false}$$
 
-The schedule psync generated for `snapshot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs/t/s/t/o/r/e/./d/b//; reads n/store, p/store) and n1 (writes n/n, x/1; reads n/inspect_db, p/inspect_db, w/svc, w/fs/t/s/t/o/r/e/./d/b//). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `login` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0; reads n/s, p/s, w/svc/s) and n1 (writes n/t, w/fs; reads n/s, p/s, w/svc/s, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c23_rejected : check c23 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
 def c24 : Cert where
   nodes := [
-    { reads := [[0, 97], [3, 97]], writes := [[10, 11], [47, 84, 69, 47, 9, 98, 93, 89, 98, 87, 54, 86]] },
-    { reads := [[0, 99], [3, 99], [47, 48], [47, 84, 69, 0, 87, 69, 18, 91, 89, 69, 10, 69, 86]], writes := [[0, 9], [10, 13]] }]
+    { reads := [[0, 112], [3, 112], [4, 5, 6, 70, 12, 113, 70, 13, 70, 71], [4, 95]], writes := [[0, 12], [13, 14]] },
+    { reads := [[0, 112], [3, 112], [4, 5, 6, 70, 15, 113, 70, 13, 70, 71], [4, 95]], writes := [[0, 15], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- $$\operatorname{check}(\mathtt{c24}) = \mathsf{true}$$
 
-The schedule psync generated for `walk_then_read` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+The schedule psync generated for `sizes` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c24_ok : check c24 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
 def c25 : Cert where
   nodes := [
-    { reads := [[0, 100], [3, 100]], writes := [[10, 11], [47, 84, 69, 47, 9, 98, 93, 89, 98, 87, 54, 86]] },
-    { reads := [[0, 101], [3, 101], [47, 48], [47, 84, 69, 47, 9, 98, 93, 89, 98, 87, 54, 86]], writes := [[0, 0], [10, 13]] }]
+    { reads := [[0, 114], [0, 36], [3, 114], [3, 36], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
+    { reads := [[0, 114], [0, 36], [3, 114], [3, 36], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c25}) = \mathsf{false}$$
 
-The schedule psync generated for `tour` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs/t/w/a/l/k/./l/o/g//; reads n/visit, p/visit) and n1 (writes n/n, x/1; reads n/read_log, p/read_log, w/svc, w/fs/t/w/a/l/k/./l/o/g//). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `shared` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c25_rejected : check c25 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0 -/
 def c26 : Cert where
   nodes := [
-    { reads := [[0, 102], [3, 102], [47, 84, 69, 16, 63, 9, 20, 69, 89, 4, 69, 103, 98, 86]], writes := [[10, 11], [47, 84, 69, 91, 104, 69, 18, 89, 4, 69, 103, 98, 86]] },
-    { reads := [[0, 105], [3, 105], [47, 48], [47, 84, 69, 91, 104, 69, 18, 89, 4, 69, 103, 98, 86]], writes := [[0, 0], [10, 13]] }]
+    { reads := [[0, 69], [3, 69]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 115], [3, 115], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- $$\operatorname{check}(\mathtt{c26}) = \mathsf{false}$$
 
-The schedule psync generated for `release` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs/t/s/i/t/e/./h/t/m/l//; reads n/promote, p/promote, w/fs/t/d/r/a/f/t/./h/t/m/l//) and n1 (writes n/n, x/1; reads n/read_site, p/read_site, w/svc, w/fs/t/s/i/t/e/./h/t/m/l//). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `snapshot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/store, p/store) and n1 (writes n/n, x/1; reads n/inspect_db, p/inspect_db, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c26_rejected : check c26 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
 def c27 : Cert where
   nodes := [
-    { reads := [[0, 106], [3, 106], [47, 84, 69, 9, 3, 3, 89, 69, 87, 103, 98, 86]], writes := [[0, 0], [10, 11]] },
-    { reads := [[0, 107], [3, 107], [10, 11]], writes := [[10, 13], [47, 84, 69, 63, 108, 0, 89, 91, 69, 9, 103, 3, 86]] }]
+    { reads := [[0, 116], [3, 116]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 117], [3, 117], [4, 5, 6], [4, 95]], writes := [[0, 12], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- $$\operatorname{check}(\mathtt{c27}) = \mathsf{false}$$
 
-The schedule psync generated for `boot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/n, x/0; reads n/parse_config, p/parse_config, w/fs/t/a/p/p/./t/o/m/l//) and n1 (writes x/1, w/fs/t/r/u/n/./s/t/a/m/p//; reads n/stamp_run, p/stamp_run, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `walk_then_read` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/walk, p/walk) and n1 (writes n/a, x/1; reads n/read_notes, p/read_notes, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c27_rejected : check c27 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
 def c28 : Cert where
   nodes := [
-    { reads := [[0, 109], [3, 109]], writes := [[0, 110], [47, 84, 69, 9, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 109], [3, 109]], writes := [[0, 111], [47, 84, 69, 12, 89, 90, 91, 87, 0, 86]] }]
+    { reads := [[0, 118], [3, 118]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 119], [3, 119], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
-/-- $$\operatorname{check}(\mathtt{c28}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c28}) = \mathsf{false}$$
 
-The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c28_ok : check c28 = true := by decide
+The schedule psync generated for `tour` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/visit, p/visit) and n1 (writes n/n, x/1; reads n/read_log, p/read_log, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c28_rejected : check c28 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
 def c29 : Cert where
   nodes := [
-    { reads := [[0, 109], [3, 109]], writes := [[0, 110], [47, 84, 69, 9, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 109], [3, 109]], writes := [[0, 111], [47, 84, 69, 9, 89, 90, 91, 87, 0, 86]] }]
+    { reads := [[0, 120], [3, 120], [4, 95]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 121], [3, 121], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
+  holes := [6]
 
 /-- $$\operatorname{check}(\mathtt{c29}) = \mathsf{false}$$
 
-The schedule psync generated for `stash_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/r1, w/fs/t/a/./j/s/o/n//; reads n/stash, p/stash) and n1 (writes n/r2, w/fs/t/a/./j/s/o/n//; reads n/stash, p/stash). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `release` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/promote, p/promote, w/fs) and n1 (writes n/n, x/1; reads n/read_site, p/read_site, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c29_rejected : check c29 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
 def c30 : Cert where
   nodes := [
-    { reads := [[0, 112], [3, 112]], writes := [[0, 9], [47, 84, 69, 10, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 112], [3, 112]], writes := [[0, 12], [47, 84, 69, 32, 89, 90, 91, 87, 0, 86]] }]
+    { reads := [[0, 122], [3, 122], [4, 95]], writes := [[0, 0], [13, 14]] },
+    { reads := [[0, 123], [3, 123], [13, 14]], writes := [[13, 16], [4, 95]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c30}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c30}) = \mathsf{false}$$
 
-The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c30_ok : check c30 = true := by decide
+The schedule psync generated for `boot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/n, x/0; reads n/parse_config, p/parse_config, w/fs) and n1 (writes x/1, w/fs; reads n/stamp_run, p/stamp_run, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c30_rejected : check c30 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
 def c31 : Cert where
   nodes := [
-    { reads := [[0, 112], [3, 112]], writes := [[0, 9], [47, 84, 69, 10, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 112], [3, 112]], writes := [[0, 12], [47, 84, 69, 10, 89, 90, 91, 87, 0, 86]] }]
+    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95, 70, 12, 113, 126, 96, 83, 0, 104]] },
+    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95, 70, 15, 113, 126, 96, 83, 0, 104]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c31}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c31}) = \mathsf{true}$$
 
-The schedule psync generated for `keep_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/fs/t/x/./j/s/o/n//; reads n/keep, p/keep) and n1 (writes n/b, w/fs/t/x/./j/s/o/n//; reads n/keep, p/keep). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c31_rejected : check c31 = false := by decide
+The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c31_ok : check c31 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
 def c32 : Cert where
   nodes := [
-    { reads := [[0, 109], [3, 109]], writes := [[0, 110], [47, 84, 69, 14, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 109], [3, 109]], writes := [[0, 111], [47, 84, 69, 16, 89, 90, 91, 87, 0, 86]] },
-    { reads := [[0, 110], [3, 110]], writes := [[10, 15], [18]] }]
-  levels := [[[0, 2], [1]]]
-
-/-- $$\operatorname{check}(\mathtt{c32}) = \mathsf{true}$$
-
-The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
-theorem c32_ok : check c32 = true := by decide
-
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0 -/
-def c33 : Cert where
-  nodes := [
-    { reads := [[0, 113], [3, 113]], writes := [[0, 9], [4, 114, 115]] },
-    { reads := [[0, 113], [3, 113]], writes := [[0, 12], [4, 114, 115]] }]
+    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95]] },
+    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c33}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c32}) = \mathsf{false}$$
 
-The schedule psync generated for `counted` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/HITS; reads n/hit, p/hit) and n1 (writes n/b, h/app/HITS; reads n/hit, p/hit). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c33_rejected : check c33 = false := by decide
+The schedule psync generated for `stash_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/r1, w/fs; reads n/stash, p/stash) and n1 (writes n/r2, w/fs; reads n/stash, p/stash). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c32_rejected : check c32 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
+def c33 : Cert where
+  nodes := [
+    { reads := [[0, 128], [3, 128]], writes := [[0, 12], [4, 95, 70, 13, 113, 126, 96, 83, 0, 104]] },
+    { reads := [[0, 128], [3, 128]], writes := [[0, 15], [4, 95, 70, 35, 113, 126, 96, 83, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c33}) = \mathsf{true}$$
+
+The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c33_ok : check c33 = true := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
 def c34 : Cert where
   nodes := [
-    { reads := [[0, 116], [3, 116]], writes := [[0, 9], [4, 114, 117]] },
-    { reads := [[0, 116], [3, 116]], writes := [[0, 12], [4, 114, 117]] }]
+    { reads := [[0, 128], [3, 128]], writes := [[0, 12], [4, 95]] },
+    { reads := [[0, 128], [3, 128]], writes := [[0, 15], [4, 95]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c34}) = \mathsf{false}$$
 
-The schedule psync generated for `journaled` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/JOURNAL; reads n/note, p/note) and n1 (writes n/b, h/app/JOURNAL; reads n/note, p/note). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `keep_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/fs; reads n/keep, p/keep) and n1 (writes n/b, w/fs; reads n/keep, p/keep). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c34_rejected : check c34 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
 def c35 : Cert where
   nodes := [
-    { reads := [[0, 118], [3, 118]], writes := [[0, 9], [4, 114, 119]] },
-    { reads := [[0, 118], [3, 118]], writes := [[0, 12], [4, 114, 119]] }]
-  levels := [[[0], [1]]]
+    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95, 70, 17, 113, 126, 96, 83, 0, 104]] },
+    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95, 70, 19, 113, 126, 96, 83, 0, 104]] },
+    { reads := [[0, 125], [3, 125]], writes := [[13, 18], [21]] }]
+  levels := [[[0, 2], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c35}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c35}) = \mathsf{true}$$
 
-The schedule psync generated for `nested` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/DEPTH; reads n/enter, p/enter) and n1 (writes n/b, h/app/DEPTH; reads n/enter, p/enter). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c35_rejected : check c35 = false := by decide
+The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
+theorem c35_ok : check c35 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0 -/
 def c36 : Cert where
   nodes := [
-    { reads := [[0, 33], [0, 120], [3, 33], [3, 120], [4, 35]], writes := [[0, 9], [0, 33, 36]] },
-    { reads := [[0, 33], [0, 120], [3, 33], [3, 120], [4, 35]], writes := [[0, 12], [0, 33, 36]] }]
+    { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
+    { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c36}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c36}) = \mathsf{true}$$
 
-The schedule psync generated for `appended` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c36_rejected : check c36 = false := by decide
+The schedule psync generated for `read_then_write` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c36_ok : check c36 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0 -/
 def c37 : Cert where
   nodes := [
-    { reads := [[0, 113], [3, 113]], writes := [[0, 9], [4, 114, 115]] },
-    { reads := [[0, 121], [3, 121]], writes := [[0, 12], [4, 114, 122]] }]
-  levels := [[[0], [1]]]
+    { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
+    { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16]] },
+    { reads := [[0, 109], [0, 129], [3, 109], [3, 129], [13, 14], [13, 16]], writes := [[13, 18], [4, 95]] }]
+  levels := [[[0], [1], [2]]]
 
-/-- $$\operatorname{check}(\mathtt{c37}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c37}) = \mathsf{false}$$
 
-The schedule psync generated for `hit_and_miss` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c37_ok : check c37 = true := by decide
+The schedule psync generated for `read_then_log` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/old, x/0; reads n/read_to_string, n/src, p/read_to_string, p/src, w/fs/t/`/s/r/c/`/ /(/c/o/m/p/a/r/e/d/ /a/t/ /r/u/n/ /t/i/m/e/)//) and n2 (writes x/2, w/fs; reads n/dst, n/note, p/dst, p/note, x/0, x/1). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c37_rejected : check c37 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0 -/
 def c38 : Cert where
   nodes := [
-    { reads := [[0, 123], [3, 123], [47, 48]], writes := [[0, 9], [4, 114, 124]] },
-    { reads := [[0, 123], [3, 123], [47, 48]], writes := [[0, 12], [4, 114, 124]] }]
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [7, 131, 132]] },
+    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [7, 131, 132]] }]
   levels := [[[0], [1]]]
-
-/-- The places of `c38` that hold state measured on purpose: h/app/PROBES. -/
-def c38_observed : List Place := [[4, 114, 124]]
-
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c38})) = \mathsf{true}$$
-
-The schedule psync generated for `probed` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
-theorem c38_ok : check (c38.hiding c38_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c38}) = \mathsf{false}$$
 
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c38_strict : check c38 = false := by decide
+The schedule psync generated for `counted` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/HITS; reads n/hit, p/hit) and n1 (writes n/b, h/app/HITS; reads n/hit, p/hit). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c38_rejected : check c38 = false := by decide
 
-/-- examples/graph_suite/chains.rs: `run`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0 -/
 def c39 : Cert where
   nodes := [
-    { reads := [[0, 125], [3, 125, 50]], writes := [[3, 125, 50], [18]] },
-    { reads := [[0, 125], [3, 125, 52], [47, 48, 125, 52]], writes := [[0, 126], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 28], [0, 56], [0, 30], [0, 57], [0, 132], [0, 51], [0, 133], [0, 134], [0, 135], [0, 136], [0, 137], [0, 138], [0, 139], [0, 140], [0, 59], [0, 126], [0, 141], [0, 60], [0, 125], [0, 54], [0, 142], [0, 143], [0, 144], [0, 63], [0, 67], [0, 38], [3, 28], [3, 56], [3, 30], [3, 57], [3, 132], [3, 51], [3, 133], [3, 134], [3, 135], [3, 136], [3, 137], [3, 138], [3, 139], [3, 140], [3, 59], [3, 126], [3, 141], [3, 60], [3, 125, 52], [3, 125, 50], [3, 125, 145], [3, 54], [3, 142], [3, 143], [3, 144], [3, 63], [3, 67], [3, 38], [47, 48, 125, 52]], writes := [[3, 125, 50], [10, 15], [18], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 146], [3, 146]], writes := [[0, 147]] },
-    { reads := [[0, 28], [0, 56], [0, 30], [0, 57], [0, 148], [0, 59], [0, 60], [0, 149], [0, 147], [0, 125], [0, 63], [0, 38], [3, 28], [3, 56], [3, 30], [3, 57], [3, 148], [3, 59], [3, 60], [3, 149], [3, 147], [3, 125, 52], [3, 125, 145], [3, 63], [3, 38], [47, 48, 125, 52], [0, 150], [3, 150]], writes := [[0, 151], [0, 152], [4, 127, 128, 129, 130], [4, 127, 128, 131], [10, 19]] },
-    { reads := [[0, 57], [0, 148], [0, 151], [0, 153], [0, 149], [0, 147], [0, 125], [0, 63], [0, 67], [3, 57], [3, 148], [3, 151], [3, 153], [3, 149], [3, 147], [3, 125, 50], [3, 63], [3, 67], [0, 150], [0, 152], [0, 154], [3, 150], [3, 152], [3, 154]], writes := [[3, 125, 50], [10, 21], [18]] }]
-  levels := [[[0], [1], [3, 4]], [[2]], [[5]]]
-
-/-- The places of `c39` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c39_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
-
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c39})) = \mathsf{true}$$
-
-The schedule psync generated for `run` (examples/graph_suite/chains.rs, region 0): 6 statements in 3 level(s). Every concurrent execution of it equals running the 6 statements in program order, on everything but the observed state. -/
-theorem c39_ok : check (c39.hiding c39_observed) = true := by decide
+    { reads := [[0, 129], [3, 129]], writes := [[0, 12], [7, 131, 133]] },
+    { reads := [[0, 129], [3, 129]], writes := [[0, 15], [7, 131, 133]] }]
+  levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c39}) = \mathsf{false}$$
 
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c39_strict : check c39 = false := by decide
+The schedule psync generated for `journaled` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/JOURNAL; reads n/note, p/note) and n1 (writes n/b, h/app/JOURNAL; reads n/note, p/note). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c39_rejected : check c39 = false := by decide
 
-/-- examples/graph_suite/late_start.rs: `put_and_upload_sst`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0 -/
 def c40 : Cert where
   nodes := [
-    { reads := [[0, 155], [0, 156], [3, 155], [3, 156]], writes := [[0, 157], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 155], [0, 156], [3, 155], [3, 156]], writes := [[0, 158], [47, 48, 155], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 155], [0, 156], [0, 157], [3, 155], [3, 156], [3, 157]], writes := [[0, 159], [47, 48, 155], [10, 15], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0], [1]], [[2]]]
-
-/-- The places of `c40` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c40_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
-
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c40})) = \mathsf{true}$$
-
-The schedule psync generated for `put_and_upload_sst` (examples/graph_suite/late_start.rs, region 0): 3 statements in 2 level(s). Every concurrent execution of it equals running the 3 statements in program order, on everything but the observed state. -/
-theorem c40_ok : check (c40.hiding c40_observed) = true := by decide
+    { reads := [[0, 134], [3, 134]], writes := [[0, 12], [7, 131, 135]] },
+    { reads := [[0, 134], [3, 134]], writes := [[0, 15], [7, 131, 135]] }]
+  levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c40}) = \mathsf{false}$$
 
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c40_strict : check c40 = false := by decide
+The schedule psync generated for `nested` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/DEPTH; reads n/enter, p/enter) and n1 (writes n/b, h/app/DEPTH; reads n/enter, p/enter). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c40_rejected : check c40 = false := by decide
 
-/-- examples/graph_suite/late_start.rs: `checkpoint_sync`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0 -/
 def c41 : Cert where
   nodes := [
-    { reads := [[0, 160], [3, 160], [47, 48, 160, 69, 20, 104, 0, 9, 98, 104, 161, 18, 16, 70]], writes := [[0, 162], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 160], [0, 162], [3, 160], [3, 162], [47, 48, 160]], writes := [[0, 163], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 163], [0, 160], [3, 163], [3, 160], [47, 48, 160]], writes := [[0, 164], [10, 15], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 165], [3, 165]], writes := [[0, 166], [10, 17], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0, 1, 2], [3]]]
-
-/-- The places of `c41` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c41_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
-
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c41})) = \mathsf{true}$$
-
-The schedule psync generated for `checkpoint_sync` (examples/graph_suite/late_start.rs, region 0): 4 statements in 1 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
-theorem c41_ok : check (c41.hiding c41_observed) = true := by decide
+    { reads := [[0, 36], [0, 136], [3, 36], [3, 136], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
+    { reads := [[0, 36], [0, 136], [3, 36], [3, 136], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
+  levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c41}) = \mathsf{false}$$
 
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c41_strict : check c41 = false := by decide
+The schedule psync generated for `appended` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c41_rejected : check c41 = false := by decide
 
-/-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0 -/
 def c42 : Cert where
   nodes := [
-    { reads := [[0, 167], [3, 167], [47, 48, 167, 69, 18, 10, 69, 18, 0, 91, 104, 87, 0, 91, 86, 70]], writes := [[0, 168], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 40], [3, 40]], writes := [[0, 169]] },
-    { reads := [[0, 28], [0, 56], [0, 30], [0, 57], [0, 132], [0, 51], [0, 170], [0, 134], [0, 135], [0, 138], [0, 139], [0, 140], [0, 59], [0, 167], [0, 60], [0, 142], [0, 143], [0, 144], [0, 168], [0, 171], [0, 169], [0, 63], [0, 67], [0, 38], [3, 28], [3, 56], [3, 30], [3, 57], [3, 132], [3, 51], [3, 170], [3, 134], [3, 135], [3, 138], [3, 139], [3, 140], [3, 59], [3, 167], [3, 60], [3, 142], [3, 143], [3, 144], [3, 168], [3, 171], [3, 169], [3, 63], [3, 67], [3, 38], [47, 48, 167]], writes := [[3, 169], [10, 15], [18], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 172], [3, 172], [47, 48, 172]], writes := [[0, 173], [10, 17], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0], [1], [3]], [[2]]]
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [7, 131, 132]] },
+    { reads := [[0, 137], [3, 137]], writes := [[0, 15], [7, 131, 138]] }]
+  levels := [[[0], [1]]]
 
-/-- The places of `c42` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c42_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
+/-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{true}$$
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c42})) = \mathsf{true}$$
+The schedule psync generated for `hit_and_miss` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c42_ok : check c42 = true := by decide
 
-The schedule psync generated for `fetch_extensions_from_blob_store` (examples/graph_suite/late_start.rs, region 0): 4 statements in 2 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
-theorem c42_ok : check (c42.hiding c42_observed) = true := by decide
-
-/-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{false}$$
-
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c42_strict : check c42 = false := by decide
-
-/-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0 -/
 def c43 : Cert where
   nodes := [
-    { reads := [[0, 174], [3, 174], [47, 48, 174]], writes := [[0, 175], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 174], [3, 174], [47, 48, 174]], writes := [[0, 176], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 174], [3, 174], [47, 48, 174]], writes := [[0, 177], [10, 15], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 174], [3, 174], [47, 48, 174]], writes := [[0, 178], [10, 17], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0], [1], [2], [3]]]
+    { reads := [[0, 139], [3, 139], [4, 5, 6]], writes := [[0, 12], [7, 131, 140]] },
+    { reads := [[0, 139], [3, 139], [4, 5, 6]], writes := [[0, 15], [7, 131, 140]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
 
-/-- The places of `c43` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c43_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
+/-- The places of `c43` that hold state measured on purpose: h/app/PROBES. -/
+def c43_observed : List Place := [[7, 131, 140]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c43})) = \mathsf{true}$$
 
-The schedule psync generated for `process_show_validators` (examples/graph_suite/sequential_awaits.rs, region 0): 4 statements in 1 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
+The schedule psync generated for `probed` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
 theorem c43_ok : check (c43.hiding c43_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c43}) = \mathsf{false}$$
@@ -772,77 +767,110 @@ theorem c43_ok : check (c43.hiding c43_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c43_strict : check c43 = false := by decide
 
-/-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0 -/
+/-- examples/graph_suite/chains.rs: `run`, region 0 -/
 def c44 : Cert where
   nodes := [
-    { reads := [[0, 52], [3, 52], [47, 48, 52, 69, 103, 89, 91, 18, 14, 63, 18, 69, 51, 91, 69, 87, 63, 9, 54, 18, 89, 16, 18, 20, 9, 108, 98, 69, 51, 93, 18, 32, 70]], writes := [[0, 179], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 91, 18, 14, 63, 18, 69, 51, 91, 69, 87, 63, 9, 54, 18, 89, 16, 18, 20, 9, 108, 98, 69, 51, 93, 18, 32, 70], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 28], [0, 56], [0, 30], [0, 57], [0, 170], [0, 59], [0, 60], [0, 52], [0, 179], [0, 82], [0, 180], [0, 63], [0, 38], [3, 28], [3, 56], [3, 30], [3, 57], [3, 170], [3, 59], [3, 60], [3, 52], [3, 179], [3, 82], [3, 180], [3, 63], [3, 38]], writes := [[0, 181], [47, 48, 52, 69, 103, 89, 91, 18, 14, 63, 18, 69, 51, 91, 69, 87, 63, 9, 54, 18, 89, 93, 18, 32, 89, 182, 70], [4, 127, 128, 129, 130], [4, 127, 128, 131], [10, 15]] },
-    { reads := [[0, 57], [0, 170], [0, 181], [0, 183], [0, 63], [0, 67], [3, 57], [3, 170], [3, 181], [3, 183], [3, 63], [3, 67]], writes := [[10, 17], [18]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 103, 18, 54, 87, 98, 103, 51, 12, 9, 14, 93, 108, 3, 89, 38, 13, 70], [10, 19], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 87, 63, 54, 89, 103, 9, 69, 63, 104, 10, 89, 14, 108, 91, 69, 87, 103, 89, 12, 9, 14, 93, 108, 3, 51, 16, 104, 91, 9, 12, 98, 18, 16, 70], [10, 21], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 14, 63, 87, 91, 91, 51, 91, 104, 54, 0, 104, 0, 54, 89, 103, 9, 91, 69, 18, 63, 70], [10, 23], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 14, 63, 87, 91, 91, 51, 91, 104, 54, 0, 104, 0, 54, 89, 91, 18, 98, 20, 51, 91, 104, 54, 0, 104, 0, 54, 70], [10, 184], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 14, 63, 87, 91, 91, 51, 91, 104, 54, 0, 104, 0, 54, 89, 108, 91, 18, 63, 51, 91, 104, 54, 0, 104, 0, 54, 70], [10, 185], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 52], [3, 52]], writes := [[47, 48, 52, 69, 103, 89, 103, 18, 54, 87, 98, 103, 51, 12, 9, 14, 93, 108, 3, 89, 38, 13, 89, 93, 18, 32, 70], [10, 186], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
-  holes := [182]
+    { reads := [[0, 141], [3, 141, 51]], writes := [[3, 141, 51], [21]] },
+    { reads := [[0, 141], [3, 141, 53], [4, 5, 141, 53]], writes := [[0, 142], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 148], [0, 52], [0, 149], [0, 150], [0, 151], [0, 152], [0, 153], [0, 154], [0, 155], [0, 156], [0, 60], [0, 142], [0, 157], [0, 61], [0, 141], [0, 55], [0, 158], [0, 159], [0, 160], [0, 3], [0, 64], [0, 161], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 148], [3, 52], [3, 149], [3, 150], [3, 151], [3, 152], [3, 153], [3, 154], [3, 155], [3, 156], [3, 60], [3, 142], [3, 157], [3, 61], [3, 141, 53], [3, 141, 51], [3, 141, 162], [3, 55], [3, 158], [3, 159], [3, 160], [3, 3], [3, 64], [3, 161], [3, 68], [3, 41], [4, 5, 141, 53], [13, 16]], writes := [[3, 141, 51], [4], [13, 18], [21], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 163], [3, 163]], writes := [[0, 164]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 165], [0, 60], [0, 61], [0, 166], [0, 164], [0, 141], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 165], [3, 60], [3, 61], [3, 166], [3, 164], [3, 141, 53], [3, 141, 162], [3, 64], [3, 41], [4, 5, 141, 53], [0, 167], [3, 167]], writes := [[0, 168], [0, 169], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 22]] },
+    { reads := [[0, 58], [0, 165], [0, 168], [0, 170], [0, 166], [0, 164], [0, 141], [0, 64], [0, 68], [3, 58], [3, 165], [3, 168], [3, 170], [3, 166], [3, 164], [3, 141, 51], [3, 64], [3, 68], [0, 167], [0, 169], [0, 171], [3, 167], [3, 169], [3, 171]], writes := [[3, 141, 51], [13, 24], [21]] }]
+  levels := [[[0], [1], [3]], [[2]], [[4]], [[5]]]
 
-/-- The places of `c44` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c44_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
+/-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{true}$$
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c44})) = \mathsf{true}$$
+The schedule psync generated for `run` (examples/graph_suite/chains.rs, region 0): 6 statements in 4 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 6 statements in program order. -/
+theorem c44_ok : check c44 = true := by decide
 
-The schedule psync generated for `disable` (examples/graph_suite/sequential_awaits.rs, region 0): 10 statements in 2 level(s). Every concurrent execution of it equals running the 10 statements in program order, on everything but the observed state. -/
-theorem c44_ok : check (c44.hiding c44_observed) = true := by decide
-
-/-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{false}$$
-
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c44_strict : check c44 = false := by decide
-
-/-- examples/graph_suite/sequential_awaits.rs: `fetch_page`, region 0 -/
+/-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0 -/
 def c45 : Cert where
   nodes := [
-    { reads := [[0, 172], [3, 172], [47, 48, 172, 69, 108, 91, 18, 63, 91, 70]], writes := [[0, 187], [10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 172], [0, 188], [0, 189], [3, 172], [3, 188], [3, 189]], writes := [[0, 190], [10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] }]
-  levels := [[[0], [1]]]
+    { reads := [[0, 172], [3, 172], [4, 5, 172, 70, 21, 13, 70, 21, 0, 96, 86, 83, 0, 96, 104, 71]], writes := [[0, 173], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 43], [3, 43]], writes := [[0, 174]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 148], [0, 52], [0, 175], [0, 150], [0, 151], [0, 154], [0, 155], [0, 156], [0, 60], [0, 172], [0, 61], [0, 158], [0, 159], [0, 160], [0, 173], [0, 176], [0, 174], [0, 3], [0, 64], [0, 161], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 148], [3, 52], [3, 175], [3, 150], [3, 151], [3, 154], [3, 155], [3, 156], [3, 60], [3, 172], [3, 61], [3, 158], [3, 159], [3, 160], [3, 173], [3, 176], [3, 174], [3, 3], [3, 64], [3, 161], [3, 68], [3, 41], [4, 5, 172], [13, 14]], writes := [[3, 174], [4], [13, 18], [21], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 177], [3, 177], [4, 5, 177]], writes := [[0, 178], [13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+  levels := [[[0], [1]], [[2, 3]]]
 
-/-- The places of `c45` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c45_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
+/-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{true}$$
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c45})) = \mathsf{true}$$
+The schedule psync generated for `fetch_extensions_from_blob_store` (examples/graph_suite/late_start.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
+theorem c45_ok : check c45 = true := by decide
 
-The schedule psync generated for `fetch_page` (examples/graph_suite/sequential_awaits.rs, region 0): 2 statements in 1 level(s). Every concurrent execution of it equals running the 2 statements in program order, on everything but the observed state. -/
-theorem c45_ok : check (c45.hiding c45_observed) = true := by decide
-
-/-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{false}$$
-
-With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c45_strict : check c45 = false := by decide
-
-/-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0 -/
+/-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0 -/
 def c46 : Cert where
   nodes := [
-    { reads := [[0, 191], [0, 45], [0, 192], [0, 193], [3, 191], [3, 192], [3, 193], [47, 48]], writes := [[10, 11], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 191], [0, 45], [0, 192], [0, 193], [3, 191], [3, 192], [3, 193], [47, 48]], writes := [[10, 13], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 191], [0, 45], [0, 192], [0, 193], [3, 191], [3, 192], [3, 193], [47, 48]], writes := [[10, 15], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 191], [0, 45], [0, 192], [0, 193], [3, 191], [3, 192], [3, 193], [47, 48]], writes := [[10, 17], [4, 127, 128, 129, 130], [4, 127, 128, 131]] },
-    { reads := [[0, 191], [0, 45], [0, 194], [0, 193], [3, 191], [3, 194], [3, 193], [47, 48]], writes := [[0, 195], [4, 127, 128, 129, 130], [4, 127, 128, 131], [10, 19]] },
-    { reads := [[0, 191], [0, 45], [0, 194], [0, 193], [3, 191], [3, 194], [3, 193], [47, 48]], writes := [[0, 196], [4, 127, 128, 129, 130], [4, 127, 128, 131], [10, 21]] }]
-  levels := [[[0], [1], [2], [3], [4], [5]]]
+    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 180], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 181], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 182], [13, 18], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 183], [13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+  levels := [[[0], [1], [2], [3]]]
 
 /-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c46_observed : List Place := [[4, 127, 128, 129, 130], [4, 127, 128, 131]]
+def c46_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
 
-The schedule psync generated for `check_notifications_allowed` (examples/graph_suite/sequential_awaits.rs, region 0): 6 statements in 1 level(s). Every concurrent execution of it equals running the 6 statements in program order, on everything but the observed state. -/
+The schedule psync generated for `process_show_validators` (examples/graph_suite/sequential_awaits.rs, region 0): 4 statements in 1 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
 theorem c46_ok : check (c46.hiding c46_observed) = true := by decide
 
 /-- $$\operatorname{check}(\mathtt{c46}) = \mathsf{false}$$
 
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c46_strict : check c46 = false := by decide
+
+/-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0 -/
+def c47 : Cert where
+  nodes := [
+    { reads := [[0, 53], [3, 53], [4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 19, 21, 23, 12, 85, 184, 70, 52, 185, 21, 35, 71]], writes := [[0, 186], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 19, 21, 23, 12, 85, 184, 70, 52, 185, 21, 35, 71], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 175], [0, 60], [0, 61], [0, 53], [0, 186], [0, 93], [0, 187], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 175], [3, 60], [3, 61], [3, 53], [3, 186], [3, 93], [3, 187], [3, 64], [3, 41]], writes := [[0, 188], [4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 185, 21, 35, 113, 189, 71], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 18]] },
+    { reads := [[0, 58], [0, 175], [0, 188], [0, 190], [0, 64], [0, 68], [3, 58], [3, 175], [3, 188], [3, 190], [3, 64], [3, 68]], writes := [[13, 20], [21]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 84, 21, 55, 83, 184, 84, 52, 15, 12, 17, 185, 85, 3, 113, 41, 16, 71], [13, 22], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 83, 64, 55, 113, 84, 12, 70, 64, 86, 13, 113, 17, 85, 96, 70, 83, 84, 113, 15, 12, 17, 185, 85, 3, 52, 19, 86, 96, 12, 15, 184, 21, 19, 71], [13, 24], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 84, 12, 96, 70, 21, 64, 71], [13, 26], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 96, 21, 184, 23, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 191], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 85, 96, 21, 64, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 192], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 84, 21, 55, 83, 184, 84, 52, 15, 12, 17, 185, 85, 3, 113, 41, 16, 113, 185, 21, 35, 71], [13, 193], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+  levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
+  holes := [189]
+
+/-- The places of `c47` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c47_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c47})) = \mathsf{true}$$
+
+The schedule psync generated for `disable` (examples/graph_suite/sequential_awaits.rs, region 0): 10 statements in 2 level(s). Every concurrent execution of it equals running the 10 statements in program order, on everything but the observed state. -/
+theorem c47_ok : check (c47.hiding c47_observed) = true := by decide
+
+/-- $$\operatorname{check}(\mathtt{c47}) = \mathsf{false}$$
+
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c47_strict : check c47 = false := by decide
+
+/-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0 -/
+def c48 : Cert where
+  nodes := [
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 18], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
+    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 198], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 22]] },
+    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 199], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 24]] }]
+  levels := [[[0], [1], [2], [3], [4], [5]]]
+  holes := [6]
+
+/-- The places of `c48` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c48_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c48})) = \mathsf{true}$$
+
+The schedule psync generated for `check_notifications_allowed` (examples/graph_suite/sequential_awaits.rs, region 0): 6 statements in 1 level(s). Every concurrent execution of it equals running the 6 statements in program order, on everything but the observed state. -/
+theorem c48_ok : check (c48.hiding c48_observed) = true := by decide
+
+/-- $$\operatorname{check}(\mathtt{c48}) = \mathsf{false}$$
+
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c48_strict : check c48 = false := by decide
 
 end PsyncCerts

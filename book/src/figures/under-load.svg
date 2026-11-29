@@ -1,0 +1,21 @@
+<figure class="psync-figure psync-chart">
+<svg viewBox="0 0 640 218" role="img" aria-label="kube-rs and DataFusion under load" style="max-width:640px;width:100%;font-size:12px">
+<text x="0" y="16" fill="currentColor" font-weight="600" font-size="14">kube-rs and DataFusion under load</text>
+<g><title>one client at a time (low end): 3.40×</title><rect x="0" y="34" width="640" height="22" fill="transparent"/><text x="242" y="49" fill="currentColor" text-anchor="end" opacity="0.85">one client at a time (low end)</text><path d="M250.0,38 H433.0 Q437.0,38 437.0,42 V48 Q437.0,52 433.0,52 H250.0 Z" fill="var(--psync-series-1)"/><text x="442.0" y="49" fill="currentColor">3.40×</text></g>
+<g><title>busy server: 5.20×</title><rect x="0" y="56" width="640" height="22" fill="transparent"/><text x="242" y="71" fill="currentColor" text-anchor="end" opacity="0.85">busy server</text><path d="M250.0,60 H532.0 Q536.0,60 536.0,64 V70 Q536.0,74 532.0,74 H250.0 Z" fill="var(--psync-series-1)"/><text x="541.0" y="71" fill="currentColor">5.20×</text></g>
+<g><title>CPU-saturated client: 4.40×</title><rect x="0" y="78" width="640" height="22" fill="transparent"/><text x="242" y="93" fill="currentColor" text-anchor="end" opacity="0.85">CPU-saturated client</text><path d="M250.0,82 H488.0 Q492.0,82 492.0,86 V92 Q492.0,96 488.0,96 H250.0 Z" fill="var(--psync-series-1)"/><text x="497.0" y="93" fill="currentColor">4.40×</text></g>
+<g><title>8 clients, kube-rs throughput: 2.00×</title><rect x="0" y="100" width="640" height="22" fill="transparent"/><text x="242" y="115" fill="currentColor" text-anchor="end" opacity="0.85">8 clients, kube-rs throughput</text><path d="M250.0,104 H356.0 Q360.0,104 360.0,108 V114 Q360.0,118 356.0,118 H250.0 Z" fill="var(--psync-series-1)"/><text x="365.0" y="115" fill="currentColor">2.00×</text></g>
+<g><title>8 clients, DataFusion throughput: 1.70×</title><rect x="0" y="122" width="640" height="22" fill="transparent"/><text x="242" y="137" fill="currentColor" text-anchor="end" opacity="0.85">8 clients, DataFusion throughput</text><path d="M250.0,126 H339.5 Q343.5,126 343.5,130 V136 Q343.5,140 339.5,140 H250.0 Z" fill="var(--psync-series-1)"/><text x="348.5" y="137" fill="currentColor">1.70×</text></g>
+<g><title>32 clients, kube-rs throughput: 1.03×</title><rect x="0" y="144" width="640" height="22" fill="transparent"/><text x="242" y="159" fill="currentColor" text-anchor="end" opacity="0.85">32 clients, kube-rs throughput</text><path d="M250.0,148 H302.6 Q306.6,148 306.6,152 V158 Q306.6,162 302.6,162 H250.0 Z" fill="var(--psync-series-1)"/><text x="311.6" y="159" fill="currentColor">1.03×</text></g>
+<g><title>32 clients, DataFusion refresh: 0.76×</title><rect x="0" y="166" width="640" height="22" fill="transparent"/><text x="242" y="181" fill="currentColor" text-anchor="end" opacity="0.85">32 clients, DataFusion refresh</text><path d="M250.0,170 H287.8 Q291.8,170 291.8,174 V180 Q291.8,184 287.8,184 H250.0 Z" fill="var(--psync-series-1)"/><text x="310.0" y="181" fill="currentColor">0.76×</text></g>
+<line x1="250.0" y1="34" x2="250.0" y2="192" stroke="currentColor" opacity="0.4"/>
+<text x="250.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">0×</text>
+<text x="305.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">1×</text>
+<text x="360.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">2×</text>
+<text x="415.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">3×</text>
+<text x="470.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">4×</text>
+<text x="525.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">5×</text>
+<text x="580.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">6×</text>
+<line x1="305.0" y1="34" x2="305.0" y2="192" stroke="currentColor" stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>
+</svg>
+<figcaption>Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href="/case-studies/kube-datafusion.html">kube-rs and DataFusion</a>.</figcaption></figure>

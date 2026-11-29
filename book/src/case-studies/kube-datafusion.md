@@ -86,11 +86,15 @@ There were 2,770 measured client runs.
 | 32 clients: kube-rs fleet throughput | 1.03× (467 requests answered 429, all retried, no failures) |
 | 32 clients: DataFusion catalog refresh | **0.76×** per client, 0.54× throughput |
 
+{{#include ../figures/under-load.svg}}
+
 The 0.76× regression has a clear cause. DataFusion's catalog refresh nests two prefetched loops,
-16 × 8, so each psync client could hold up to 113 requests in flight. 32 clients offered about
-3,600 concurrent requests to one storage node behind one TLS terminator, and overloaded it. psync
+16 × 8, so each psync client could hold up to 128 requests in flight. 32 clients offered about
+3,600 concurrent requests (about 113 each) to one storage node behind one TLS terminator, and overloaded it. psync
 creates no extra work. But it can offer the same work all at once. A process-wide in-flight budget
-is the psync change these results argue for.
+is the psync change these results argue for, and it now exists: `psync::set_in_flight_budget`
+([Nested loops multiply their bounds](../guide/patterns.md#nested-loops-multiply-their-bounds)).
+This run has not been repeated with it yet.
 
 ## What these runs say
 
@@ -99,3 +103,11 @@ is the psync change these results argue for.
 - When they are a small part of it, nothing visible changes. There is no penalty either.
 - When the server is already saturated, overlap cannot help, and unbounded overlap can hurt.
 - In every run, the two builds produced the same output.
+
+## Where to start reading
+
+- Brendan Burns, Brian Grant, David Oppenheimer, Eric Brewer and John Wilkes, *Borg, Omega, and Kubernetes*, ACM Queue, 2016: why Kubernetes clients make many small calls.
+- Andrew Lamb et al., *Apache Arrow DataFusion: a fast, embeddable, modular analytic query engine*, SIGMOD 2024: the query engine measured here.
+- Jeffrey Dean and Luiz André Barroso, *The tail at scale*, Communications of the ACM, 2013: why the slowest call decides the latency.
+
+Forward from Dean and Barroso, papers on *request fan-out*.

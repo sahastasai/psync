@@ -686,6 +686,7 @@ dependencies = [
  "psync-graph",
  "psync-macros",
  "rp235x-hal",
+ "serde_json",
  "syn 2.0.119",
 ]
 

@@ -14,7 +14,7 @@ It needs psync's `std` feature:
 
 ```toml
 [dependencies]
-psync = { version = "0.1", default-features = false, features = ["std"] }
+psync = { path = "../psync", default-features = false, features = ["std"] }  # a local checkout, as in Getting started
 ```
 
 ## Which statements block
@@ -36,7 +36,7 @@ Everything else needs a hint. Most slow calls in real code go through a helper (
 `#[psync::par]`:
 
 ```rust,ignore
-#[psync::graph]
+#[psync::graph(calls = write_independent)]
 fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
     #[psync::par]
     let a = slow(log, "a", 100, 1);
@@ -50,17 +50,21 @@ fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
 
 ```text
   region 0:
-    n0: a = slow (log , "a" , 100 ,… [blocks]
-    n1: b = slow (log , "b" , 100 ,… [blocks]
-    n2: c = slow (log , "c" , 100 ,… [blocks]
+    n0: a = slow (log , "a" , 100 ,… [blocks] {write unknown (slow)}
+    n1: b = slow (log , "b" , 100 ,… [blocks] {write unknown (slow)}
+    n2: c = slow (log , "c" , 100 ,… [blocks] {write unknown (slow)}
     n0 -> n2 (reads `a`)
     level 0: n0->n2 || n1
-  unclassified (assumed to read; `strict` treats them as writes): slow
+  unclassified (ordered writes to anything): slow
 ```
 
 `[blocks]` is the synchronous counterpart of `[await]`. `slow` is unclassified: psync cannot tell
-from its name what it does to the world, so it assumes a read. See the next section. The schedule is the one async code would
-get: `c` waits for `a`, and `b` runs beside both. The function takes two steps instead of three.
+from its name what it does to the world, so it takes it as a write to anything (see the next
+section). That is true here: `slow` appends to `log`. But nothing in the function depends on the
+log's order, so the calls commute, and `calls = write_independent` says exactly that: unclassified
+calls write, and every statement's effects commute with the others'. The schedule is then the one
+async code would get: `c` waits for `a`, and `b` runs beside both. The function takes two steps
+instead of three. Without the option, the three writes would keep their order.
 
 Two kinds of statement are deliberately *not* recognized as slow:
 
@@ -89,10 +93,10 @@ the two keep their order:
 This only ever adds conflicts. A call without a known verb (`len`, `Vec::new`) has no effect and
 is not reported, because most calls in synchronous code are computations. A blocking statement
 whose calls all lack a verb is reported as **unclassified**, as an unclassified awaited call is,
-and under `strict` it is a write to anything:
+and is an ordered write to anything:
 
 ```text
-  unclassified (assumed to read; `strict` treats them as writes): slow
+  unclassified (ordered writes to anything): slow
 ```
 
 A receiver bound *inside* a statement belongs to that statement. Two downloads that each open
@@ -100,6 +104,12 @@ their own socket `s` do not conflict, although both call `s.write_all(..)`.
 [Different receivers are different services](../safety/effects.md) is the assumption psync makes
 everywhere, and these are different receivers that happen to share a name. Two identical
 statements still conflict.
+
+Two blocking statements whose computed paths the tokens cannot tell apart (`fs::read_to_string(src)`
+and `fs::write(dst, ..)`) still run side by side: the paths are compared when the function runs,
+and the write's thread blocks until the read ends if they are one file
+([On threads](../internals/schedule.md#on-threads)). The same holds for computed HTTP URLs and
+Redis keys.
 
 ## What stays as it was
 
@@ -213,7 +223,7 @@ The rows that do not speed up are the interesting ones:
   - `let data: u32 = ..` inside a block was read as an assignment to `u32`, in async code too.
   - The first prototype gave synchronous method calls no effects, so a `#[psync::par]` delete
     and get of one name would have overlapped. Verbs now classify synchronous calls (above).
-- **Cached `stat`s: 0.18×.** A thread costs more than a cached `stat`. That is why file statements
+- **Cached `stat`s: 0.26×.** A thread costs more than a cached `stat`. That is why file statements
   are not treated as slow by default, and why the design calls for an adaptive loop that times the
   first item before handing out the rest.
 
@@ -253,3 +263,42 @@ before the exit too (`stash_tail` in the fixture).
    (`examples/phase2.rs`). Which edge comes back, and what does the measurement become?
 3. Why is a `let guard = m.lock().unwrap();` a barrier, while
    `*m.lock().unwrap() += 1;` may move? (Hint: when is the guard dropped?)
+
+<details>
+<summary>Answers</summary>
+
+1. `b` now reads `a`, so both later statements wait for it:
+
+   ```text
+     region 0:
+       n0: a = slow (log , "a" , 100 ,… [blocks]
+       n1: b = slow (log , "b" , 100 ,… [blocks]
+       n2: c = slow (log , "c" , 100 ,… [blocks]
+       n0 -> n1 (reads `a`)
+       n0 -> n2 (reads `a`)
+       level 0: n0
+       level 1: n1 || n2
+   ```
+
+   Still two steps: `a` alone, then `b` and `c` together, so about 200 ms, as before. Only the
+   shape of the schedule changed.
+2. Without `#[psync::speculate]` on the second `if`, the edge `n0 -> n1 (may exit before
+   fs::write runs)` comes back: the first `if` may return an error, and the second writes a file.
+   The schedule becomes `level 0: n0->n1 || n2`. Two downloads run one after the other and the
+   third beside them, so about 100 ms instead of 51 ms (about 1.5× instead of 3×). Measure it with
+   `cargo run --release --example phase2 --no-default-features --features std`.
+3. The guard lives as long as its binding. `let guard = ..` keeps the lock until the end of the
+   block, so everything after it runs inside the critical section, and moving the statement would
+   move the section's start. In `*m.lock().unwrap() += 1;` the guard is a temporary, dropped at the
+   end of that statement: the lock covers exactly the statement, wherever it runs, and the lock
+   itself keeps the two updates from overlapping.
+
+</details>
+
+## Where to start reading
+
+- Matteo Frigo, Charles Leiserson and Keith Randall, *The implementation of the Cilk-5 multithreaded language*, PLDI 1998: fork-join parallelism in a C-like language.
+- Robert Blumofe and Charles Leiserson, *Scheduling multithreaded computations by work stealing*, Journal of the ACM, 1999: the scheduler behind it.
+- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: parallelising sequential code that was not written for it.
+
+Forward from Cilk-5, papers that mention *Rust* or *Rayon*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

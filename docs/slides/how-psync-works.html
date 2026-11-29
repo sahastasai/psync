@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How psync Works</title>
+<style>
+:root {
+  --bg: #fcfcfb;
+  --fg: #1b1b1a;
+  --muted: #5d5c57;
+  --line: #d6d4cd;
+  --card: #f2f1ec;
+  --c1: #2a78d6;   /* blue: work, the first lane */
+  --c2: #eb6834;   /* orange: psync, the hint */
+  --c3: #1baf7a;   /* aqua: a third lane */
+  --code-bg: #f2f1ec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a19; --fg: #f0efec; --muted: #b5b4aa; --line: #3d3c38; --card: #252523;
+    --c1: #3987e5; --c2: #d95926; --c3: #199e70; --code-bg: #252523;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1a19; --fg: #f0efec; --muted: #b5b4aa; --line: #3d3c38; --card: #252523;
+  --c1: #3987e5; --c2: #d95926; --c3: #199e70; --code-bg: #252523;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow: hidden;
+}
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+.deck { position: fixed; inset: 0; display: grid; place-items: center; }
+.stage { width: 1280px; height: 720px; position: relative; transform-origin: center center; }
+section {
+  position: absolute; inset: 0; padding: 64px 80px 56px;
+  display: none; flex-direction: column; gap: 22px;
+}
+section.on { display: flex; }
+h1 { font-size: 64px; line-height: 1.05; margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: 42px; line-height: 1.1; margin: 0; letter-spacing: -0.01em; }
+p, li { font-size: 26px; line-height: 1.4; margin: 0; }
+.lede { font-size: 30px; color: var(--muted); max-width: 1000px; }
+.small { font-size: 20px; color: var(--muted); }
+.kicker { font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c2); font-weight: 600; }
+pre {
+  background: var(--code-bg); border-radius: 10px; padding: 20px 26px; margin: 0;
+  font-size: 22px; line-height: 1.5; overflow: hidden;
+}
+pre .k { color: var(--c1); font-weight: 600; }
+pre .h { color: var(--c2); font-weight: 600; }
+pre .m { color: var(--muted); }
+.row { display: flex; gap: 40px; align-items: center; flex: 1; min-height: 0; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+svg { display: block; max-width: 100%; height: auto; }
+svg text { font-family: inherit; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.card { background: var(--card); border-radius: 12px; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
+.card h3 { margin: 0; font-size: 26px; }
+.card p, .card li { font-size: 22px; }
+.tight .card { padding: 14px 20px; gap: 4px; }
+.tight .card h3 { font-size: 22px; }
+.tight .card p { font-size: 19px; }
+ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 10px; }
+.big { font-size: 96px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.chrome {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 4px; background: var(--line);
+}
+.chrome i { display: block; height: 100%; width: 0; background: var(--c1); transition: width .25s; }
+.count { position: fixed; right: 16px; bottom: 12px; font-size: 13px; color: var(--muted); }
+.nav { position: fixed; left: 16px; bottom: 10px; display: flex; gap: 8px; }
+.nav button {
+  font: inherit; font-size: 14px; color: var(--fg); background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 12px; cursor: pointer;
+}
+@media print {
+  html, body { overflow: visible; height: auto; }
+  .deck { position: static; display: block; }
+  .stage { transform: none !important; }
+  section { display: flex !important; position: relative; page-break-after: always; height: 720px; }
+  .chrome, .count, .nav { display: none; }
+  @page { size: 1280px 720px; margin: 0; }
+}
+</style>
+</head>
+<body>
+<div class="deck"><div class="stage" id="stage">
+
+<!-- 1 -->
+<section>
+  <div class="kicker">psync</div>
+  <h1>Programs that wait less,<br>with no hand-written concurrency</h1>
+  <p class="lede">psync looks at an async Rust function, finds the waits that do not depend on
+  each other, and runs them at the same time. It changes the speed, never the result, and it can
+  show why.</p>
+  <svg viewBox="0 0 1100 170" aria-label="Four waits one after another become three lanes side by side">
+    <g font-size="18" fill="currentColor">
+      <text x="0" y="22" fill="var(--muted)">before</text>
+      <rect x="110" y="6" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <rect x="314" y="6" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <rect x="518" y="6" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <rect x="722" y="6" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <text x="940" y="26">400 ms</text>
+      <text x="0" y="96" fill="var(--muted)">after</text>
+      <rect x="110" y="70" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <rect x="314" y="70" width="200" height="26" rx="5" fill="var(--c1)"/>
+      <rect x="110" y="102" width="200" height="26" rx="5" fill="var(--c2)"/>
+      <rect x="110" y="134" width="200" height="26" rx="5" fill="var(--c3)"/>
+      <text x="530" y="104">200 ms</text>
+    </g>
+  </svg>
+</section>
+
+<!-- 2 -->
+<section>
+  <div class="kicker">The problem</div>
+  <h2>Most of a request's time is spent waiting</h2>
+  <p class="lede">A web handler asks a database, then an API, then a file store. Each question
+  waits for the answer to the one before, even when it does not need it.</p>
+  <svg viewBox="0 0 1120 260" aria-label="Timeline: four requests of 100 ms each, one after another, 400 ms in all">
+    <g font-size="20" fill="currentColor">
+      <line x1="140" y1="210" x2="1060" y2="210" stroke="var(--line)" stroke-width="2"/>
+      <g fill="var(--muted)" font-size="16" text-anchor="middle">
+        <text x="140" y="236">0</text><text x="370" y="236">100 ms</text><text x="600" y="236">200 ms</text>
+        <text x="830" y="236">300 ms</text><text x="1060" y="236">400 ms</text>
+      </g>
+      <text x="0" y="45">user</text>      <rect x="140" y="24" width="226" height="32" rx="6" fill="var(--c1)"/>
+      <text x="0" y="90">posts</text>     <rect x="370" y="69" width="226" height="32" rx="6" fill="var(--c1)"/>
+      <text x="0" y="135">avatar</text>   <rect x="600" y="114" width="226" height="32" rx="6" fill="var(--c1)"/>
+      <text x="0" y="180">friends</text>  <rect x="830" y="159" width="226" height="32" rx="6" fill="var(--c1)"/>
+    </g>
+  </svg>
+  <p class="small">Each bar is a request to another computer. The program itself is idle while the bar runs.</p>
+</section>
+
+<!-- 3 -->
+<section>
+  <div class="kicker">The idea</div>
+  <h2>Ask the questions that don't depend on each other at the same time</h2>
+  <svg viewBox="0 0 1120 260" aria-label="Timeline: user then avatar in one lane, posts and friends in their own lanes, 200 ms in all">
+    <g font-size="20" fill="currentColor">
+      <line x1="140" y1="210" x2="1060" y2="210" stroke="var(--line)" stroke-width="2"/>
+      <g fill="var(--muted)" font-size="16" text-anchor="middle">
+        <text x="140" y="236">0</text><text x="370" y="236">100 ms</text><text x="600" y="236">200 ms</text>
+        <text x="830" y="236">300 ms</text><text x="1060" y="236">400 ms</text>
+      </g>
+      <text x="0" y="45">user</text>      <rect x="140" y="24" width="226" height="32" rx="6" fill="var(--c1)"/>
+      <text x="0" y="90">avatar</text>    <rect x="370" y="69" width="226" height="32" rx="6" fill="var(--c1)"/>
+      <text x="0" y="135">posts</text>    <rect x="140" y="114" width="226" height="32" rx="6" fill="var(--c2)"/>
+      <text x="0" y="180">friends</text>  <rect x="140" y="159" width="226" height="32" rx="6" fill="var(--c3)"/>
+      <path d="M366 56 Q372 62 372 68" fill="none" stroke="currentColor" stroke-width="2"/>
+      <text x="620" y="94" font-size="18" fill="var(--muted)">avatar waits: it needs user's picture</text>
+    </g>
+  </svg>
+  <p>Same four requests, same answers. <b>Half the time</b>: measured 401 ms before, 200 ms after.</p>
+</section>
+
+<!-- 4 -->
+<section>
+  <div class="kicker">A small program</div>
+  <h2>One line on top is all you write</h2>
+  <div class="row">
+    <div class="col" style="flex:1.5">
+<pre style="font-size:19px"><span class="h">#[psync::graph]</span>
+<span class="k">async fn</span> profile_page(api: &amp;Api, id: u64)
+    -&gt; Result&lt;Page&gt;
+{
+    <span class="k">let</span> user    = api.user(id).<span class="k">await</span>?;
+    <span class="k">let</span> posts   = api.posts(id).<span class="k">await</span>?;
+    <span class="k">let</span> avatar  = api.avatar(&amp;user.avatar_url).<span class="k">await</span>?;
+    <span class="k">let</span> friends = api.friends(id).<span class="k">await</span>?;
+    Ok(Page { user, posts, avatar, friends })
+}</pre>
+    </div>
+    <div class="col tight">
+      <div class="card"><h3>You keep writing plain code</h3><p>One step after another, the way you think about it.</p></div>
+      <div class="card"><h3>psync rewrites it while compiling</h3><p>No new library calls, no threads, nothing to change in the rest of the program.</p></div>
+      <div class="card"><h3><span class="mono">.await</span> means "wait here"</h3><p><span class="mono">?</span> means "if this failed, stop and return the error".</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <div class="kicker">Step 1</div>
+  <h2>Draw who needs whom</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 330" aria-label="Dependency graph: user points to avatar; posts and friends have no arrows">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="22" text-anchor="middle" fill="currentColor">
+          <rect x="20" y="30" width="160" height="60" rx="10" fill="none" stroke="var(--c1)" stroke-width="3"/><text x="100" y="68">user</text>
+          <rect x="20" y="230" width="160" height="60" rx="10" fill="none" stroke="var(--c1)" stroke-width="3"/><text x="100" y="268">avatar</text>
+          <rect x="210" y="30" width="160" height="60" rx="10" fill="none" stroke="var(--c2)" stroke-width="3"/><text x="290" y="68">posts</text>
+          <rect x="390" y="30" width="160" height="60" rx="10" fill="none" stroke="var(--c3)" stroke-width="3"/><text x="470" y="68">friends</text>
+          <line x1="100" y1="92" x2="100" y2="226" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/>
+          <text x="112" y="166" text-anchor="start" font-size="18" fill="var(--muted)">uses user.avatar_url</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>Each line of the function is a box. Draw an arrow when a line <b>uses something an earlier
+      line produced</b>.</p>
+      <p>Here there is one arrow: <span class="mono">avatar</span> needs <span class="mono">user</span>.
+      Nothing else needs anything but <span class="mono">id</span>, which we had from the start.</p>
+      <p class="small">This picture is called a dependency graph. psync builds it from the code's
+      names: what each line reads and what it defines.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section>
+  <div class="kicker">Step 2</div>
+  <h2>Each path through the picture becomes a lane</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 300" aria-label="Three lanes: user then avatar; posts; friends">
+        <g font-size="22" fill="currentColor">
+          <text x="0" y="50" fill="var(--muted)" font-size="18">lane 1</text>
+          <rect x="90" y="22" width="190" height="44" rx="8" fill="var(--c1)"/><text x="185" y="52" text-anchor="middle" fill="#fff">user</text>
+          <rect x="290" y="22" width="190" height="44" rx="8" fill="var(--c1)"/><text x="385" y="52" text-anchor="middle" fill="#fff">avatar</text>
+          <text x="0" y="140" fill="var(--muted)" font-size="18">lane 2</text>
+          <rect x="90" y="112" width="190" height="44" rx="8" fill="var(--c2)"/><text x="185" y="142" text-anchor="middle" fill="#fff">posts</text>
+          <text x="0" y="230" fill="var(--muted)" font-size="18">lane 3</text>
+          <rect x="90" y="202" width="190" height="44" rx="8" fill="var(--c3)"/><text x="185" y="232" text-anchor="middle" fill="#fff">friends</text>
+          <line x1="90" y1="276" x2="480" y2="276" stroke="var(--line)" stroke-width="2"/>
+          <text x="90" y="296" font-size="16" fill="var(--muted)">start together</text>
+          <text x="480" y="296" font-size="16" fill="var(--muted)" text-anchor="end">done when the longest lane is</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>Lines joined by arrows must stay in order, so they share a lane. Lines with no arrow
+      between them get lanes of their own.</p>
+      <p>All lanes start together. The function finishes when the <b>longest lane</b> does:
+      two requests instead of four.</p>
+      <p class="small">When arrows cross between lanes, psync runs a few rounds of lanes, one after
+      another. Each round is as long as its slowest lane.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section>
+  <div class="kicker">Step 3</div>
+  <h2>One worker juggles the lanes. No threads.</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 320" aria-label="One task in the middle polls three lanes in turn">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="20" fill="currentColor" text-anchor="middle">
+          <circle cx="140" cy="160" r="78" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <text x="140" y="154">one task</text><text x="140" y="180" font-size="16" fill="var(--muted)">the function itself</text>
+          <rect x="350" y="30" width="180" height="50" rx="8" fill="var(--c1)"/><text x="440" y="62" fill="#fff">lane 1</text>
+          <rect x="350" y="135" width="180" height="50" rx="8" fill="var(--c2)"/><text x="440" y="167" fill="#fff">lane 2</text>
+          <rect x="350" y="240" width="180" height="50" rx="8" fill="var(--c3)"/><text x="440" y="272" fill="#fff">lane 3</text>
+          <g stroke="currentColor" stroke-width="2" fill="none">
+            <path d="M212 125 Q280 60 346 56" marker-end="url(#ar2)"/>
+            <path d="M220 160 L346 160" marker-end="url(#ar2)"/>
+            <path d="M212 195 Q280 260 346 264" marker-end="url(#ar2)"/>
+          </g>
+          <text x="290" y="310" font-size="16" fill="var(--muted)">"is your answer here yet?"</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>While a lane waits for its answer, the same worker checks the other lanes. Nothing
+      is copied to another thread, so the lanes may use the function's own variables.</p>
+      <p>That is why psync works with any async runtime, including on a small chip with one
+      core.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section>
+  <div class="kicker">Errors</div>
+  <h2>If something fails, you get the same error as before</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 300" aria-label="Both user and posts fail; posts fails first, but the user error is returned, as in the original order">
+        <g font-size="20" fill="currentColor">
+          <text x="0" y="34" fill="var(--muted)" font-size="17">order in the code</text>
+          <rect x="0" y="50" width="250" height="48" rx="8" fill="none" stroke="var(--c1)" stroke-width="3"/><text x="18" y="81">1. user fails</text>
+          <rect x="0" y="112" width="250" height="48" rx="8" fill="none" stroke="var(--c2)" stroke-width="3"/><text x="18" y="143">2. posts fails</text>
+          <text x="300" y="34" fill="var(--muted)" font-size="17">order the answers arrive</text>
+          <text x="300" y="81">posts fails first</text>
+          <text x="300" y="143">then user fails</text>
+          <rect x="0" y="200" width="540" height="64" rx="10" fill="var(--card)"/>
+          <text x="20" y="240">psync returns: <tspan font-weight="700">the user error</tspan>, as before</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>Answers arrive in whatever order the network likes. psync waits for the lanes, then
+      reports problems <b>in the order the code was written</b>.</p>
+      <p>So the result never depends on which server happened to be faster today.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section>
+  <div class="kicker">The outside world</div>
+  <h2>Reading is safe to overlap. Writing to the same thing is not.</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 330" aria-label="Write a.json and read b.json overlap; write a.json then read a.json stay in order">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="19" fill="currentColor">
+          <text x="0" y="26" font-weight="700">different files: side by side</text>
+          <rect x="0" y="40" width="250" height="48" rx="8" fill="var(--c2)"/><text x="16" y="71" fill="#fff">write a.json</text>
+          <rect x="280" y="40" width="250" height="48" rx="8" fill="var(--c1)"/><text x="296" y="71" fill="#fff">read b.json</text>
+          <text x="0" y="170" font-weight="700">same file: keep the order</text>
+          <rect x="0" y="184" width="250" height="48" rx="8" fill="var(--c2)"/><text x="16" y="215" fill="#fff">write a.json</text>
+          <rect x="0" y="266" width="250" height="48" rx="8" fill="var(--c1)"/><text x="16" y="297" fill="#fff">read a.json</text>
+          <line x1="125" y1="234" x2="125" y2="262" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar3)"/>
+          <text x="280" y="254" fill="var(--muted)" font-size="17">the read must see the write</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>Requests also change things outside the program: files, databases, servers.
+      psync knows what common library calls do (read a file, send a request, delete a key) and
+      <b>which file, address or key</b> each one touches.</p>
+      <p>Two calls may overlap only if neither writes something the other uses.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section>
+  <div class="kicker">When it can't know yet</div>
+  <h2>If the file names are only known while running, psync checks them then</h2>
+  <div class="row">
+    <div class="col">
+<pre><span class="k">let</span> data = fs::read(src).<span class="k">await</span>?;
+fs::write(dst, report).<span class="k">await</span>?;</pre>
+      <svg viewBox="0 0 560 170" aria-label="A run-time check: if src and dst are the same file, keep the order; otherwise run side by side">
+        <g font-size="19" fill="currentColor">
+          <rect x="170" y="8" width="220" height="52" rx="26" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <text x="280" y="41" text-anchor="middle">same file?</text>
+          <line x1="230" y1="62" x2="110" y2="110" stroke="currentColor" stroke-width="2"/>
+          <line x1="330" y1="62" x2="450" y2="110" stroke="currentColor" stroke-width="2"/>
+          <text x="60" y="96" fill="var(--muted)" font-size="17">yes</text>
+          <text x="470" y="96" fill="var(--muted)" font-size="17">no</text>
+          <rect x="0" y="112" width="230" height="48" rx="8" fill="var(--card)"/><text x="115" y="143" text-anchor="middle">one after another</text>
+          <rect x="330" y="112" width="230" height="48" rx="8" fill="var(--card)"/><text x="445" y="143" text-anchor="middle">side by side</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p><span class="mono">src</span> and <span class="mono">dst</span> might be the same file. The
+      code can't tell; the running program can.</p>
+      <p>psync adds a tiny check that compares the two files <b>by what they are</b> on disk, not
+      by how their names are spelled, so a link or a <span class="mono">./</span> can't fool it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section>
+  <div class="kicker">What is proved</div>
+  <h2>Every rewritten function comes with a proof you can check</h2>
+  <div class="row">
+    <div class="col">
+      <svg viewBox="0 0 560 300" aria-label="psync writes a certificate; a small checker, itself proved correct, accepts it">
+        <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="19" fill="currentColor" text-anchor="middle">
+          <rect x="0" y="20" width="200" height="110" rx="10" fill="var(--card)"/>
+          <text x="100" y="62">the function's</text><text x="100" y="88">lanes, and what</text><text x="100" y="114">each line touches</text>
+          <line x1="204" y1="75" x2="296" y2="75" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar4)"/>
+          <rect x="300" y="20" width="250" height="110" rx="10" fill="none" stroke="var(--c1)" stroke-width="3"/>
+          <text x="425" y="62">a small checker</text><text x="425" y="90" font-size="16" fill="var(--muted)">(its own correctness is</text><text x="425" y="112" font-size="16" fill="var(--muted)">proved in Lean)</text>
+          <line x1="425" y1="134" x2="425" y2="186" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar4)"/>
+          <rect x="250" y="190" width="300" height="80" rx="10" fill="var(--card)"/>
+          <text x="400" y="225" font-weight="700">✓ same end result</text><text x="400" y="253" font-size="16" fill="var(--muted)">as running the lines in order</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>The claim checked is simple: <b>running the lanes side by side, in any interleaving, ends
+      exactly as running the lines one by one</b>, including what the servers end up holding.</p>
+      <p>A schedule that breaks the rule fails the check. The checks run with the project's tests.</p>
+      <p class="small">What the proof takes on trust: that psync's list of what each line touches is
+      right. A second tool, <span class="mono">cargo psync check</span>, reads the compiled code of
+      every function called to catch where that list is wrong.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section>
+  <div class="kicker">Hints</div>
+  <h2>A hint is a fact you know that the code doesn't show</h2>
+  <div class="row">
+    <div class="col" style="flex:1.1">
+<pre style="font-size:18px">client.set_account_data(enabled).<span class="k">await</span>?;
+<span class="h">#[psync::independent]</span> <span class="m">// other setting</span>
+<span class="h">#[psync::speculate]</span>   <span class="m">// safe anyway</span>
+client.set_account_data(disabled).<span class="k">await</span>?;</pre>
+      <svg viewBox="0 0 600 190" aria-label="Two reasons keep the writes in order; each hint removes one; with both, they run side by side">
+        <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="17" fill="currentColor">
+          <rect x="0" y="10" width="150" height="40" rx="8" fill="var(--c2)"/><text x="75" y="36" text-anchor="middle" fill="#fff">set enabled</text>
+          <rect x="0" y="138" width="150" height="40" rx="8" fill="var(--c2)"/><text x="75" y="164" text-anchor="middle" fill="#fff">set disabled</text>
+          <line x1="75" y1="52" x2="75" y2="134" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar5)"/>
+          <text x="96" y="84">waits, for two reasons:</text>
+          <text x="110" y="110">1. might be the same setting</text>
+          <text x="370" y="110" fill="var(--c2)" font-weight="700">← independent</text>
+          <text x="110" y="134">2. the first might fail</text>
+          <text x="370" y="134" fill="var(--c2)" font-weight="700">← speculate</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>The setting's name is inside the value, so psync can't tell the two writes apart. And
+      if the first fails, the original code never sends the second.</p>
+      <p>Each hint answers <b>exactly one</b> of those reasons. With both, the writes run side by side;
+      with one, they still wait.</p>
+      <p class="small">If the code names the settings (<span class="mono">"backup.enabled"</span>,
+      <span class="mono">"backup.disabled"</span>), psync sees they differ, and only
+      <b>speculate</b> is needed. Other hints: <b>seq</b> keep this line where it is; <b>fresh</b>
+      give each lane its own database connection.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section>
+  <div class="kicker">How a hint is checked</div>
+  <h2>A hint lifts one rule, for one line. Everything else stays checked.</h2>
+  <div class="row" style="align-items:stretch">
+    <div class="card" style="flex:1">
+      <h3>Still checked, hint or not</h3>
+      <ul>
+        <li>a line still waits for any value it uses from earlier lines</li>
+        <li>Rust's own rules: two lanes can never change the same variable at once</li>
+        <li>every other line keeps all of psync's checks</li>
+        <li>run-time file checks still run</li>
+        <li>the proof still checks the whole schedule</li>
+      </ul>
+    </div>
+    <div class="card" style="flex:1; border: 3px solid var(--c2)">
+      <h3>Your promise</h3>
+      <ul>
+        <li>the one fact each hint states: "a different setting", "harmless to send anyway"</li>
+        <li>the proof <b>assumes</b> it is true; it can't see your server's rules</li>
+        <li>it sits in the code, next to the line it affects, where a reviewer reads it</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small">In the audit of real projects, 10 of the 90 real-world cases needed a hint; the other 80 needed none.</p>
+</section>
+
+<!-- 14 -->
+<section>
+  <div class="kicker">Results</div>
+  <h2>16 real functions from popular Rust projects</h2>
+  <div class="row">
+    <div class="col" style="flex:1.2">
+      <svg viewBox="0 0 660 300" aria-label="Average speedup: rules of the closest earlier tool 1.21 times, psync 2.66 times; loops 1.00 versus 3.23">
+        <g font-size="19" fill="currentColor">
+          <text x="0" y="20" font-weight="700">average speedup (geometric mean)</text>
+          <text x="0" y="66">earlier tool's rules</text>
+          <rect x="200" y="44" width="73" height="34" rx="4" fill="var(--c1)"/><text x="281" y="68">1.21×</text>
+          <text x="0" y="114">psync</text>
+          <rect x="200" y="92" width="160" height="34" rx="4" fill="var(--c2)"/><text x="368" y="116" font-weight="700">2.66×</text>
+          <text x="0" y="190" font-weight="700">functions with loops (9 of 16)</text>
+          <text x="0" y="236">earlier tool's rules</text>
+          <rect x="200" y="214" width="60" height="34" rx="4" fill="var(--c1)"/><text x="268" y="238">1.00×</text>
+          <text x="0" y="284">psync</text>
+          <rect x="200" y="262" width="194" height="34" rx="4" fill="var(--c2)"/><text x="402" y="286">3.23×</text>
+        </g>
+      </svg>
+    </div>
+    <div class="col">
+      <p>The earlier tool is ReSynchronizer (2021, for JavaScript), the closest prior work. We applied
+      its published rules to the same Rust functions.</p>
+      <p>Where its rules apply (plain reads one after another), it is <b>exactly as fast</b> as psync.
+      psync's gain is in what it can reach: loops, work past a loop, and telling apart writes to
+      different things.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section>
+  <div class="kicker">In one slide</div>
+  <h2>What psync does</h2>
+  <div class="row" style="align-items:stretch">
+    <div class="card" style="flex:1"><div class="big" style="color:var(--c1)">1</div><h3>Finds who needs whom</h3><p>from the names in the code, and what each call does to files, servers and keys</p></div>
+    <div class="card" style="flex:1"><div class="big" style="color:var(--c2)">2</div><h3>Runs the rest side by side</h3><p>in one task, with errors reported in the original order</p></div>
+    <div class="card" style="flex:1"><div class="big" style="color:var(--c3)">3</div><h3>Shows its work</h3><p>a report of the graph, run-time checks where it can't know, and a proof per function</p></div>
+  </div>
+  <p class="small">Hints let you add what only you know. The book, with every chapter, measurement and
+  proof: psync.used.rs</p>
+</section>
+
+</div></div>
+<div class="chrome"><i id="bar"></i></div>
+<div class="count" id="count"></div>
+<div class="nav"><button id="prev" aria-label="Previous slide">‹</button><button id="next" aria-label="Next slide">›</button></div>
+<script>
+(() => {
+  const slides = [...document.querySelectorAll("section")];
+  const stage = document.getElementById("stage");
+  let i = Math.min(Math.max(parseInt(location.hash.slice(1), 10) - 1 || 0, 0), slides.length - 1);
+  function fit() {
+    const s = Math.min(innerWidth / 1280, innerHeight / 720);
+    stage.style.transform = `scale(${s})`;
+  }
+  function show(n) {
+    i = Math.min(Math.max(n, 0), slides.length - 1);
+    slides.forEach((el, k) => el.classList.toggle("on", k === i));
+    document.getElementById("bar").style.width = ((i + 1) / slides.length * 100) + "%";
+    document.getElementById("count").textContent = (i + 1) + " / " + slides.length;
+    if (location.hash !== "#" + (i + 1)) history.replaceState(null, "", "#" + (i + 1));
+  }
+  addEventListener("keydown", e => {
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === "Home") show(0);
+    if (e.key === "End") show(slides.length - 1);
+  });
+  document.getElementById("next").onclick = () => show(i + 1);
+  document.getElementById("prev").onclick = () => show(i - 1);
+  let x0 = null;
+  addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+  addEventListener("resize", fit);
+  fit(); show(i);
+})();
+</script>
+</body>
+</html>

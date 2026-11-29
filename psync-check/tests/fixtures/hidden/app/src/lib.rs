@@ -18,7 +18,7 @@ async fn load() -> std::io::Result<String> {
     std::fs::read_to_string("cache.json")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn start() -> Result<String, Error> {
     warm().await?;
     let s = load().await?;
@@ -37,7 +37,7 @@ impl Session {
     }
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn login(s: &Session) -> Result<String, Error> {
     s.check().await?;
     let t = s.get_token().await;
@@ -45,7 +45,7 @@ pub async fn login(s: &Session) -> Result<String, Error> {
 }
 
 /// A loop whose prefix writes through a dependency, in a body that can end the loop.
-#[graph]
+#[graph(calls = read)]
 pub async fn sync_dirs(dirs: Vec<String>) -> Result<(), Error> {
     for d in dirs {
         helpers::stamp(&d).await?;
@@ -54,7 +54,7 @@ pub async fn sync_dirs(dirs: Vec<String>) -> Result<(), Error> {
 }
 
 /// Safe: two reads of different files.
-#[graph]
+#[graph(calls = read)]
 pub async fn sizes() -> Result<usize, Error> {
     let a = helpers::inspect("a.txt").await?;
     let b = helpers::inspect("b.txt").await?;
@@ -66,7 +66,7 @@ async fn bump(log: &RefCell<Vec<u32>>, v: u32) -> u32 {
     log.borrow_mut().push(v);
     v
 }
-#[graph]
+#[graph(calls = read)]
 pub async fn shared(log: &RefCell<Vec<u32>>) -> u32 {
     let a = bump(log, 1).await;
     let b = bump(log, 2).await;
@@ -82,7 +82,7 @@ impl Catalog {
     }
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn views(c: &Catalog) -> Result<usize, Error> {
     let a = c.create_view("a.sql").await?;
     let b = c.create_view("b.sql").await?;
@@ -105,7 +105,7 @@ async fn inspect_db() -> std::io::Result<usize> {
     Ok(std::fs::read("store.db")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;
     let n = inspect_db().await?;
@@ -136,7 +136,7 @@ async fn read_notes() -> std::io::Result<usize> {
 
 /// Checked first, without findings (`read_notes` reads another file, after `walk`'s exit):
 /// summarizes `walk`, and inside the cycle `visit`, before `tour` asks for `visit`.
-#[graph]
+#[graph(calls = read)]
 pub async fn walk_then_read() -> Result<usize, Error> {
     walk(1).await?;
     let a = read_notes().await?;
@@ -144,7 +144,7 @@ pub async fn walk_then_read() -> Result<usize, Error> {
 }
 
 /// `visit` writes `walk.log` through `walk`: `read_log` conflicts with it.
-#[graph]
+#[graph(calls = read)]
 pub async fn tour() -> Result<usize, Error> {
     visit(2).await?;
     let n = read_log().await?;
@@ -159,7 +159,7 @@ async fn read_site() -> std::io::Result<usize> {
     Ok(std::fs::read("site.html")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn release() -> Result<usize, Error> {
     promote().await?;
     let n = read_site().await?;
@@ -175,7 +175,7 @@ async fn stamp_run() -> std::io::Result<()> {
     std::fs::write("run.stamp", b"1")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn boot() -> Result<usize, Error> {
     let n = parse_config().await;
     stamp_run().await?;
@@ -192,7 +192,7 @@ fn write_it(p: &std::path::Path, d: &str) -> std::io::Result<()> {
 }
 
 /// Safe: two different files.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_both() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("a.json", "a");
@@ -202,7 +202,7 @@ pub fn stash_both() -> std::io::Result<()> {
 }
 
 /// The same file twice: the second write must stay second.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_same() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("a.json", "1");
@@ -220,7 +220,7 @@ async fn keep(path: &str, data: &str) -> std::io::Result<()> {
 }
 
 /// Safe: two different files.
-#[graph]
+#[graph(calls = read)]
 pub async fn keep_both() -> std::io::Result<()> {
     let a = keep("x.json", "1").await;
     let b = keep("y.json", "2").await;
@@ -228,7 +228,7 @@ pub async fn keep_both() -> std::io::Result<()> {
 }
 
 /// The same file twice.
-#[graph]
+#[graph(calls = read)]
 pub async fn keep_same() -> std::io::Result<()> {
     let a = keep("x.json", "1").await;
     let b = keep("x.json", "2").await;
@@ -237,7 +237,7 @@ pub async fn keep_same() -> std::io::Result<()> {
 
 /// Safe: the exit `r1?` comes after the second write in program order, so running that write
 /// early is what sequential code does too.
-#[graph]
+#[graph(calls = read)]
 pub fn stash_tail() -> std::io::Result<()> {
     #[psync::par]
     let r1 = stash("c.json", "c");
@@ -266,9 +266,149 @@ pub async fn chained(path: &str, out: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Not rewritten either: a `for` loop whose body may end it, and a `while` loop around an await,
+/// for the dependence graph's loop summaries.
+pub async fn backup_each(paths: &[String]) -> Result<usize, Error> {
+    for p in paths {
+        let s = std::fs::read_to_string(p)?;
+        if s.is_empty() {
+            break;
+        }
+        std::fs::write(format!("{p}.bak"), s)?;
+    }
+    let mut polls = 0;
+    while polls < 3 {
+        ready().await;
+        polls += 1;
+    }
+    Ok(polls)
+}
+
+/// Two computed paths the tokens cannot tell apart: psync compares them when the function runs,
+/// and orders the write after the read if they are one file (a gate). The checker knows the gate:
+/// no conflict for `read_then_write`. `read_then_log` also writes a file the gate does not
+/// compare (in a helper), and that is still a conflict.
+pub mod gated {
+    use std::path::Path;
+
+    mod fs {
+        use std::path::Path;
+        pub async fn read_to_string(p: &Path) -> std::io::Result<String> {
+            super::super::ready().await;
+            std::fs::read_to_string(p)
+        }
+        pub async fn write(p: &Path, d: &str) -> std::io::Result<()> {
+            super::super::ready().await;
+            std::fs::write(p, d)
+        }
+    }
+
+    async fn note(src: &Path) -> std::io::Result<()> {
+        super::ready().await;
+        std::fs::write(src.with_extension("log"), "read")
+    }
+
+    #[psync::graph(calls = read)]
+    pub async fn read_then_write(src: &Path, dst: &Path) -> std::io::Result<String> {
+        let old = fs::read_to_string(src).await?;
+        #[psync::speculate]
+        fs::write(dst, "new").await?;
+        Ok(old)
+    }
+
+    #[psync::graph(calls = read)]
+    pub async fn read_then_log(src: &Path, dst: &Path) -> std::io::Result<String> {
+        let old = fs::read_to_string(src).await?;
+        #[psync::speculate]
+        fs::write(dst, "new").await?;
+        note(dst).await?;
+        Ok(old)
+    }
+}
+
+/// A `select!` written in the code: tokio's and futures' have this shape (pin the futures, poll
+/// them in one `poll_fn` at one await, run the winner's handler). The dependence graph lists the
+/// calls that build the futures and the handlers, which run only after the await.
+pub mod race {
+    macro_rules! select {
+        ($pa:pat = $a:expr => $ha:expr, $pb:pat = $b:expr => $hb:expr $(,)?) => {{
+            let mut a = ::std::pin::pin!($a);
+            let mut b = ::std::pin::pin!($b);
+            let won = ::std::future::poll_fn(|cx| {
+                if let ::std::task::Poll::Ready(v) = ::std::future::Future::poll(a.as_mut(), cx) {
+                    return ::std::task::Poll::Ready(Ok(v));
+                }
+                if let ::std::task::Poll::Ready(v) = ::std::future::Future::poll(b.as_mut(), cx) {
+                    return ::std::task::Poll::Ready(Err(v));
+                }
+                ::std::task::Poll::Pending
+            })
+            .await;
+            match won {
+                Ok($pa) => $ha,
+                Err($pb) => $hb,
+            }
+        }};
+    }
+
+    async fn fetch(path: &str) -> String {
+        super::ready().await;
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    fn keep(text: &str) {
+        std::fs::write("winner.txt", text).unwrap();
+    }
+
+    pub async fn first_of(a: &str, b: &str) {
+        select! {
+            x = fetch(a) => keep(&x),
+            y = fetch(b) => keep(&y),
+        }
+    }
+}
+
+/// Entry points: handlers registered with axum (the route named downstream, by `.route`) and
+/// with actix-web (named upstream, by `Resource::new`). `cargo psync pdg --entries` lists them,
+/// and `--from routes::list_users` prints what one request to `/users` runs.
+pub mod routes {
+    pub async fn list_users() -> String {
+        super::ready().await;
+        load().await
+    }
+
+    async fn load() -> String {
+        std::fs::read_to_string("users.json").unwrap_or_default()
+    }
+
+    pub async fn create_user(body: String) {
+        std::fs::write("users.json", body).unwrap();
+    }
+
+    pub async fn list_items() -> String {
+        std::fs::read_to_string("items.json").unwrap_or_default()
+    }
+
+    pub fn app() -> axum::Router {
+        axum::Router::new()
+            .route(
+                "/users",
+                axum::routing::get(list_users).post(create_user),
+            )
+            .route("/health", axum::routing::get(|| async { "ok" }))
+    }
+
+    pub fn items() -> actix_web::Resource {
+        actix_web::Resource::new("/items")
+            .name("items")
+            .to(list_items)
+    }
+}
+
 // Hidden state: a static atomic, a static `Mutex`, a `thread_local!` and a `Mutex` behind a
 // reference, each touched by two statements that psync runs on two threads. Nothing in the
-// tokens says so; the compiler's facts do, `cargo psync check` reports each pair
+// tokens says so (`calls = read` takes the calls for reads); the compiler's facts do, `cargo
+// psync check` reports each pair
 // (`shared-state`), and the certificates name the state (`h/app/HITS`, `n/log/$state`).
 
 static HITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -316,7 +456,7 @@ fn probe() -> u32 {
 }
 
 /// A static atomic, twice: the second count must see the first.
-#[graph]
+#[graph(calls = read)]
 pub fn counted() -> u32 {
     #[psync::par]
     let a = hit();
@@ -326,7 +466,7 @@ pub fn counted() -> u32 {
 }
 
 /// A static `Mutex`, twice: the journal's order is the program's.
-#[graph]
+#[graph(calls = read)]
 pub fn journaled() -> usize {
     #[psync::par]
     let a = note(1);
@@ -336,7 +476,7 @@ pub fn journaled() -> usize {
 }
 
 /// A thread-local, twice: on two threads, each call would see its own counter.
-#[graph]
+#[graph(calls = read)]
 pub fn nested() -> u32 {
     #[psync::par]
     let a = enter();
@@ -346,7 +486,7 @@ pub fn nested() -> u32 {
 }
 
 /// A `Mutex` behind a reference, twice.
-#[graph]
+#[graph(calls = read)]
 pub fn appended(log: &std::sync::Mutex<Vec<u32>>) -> usize {
     #[psync::par]
     let a = tally(log, 1);
@@ -356,7 +496,7 @@ pub fn appended(log: &std::sync::Mutex<Vec<u32>>) -> usize {
 }
 
 /// Safe: two different statics.
-#[graph]
+#[graph(calls = read)]
 pub fn hit_and_miss() -> u32 {
     #[psync::par]
     let a = hit();

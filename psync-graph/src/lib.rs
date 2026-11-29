@@ -60,6 +60,8 @@
 
 mod access;
 mod classify;
+#[cfg(feature = "cli")]
+pub mod cli;
 mod effects;
 pub mod facts;
 mod gates;
@@ -68,12 +70,15 @@ extern crate proc_macro;
 mod exits;
 mod hoist;
 mod loops;
+pub mod predict;
+mod profile;
 mod rewrite;
 mod schedule;
+mod specs;
 
 use classify::{Scope, is_psync_attr, pat_idents};
 pub use effects::Config as EffectConfig;
-pub use effects::{Verb, fs_reads, verb_of};
+pub use effects::{Calls, Verb, fs_reads, verb_of};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
@@ -95,6 +100,27 @@ pub struct Options {
     pub effects: EffectConfig,
     /// `yield_every = N`: every loop of async code yields to the executor every `N` iterations.
     pub yield_every: Option<u32>,
+    /// Compile the function as written, timing every statement that awaits (`psync::profile`).
+    pub profile: bool,
+    /// Files are compared by what they are (device and inode, resolved path) at run time, not by
+    /// how their paths are spelled. On by default; `path_text` turns it off.
+    pub owned_files: bool,
+    /// `baseline = resync`: schedule the way an earlier tool would, for comparisons only.
+    pub baseline: Option<Baseline>,
+    /// `snapshot(kv)`: run the body against a `psync::snapshot::Snapshot` of `kv`, commit at the
+    /// end if nothing it read has changed, and run it again in program order if something has.
+    pub snapshot: Option<syn::Ident>,
+}
+
+/// Earlier tools' rules, applied to the same code so their speedups can be measured against
+/// psync's (book: *What is new, and what is not*).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Baseline {
+    /// ReSynchronizer (Arteca, Tip and Schäfer, ECOOP 2021): awaits are started early and awaited
+    /// late within one block, never across a loop or a branch; effects are one per environment
+    /// (all files, all network), so any write orders every access to its environment; no
+    /// run-time checks and no hints.
+    Resync,
 }
 
 impl Default for Options {
@@ -106,6 +132,10 @@ impl Default for Options {
             krate: quote!(::psync),
             effects: EffectConfig::default(),
             yield_every: None,
+            profile: false,
+            owned_files: true,
+            baseline: None,
+            snapshot: None,
         }
     }
 }
@@ -114,12 +144,56 @@ impl Options {
     /// Parse the attribute's arguments.
     pub fn parse(attr: TokenStream) -> syn::Result<Self> {
         let mut options = Options::default();
+        if let Some(level) = effects::Guess::from_env() {
+            options.effects.guess = level;
+        }
         let metas = Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated.parse2(attr)?;
         for meta in metas {
             match &meta {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
+                syn::Meta::List(l) if l.path.is_ident("snapshot") => {
+                    let kv: syn::Ident = l.parse_args()?;
+                    options.effects.snapshot = Some(kv.to_string());
+                    options.snapshot = Some(kv);
+                }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("consistency") => match &nv.value {
+                    Expr::Path(p) if p.path.is_ident("strict") => {
+                        options.effects.consistency_strict = true
+                    }
+                    Expr::Path(p) if p.path.is_ident("assumed") => {}
+                    v => {
+                        return Err(syn::Error::new_spanned(
+                            v,
+                            "expected `consistency = strict` or `consistency = assumed`",
+                        ));
+                    }
+                },
                 syn::Meta::Path(p) if p.is_ident("off") => options.off = true,
+                syn::Meta::Path(p) if p.is_ident("profile") => options.profile = true,
+                syn::Meta::Path(p) if p.is_ident("owned_files") => options.owned_files = true,
+                syn::Meta::Path(p) if p.is_ident("path_text") => options.owned_files = false,
                 syn::Meta::Path(p) if p.is_ident("strict") => options.effects.strict = true,
+                syn::Meta::Path(p) if p.is_ident("guess") => {
+                    options.effects.guess = effects::Guess::All;
+                }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("guess") => {
+                    use effects::Guess;
+                    let name = match &nv.value {
+                        Expr::Path(p) => p.path.get_ident().map(|i| i.to_string()),
+                        _ => None,
+                    };
+                    options.effects.guess = match name.as_deref() {
+                        Some("none") => Guess::None,
+                        Some("verbs") => Guess::Verbs,
+                        Some("all") => Guess::All,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &nv.value,
+                                "expected `guess`, `guess = verbs`, `guess = all` or `guess = none`",
+                            ));
+                        }
+                    };
+                }
                 syn::Meta::Path(p) if p.is_ident("speculate") => options.effects.speculate = true,
                 syn::Meta::List(list) if list.path.is_ident("effects") => {
                     list.parse_nested_meta(|kind| {
@@ -144,6 +218,37 @@ impl Options {
                         })
                     })?;
                 }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("calls") => {
+                    use crate::effects::Calls;
+                    let name = match &nv.value {
+                        Expr::Path(p) => p.path.get_ident().map(|i| i.to_string()),
+                        _ => None,
+                    };
+                    options.effects.calls = Some(match name.as_deref() {
+                        Some("read") => Calls::Read,
+                        Some("write") => Calls::Write,
+                        Some("write_independent") => Calls::WriteIndependent,
+                        Some("independent") => Calls::Independent,
+                        _ => {
+                            return Err(syn::Error::new_spanned(
+                                &nv.value,
+                                "expected `calls = read`, `write`, `write_independent` or \
+                                 `independent`",
+                            ));
+                        }
+                    });
+                }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("baseline") => match &nv.value {
+                    Expr::Path(p) if p.path.is_ident("resync") => {
+                        options.baseline = Some(Baseline::Resync);
+                    }
+                    _ => {
+                        return Err(syn::Error::new_spanned(
+                            &nv.value,
+                            "expected `baseline = resync`",
+                        ));
+                    }
+                },
                 // `observe(log, PEAK)`: hidden state measured on purpose.
                 syn::Meta::List(list) if list.path.is_ident("observe") => {
                     list.parse_nested_meta(|name| {
@@ -197,8 +302,8 @@ impl Options {
                 _ => {
                     return Err(syn::Error::new_spanned(
                         meta,
-                        "expected `bound = N`, `explain`, `off`, `strict`, `speculate`, `effects(..)`, \
-                         `yield_every = N` or `crate = path`",
+                        "expected `bound = N`, `explain`, `off`, `strict`, `guess`, `speculate`, `effects(..)`, \
+                         `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path`",
                     ));
                 }
             }
@@ -217,6 +322,8 @@ pub struct Report {
     pub loops: Vec<LoopReport>,
     /// Await-containing statements kept in place, with the reason.
     pub barriers: Vec<String>,
+    /// Unclassified calls were taken as writes (`strict`, or `calls = write..`).
+    pub unclassified_writes: bool,
 }
 
 /// The graph and schedule of one region.
@@ -241,6 +348,9 @@ pub struct RegionReport {
     /// Pairs of chains that run concurrently because their computed file paths differ when
     /// written, and that are ordered at run time if the paths turn out to overlap.
     pub runtime_checks: usize,
+    /// Services this region calls at once from two chains with no check: correct only if no
+    /// other client depends on the order of those calls (premise P11a, `verify/Shared.lean`).
+    pub relies: Vec<String>,
 }
 
 /// One node as a certificate describes it: the places it may read and write, each a path of
@@ -267,7 +377,7 @@ pub struct NodeReport {
     pub effect: bool,
     pub exits: bool,
     pub line: usize,
-    /// Its last source line.
+    /// The statement's last line (`line` for one on a single line).
     pub end_line: usize,
     /// Its effects on files, the network, services, processes and the environment.
     pub effects: Vec<String>,
@@ -298,6 +408,8 @@ pub struct LoopReport {
     pub label: String,
     /// Labels of the statements run ahead for each iteration.
     pub prefetched: Vec<String>,
+    /// Their first and last source lines (0 when spans carry no location).
+    pub prefetched_lines: Vec<(usize, usize)>,
     pub bound: usize,
     pub changed: bool,
     /// Why the loop was left alone.
@@ -308,6 +420,9 @@ pub struct LoopReport {
     /// First and last source line of the loop (0 when spans carry no location).
     pub line: usize,
     pub end_line: usize,
+    /// Services the prefetched iterations call at once with no check (see
+    /// [`RegionReport::relies`]).
+    pub relies: Vec<String>,
 }
 
 /// Expand `#[psync::graph(attr)] item`.
@@ -319,12 +434,43 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     if std::env::var("PSYNC_GRAPH").is_ok_and(|v| v == "off") {
         options.off = true;
     }
-    if options.off {
+    if options.off || options.profile {
         function.attrs.retain(|a| !is_psync_attr(a, "graph"));
         schedule::StripHints.visit_block_mut(&mut function.block);
+        if options.profile {
+            profile::instrument(&mut function.block, &options.krate);
+        }
         return Ok(function.into_token_stream());
     }
+    prepare_specs(&function, &mut options)?;
+    let toml = options.effects.specs.toml.clone();
     let report = transform_fn(&mut function, &options);
+    // The schedule depends on `psync.toml`: make cargo rebuild when it changes.
+    if let Some(path) = toml {
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote!(
+                const _: &[u8] = include_bytes!(#path);
+            ),
+        );
+    }
+    // Verb-less names taken as reads: warn at every build, so an experiment does not stay.
+    if options.effects.guess == effects::Guess::All {
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote!({
+                #[deprecated(
+                    note = "psync `guess`: calls psync cannot classify are taken as reads, \
+                                which can be wrong; declare specs instead \
+                                (psync.used.rs/guide/specs)"
+                )]
+                #[allow(non_upper_case_globals)]
+                const psync_guess: () = ();
+                #[allow(clippy::let_unit_value)]
+                let _ = psync_guess;
+            }),
+        );
+    }
     if options.explain {
         eprintln!(
             "psync::graph `{}`:\n{}",
@@ -333,6 +479,24 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         );
     }
     Ok(function.into_token_stream())
+}
+
+/// Collect the resource specs `function` is scheduled with (the crate's `psync.toml` and the
+/// function's `#[psync::spec(..)]` first-use hints) into `options`. Fails when two declared specs
+/// for the same method disagree, naming both.
+pub fn prepare_specs(function: &ItemFn, options: &mut Options) -> syn::Result<()> {
+    options.effects.specs = specs::prepare(function, None)?;
+    Ok(())
+}
+
+/// [`prepare_specs`] for tools run outside cargo: `psync.toml` is looked for in `crate_dir`.
+pub fn prepare_specs_in(
+    function: &ItemFn,
+    options: &mut Options,
+    crate_dir: Option<&std::path::Path>,
+) -> syn::Result<()> {
+    options.effects.specs = specs::prepare(function, crate_dir)?;
+    Ok(())
 }
 
 /// Rewrite every async block in `function` (its body if it is `async`, and any async blocks or
@@ -372,6 +536,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         }
     }
     Declarations(&mut scope).visit_block(&function.block);
+    let original = options.snapshot.is_some().then(|| function.block.clone());
     let mut rewriter = rewrite::Rewriter {
         options,
         scope,
@@ -381,6 +546,8 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         fresh: 0,
         refusal: None,
         loop_check: String::new(),
+        loop_lines: Vec::new(),
+        loop_relies: Vec::new(),
     };
     rewriter.visit_block_mut(&mut function.block);
     if let Some(every) = options.yield_every {
@@ -414,7 +581,71 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     );
     function.attrs.retain(|a| !is_psync_attr(a, "graph"));
     schedule::StripHints.visit_block_mut(&mut function.block);
-    rewriter.report
+    if let (Some(kv), Some(mut original)) = (&options.snapshot, original) {
+        schedule::StripHints.visit_block_mut(&mut original);
+        snapshot_region(function, kv, *original, options);
+    }
+    let mut report = rewriter.report;
+    report.unclassified_writes = options.effects.unclassified_writes();
+    // Marks reliance on P11a for `cargo psync check`: a note, or an error when the project's
+    // `psync.toml` says `consistency = "strict"`.
+    let relies = effects::relies_summary(
+        (report.regions.iter().map(|r| &r.relies))
+            .chain(report.loops.iter().map(|l| &l.relies))
+            .flatten(),
+    );
+    if !relies.is_empty() {
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote! {
+                #[allow(dead_code)]
+                const __PSYNC_P11A: &str = #relies;
+            },
+        );
+    }
+    report
+}
+
+/// `snapshot(kv)`: the body runs against a snapshot of `kv`, with its usual rewrite; at the end
+/// the snapshot commits if no key it read has changed (`verify/Snapshot.lean`, `guarded_refines`),
+/// and otherwise the body runs again as written. So it may have no effect but `kv`'s: the replay
+/// would repeat it.
+fn snapshot_region(
+    function: &mut ItemFn,
+    kv: &syn::Ident,
+    original: syn::Block,
+    options: &Options,
+) {
+    let name = kv.to_string();
+    let other: Vec<String> = original
+        .stmts
+        .iter()
+        .flat_map(|s| effects::of_stmt(s, &options.effects).effects)
+        .filter(|e| !matches!(&e.domain, effects::Domain::Service(Some(d)) if *d == name))
+        .map(|e| e.describe())
+        .collect();
+    if !other.is_empty() {
+        let msg = format!(
+            "psync::graph(snapshot({name})): a failed commit runs the body again, so it may only \
+             call `{name}`, but it would {}",
+            other.join(", ")
+        );
+        function.block = syn::parse_quote!({ ::core::compile_error!(#msg) });
+        return;
+    }
+    let (krate, rewritten) = (&options.krate, &function.block);
+    let out = match &function.sig.output {
+        syn::ReturnType::Default => quote!(()),
+        syn::ReturnType::Type(_, t) => quote!(#t),
+    };
+    function.block = syn::parse_quote!({
+        let __psync_snapshot = #krate::snapshot::Snapshot::new(#kv);
+        let __psync_out: #out = {
+            let #kv = &__psync_snapshot;
+            async #rewritten.await
+        };
+        if __psync_snapshot.commit().await? { __psync_out } else #original
+    });
 }
 
 /// `yield_every = N`: at the start of every loop body in async code, yield to the executor on
@@ -517,6 +748,15 @@ impl<'ast> Visit<'ast> for Declarations<'_> {
 }
 
 /// Human-readable summary of a report (what `explain` prints).
+/// The report line for an unchecked overlap on shared services.
+fn relies_line(services: &[String]) -> String {
+    format!(
+        "relies on P11a for {}: no other client may depend on the order of these calls \
+         (`snapshot(..)` checks it, `consistency = strict` keeps it)",
+        effects::relies_summary(services)
+    )
+}
+
 pub fn explain(report: &Report) -> String {
     let mut out = String::new();
     for (r, region) in report.regions.iter().enumerate() {
@@ -558,10 +798,13 @@ pub fn explain(report: &Report) -> String {
                 .collect();
             out += &format!("    level {l}: {}\n", chains.join(" || "));
         }
+        if !region.relies.is_empty() {
+            out += &format!("    {}\n", relies_line(&region.relies));
+        }
         if region.runtime_checks > 0 {
             out += &format!(
-                "    paths compared at run time: {} pair(s) of chains wait for each other if \
-                 their files overlap\n",
+                "    targets compared at run time: {} pair(s) of chains wait for each other if \
+                 their files, URLs or keys overlap\n",
                 region.runtime_checks
             );
         }
@@ -571,7 +814,7 @@ pub fn explain(report: &Report) -> String {
             let check = if l.check.is_empty() {
                 String::new()
             } else {
-                format!("; per-item files {}", l.check)
+                format!("; per-item targets {}", l.check)
             };
             format!(
                 "prefetch [{}], {} at a time{check}",
@@ -582,6 +825,9 @@ pub fn explain(report: &Report) -> String {
             l.reason.clone()
         };
         out += &format!("  loop `{}`: {what}\n", l.label);
+        if !l.relies.is_empty() {
+            out += &format!("    {}\n", relies_line(&l.relies));
+        }
     }
     let mut unclassified: Vec<String> = Vec::new();
     for region in &report.regions {
@@ -592,15 +838,40 @@ pub fn explain(report: &Report) -> String {
         }
     }
     if !unclassified.is_empty() {
-        out += &format!(
-            "  unclassified (assumed to read; `strict` treats them as writes): {}\n",
-            unclassified.join(", ")
-        );
+        let how = if report.unclassified_writes {
+            "ordered writes to anything"
+        } else {
+            "assumed to read: `guess`"
+        };
+        let shown: Vec<String> = unclassified
+            .iter()
+            .map(|call| match suggestion(call) {
+                Some(kind) => format!("{call} (looks like a {kind})"),
+                None => call.clone(),
+            })
+            .collect();
+        out += &format!("  unclassified ({how}): {}\n", shown.join(", "));
+        if report.unclassified_writes && unclassified.iter().any(|c| suggestion(c).is_some()) {
+            out += "  to declare one: `\"Type::method\" = \"read\"` under `[spec]` in psync.toml, \
+                    or `#[psync::spec(read)]` at its first use\n";
+        }
     }
     for b in &report.barriers {
         out += &format!("  barrier: {b}\n");
     }
     out
+}
+
+/// What an unclassified call's name suggests: the verb of the first of its `.`-separated methods
+/// that has one.
+fn suggestion(call: &str) -> Option<&'static str> {
+    call.split('.').find_map(|name| {
+        effects::verb_of(name).map(|v| match v {
+            effects::Verb::Read => "read",
+            effects::Verb::Write => "write",
+            effects::Verb::Ordered => "ordered write",
+        })
+    })
 }
 
 #[cfg(test)]
@@ -666,7 +937,8 @@ mod tests {
                 show(node1, node2)
             }
         };
-        let report = transform_fn(&mut f, &Options::default());
+        // `repo.node` has no verb: the function says its calls read.
+        let report = transform_fn(&mut f, &Options::parse(quote!(calls = read)).unwrap());
         let r = &report.regions[0];
         let level_of = |name: &str| {
             let n = r
@@ -744,8 +1016,59 @@ mod tests {
     /// write to `dir/b-{x}` does not touch. A name that may be absolute (`/a`, a hole first, `C:`)
     /// or a base that may change (`mut`) leaves the target unknown.
     #[test]
+    fn owned_files_compares_even_literal_paths_at_run_time() {
+        // (chains, run-time checks) under the given options; two chains run side by side.
+        let plan = |options: &Options| {
+            let mut f: ItemFn = syn::parse_quote! {
+                fn f() -> std::io::Result<()> {
+                    #[psync::par]
+                    let old = std::fs::read_to_string("current.json")?;
+                    #[psync::par]
+                    std::fs::write("data/v2.json", fetch()?)?;
+                    Ok(())
+                }
+            };
+            let report = transform_fn(&mut f, options);
+            let r = &report.regions[0];
+            (r.chains.len(), r.runtime_checks)
+        };
+        // By text the two paths differ: side by side, nothing checked.
+        let mut text = Options {
+            owned_files: false,
+            ..Options::default()
+        };
+        text.effects.speculate = true;
+        assert_eq!(plan(&text), (2, 0));
+        // `current.json` may be a symlink to `data/v2.json`: still side by side, but gated.
+        let owned = Options {
+            owned_files: true,
+            ..text
+        };
+        assert_eq!(plan(&owned), (2, 1));
+        // A directory and a file in it overlap by their text: an edge, not a gate that always
+        // waits. Text that differs is compared by identity.
+        let mut f: ItemFn = syn::parse_quote! {
+            async fn f() -> std::io::Result<()> {
+                tokio::fs::remove_dir_all("out").await?;
+                let a = tokio::fs::read("out/a.txt").await?;
+                let b = tokio::fs::read("cfg.toml").await?;
+                Ok(())
+            }
+        };
+        let report = transform_fn(&mut f, &owned);
+        let r = &report.regions[0];
+        assert!(
+            r.edges.iter().any(|e| (e.0, e.1) == (0, 1)),
+            "{:?}",
+            r.edges
+        );
+        assert_eq!(r.runtime_checks, 1);
+    }
+
+    #[test]
     fn joined_paths_name_their_files() {
-        fn levels(b: syn::Stmt, base_mut: bool) -> Vec<usize> {
+        // The levels of the two `par` statements, and the region's run-time checks.
+        fn levels(b: syn::Stmt, base_mut: bool) -> (Vec<usize>, usize) {
             let first: syn::Stmt = if base_mut {
                 syn::parse_quote!(let mut dir = root.to_path_buf();)
             } else {
@@ -768,18 +1091,24 @@ mod tests {
                     Ok(())
                 }
             };
-            let report = transform_fn(&mut f, &Options::default());
+            let text = Options {
+                owned_files: false,
+                ..Options::default()
+            };
+            let report = transform_fn(&mut f, &text);
             let r = &report.regions[0];
-            (0..r.nodes.len())
+            let levels = (0..r.nodes.len())
                 .filter(|&n| r.nodes[n].label.contains("psync :: par"))
                 .map(|n| {
                     let c = r.chains.iter().position(|c| c.contains(&n)).unwrap();
                     r.levels.iter().position(|l| l.contains(&c)).unwrap()
                 })
-                .collect()
+                .collect();
+            (levels, r.runtime_checks)
         }
         let apart: syn::Stmt = syn::parse_quote!(let b = dir.join(format!("b-{x}")););
-        let together = |l: Vec<usize>| l[0] == l[1];
+        // Side by side with nothing to check at run time: the tokens show the files differ.
+        let together = |(l, checks): (Vec<usize>, usize)| l[0] == l[1] && checks == 0;
         assert!(together(levels(apart.clone(), false)));
         assert!(!together(levels(apart, true)), "a `mut` base");
         for b in [
@@ -792,6 +1121,10 @@ mod tests {
             let shown = quote::quote!(#b).to_string();
             assert!(!together(levels(b, false)), "{shown}");
         }
+        // `format!("{x}")` may be `a.json`: the two run side by side only behind a check of the
+        // paths when the function runs.
+        let (l, checks) = levels(syn::parse_quote!(let b = dir.join(format!("{x}"));), false);
+        assert_eq!((l[0] == l[1], checks), (true, 1));
     }
 
     /// `handle.join()` waits for a thread: unlike `path.join(name)`, it is not a pure value.
@@ -845,8 +1178,8 @@ mod tests {
             Options::default(),
             syn::parse_quote! {
                 async fn f(api: &Api) -> u32 {
-                    let a = { let x: u32 = api.one().await; x };
-                    let b = { let y: u32 = api.two().await; y };
+                    let a = { let x: u32 = api.get_one().await; x };
+                    let b = { let y: u32 = api.get_two().await; y };
                     a + b
                 }
             },
@@ -951,6 +1284,76 @@ mod tests {
         transform_fn(&mut f, &options)
     }
 
+    fn resync() -> Options {
+        Options::parse(quote!(baseline = resync)).expect("baseline parses")
+    }
+
+    #[test]
+    fn baseline_option_parses_and_rejects_unknown_tools() {
+        assert_eq!(resync().baseline, Some(Baseline::Resync));
+        assert_eq!(Options::default().baseline, None);
+        assert!(Options::parse(quote!(baseline = haxl)).is_err());
+    }
+
+    #[test]
+    fn baseline_keeps_loops_as_written() {
+        let f: ItemFn = syn::parse_quote! {
+            async fn sizes(client: &Client, keys: &[String]) -> Result<Vec<u64>, E> {
+                let mut out = Vec::new();
+                for key in keys {
+                    out.push(client.size(key).await?);
+                }
+                Ok(out)
+            }
+        };
+        assert!(!report(Options::default(), f.clone()).loops.is_empty());
+        assert!(report(resync(), f).loops.is_empty());
+    }
+
+    #[test]
+    fn baseline_orders_writes_per_environment() {
+        let f: ItemFn = syn::parse_quote! {
+            async fn save(a: &[u8]) -> std::io::Result<Vec<u8>> {
+                tokio::fs::write("a.json", a).await?;
+                let b = tokio::fs::read("b.json").await?;
+                Ok(b)
+            }
+        };
+        // A write and a read of different files overlap under psync (a read may run ahead of
+        // the write's `?`); one "file system" orders them.
+        assert!(
+            report(Options::default(), f.clone())
+                .regions
+                .iter()
+                .any(|r| r.changed)
+        );
+        assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
+    }
+
+    #[test]
+    fn baseline_moves_nothing_across_a_loop() {
+        // zed's `fetch_extensions_from_blob_store`: the database read needs nothing from the loop,
+        // but starting it earlier means moving it above the loop.
+        let f: ItemFn = syn::parse_quote! {
+            async fn fetch(store: &Store, db: &Db) -> Result<Vec<String>, E> {
+                let keys = store.list().await?;
+                let mut manifests = Vec::new();
+                for key in keys {
+                    manifests.push(store.get(&key).await?);
+                }
+                let known = db.known().await?;
+                Ok(filter(manifests, known))
+            }
+        };
+        assert!(
+            report(Options::default(), f.clone())
+                .regions
+                .iter()
+                .any(|r| r.changed)
+        );
+        assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
+    }
+
     fn edges(r: &Report) -> Vec<String> {
         r.regions
             .iter()
@@ -959,9 +1362,178 @@ mod tests {
     }
 
     #[test]
-    fn files_and_services_order_conflicting_awaits() {
+    fn clock_and_tail_loop_barriers_report_their_lines() {
+        // A clock read splits the awaits around it; it is reported although it does not await.
         let r = report(
             Options::default(),
+            syn::parse_quote! {
+                async fn f(api: &Api) -> u64 {
+                    let a = api.get_a().await;
+                    let t = Instant::now();
+                    let b = api.get_b().await;
+                    a + b
+                }
+            },
+        );
+        assert!(
+            r.barriers.iter().any(|b| b.contains("reads the clock")),
+            "{:?}",
+            r.barriers
+        );
+        // A prefetched loop that is the block's value is reported as a loop, not as a barrier
+        // at a line its generated tokens do not have.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn g(api: &Api, ids: &[u64], out: &mut Vec<u64>) {
+                    let first = api.get_first().await;
+                    out.push(first);
+                    for id in ids {
+                        let v = api.fetch(*id).await;
+                        out.push(v);
+                    }
+                }
+            },
+        );
+        assert!(
+            r.loops[0].changed && r.barriers.is_empty(),
+            "{:?}",
+            r.barriers
+        );
+    }
+
+    #[test]
+    fn awaiting_macros_are_barriers() {
+        // `select!` awaits `put_object` with no `.await` in sight. Before, the statement was an
+        // ordinary one with no effects, and ran beside the `get_object` of the key it writes.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn f(store: &Store, key: &str) -> Result<Obj, E> {
+                    let done = tokio::select! {
+                        r = store.put_object(key) => r,
+                        _ = tokio::time::sleep(T) => Err(Timeout),
+                    };
+                    let obj = store.get_object(key).await?;
+                    let other = store.get_other(key).await?;
+                    Ok(obj)
+                }
+            },
+        );
+        assert!(
+            r.barriers.iter().any(|b| b.contains("`select!` awaits")),
+            "{:?}",
+            r.barriers
+        );
+        // Only the two reads after it are a region; the `select!` is not in it.
+        assert!(
+            r.regions
+                .iter()
+                .all(|g| g.nodes.iter().all(|n| !n.label.contains("select")))
+        );
+        // In a loop body its effects are unknown writes, so the loop is not prefetched.
+        let r = report(
+            Options::default(),
+            syn::parse_quote! {
+                async fn g(store: &Store, keys: &[Key]) {
+                    for k in keys {
+                        let v = store.get_object(k).await;
+                        futures::join!(store.put_object(k, v), log.append(k));
+                    }
+                }
+            },
+        );
+        assert!(!r.loops[0].changed, "{:?}", r.loops[0]);
+    }
+
+    #[test]
+    fn unchecked_overlap_on_a_service_is_reported_and_strict_keeps_its_order() {
+        let body: ItemFn = syn::parse_quote! {
+            async fn f(kv: &Kv) -> u64 {
+                let a = kv.get("a").await;
+                let b = kv.get("b").await;
+                let c = helpers::inspect("c").await;
+                let d = helpers::inspect("d").await;
+                a + b + c + d
+            }
+        };
+        let run = |attr| report(Options::parse(attr).unwrap(), body.clone());
+        // Two reads of `kv`, and two free-function reads (unnamed services), all at once. An
+        // unnamed service may be `kv`: every pair with one in it counts.
+        let r = run(quote!(calls = read));
+        assert_eq!(r.regions[0].levels.len(), 1);
+        assert!(
+            explain(&r)
+                .contains("relies on P11a for `kv`, unnamed services (5 pair(s)): no other client"),
+            "{}",
+            explain(&r)
+        );
+        // `consistency = strict` keeps every service call in order, also those declared
+        // `independent`: nothing is left to rely on P11a.
+        for attr in [
+            quote!(calls = read, consistency = strict),
+            quote!(calls = independent, consistency = strict),
+        ] {
+            let r = run(attr);
+            assert_eq!(r.regions[0].levels.len(), 4, "{}", explain(&r));
+            assert!(r.regions[0].relies.is_empty());
+        }
+        // `snapshot(kv)` checks `kv`; the free functions still rely on it.
+        let r = run(quote!(calls = read, snapshot(kv)));
+        assert_eq!(
+            effects::relies_summary(&r.regions[0].relies),
+            "unnamed services (1 pair(s))"
+        );
+    }
+
+    #[test]
+    fn calls_marks_the_whole_function() {
+        // n0 may exit; n1 and n2 say nothing; n3 and n4 write one key of one service.
+        let has = |attr: proc_macro2::TokenStream| {
+            let r = report(
+                Options::parse(attr).unwrap(),
+                syn::parse_quote! {
+                    async fn f(api: &Api) -> Result<(), E> {
+                        let a = api.first().await?;
+                        api.zorp(1).await;
+                        api.blit(2).await;
+                        self.db.put("k", 1).await;
+                        self.db.put("k", 2).await;
+                        Ok(())
+                    }
+                },
+            );
+            let e: Vec<(usize, usize)> = r.regions[0].edges.iter().map(|e| (e.0, e.1)).collect();
+            move |i: usize, j: usize| e.contains(&(i, j))
+        };
+        // `guess` (an experiment): n1 and n2 read, run ahead of n0's `?` and beside each other.
+        // The puts write, so they wait for the `?` and for each other.
+        let e = has(quote!(guess));
+        assert!(!e(0, 1) && !e(1, 2) && e(0, 3) && e(3, 4));
+        // Unmarked, `strict` and `calls = write`: n1 and n2 write; they wait for the `?` and
+        // each other.
+        for attr in [quote!(), quote!(strict), quote!(calls = write)] {
+            let e = has(attr);
+            assert!(e(0, 1) && e(0, 2) && e(1, 2));
+        }
+        // `calls = read` wins over `strict`.
+        let e = has(quote!(strict, calls = read));
+        assert!(!e(0, 1) && !e(1, 2));
+        // `calls = write_independent`: writes, so behind the `?`; but they commute, so no
+        // edges between them, nor between the two puts.
+        let e = has(quote!(calls = write_independent));
+        assert!(e(0, 1) && e(0, 2) && !e(1, 2) && e(0, 3) && !e(3, 4));
+        // `calls = independent`: n1 and n2 read; nothing is ordered by effects. The puts are
+        // still writes, held behind the `?`.
+        let e = has(quote!(calls = independent));
+        assert!(!e(0, 1) && !e(1, 2) && e(0, 3) && !e(3, 4));
+        assert!(Options::parse(quote!(calls = sometimes)).is_err());
+    }
+
+    #[test]
+    fn files_and_services_order_conflicting_awaits() {
+        let r = report(
+            Options::parse(quote!(path_text)).unwrap(),
             syn::parse_quote! {
                 async fn f(api: &Api) -> Result<(), E> {
                     tokio::fs::write("cfg.toml", b"x").await?;
@@ -988,7 +1560,7 @@ mod tests {
     #[test]
     fn literal_paths_are_compared_when_compiling() {
         let region = |f: ItemFn| {
-            let r = report(Options::parse(quote!(speculate)).unwrap(), f);
+            let r = report(Options::parse(quote!(speculate, path_text)).unwrap(), f);
             r.regions[0].clone()
         };
         // Two literals are compared exactly: a directory and a file inside it stay ordered by an
@@ -1077,6 +1649,48 @@ mod tests {
     }
 
     #[test]
+    fn urls_and_redis_keys_are_compared_at_run_time() {
+        let checks = |f: ItemFn| {
+            let r = report(Options::parse(quote!(speculate)).unwrap(), f);
+            (r.regions[0].runtime_checks, r.regions[0].changed)
+        };
+        // A GET of one computed URL and a PUT of another: concurrent, ordered if they overlap.
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(client: &Client, a: &str, b: &str) -> Result<(), E> {
+                    let r = client.request(Method::GET, a).send().await?;
+                    client.request(Method::PUT, b).send().await?;
+                    Ok(())
+                }
+            }),
+            (1, true)
+        );
+        // A POST may change anything: no URL makes it safe, so it stays in order.
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(client: &Client, a: &str, b: &str) -> Result<(), E> {
+                    let r = client.request(Method::GET, a).send().await?;
+                    client.request(Method::POST, b).send().await?;
+                    Ok(())
+                }
+            }),
+            (0, false)
+        );
+        // Redis: a GET and a SET of computed keys, each on a connection of its own (through one
+        // `&mut con`, the borrow already orders them).
+        assert_eq!(
+            checks(syn::parse_quote! {
+                async fn f(pool: &Pool, a: &str, b: &str) -> Result<(), E> {
+                    let v: String = redis::cmd("GET").arg(a).query_async(&mut pool.get()).await?;
+                    redis::cmd("SET").arg(b).arg(1).query_async::<()>(&mut pool.get()).await?;
+                    Ok(())
+                }
+            }),
+            (1, true)
+        );
+    }
+
+    #[test]
     fn per_item_files_are_checked_at_run_time() {
         let check = |f: ItemFn| {
             let r = report(Options::parse(quote!(speculate)).unwrap(), f);
@@ -1103,6 +1717,17 @@ mod tests {
                 Ok(())
             }
         }));
+        // URLs and Redis keys are checked like files: a PUT per item, to the item's own URL.
+        checked(check(syn::parse_quote! {
+            async fn f(client: &Client, ids: &[u64]) -> Result<(), E> {
+                for id in ids {
+                    let url = format!("/items/{id}");
+                    let old = client.request(Method::GET, &url).send().await?;
+                    client.request(Method::PUT, &url).send().await?;
+                }
+                Ok(())
+            }
+        }));
         // Only reads: nothing to check.
         assert_eq!(
             check(syn::parse_quote! {
@@ -1123,7 +1748,7 @@ mod tests {
             check(syn::parse_quote! {
                 async fn f(api: &Api, names: &[String]) -> Result<(), E> {
                     for name in names {
-                        let path = api.locate(name).await?;
+                        let path = api.get_path(name).await?;
                         tokio::fs::write(&path, b"x").await?;
                     }
                     Ok(())
