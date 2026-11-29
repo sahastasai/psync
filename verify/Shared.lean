@@ -62,4 +62,47 @@ With client 1's calls overlapped (its read finishing first), both can read the o
 theorem overlapped_both_old :
     ∃ m ∈ interleavings client1Overlapped client2, bothOld (reads m fun _ => 0) = true := by decide
 
+/-! ## The other two orders
+
+Store buffering is a write overlapped with a later read. The other pairs are observable too, so
+"keep write-then-read order" is not enough on a service other clients use. -/
+
+
+/-- **Load buffering**: `get B; put A` against `get A; put B`. As written, the two reads cannot
+both see the other's write. -/
+def lbClient1 : List (Nat × Call) := [(1, .get B), (1, .put A)]
+def lbClient1Overlapped : List (Nat × Call) := [(1, .put A), (1, .get B)]
+def lbClient2 : List (Nat × Call) := [(2, .get A), (2, .put B)]
+
+/-- Both reads saw a write. -/
+def bothNew (rs : List (Nat × Nat)) : Bool := rs.all (·.2 == 1)
+
+theorem lb_sequential : ∀ m ∈ interleavings lbClient1 lbClient2,
+    bothNew (reads m fun _ => 0) = false := by decide
+
+theorem lb_overlapped : ∃ m ∈ interleavings lbClient1Overlapped lbClient2,
+    bothNew (reads m fun _ => 0) = true := by decide
+
+/-- **Message passing**: two *reads*, `get A; get B`, against a writer `put B; put A`. As written,
+a reader that sees A's new value then sees B's new value. -/
+def mpReader : List (Nat × Call) := [(1, .get A), (1, .get B)]
+def mpReaderOverlapped : List (Nat × Call) := [(1, .get B), (1, .get A)]
+def mpWriter : List (Nat × Call) := [(2, .put B), (2, .put A)]
+
+/-- The reader saw A new and B old: `reads` lists them in run order, so look them up by key. -/
+def newAOldB (m : List (Nat × Call)) : Bool :=
+  let rs := (m.zip (reads' m fun _ => 0))
+  rs.any (fun p => p.1 == (1, .get A) && p.2 == 1) && rs.any (fun p => p.1 == (1, .get B) && p.2 == 0)
+where
+  /-- The value each call saw (0 for a put). -/
+  reads' : List (Nat × Call) → (Nat → Nat) → List Nat
+    | [], _ => []
+    | (_, .put k) :: cs, s => 0 :: reads' cs (fun l => if l = k then 1 else s l)
+    | (_, .get k) :: cs, s => s k :: reads' cs s
+
+theorem mp_sequential : ∀ m ∈ interleavings mpReader mpWriter, newAOldB m = false := by decide
+
+theorem mp_overlapped : ∃ m ∈ interleavings mpReaderOverlapped mpWriter, newAOldB m = true := by
+  decide
+
 end PsyncShared
