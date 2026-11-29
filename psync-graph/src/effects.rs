@@ -32,10 +32,13 @@
 //! have performed it. `#[psync::speculate]` on the statement (or loop, or `speculate` on the
 //! whole function) asserts that running it anyway is harmless, for idempotent operations.
 //!
-//! An awaited call whose name has no known verb (`client.request(req)`, `do_work(x)`) is
-//! *unclassified*. By default it is assumed to read (the behavior before effects existed), and
-//! reported. Under `#[psync::graph(strict)]` it is a write to an unknown resource, which
-//! conflicts with every effect and never runs speculatively.
+//! An awaited call that no spec, shipped rule, compiler fact or verb describes is *unclassified*.
+//! It is an ordered write to an unknown resource: it conflicts with every effect and never runs
+//! speculatively. A name's verb (`get_user` reads) still decides by default (`guess = verbs`);
+//! `guess = none`, the planned default, makes the verb only a suggestion in the report, so that
+//! only declared specs remove order. `#[psync::graph(guess)]`, for experiments, also lets a
+//! verb-less name read, with a compile-time warning: a name can lie, and
+//! `verify/Conflict.lean`'s first fact (reads change nothing) then rests on it.
 
 use crate::access::{Set, mentions, overlaps};
 use proc_macro2::TokenStream;
@@ -107,7 +110,7 @@ impl Domain {
         }
     }
 
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         match self {
             Domain::Fs => "file".into(),
             Domain::Net => "network".into(),
@@ -322,6 +325,26 @@ impl Target {
         }
     }
 
+    /// The target as reports show it: `"cfg.toml"`, `` `path` ``, `"out/"…`; empty for any.
+    pub fn shown(&self) -> String {
+        match self {
+            Target::Literal(l) => format!("{l:?}"),
+            Target::Expr(e, _) => format!("`{}`", short(e)),
+            Target::Prefixed(p, _) => format!("{p:?}…"),
+            Target::Template(pieces, _) => {
+                let text: String = pieces
+                    .iter()
+                    .map(|p| match p {
+                        Piece::Char(c) => c.to_string(),
+                        Piece::Hole(h) => format!("{{{}}}", h.trim_end_matches(':')),
+                    })
+                    .collect();
+                format!("{text:?}")
+            }
+            Target::Any => String::new(),
+        }
+    }
+
     /// The target is computed from one of `names` (per-iteration bindings).
     pub fn mentions_any(&self, names: &Set) -> bool {
         matches!(self, Target::Expr(_, m) | Target::Prefixed(_, m) | Target::Template(_, m) if m.iter().any(|n| names.contains(n)))
@@ -342,6 +365,26 @@ pub(crate) struct Effect {
     /// The target's expression as written in the call (a file path), when there is one: the
     /// runtime check of a loop's targets evaluates it for each item.
     pub source: Option<String>,
+    /// Where a declared spec for the call came from (`psync.toml:3`, `psync redis`), for reports;
+    /// `None` when the access was guessed from the name or found by the compiler.
+    pub origin: Option<String>,
+    /// Two calls of the same method with this flag commute (`write(commutes)` in a spec).
+    pub commutes: bool,
+    /// Whether another client could see this call's order relative to the function's others.
+    pub shared: Shared,
+}
+
+/// How psync treats other clients of an effect's resource (`verify/Shared.lean`: they can see the
+/// order of calls on different keys, even of two reads).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Shared {
+    /// No other client depends on the order (premise P11a): overlapped, and reported.
+    #[default]
+    Assumed,
+    /// Checked at the moment by `snapshot(..)` (`verify/Snapshot.lean`).
+    Checked,
+    /// `consistency = strict`: kept in order with every other strict effect.
+    Strict,
 }
 
 impl Effect {
@@ -400,10 +443,12 @@ impl Effect {
             Domain::Fs => place.push("fs".into()),
             Domain::Net => place.push("net".into()),
             Domain::Env => place.push("env".into()),
-            // An unknown service may be any receiver: stop at the domain.
+            // A service reached by a free function (`redis::cmd(..)`) may be behind any
+            // receiver: a hole where the receiver goes, which overlaps every receiver, and then
+            // its target as usual, so two different keys still differ.
             Domain::Service(None) => {
                 place.push("svc".into());
-                return place;
+                place.push("$hole:receiver".into());
             }
             Domain::Service(Some(r)) => {
                 // A service is the receiver; a typed service may be behind any receiver.
@@ -457,23 +502,18 @@ impl Effect {
             Kind::Read => "read",
             Kind::Write => "write",
         };
-        let target = match &self.target {
-            Target::Literal(l) => format!(" {l:?}"),
-            Target::Expr(e, _) => format!(" `{}`", short(e)),
-            Target::Prefixed(p, _) => format!(" {p:?}…"),
-            Target::Template(pieces, _) => {
-                let text: String = pieces
-                    .iter()
-                    .map(|p| match p {
-                        Piece::Char(c) => c.to_string(),
-                        Piece::Hole(h) => format!("{{{}}}", h.trim_end_matches(':')),
-                    })
-                    .collect();
-                format!(" {text:?}")
-            }
-            Target::Any => String::new(),
+        let target = match self.target.shown() {
+            t if t.is_empty() => t,
+            t => format!(" {t}"),
         };
-        format!("{kind} {}{target} ({})", self.domain.name(), self.op)
+        match &self.origin {
+            Some(origin) => format!(
+                "{kind} {}{target} ({}; spec: {origin})",
+                self.domain.name(),
+                self.op
+            ),
+            None => format!("{kind} {}{target} ({})", self.domain.name(), self.op),
+        }
     }
 }
 
@@ -486,10 +526,24 @@ fn short(s: &str) -> String {
 
 /// Why two effects conflict, if they do.
 pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
+    if a.shared == Shared::Strict && b.shared == Shared::Strict {
+        return Some(format!(
+            "{} vs {}: another client may see their order (consistency = strict)",
+            a.describe(),
+            b.describe()
+        ));
+    }
     if !(a.writes() || b.writes()) || !a.domain.may_alias(&b.domain) {
         return None;
     }
-    let fs = a.domain == Domain::Fs && b.domain == Domain::Fs;
+    // Two calls of one method that a spec declares commuting (`write(commutes)`).
+    if a.commutes && b.commutes && a.op == b.op {
+        return None;
+    }
+    // File paths, and URLs of HTTP requests (`world.md`'s HTTP specification: paths commute
+    // only when neither is a prefix of the other), compare as paths.
+    let http = |e: &Effect| e.op.starts_with("HTTP ");
+    let fs = (a.domain == Domain::Fs && b.domain == Domain::Fs) || http(a) || http(b);
     // A process or unknown call may touch any target; ordered operations conflict on any target.
     let anything = |d: &Domain| matches!(d, Domain::Process | Domain::Unknown | Domain::State(_));
     let ordered = a.ordered && b.ordered;
@@ -504,9 +558,63 @@ pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
     Some(format!("{} vs {}", w.describe(), o.describe()))
 }
 
+/// Other clients of a service or server can see the order of calls on it, even of two reads on
+/// different keys (`verify/Shared.lean`). Overlapping such calls with no check relies on premise
+/// P11a: no other client depends on that order.
+pub(crate) fn observable(e: &Effect) -> bool {
+    e.shared == Shared::Assumed && matches!(e.domain, Domain::Service(_) | Domain::Net)
+}
+
+/// Add to `out` the services on which calls in `a` and `b`, run at once, rely on P11a: a named
+/// service once, and an unnamed one (`Service(None)`, a free function) once per pair.
+pub(crate) fn relies(a: &[Effect], b: &[Effect], out: &mut Vec<String>) {
+    for x in a.iter().filter(|e| observable(e)) {
+        for y in b.iter().filter(|e| observable(e)) {
+            let name = x.domain.name();
+            let unnamed = matches!(x.domain, Domain::Service(None))
+                || matches!(y.domain, Domain::Service(None));
+            if x.domain.may_alias(&y.domain) && (unnamed || !out.contains(&name)) {
+                out.push(if unnamed { UNNAMED.into() } else { name });
+            }
+        }
+    }
+}
+
+/// What [`relies`] records for a pair of calls on unnamed services.
+pub(crate) const UNNAMED: &str = "service";
+
+/// `relies` for reports: named services, then unnamed ones counted by pairs.
+pub(crate) fn relies_summary<'a>(relies: impl IntoIterator<Item = &'a String>) -> String {
+    let (mut named, mut pairs) = (Vec::<&str>::new(), 0);
+    for r in relies {
+        match r.as_str() {
+            UNNAMED => pairs += 1,
+            n if !named.contains(&n) => named.push(n),
+            _ => {}
+        }
+    }
+    named.sort();
+    let mut parts: Vec<String> = named.into_iter().map(String::from).collect();
+    if pairs > 0 {
+        parts.push(format!("unnamed services ({pairs} pair(s))"));
+    }
+    parts.join(", ")
+}
+
 /// The first conflict between two effect lists.
 pub(crate) fn conflicts(a: &[Effect], b: &[Effect]) -> Option<String> {
     a.iter().find_map(|x| b.iter().find_map(|y| conflict(x, y)))
+}
+
+impl Config {
+    /// How other clients of `domain` are treated (see [`Shared`]).
+    pub(crate) fn shared(&self, domain: &Domain) -> Shared {
+        match domain {
+            Domain::Service(Some(d)) if self.snapshot.as_ref() == Some(d) => Shared::Checked,
+            Domain::Service(_) | Domain::Net if self.consistency_strict => Shared::Strict,
+            _ => Shared::Assumed,
+        }
+    }
 }
 
 /// Function-wide settings from `#[psync::graph(..)]`.
@@ -514,6 +622,10 @@ pub(crate) fn conflicts(a: &[Effect], b: &[Effect]) -> Option<String> {
 pub struct Config {
     /// Unclassified awaited calls are writes to an unknown resource.
     pub strict: bool,
+    /// `consistency = strict`: effects other clients could observe keep their order.
+    pub consistency_strict: bool,
+    /// `snapshot(kv)`: `kv`'s calls are checked at the moment.
+    pub snapshot: Option<String>,
     /// Writes may run ahead of earlier exits everywhere in the function.
     pub speculate: bool,
     /// Extra verbs (whole names or first words) that read, from `effects(read(..))`.
@@ -522,11 +634,54 @@ pub struct Config {
     pub writes: Vec<String>,
     /// Extra verbs whose order is observable, from `effects(ordered(..))`.
     pub ordered: Vec<String>,
+    /// How far names are taken as facts (`guess`). The default takes none.
+    pub guess: Guess,
+    /// `calls = ..`: how the function's calls are taken, overriding `strict`.
+    pub calls: Option<Calls>,
+    /// Declared resource specs: the project's `psync.toml` and the function's first-use hints.
+    pub specs: crate::specs::Specs,
     /// `observe(log, PEAK)`: hidden state behind these bindings, or in statics of these names,
     /// is measured on purpose. Certificates list it; it orders nothing.
     pub observe: Vec<String>,
 }
 
+/// `#[psync::graph(calls = ..)]`: a function-wide mark for the calls psync cannot classify, and
+/// whether the function's statements commute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Calls {
+    /// `calls = read`: unclassified calls read, even with `strict`.
+    Read,
+    /// `calls = write`: unclassified calls write (what `strict` does).
+    Write,
+    /// `calls = write_independent`: unclassified calls write, so they never run ahead of an
+    /// earlier exit; but every statement's effects commute with the others'.
+    WriteIndependent,
+    /// `calls = independent`: unclassified calls read, and every statement's effects commute.
+    Independent,
+}
+
+impl Config {
+    /// Unclassified awaited calls are writes to an unknown resource.
+    pub fn unclassified_writes(&self) -> bool {
+        if self.calls.is_none() && !self.strict && self.guess == Guess::All {
+            return false;
+        }
+        match self.calls {
+            Some(Calls::Write | Calls::WriteIndependent) => true,
+            Some(Calls::Read | Calls::Independent) => false,
+            None => true,
+        }
+    }
+    /// Every statement is `#[psync::independent]`.
+    pub fn independent(&self) -> bool {
+        matches!(
+            self.calls,
+            Some(Calls::Independent | Calls::WriteIndependent)
+        )
+    }
+}
+
+// ANCHOR: read-verbs
 /// First words of names that read.
 const READ_VERBS: &[&str] = &[
     "get",
@@ -573,7 +728,9 @@ const READ_VERBS: &[&str] = &[
     "probe",
     "discover",
 ];
+// ANCHOR_END: read-verbs
 
+// ANCHOR: write-verbs
 /// First words of names that write.
 const WRITE_VERBS: &[&str] = &[
     "create",
@@ -681,7 +838,9 @@ const WRITE_VERBS: &[&str] = &[
     "bind",
     "unbind",
 ];
+// ANCHOR_END: write-verbs
 
+// ANCHOR: ordered-verbs
 /// First words of names whose relative order is observable on one domain.
 const ORDERED_VERBS: &[&str] = &[
     "send",
@@ -701,7 +860,9 @@ const ORDERED_VERBS: &[&str] = &[
     "write_all",
     "feed",
 ];
+// ANCHOR_END: ordered-verbs
 
+// ANCHOR: fs-reads
 /// File-system functions (last path segment) that only read.
 const FS_READS: &[&str] = &[
     "read",
@@ -715,7 +876,9 @@ const FS_READS: &[&str] = &[
     "exists",
     "open",
 ];
+// ANCHOR_END: fs-reads
 
+// ANCHOR: path-fs-reads
 /// Methods of `std::path::Path` without arguments that read the file system at the path.
 const PATH_FS_READS: &[&str] = &[
     "exists",
@@ -729,9 +892,200 @@ const PATH_FS_READS: &[&str] = &[
     "read_link",
     "canonicalize",
 ];
+// ANCHOR_END: path-fs-reads
 
+// ANCHOR: net-writes
 /// Network functions that write (send data); the rest of `net` only connects or reads.
 const NET_WRITES: &[&str] = &["send_to", "send", "write", "write_all"];
+// ANCHOR_END: net-writes
+
+// ANCHOR: redis
+/// Redis commands, as the `redis` crate names its methods (`con.hget(k, f)`, `con.get_del(k)`)
+/// and as `redis::cmd("HGET")` names them. Matched by the whole name or its first word, before
+/// the verbs: `get_del` deletes, though its first word reads.
+///
+/// Checked against the server's own command flags (`COMMAND`, Redis 8.8) by
+/// `scripts/check-redis-table.py`: every command we list as a read is `readonly` there, and every
+/// command Redis flags `write` is listed here or starts with a write verb. `GEORADIUS` is a write
+/// because of its `STORE` option; `GEORADIUS_RO` is the read.
+const REDIS_READS: &[&str] = &[
+    "hget",
+    "hgetall",
+    "hmget",
+    "hkeys",
+    "hvals",
+    "hlen",
+    "hexists",
+    "hstrlen",
+    "mget",
+    "lrange",
+    "llen",
+    "lindex",
+    "lpos",
+    "smembers",
+    "sismember",
+    "smismember",
+    "scard",
+    "srandmember",
+    "sdiff",
+    "sinter",
+    "sunion",
+    "zrange",
+    "zrevrange",
+    "zrangebyscore",
+    "zrevrangebyscore",
+    "zscore",
+    "zmscore",
+    "zcard",
+    "zrank",
+    "zrevrank",
+    "zcount",
+    "zlexcount",
+    "ttl",
+    "pttl",
+    "strlen",
+    "getrange",
+    "keys",
+    "xrange",
+    "xrevrange",
+    "xlen",
+    "xread",
+    "pfcount",
+    "bitcount",
+    "getbit",
+    "geopos",
+    "geodist",
+    "georadius_ro",
+    "georadiusbymember_ro",
+    "geosearch",
+    "geohash",
+    "dbsize",
+    "randomkey",
+];
+const REDIS_WRITES: &[&str] = &[
+    "hset",
+    "hsetnx",
+    "hmset",
+    "hdel",
+    "hincr",
+    "hincrby",
+    "mset",
+    "msetnx",
+    "setex",
+    "setnx",
+    "psetex",
+    "getset",
+    "getdel",
+    "get_del",
+    "getex",
+    "get_ex",
+    "setrange",
+    "setbit",
+    "sadd",
+    "srem",
+    "spop",
+    "smove",
+    "sdiffstore",
+    "sinterstore",
+    "sunionstore",
+    "zadd",
+    "zrem",
+    "zincr",
+    "zincrby",
+    "zpopmin",
+    "zpopmax",
+    "zremrangebyscore",
+    "zremrangebyrank",
+    "lset",
+    "ltrim",
+    "linsert",
+    "lrem",
+    "pexpire",
+    "expireat",
+    "pexpireat",
+    "pfadd",
+    "pfmerge",
+    "geoadd",
+    "xtrim",
+    "xdel",
+    "xgroup",
+    "flushdb",
+    "flushall",
+    "renamenx",
+    "georadius",
+    "georadiusbymember",
+    "geosearchstore",
+    "decrby",
+    "incrby",
+    "incrbyfloat",
+    "hincrbyfloat",
+    "hgetdel",
+    "hgetex",
+    "hsetex",
+    "msetex",
+    "hexpire",
+    "hexpireat",
+    "hpexpire",
+    "hpexpireat",
+    "hpersist",
+    "bitfield",
+    "bitop",
+    "sort",
+    "restore",
+    "swapdb",
+    "zdiffstore",
+    "zinterstore",
+    "zunionstore",
+    "zrangestore",
+    "zremrangebylex",
+    "zmpop",
+    "bzmpop",
+    "bzpopmin",
+    "bzpopmax",
+    "xautoclaim",
+    "xclaim",
+    "xsetid",
+    "xackdel",
+    "xdelex",
+    "delex",
+    "increx",
+    "vadd",
+    "vrem",
+    "vsetattr",
+    "ardel",
+    "ardelrange",
+    "arinsert",
+    "armset",
+    "arring",
+    "arseek",
+    "arset",
+    "pfdebug",
+    "trimslots",
+    "xcfgset",
+    "xidmprecord",
+    "xnack",
+];
+/// Commands whose order on one key is visible: list pushes and pops, stream appends.
+const REDIS_ORDERED: &[&str] = &[
+    "lpush",
+    "rpush",
+    "lpushx",
+    "rpushx",
+    "lpop",
+    "rpop",
+    "blpop",
+    "brpop",
+    "rpoplpush",
+    "brpoplpush",
+    "lmove",
+    "blmove",
+    "lmpop",
+    "blmpop",
+    "xadd",
+    "xack",
+    "xreadgroup",
+];
+// ANCHOR_END: redis
 
 /// What a function or method name says about the operation, for tools outside the macro
 /// (`cargo psync check` classifies calls into other crates with the same lists).
@@ -743,15 +1097,47 @@ pub enum Verb {
     Ordered,
 }
 
+/// How far `#[psync::graph]` takes a call's name as a fact about its effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Guess {
+    /// `guess = none`: names decide nothing; a call no spec, shipped rule or fact describes is an
+    /// ordered write to anything. Its name's verb is shown in the report as a suggestion. The
+    /// planned default, once specs cover the benchmarks.
+    None,
+    /// The default: a name's verb decides (`get_*` reads, `delete_*` writes); a call with no
+    /// known verb is an ordered write to anything.
+    #[default]
+    Verbs,
+    /// `guess`: as `Verbs`, and a call with no known verb reads (psync before 2026-11-28).
+    All,
+}
+
+impl Guess {
+    /// `PSYNC_GUESS=none|verbs|all` in the compiler's environment, for experiments that compare
+    /// the levels over a whole crate. Cargo does not track it: build each level in its own
+    /// target directory.
+    pub fn from_env() -> Option<Guess> {
+        match std::env::var("PSYNC_GUESS").ok()?.as_str() {
+            "none" => Some(Guess::None),
+            "verbs" => Some(Guess::Verbs),
+            "all" => Some(Guess::All),
+            _ => None,
+        }
+    }
+}
+
 /// The verb a name starts with, if psync knows it.
 pub fn verb_of(name: &str) -> Option<Verb> {
-    Config::default()
-        .verb(name)
-        .map(|(kind, ordered)| match (kind, ordered) {
-            (Kind::Read, _) => Verb::Read,
-            (Kind::Write, true) => Verb::Ordered,
-            (Kind::Write, false) => Verb::Write,
-        })
+    Config {
+        guess: Guess::All,
+        ..Config::default()
+    }
+    .verb(name)
+    .map(|(kind, ordered)| match (kind, ordered) {
+        (Kind::Read, _) => Verb::Read,
+        (Kind::Write, true) => Verb::Ordered,
+        (Kind::Write, false) => Verb::Write,
+    })
 }
 
 /// True for file-system functions that only read (`read_to_string`, `metadata`, `open`, ...).
@@ -764,7 +1150,32 @@ fn first_word(name: &str) -> &str {
     name.split('_').next().unwrap_or(name)
 }
 
+/// The Redis command lists, as `(names, kind, ordered)`, most cautious first: the shipped
+/// `redis` specs are built from them.
+pub(crate) fn redis_tables() -> [(&'static [&'static str], Kind, bool); 3] {
+    [
+        (REDIS_ORDERED, Kind::Write, true),
+        (REDIS_WRITES, Kind::Write, false),
+        (REDIS_READS, Kind::Read, false),
+    ]
+}
+
 impl Config {
+    /// How the function's `effects(..)` lists classify `name`, if they do.
+    fn user_verb(&self, name: &str) -> Option<(Kind, bool)> {
+        let word = first_word(name);
+        let user = |list: &[String]| list.iter().any(|v| v == name || v == word);
+        if user(&self.ordered) {
+            Some((Kind::Write, true))
+        } else if user(&self.writes) {
+            Some((Kind::Write, false))
+        } else if user(&self.reads) {
+            Some((Kind::Read, false))
+        } else {
+            None
+        }
+    }
+
     /// How a call named `name` acts on a service, if its name says.
     fn verb(&self, name: &str) -> Option<(Kind, bool)> {
         let word = first_word(name);
@@ -776,6 +1187,14 @@ impl Config {
             Some((Kind::Write, false))
         } else if user(&self.reads) {
             Some((Kind::Read, false))
+        } else if is(REDIS_ORDERED) {
+            Some((Kind::Write, true))
+        } else if is(REDIS_WRITES) {
+            Some((Kind::Write, false))
+        } else if is(REDIS_READS) {
+            Some((Kind::Read, false))
+        } else if self.guess == Guess::None {
+            None
         } else if is(ORDERED_VERBS) {
             Some((Kind::Write, true))
         } else if is(WRITE_VERBS) {
@@ -969,7 +1388,9 @@ fn root_binding(e: &Expr) -> Option<String> {
 pub(crate) struct Found {
     pub effects: Vec<Effect>,
     pub unclassified: Vec<String>,
-    /// The compiler says a call here panics on purpose (only with facts, see [`crate::facts`]).
+    /// It may panic on purpose: an explicit `unwrap`, `expect`, `panic!`, `assert!`, ... in the
+    /// statement, or a callee the compiler says panics (with facts, see [`crate::facts`]).
+    /// Implicit panics (indexing, overflow, a callee's own `unwrap` without facts) are not seen.
     pub panics: bool,
 }
 
@@ -992,6 +1413,9 @@ pub(crate) fn of_stmt_in(stmt: &syn::Stmt, config: &Config, sync: bool) -> Found
         chained: Default::default(),
     };
     v.visit_stmt(stmt);
+    for e in &mut v.found.effects {
+        e.shared = config.shared(&e.domain);
+    }
     v.found
 }
 
@@ -1069,7 +1493,90 @@ impl Finder<'_> {
             op,
             ordered,
             source: None,
+            origin: None,
+            commutes: false,
+            shared: Shared::default(),
         });
+    }
+
+    /// Push the effect a spec declares for a call of `name` whose arguments are `args`.
+    fn push_spec(
+        &mut self,
+        domain: Domain,
+        spec: &crate::specs::Spec,
+        name: String,
+        args: &[Expr],
+        origin: String,
+    ) {
+        let a = spec.access;
+        let arg = a.target.and_then(|t| args.get(t));
+        self.found.effects.push(Effect {
+            domain,
+            kind: a.kind,
+            target: match a.target {
+                Some(_) => target_of(arg),
+                None => Target::Any,
+            },
+            op: name,
+            ordered: a.ordered,
+            source: None,
+            origin: Some(origin),
+            commutes: a.commutes,
+            shared: Shared::default(),
+        });
+        self.sourced(arg);
+    }
+
+    /// A declared spec (from `psync.toml` or a first-use hint) for a call in the chain. It comes
+    /// before the compiler's facts and every guess: it is the programmer's statement of what the
+    /// method does. Returns true when it decided the chain.
+    fn declared_chain(&mut self, root: &Expr, calls: &[&syn::ExprMethodCall]) -> bool {
+        for m in calls {
+            let name = m.method.to_string();
+            let at = crate::specs::pos(m.method.span());
+            let Some(applied) = self.config.specs.declared_for(&m.receiver, &name, at) else {
+                continue;
+            };
+            let spec = applied.spec.clone();
+            let mut origin = spec.origin.shown();
+            if applied.remembered {
+                origin = format!("remembered from {origin}");
+            }
+            if !applied.certain {
+                // The receiver's type is not written, so the spec may be for another type.
+                // Use it only where it orders more than the name's guess.
+                // With no verb, the call would be unclassified: an ordered write (rank 3), or
+                // nothing under `guess` (rank 0).
+                let fallback = if self.config.unclassified_writes() {
+                    3
+                } else {
+                    0
+                };
+                let guess = self.config.verb(&name).map_or(fallback, |(kind, ordered)| {
+                    crate::specs::Access {
+                        kind,
+                        ordered,
+                        target: None,
+                        commutes: false,
+                    }
+                    .rank()
+                });
+                if spec.access.rank() <= guess {
+                    continue;
+                }
+                origin = format!("{origin}, kept: receiver type unknown, spec is more cautious");
+            }
+            let args: Vec<Expr> = m.args.iter().cloned().collect();
+            self.push_spec(
+                Domain::Service(receiver_path(root)),
+                &spec,
+                name,
+                &args,
+                origin,
+            );
+            return true;
+        }
+        false
     }
 
     /// Record the expression the last effect's target was taken from.
@@ -1177,7 +1684,7 @@ impl Finder<'_> {
         if self.quiet {
             return;
         }
-        if self.config.strict {
+        if self.config.unclassified_writes() {
             self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
         }
         self.found.unclassified.push(op);
@@ -1199,6 +1706,9 @@ impl Finder<'_> {
                 _ => break,
             }
         }
+        if self.declared_chain(e, &calls) {
+            return;
+        }
         // Facts from the compiler for any call of the chain replace the names' guesses.
         // A chain counts as known when at least one call has a fact and none is opaque.
         let mut any = false;
@@ -1219,6 +1729,22 @@ impl Finder<'_> {
             note(self.fact_full(c.func.span(), &name, &c.args.iter().collect::<Vec<_>>()));
         }
         if any && complete {
+            return;
+        }
+        // A Redis command named by a literal decides: `redis::cmd("HGET").arg(k)` reads `k`.
+        if let Some((kind, ordered, what, target, key)) = self.redis_of_chain(e, &calls) {
+            self.push(Domain::Service(None), kind, target, what, ordered);
+            self.sourced(key);
+            return;
+        }
+        // An HTTP method decides by RFC 9110, not the names around it:
+        // `client.request(Method::GET, url).send()` reads, although `send` is an ordered verb.
+        if let Some((kind, what, target, url)) = http_of_chain(&calls) {
+            self.push(Domain::Service(receiver_path(e)), kind, target, what, false);
+            if let Some(last) = self.found.effects.last_mut() {
+                last.origin = Some("psync http".into());
+            }
+            self.sourced(url);
             return;
         }
         // SQL decides by its statement, not by the method's name: `query("DELETE ..")` writes.
@@ -1256,6 +1782,18 @@ impl Finder<'_> {
         let domain = Domain::Service(receiver_path(e));
         for m in &calls {
             let name = m.method.to_string();
+            // The function's own `effects(..)` lists first, then psync's shipped specs for open
+            // standards, then the verb the name starts with.
+            if let Some((kind, ordered)) = self.config.user_verb(&name) {
+                self.push(domain, kind, target_of(m.args.first()), name, ordered);
+                return;
+            }
+            if let Some(spec) = crate::specs::shipped_for(&name, first_word(&name)) {
+                let args: Vec<Expr> = m.args.iter().cloned().collect();
+                let origin = spec.origin.shown();
+                self.push_spec(domain, spec, name, &args, origin);
+                return;
+            }
             if let Some((kind, ordered)) = self.config.verb(&name) {
                 self.push(domain, kind, target_of(m.args.first()), name, ordered);
                 return;
@@ -1265,6 +1803,24 @@ impl Finder<'_> {
         self.unclassified(names.join("."));
     }
 }
+
+/// Methods that panic on purpose when their value is missing. A statement calling one may panic,
+/// and sequential code performs no later write after a panic ("ends first").
+const PANICKING_METHODS: &[&str] = &["unwrap", "expect", "unwrap_err", "expect_err"];
+
+/// Macros that panic on purpose.
+const PANICKING_MACROS: &[&str] = &[
+    "panic",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "unreachable",
+    "todo",
+    "unimplemented",
+];
 
 impl<'ast> Visit<'ast> for Finder<'_> {
     fn visit_expr_await(&mut self, e: &'ast syn::ExprAwait) {
@@ -1308,6 +1864,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     }
 
     fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
+        if PANICKING_METHODS.contains(&m.method.to_string().as_str()) {
+            self.found.panics = true;
+        }
         if self.sync && self.awaited == 0 {
             // The outermost call of a chain classifies the whole chain, as an await would.
             if self.chained.insert(m as *const _ as usize) {
@@ -1357,10 +1916,23 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     }
 
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        let name = crate::classify::macro_name(m);
+        if PANICKING_MACROS.contains(&name.as_str()) {
+            self.found.panics = true;
+        }
+        // `select!`, `join!`: the futures they await are hidden in the tokens, so their effects
+        // may be anything.
+        if crate::classify::AWAITING_MACROS.contains(&name.as_str()) {
+            let op = format!("{name}!");
+            if !self.quiet {
+                self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+                self.found.unclassified.push(op);
+            }
+            return;
+        }
         // Macro bodies are not parsed; an await inside one is unclassified.
-        if contains_await(m.tokens.clone()) {
-            let name = crate::classify::macro_name(m);
-            if !matches!(
+        if contains_await(m.tokens.clone())
+            && !matches!(
                 name.as_str(),
                 "format"
                     | "vec"
@@ -1371,9 +1943,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
                     | "warn"
                     | "error"
                     | "trace"
-            ) {
-                self.unclassified(format!("{name}!"));
-            }
+            )
+        {
+            self.unclassified(format!("{name}!"));
         }
     }
 
@@ -1381,11 +1953,14 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     fn visit_item(&mut self, _: &'ast syn::Item) {}
 }
 
+// ANCHOR: sql-reads
 /// Statements that only read, by their first word. `EXPLAIN` without `ANALYZE` only plans.
 const SQL_READS: &[&str] = &[
     "SELECT", "SHOW", "EXPLAIN", "DESCRIBE", "DESC", "VALUES", "TABLE", "PRAGMA",
 ];
+// ANCHOR_END: sql-reads
 
+// ANCHOR: sql-writes
 /// Statements that change the database or the session, by their first word.
 const SQL_WRITES: &[&str] = &[
     "INSERT",
@@ -1431,7 +2006,9 @@ const SQL_WRITES: &[&str] = &[
     "LOAD",
     "IMPORT",
 ];
+// ANCHOR_END: sql-writes
 
+// ANCHOR: sql-write-words
 /// Words that make a reading statement write or lock: `SELECT .. FOR UPDATE`, `SELECT .. INTO`,
 /// `nextval(..)`, a data-modifying `WITH`, `EXPLAIN ANALYZE` (which runs the statement).
 const SQL_WRITE_WORDS: &[&str] = &[
@@ -1448,6 +2025,7 @@ const SQL_WRITE_WORDS: &[&str] = &[
     "PG_ADVISORY_XACT_LOCK",
     "GET_LOCK",
 ];
+// ANCHOR_END: sql-write-words
 
 /// Read or write, if `text` is an SQL statement: its first word is a statement keyword and
 /// more follows. `None` for any other string.
@@ -1482,6 +2060,121 @@ pub(crate) fn sql_kind(text: &str) -> Option<Kind> {
         });
     }
     SQL_WRITES.contains(&first.as_str()).then_some(Kind::Write)
+}
+
+/// RFC 9110: GET, HEAD, OPTIONS and TRACE are *safe* (they behave as reads); every other method
+/// may change the server.
+pub(crate) fn http_kind(method: &str) -> Kind {
+    match method.to_ascii_uppercase().as_str() {
+        "GET" | "HEAD" | "OPTIONS" | "TRACE" => Kind::Read,
+        _ => Kind::Write,
+    }
+}
+
+/// The HTTP method a chain names, if any, with the URL it goes to: `request(Method::PUT, url)`
+/// (`reqwest`, `http`, `hyper`, any path ending in `Method::X`), or a builder's
+/// `.method(Method::PUT)` / `.method("PUT")` with the URL from `.uri(..)` or `.url(..)`.
+/// The last element is the URL's expression, when the target was taken from it (a gate may
+/// compare it at run time).
+fn http_of_chain<'a>(
+    calls: &[&'a syn::ExprMethodCall],
+) -> Option<(Kind, String, Target, Option<&'a Expr>)> {
+    let method = |e: &Expr| match e {
+        Expr::Path(p)
+            if p.path.segments.len() >= 2
+                && p.path.segments[p.path.segments.len() - 2].ident == "Method" =>
+        {
+            p.path.segments.last().map(|s| s.ident.to_string())
+        }
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        }) => Some(s.value()),
+        _ => None,
+    };
+    for m in calls {
+        let name = m.method.to_string();
+        let found = match (name.as_str(), m.args.first()) {
+            // A literal counts only as the argument of `.method(..)`; in `request(..)` the
+            // method must be a `Method::X` path.
+            ("method", Some(a)) => method(a),
+            (_, Some(a @ Expr::Path(_))) => method(a),
+            _ => None,
+        };
+        let Some(verb) = found else { continue };
+        let url = if name == "method" {
+            calls
+                .iter()
+                .find(|c| c.method == "uri" || c.method == "url")
+                .and_then(|c| c.args.first())
+        } else {
+            m.args.iter().nth(1)
+        };
+        let verb = verb.to_ascii_uppercase();
+        // GET, HEAD, OPTIONS and TRACE read their URL; PUT, DELETE and PATCH change it. A POST
+        // (or a method psync does not know) does whatever the server does with it: anything.
+        let (target, url) = match verb.as_str() {
+            "GET" | "HEAD" | "OPTIONS" | "TRACE" | "PUT" | "DELETE" | "PATCH" => {
+                (target_of(url), url)
+            }
+            _ => (Target::Any, None),
+        };
+        return Some((http_kind(&verb), format!("HTTP {verb}"), target, url));
+    }
+    None
+}
+
+impl Finder<'_> {
+    /// `redis::cmd("HGET").arg(key)..`: the command's kind, whether its order is visible, and the
+    /// first `.arg(..)` as the target, with its expression. An unknown command may do anything,
+    /// so it writes.
+    fn redis_of_chain<'a>(
+        &self,
+        root: &Expr,
+        calls: &[&'a syn::ExprMethodCall],
+    ) -> Option<(Kind, bool, String, Target, Option<&'a Expr>)> {
+        let Expr::Call(c) = root else { return None };
+        let Expr::Path(p) = &*c.func else { return None };
+        let segs: Vec<String> = p
+            .path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect();
+        if !(segs.len() >= 2 && segs[segs.len() - 2] == "redis" && segs[segs.len() - 1] == "cmd") {
+            return None;
+        }
+        let command = match c.args.first() {
+            Some(Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(s),
+                ..
+            })) => s.value(),
+            _ => {
+                return Some((
+                    Kind::Write,
+                    false,
+                    "redis::cmd: command not known".into(),
+                    Target::Any,
+                    None,
+                ));
+            }
+        };
+        let name = command.to_ascii_lowercase();
+        let (kind, ordered) = self.config.verb(&name).unwrap_or((Kind::Write, false));
+        // `.arg(k)` in program order: the outermost call is first in `calls`.
+        let key = calls
+            .iter()
+            .rev()
+            .find(|m| m.method == "arg")
+            .and_then(|m| m.args.first());
+        Some((
+            kind,
+            ordered,
+            format!("redis {command}"),
+            target_of(key),
+            key,
+        ))
+    }
 }
 
 /// The SQL statement in an awaited chain, if any: a string literal argument of its root call
@@ -1559,6 +2252,20 @@ fn contains_await(ts: TokenStream) -> bool {
     })
 }
 
+/// `baseline = resync`: effects as ReSynchronizer (ECOOP 2021, §4.4) models them, one
+/// pseudo-variable per environment. Every file effect acts on "the file system" and every network
+/// or service effect on "the network", whatever its target, so a write orders every other access
+/// to its environment.
+pub(crate) fn per_environment(nodes: &mut [crate::classify::Node]) {
+    for effect in nodes.iter_mut().flat_map(|n| n.effects.iter_mut()) {
+        if matches!(effect.domain, Domain::Service(_)) {
+            effect.domain = Domain::Net;
+        }
+        effect.target = Target::Any;
+        effect.source = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1566,6 +2273,98 @@ mod tests {
 
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects
+    }
+
+    #[test]
+    fn http_methods_decide_by_rfc_9110() {
+        let one = |stmt: syn::Stmt| {
+            let e = effects(stmt);
+            assert_eq!(e.len(), 1, "{e:?}");
+            e[0].clone()
+        };
+        // `send` is an ordered verb; the method decides instead.
+        let get = one(parse_quote!(let r = client.request(Method::GET, url).send().await?;));
+        assert!(get.kind == Kind::Read && !get.ordered, "{get:?}");
+        let head = one(parse_quote!(let r = c.request(reqwest::Method::HEAD, url).send().await?;));
+        assert_eq!(head.kind, Kind::Read);
+        let put = one(parse_quote!(client.request(http::Method::PUT, url).send().await?;));
+        assert!(put.kind == Kind::Write && !put.ordered);
+        // A builder's `.method(..)`, with a path or a literal; the URL from `.uri(..)`.
+        let b = one(parse_quote!(api.builder().method("DELETE").uri("https://h/a").send().await?;));
+        assert_eq!(b.kind, Kind::Write);
+        let opts = one(parse_quote!(api.builder().method(Method::OPTIONS).send().await?;));
+        assert_eq!(opts.kind, Kind::Read);
+        // Targets: the URL. Two GETs never conflict; a GET and a PUT of one URL do, of two
+        // literal URLs do not.
+        let g = effects(parse_quote!(let r = c.request(Method::GET, "https://h/a").send().await?;));
+        let p = effects(parse_quote!(c.request(Method::PUT, "https://h/a").send().await?;));
+        let q = effects(parse_quote!(c.request(Method::PUT, "https://h/b").send().await?;));
+        assert!(conflicts(&g, &g).is_none());
+        assert!(conflicts(&g, &p).is_some());
+        assert!(conflicts(&g, &q).is_none());
+        // URLs compare as paths: a DELETE of a collection conflicts with a GET inside it.
+        let d = effects(parse_quote!(c.request(Method::DELETE, "https://h/a").send().await?;));
+        let inside =
+            effects(parse_quote!(let r = c.request(Method::GET, "https://h/a/x").send().await?;));
+        assert!(conflicts(&d, &inside).is_some());
+        // A POST may do anything to the service, whatever its URL.
+        let post = effects(parse_quote!(c.request(Method::POST, "https://h/b").send().await?;));
+        assert!(conflicts(&post, &g).is_some());
+        // A string literal as the first argument of anything but `.method` is no method.
+        let e = one(parse_quote!(let r = client.get("POST").send().await?;));
+        assert_eq!(e.kind, Kind::Read);
+    }
+
+    #[test]
+    fn redis_commands_classify() {
+        let one = |stmt: syn::Stmt| {
+            let e = effects(stmt);
+            assert_eq!(e.len(), 1, "{e:?}");
+            (e[0].kind, e[0].ordered)
+        };
+        assert_eq!(
+            one(parse_quote!(let v: String = con.hget("k", "f").await?;)),
+            (Kind::Read, false)
+        );
+        assert_eq!(
+            one(parse_quote!(con.hset("k", "f", 1).await?;)),
+            (Kind::Write, false)
+        );
+        // `get_del` deletes, though its first word reads.
+        assert_eq!(
+            one(parse_quote!(let v: String = con.get_del("k").await?;)),
+            (Kind::Write, false)
+        );
+        assert_eq!(
+            one(parse_quote!(con.lpush("q", 1).await?;)),
+            (Kind::Write, true)
+        );
+        assert_eq!(
+            one(parse_quote!(let n: u64 = con.zcard("z").await?;)),
+            (Kind::Read, false)
+        );
+        // `redis::cmd("..")`: the command decides, and the first `.arg(..)` is the target.
+        let get = effects(
+            parse_quote!(let v: String = redis::cmd("GET").arg("a").query_async(&mut con).await?;),
+        );
+        assert_eq!((get[0].kind, get.len()), (Kind::Read, 1));
+        let set_a =
+            effects(parse_quote!(redis::cmd("SET").arg("a").arg(1).query_async(&mut con).await?;));
+        let set_b =
+            effects(parse_quote!(redis::cmd("SET").arg("b").arg(1).query_async(&mut con).await?;));
+        assert_eq!(set_a[0].kind, Kind::Write);
+        assert!(conflicts(&get, &set_a).is_some());
+        assert!(conflicts(&get, &set_b).is_none());
+        // A command psync cannot read may be anything.
+        let any = effects(parse_quote!(redis::cmd(name).arg("a").query_async(&mut con).await?;));
+        assert_eq!(any[0].kind, Kind::Write);
+        // A command no table names is a write, also a module's (`scripts/check-redis-table.py`
+        // relies on this fallback), even when it only reads, as `TS.GET` does.
+        for c in ["TS.ADD", "BF.ADD", "JSON.SET", "FT.CREATE", "TS.GET"] {
+            let e = effects(parse_quote!(redis::cmd(#c).arg("a").query_async(&mut con).await?;));
+            assert_eq!(e[0].kind, Kind::Write, "{c}");
+        }
+        assert!(conflicts(&any, &get).is_some());
     }
 
     #[test]
@@ -1741,16 +2540,30 @@ mod tests {
     #[test]
     fn unclassified_calls() {
         let s: syn::Stmt = parse_quote!(let r = client.request(req).await?;);
-        let lax = of_stmt(&s, &Config::default());
-        assert!(lax.effects.is_empty() && lax.unclassified == ["request"]);
-        let strict = of_stmt(
+        // By default: an ordered write to anything, and reported.
+        let plain = of_stmt(&s, &Config::default());
+        assert!(plain.effects[0].domain == Domain::Unknown && plain.effects[0].ordered);
+        assert_eq!(plain.unclassified, ["request"]);
+        // `guess` (an experiment): assumed to read, so no effect.
+        let lax = of_stmt(
             &s,
             &Config {
-                strict: true,
+                guess: Guess::All,
                 ..Default::default()
             },
         );
-        assert!(strict.effects[0].domain == Domain::Unknown);
+        assert!(lax.effects.is_empty() && lax.unclassified == ["request"]);
+        // `guess = none`: a verb is only a suggestion, so `get_user` is unclassified too.
+        let get: syn::Stmt = parse_quote!(let u = api.get_user(id).await?;);
+        let none = of_stmt(
+            &get,
+            &Config {
+                guess: Guess::None,
+                ..Default::default()
+            },
+        );
+        assert!(none.effects[0].domain == Domain::Unknown && none.unclassified == ["get_user"]);
+        assert!(of_stmt(&get, &Config::default()).unclassified.is_empty());
         // Plain constructors are not effects at all.
         assert!(effects(parse_quote!(let m = HashMap::new();)).is_empty());
     }

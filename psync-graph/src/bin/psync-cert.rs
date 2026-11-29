@@ -151,7 +151,11 @@ fn overlap(holes: &BTreeSet<usize>, a: &[usize], b: &[usize]) -> bool {
     true
 }
 
-fn any_overlap(holes: &BTreeSet<usize>, xs: &[Vec<usize>], ys: &[Vec<usize>]) -> Option<(usize, usize)> {
+fn any_overlap(
+    holes: &BTreeSet<usize>,
+    xs: &[Vec<usize>],
+    ys: &[Vec<usize>],
+) -> Option<(usize, usize)> {
     for (i, p) in xs.iter().enumerate() {
         for (j, q) in ys.iter().enumerate() {
             if overlap(holes, p, q) {
@@ -164,11 +168,16 @@ fn any_overlap(holes: &BTreeSet<usize>, xs: &[Vec<usize>], ys: &[Vec<usize>]) ->
 
 fn indep(holes: &BTreeSet<usize>, a: &Ids, b: &Ids) -> bool {
     let b_all: Vec<Vec<usize>> = b.reads.iter().chain(&b.writes).cloned().collect();
-    any_overlap(holes, &a.writes, &b_all).is_none() && any_overlap(holes, &b.writes, &a.reads).is_none()
+    any_overlap(holes, &a.writes, &b_all).is_none()
+        && any_overlap(holes, &b.writes, &a.reads).is_none()
 }
 
 /// `Cert.lean`'s `check`, and the first pair of nodes it trips on.
-fn check(holes: &BTreeSet<usize>, nodes: &[Ids], levels: &[Vec<Vec<usize>>]) -> Result<(), (usize, usize)> {
+fn check(
+    holes: &BTreeSet<usize>,
+    nodes: &[Ids],
+    levels: &[Vec<Vec<usize>>],
+) -> Result<(), (usize, usize)> {
     let ind = |i: usize, j: usize| indep(holes, &nodes[i], &nodes[j]);
     for level in levels {
         for (a, ch) in level.iter().enumerate() {
@@ -193,7 +202,11 @@ fn check(holes: &BTreeSet<usize>, nodes: &[Ids], levels: &[Vec<Vec<usize>>]) -> 
         }
         rest.remove(at);
     }
-    if rest.is_empty() { Ok(()) } else { Err((rest[0], rest[0])) }
+    if rest.is_empty() {
+        Ok(())
+    } else {
+        Err((rest[0], rest[0]))
+    }
 }
 
 /// `Cert.hiding`: the node without the places under an observed place.
@@ -243,7 +256,9 @@ fn main() {
         }
     }
     if files.is_empty() {
-        eprintln!("usage: psync-cert [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE] FILE... > Certs.lean");
+        eprintln!(
+            "usage: psync-cert [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE] FILE... > Certs.lean"
+        );
         std::process::exit(2);
     }
     let facts = (!facts_text.is_empty()).then(|| FactTable::parse(&facts_text));
@@ -291,11 +306,18 @@ fn main() {
                     .and_then(|w| w.regions.get(r))
                     .filter(|w| w.cert.len() == region.cert.len());
                 if with_facts.is_some() && factual.is_none() {
-                    eprintln!("{file}: `{name}`, region {r}: the region has other statements with the compiler's facts");
+                    eprintln!(
+                        "{file}: `{name}`, region {r}: the region has other statements with the compiler's facts"
+                    );
                     failed = true;
                 }
                 let cert: Vec<CertNode> = match factual {
-                    Some(w) => region.cert.iter().zip(&w.cert).map(|(a, b)| union(a, b)).collect(),
+                    Some(w) => region
+                        .cert
+                        .iter()
+                        .zip(&w.cert)
+                        .map(|(a, b)| union(a, b))
+                        .collect(),
                     None => region.cert.clone(),
                 };
                 let nodes: Vec<String> = cert
@@ -323,7 +345,8 @@ fn main() {
                         }
                     }
                 }
-                let observed_ids: Vec<Vec<usize>> = observed.iter().map(|p| interner.ids(p)).collect();
+                let observed_ids: Vec<Vec<usize>> =
+                    observed.iter().map(|p| interner.ids(p)).collect();
                 let levels_ids: Vec<Vec<Vec<usize>>> = region
                     .levels
                     .iter()
@@ -367,7 +390,10 @@ fn main() {
                 );
                 let why = |(i, j): (usize, usize)| -> String {
                     let names = |ps: &[Vec<String>]| -> String {
-                        ps.iter().map(|p| p.join("/")).collect::<Vec<_>>().join(", ")
+                        ps.iter()
+                            .map(|p| p.join("/"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     };
                     format!(
                         "n{i} (writes {}; reads {}) and n{j} (writes {}; reads {})",

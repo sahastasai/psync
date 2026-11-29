@@ -4,6 +4,17 @@ The effect summaries of the [last chapter](./effects.md) need every call resolve
 function it runs. For most calls, the compiler already knows. For a call through a trait object,
 it does not, *by design*. This chapter explains why, and how psync answers the question anyway.
 
+## Definitions
+
+- A call is **statically dispatched** when the compiler knows, from the types, which function it
+  runs. Generic code is **monomorphized**: copied once per type it is used with, so every call in
+  a copy is static.
+- A **trait object** (`&dyn Trait`, `Box<dyn Trait>`) hides its type. A call on it is
+  **dynamically dispatched**: it looks up the function in a table carried with the object, its
+  **vtable**, when it runs.
+- An analysis works in a **closed world** when it may assume it sees every implementation that
+  can ever be called.
+
 ## Static dispatch and monomorphization
 
 ```rust,ignore
@@ -95,7 +106,7 @@ other does nothing, so a call *may* write `state.db`. The fixture has the real t
 file called `store.db`:
 
 ```rust,ignore
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;          // FileStore's implementation writes store.db
     let n = inspect_db().await?;        // reads store.db
@@ -159,3 +170,17 @@ flow to the call.
    single one would be right only for the programs that happen to pass that type.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a call's target is known: static unless it goes through a trait object or a function
+  pointer.
+- What class-hierarchy analysis may assume, and where the closed world ends.
+
+## Where to start reading
+
+- Jeffrey Dean, David Grove and Craig Chambers, *Optimization of object-oriented programs using static class hierarchy analysis*, ECOOP 1995: class hierarchy analysis.
+- David Bacon and Peter Sweeney, *Fast static analysis of C++ virtual function calls*, OOPSLA 1996: rapid type analysis.
+- Vijay Sundaresan et al., *Practical virtual method call resolution for Java*, OOPSLA 2000: variable type analysis.
+
+Forward from Dean, Grove and Chambers, papers that mention *trait objects* or *closed world*.

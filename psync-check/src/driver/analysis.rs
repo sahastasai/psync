@@ -13,7 +13,7 @@ use rustc_middle::ty::{
 use rustc_span::Span;
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The label of each value a switch compares against (`None`: its `otherwise` edge).
@@ -1799,7 +1799,201 @@ impl<'tcx> Analyzer<'tcx> {
         psync_check::pdg::CratePdg {
             crate_name: tcx.crate_name(LOCAL_CRATE).to_string(),
             functions,
+            entries: self.entries(),
         }
+    }
+
+    /// The crate's entry points: `main`, and every local function or closure handed to a web
+    /// framework's registering call (axum's `get(h)`, `MethodRouter::post(h)`, ...; actix-web's
+    /// `to(h)`, which its `#[get("/x")]` macros also expand to), with the route a string literal
+    /// gives it. axum names the route downstream (`.route("/x", get(h))`), actix-web upstream
+    /// (`Resource::new("/x")...to(h)`) or downstream (`.route("/x", web::get().to(h))`): both
+    /// directions are followed through the framework's own calls.
+    fn entries(&self) -> Vec<psync_check::pdg::PdgEntry> {
+        const AXUM: &[&str] = &[
+            "get", "post", "put", "delete", "patch", "head", "options", "trace", "connect", "any",
+        ];
+        let tcx = self.tcx;
+        let line = |span: Span| {
+            tcx.sess
+                .source_map()
+                .lookup_char_pos(span.source_callsite().lo())
+                .line
+        };
+        let mut out = Vec::new();
+        // A build script's `main` runs at build time, not when the program does.
+        let build_script = tcx
+            .crate_name(LOCAL_CRATE)
+            .as_str()
+            .starts_with("build_script_");
+        if let Some((main, _)) = tcx.entry_fn(())
+            && !build_script
+        {
+            out.push(psync_check::pdg::PdgEntry {
+                framework: "main".into(),
+                handler: display_path(tcx, main),
+                line: line(tcx.def_span(main)),
+                ..Default::default()
+            });
+        }
+        for owner in tcx.hir_body_owners() {
+            let d = owner.to_def_id();
+            if !self.has_body(d) {
+                continue;
+            }
+            let body = tcx.optimized_mir(d);
+            // Every call to a crate's function: its callee, crate, arguments and destination.
+            struct Call<'a, 'tcx> {
+                callee: DefId,
+                krate: String,
+                args: Vec<&'a Operand<'tcx>>,
+                dest: mir::Local,
+                span: Span,
+            }
+            let mut calls: Vec<Call<'_, 'tcx>> = Vec::new();
+            // `_7 = move _5`: what a local's value moves on to.
+            let mut moves: HashMap<mir::Local, Vec<mir::Local>> = HashMap::new();
+            // `_3 = const "/users"`: the string a local holds, when a literal is put in it.
+            let mut strings: HashMap<mir::Local, String> = HashMap::new();
+            for data in body.basic_blocks.iter() {
+                for stmt in &data.statements {
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && let Rvalue::Use(op @ Operand::Constant(_), ..) = &assign.1
+                        && assign.0.projection.is_empty()
+                        && let Some(text) = self.string_constant(op)
+                    {
+                        strings.insert(assign.0.local, text);
+                    }
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && let Rvalue::Use(Operand::Move(p) | Operand::Copy(p), ..) = &assign.1
+                        && p.projection.is_empty()
+                        && assign.0.projection.is_empty()
+                    {
+                        moves.entry(p.local).or_default().push(assign.0.local);
+                    }
+                }
+                if let TerminatorKind::Call {
+                    func,
+                    args,
+                    destination,
+                    fn_span,
+                    ..
+                } = &data.terminator().kind
+                    && let Some((callee, _)) = func.const_fn_def()
+                {
+                    calls.push(Call {
+                        callee,
+                        krate: tcx.crate_name(callee.krate).to_string(),
+                        args: args.iter().map(|a| &a.node).collect(),
+                        dest: destination.local,
+                        span: *fn_span,
+                    });
+                }
+            }
+            let local_of = |op: &Operand<'tcx>| match op {
+                Operand::Move(p) | Operand::Copy(p) if p.projection.is_empty() => Some(p.local),
+                _ => None,
+            };
+            let literal = |c: &Call<'_, 'tcx>| {
+                c.args.iter().find_map(|a| {
+                    self.string_constant(a)
+                        .or_else(|| local_of(a).and_then(|l| strings.get(&l).cloned()))
+                })
+            };
+            // Downstream: the calls the value of `local` reaches, through moves and the
+            // framework's calls, until one named `route` with a literal path.
+            let downstream = |from: mir::Local, fw: &str| -> Option<String> {
+                let mut todo = vec![from];
+                let mut seen = HashSet::new();
+                while let Some(l) = todo.pop() {
+                    if !seen.insert(l) || seen.len() > 32 {
+                        continue;
+                    }
+                    todo.extend(moves.get(&l).into_iter().flatten().copied());
+                    for c in calls.iter().filter(|c| c.krate == fw) {
+                        if !c.args.iter().any(|a| local_of(a) == Some(l)) {
+                            continue;
+                        }
+                        let name = tcx.item_name(c.callee);
+                        if matches!(name.as_str(), "route" | "resource" | "route_service")
+                            && let Some(r) = literal(c)
+                        {
+                            return Some(r);
+                        }
+                        todo.push(c.dest);
+                    }
+                }
+                None
+            };
+            // Upstream: the receiver's value, through the framework's calls, back to one that
+            // names a path (`Resource::new("/x")`, `web::resource("/x")`, `web::scope("/x")`).
+            let upstream = |from: mir::Local, fw: &str| -> Option<String> {
+                let mut todo = vec![from];
+                let mut seen = HashSet::new();
+                while let Some(l) = todo.pop() {
+                    if !seen.insert(l) || seen.len() > 32 {
+                        continue;
+                    }
+                    for (src, dsts) in &moves {
+                        if dsts.contains(&l) {
+                            todo.push(*src);
+                        }
+                    }
+                    for c in calls.iter().filter(|c| c.krate == fw && c.dest == l) {
+                        let name = tcx.item_name(c.callee);
+                        if matches!(name.as_str(), "new" | "resource" | "scope")
+                            && let Some(r) = literal(c)
+                        {
+                            return Some(r);
+                        }
+                        if let Some(recv) = c.args.first().and_then(|a| local_of(a)) {
+                            todo.push(recv);
+                        }
+                    }
+                }
+                None
+            };
+            for c in &calls {
+                let method = tcx.item_name(c.callee).to_string();
+                let registers = match c.krate.as_str() {
+                    "axum" => AXUM.contains(&method.as_str()),
+                    "actix_web" => method == "to",
+                    _ => false,
+                };
+                if !registers {
+                    continue;
+                }
+                for a in &c.args {
+                    let handler = match a.ty(body, tcx).kind() {
+                        ty::FnDef(h, _) | ty::Closure(h, _) if h.is_local() => *h,
+                        _ => continue,
+                    };
+                    let route = downstream(c.dest, &c.krate)
+                        .or_else(|| {
+                            c.args
+                                .first()
+                                .and_then(|r| local_of(r))
+                                .and_then(|r| upstream(r, &c.krate))
+                        })
+                        .unwrap_or_default();
+                    out.push(psync_check::pdg::PdgEntry {
+                        framework: c.krate.clone(),
+                        method: method.clone(),
+                        route,
+                        handler: if tcx.is_closure_like(handler) {
+                            tcx.def_path_str(handler)
+                        } else {
+                            display_path(tcx, handler)
+                        },
+                        line: line(tcx.def_span(handler)),
+                        registered_at: line(c.span),
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| (a.registered_at, &a.handler).cmp(&(b.registered_at, &b.handler)));
+        out.dedup();
+        out
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2170,6 +2364,126 @@ impl<'tcx> Analyzer<'tcx> {
         }
         branches.sort_by_key(|b| b.block);
         nodes.sort_by_key(|n| (n.line, n.block));
+        // `select!` and `join!`: an await whose code a macro of that name wrote. The calls the
+        // user wrote inside the macro's call either build its futures, and run before the await,
+        // or are handlers, and run only after it: no path from the start reaches them around it.
+        let mut selects: Vec<psync_check::pdg::PdgSelect> = Vec::new();
+        for (b, data) in blocks.iter_enumerated() {
+            if data.is_cleanup || suspends_to(b).is_none() {
+                continue;
+            }
+            let Some((name, call_site)) = awaiting_macro(data.terminator().source_info.span) else {
+                continue;
+            };
+            if selects
+                .iter()
+                .any(|x| x.line == line(call_site) && x.name == name)
+            {
+                continue;
+            }
+            // The await is its whole poll loop: a poll that is `Ready` at once never yields. Every
+            // block of this `.await` (its desugaring, inside this macro's call) is cut.
+            let this_await = |bb: mir::BasicBlock| {
+                let span = blocks[bb].terminator().source_info.span;
+                span.is_desugaring(rustc_span::DesugaringKind::Await)
+                    && awaiting_macro(span).is_some_and(|(_, c)| c == call_site)
+            };
+            let mut seen = vec![false; cfg.succ.len()];
+            let mut stack = vec![mir::START_BLOCK.as_usize()];
+            while let Some(n) = stack.pop() {
+                let bb = mir::BasicBlock::from_usize(n);
+                if n == b.as_usize() || this_await(bb) || std::mem::replace(&mut seen[n], true) {
+                    continue;
+                }
+                stack.extend(cfg.succ[n].iter().map(|(t, _)| *t));
+            }
+            let (mut futures, mut handlers) = (Vec::new(), Vec::new());
+            for n in nodes.iter().filter(|n| n.kind == "call") {
+                let span = blocks[mir::BasicBlock::from_usize(n.block)]
+                    .terminator()
+                    .source_info
+                    .span;
+                if span.from_expansion() || !call_site.contains(span) {
+                    continue;
+                }
+                if seen[n.block] {
+                    futures.push(n.block);
+                } else {
+                    handlers.push(n.block);
+                }
+            }
+            selects.push(psync_check::pdg::PdgSelect {
+                name,
+                line: line(call_site),
+                at: b.as_usize(),
+                futures,
+                handlers,
+            });
+        }
+        // Loops: how often each body runs, what runs in it, and where it is left.
+        let natural = psync_check::pdg::natural_loops(&cfg, mir::START_BLOCK.as_usize());
+        let mut loops = Vec::new();
+        for (k, l) in natural.iter().enumerate() {
+            let inside_loop = |b: usize| l.blocks.binary_search(&b).is_ok();
+            // `for x in it` calls `Iterator::next` on `it` in the loop: once per item.
+            let next = l.blocks.iter().find_map(|&b| {
+                let bb = mir::BasicBlock::from_usize(b);
+                let TerminatorKind::Call { func, fn_span, .. } = &blocks[bb].terminator().kind
+                else {
+                    return None;
+                };
+                let (callee, gargs) = func.const_fn_def()?;
+                let is_next = tcx.item_name(callee).as_str() == "next"
+                    && tcx
+                        .trait_of_assoc(callee)
+                        .is_some_and(|t| tcx.is_diagnostic_item(rustc_span::sym::Iterator, t));
+                is_next.then(|| (gargs.type_at(0).peel_refs().to_string(), line(*fn_span)))
+            });
+            let header_line = line(
+                blocks[mir::BasicBlock::from_usize(l.header)]
+                    .terminator()
+                    .source_info
+                    .span,
+            );
+            let mut exits = Vec::new();
+            for &b in &l.blocks {
+                if cfg.succ[b].len() < 2 {
+                    continue;
+                }
+                for (t, label) in &cfg.succ[b] {
+                    // An edge to `unreachable` (a match's impossible `otherwise`) leaves nothing.
+                    let dead = matches!(
+                        blocks[mir::BasicBlock::from_usize(*t)].terminator().kind,
+                        TerminatorKind::Unreachable
+                    );
+                    let g = psync_check::pdg::Guard {
+                        branch: b,
+                        label: label.clone(),
+                    };
+                    if !inside_loop(*t) && !dead && !exits.contains(&g) {
+                        exits.push(g);
+                    }
+                }
+            }
+            // The innermost loop around this one: the smallest earlier loop holding its header.
+            let inside = natural[..k]
+                .iter()
+                .rev()
+                .find(|o| o.blocks.binary_search(&l.header).is_ok())
+                .map(|o| o.header);
+            loops.push(psync_check::pdg::PdgLoop {
+                header: l.header,
+                line: next.as_ref().map_or(header_line, |(_, ln)| *ln),
+                per_item_of: next.map(|(t, _)| t).unwrap_or_default(),
+                nodes: nodes
+                    .iter()
+                    .filter(|n| inside_loop(n.block))
+                    .map(|n| n.block)
+                    .collect(),
+                exits,
+                inside,
+            });
+        }
         FnPdg {
             path: if tcx.is_closure_like(def_id) {
                 tcx.def_path_str(def_id)
@@ -2180,6 +2494,8 @@ impl<'tcx> Analyzer<'tcx> {
             branches,
             joins: Vec::new(),
             prefetches: Vec::new(),
+            loops,
+            selects,
         }
     }
 
@@ -2574,6 +2890,9 @@ struct Chain {
     /// A job of synchronous code (`job_at`), not a future: it cannot be dropped halfway.
     sync: bool,
     span: Span,
+    /// The chains (by first statement) it waits for at run time when their file paths overlap
+    /// (`gated_by::<ON>()` in its body).
+    gated_by: Vec<u64>,
 }
 
 /// A prefetched loop prefix, as the macro tagged it.
@@ -2609,6 +2928,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let tcx = self.analyzer.tcx;
         let owners: Vec<LocalDefId> = tcx.hir_body_owners().collect();
         for owner in owners {
+            self.check_shared(owner);
             let def_id = owner.to_def_id();
             if !self.analyzer.has_body(def_id) {
                 continue;
@@ -2632,6 +2952,51 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 self.check_prefix(def_id, &prefix);
             }
         }
+    }
+
+    /// `const __PSYNC_P11A: &str = "services"`: the macro overlapped calls on these services with
+    /// no check, which is correct only if no other client depends on their order. A note, or an
+    /// error under `consistency = "strict"` in the crate's `psync.toml`.
+    fn check_shared(&mut self, owner: LocalDefId) {
+        let tcx = self.analyzer.tcx;
+        if tcx.def_kind(owner) != DefKind::Const
+            || tcx
+                .opt_item_name(owner.to_def_id())
+                .is_none_or(|n| n.as_str() != "__PSYNC_P11A")
+        {
+            return;
+        }
+        let rustc_hir::ExprKind::Lit(lit) = tcx.hir_body_owned_by(owner).value.kind else {
+            return;
+        };
+        let rustc_ast::LitKind::Str(services, _) = lit.node else {
+            return;
+        };
+        let strict = std::env::var_os("CARGO_MANIFEST_DIR")
+            .and_then(|d| std::fs::read_to_string(Path::new(&d).join("psync.toml")).ok())
+            .is_some_and(|t| {
+                t.lines()
+                    .map(|l| l.split('#').next().unwrap_or("").replace(' ', ""))
+                    .take_while(|l| !l.starts_with('['))
+                    .any(|l| l == "consistency=\"strict\"")
+            });
+        let function = tcx.parent(owner.to_def_id());
+        self.report(
+            if strict {
+                Severity::Warning
+            } else {
+                Severity::Note
+            },
+            "shared-world",
+            function,
+            tcx.def_span(function),
+            format!(
+                "calls on {services} run at once: correct only if no other client depends on \
+                 their order (premise P11a); use `snapshot(..)` to check it, or \
+                 `consistency = strict` to keep it"
+            ),
+            None,
+        );
     }
 
     /// The tagged levels and loop prefixes in one body.
@@ -2692,7 +3057,9 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
                     let Some(body) = coroutine_of(gargs.type_at(7)) else {
                         continue;
                     };
+                    let gated_by = gated_by_of(tcx, body);
                     let chain = Chain {
+                        gated_by,
                         body,
                         order,
                         last,
@@ -2740,8 +3107,12 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         for (j, later) in chains.iter().enumerate() {
             for (i, earlier) in chains[..j].iter().enumerate() {
                 // Two chains touch the same resource, at least one writing.
-                // Hidden state is no outside resource: `independent` does not cover it.
+                // Hidden state is no outside resource: `independent` does not cover it. A gate
+                // orders the pair at run time when the files they name overlap, so the file
+                // effects it compares are not a conflict; everything else is.
                 {
+                    let gated = later.gated_by.contains(&earlier.order)
+                        || earlier.gated_by.contains(&later.order);
                     let pair = summaries[i].effects.iter().find_map(|a| {
                         summaries[j]
                             .effects
@@ -2750,6 +3121,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                                 let state = is_state(&a.effect) || is_state(&b.effect);
                                 (state || !(earlier.indep || later.indep))
                                     && self.chains_conflict(function, earlier, later, &a.effect, &b.effect)
+                                    && !(gated && direct_fs(&a.effect) && direct_fs(&b.effect))
                             })
                             .map(|b| (a, b))
                     });
@@ -3013,7 +3385,10 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let tcx = self.analyzer.tcx;
         let dcx = tcx.dcx();
         let mut diag = match severity {
-            Severity::Warning if self.deny => dcx.struct_span_err(span, message.clone()),
+            // A shared-world warning exists only under `consistency = "strict"`: always an error.
+            Severity::Warning if self.deny || kind == "shared-world" => {
+                dcx.struct_span_err(span, message.clone())
+            }
             Severity::Warning => dcx.struct_span_warn(span, message.clone()),
             Severity::Note => dcx.struct_span_note(span, message.clone()),
         };
@@ -3026,7 +3401,9 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         ));
         diag.emit();
         let location = tcx.sess.source_map().span_to_diagnostic_string(span);
-        let fix = (severity == Severity::Warning)
+        // `#[psync::seq]` does not fix an overlap on a shared service: `snapshot(..)` or
+        // `consistency = strict` does.
+        let fix = (severity == Severity::Warning && kind != "shared-world")
             .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
             .flatten();
         self.findings.findings.push(Finding {
@@ -3071,6 +3448,41 @@ fn is_state(e: &Effect) -> bool {
 }
 
 /// The body of an `async` block or async closure passed to a marker.
+/// The `ON` of every `psync::__private::gated_by::<ON>()` call in a chain's body.
+fn gated_by_of(tcx: TyCtxt<'_>, body: DefId) -> Vec<u64> {
+    if !tcx.is_mir_available(body) {
+        return Vec::new();
+    }
+    let mir = tcx.optimized_mir(body);
+    mir.basic_blocks
+        .iter()
+        .filter_map(|data| {
+            let TerminatorKind::Call { func, .. } = &data.terminator().kind else {
+                return None;
+            };
+            let (callee, gargs) = func.const_fn_def()?;
+            (tcx.crate_name(callee.krate).as_str() == "psync"
+                && tcx.item_name(callee).as_str() == "gated_by")
+                .then_some(())?;
+            match gargs.const_at(0).kind() {
+                ty::ConstKind::Value(v) => v.try_to_target_usize(tcx),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// A file effect made by a call into a `fs` module from the chain itself (`fs::write(dst, ..)`,
+/// `tokio::fs::read(src)`): what the macro saw in the tokens and compares at run time for a gate.
+/// An effect reached through another function (a helper writing some other file) is not.
+fn direct_fs(effect: &Effect) -> bool {
+    effect.domain == Domain::Fs
+        && effect
+            .via
+            .first()
+            .is_some_and(|f| f.rsplit("::").nth(1) == Some("fs"))
+}
+
 fn coroutine_of(ty: Ty<'_>) -> Option<DefId> {
     match ty.kind() {
         ty::Coroutine(def_id, _) | ty::CoroutineClosure(def_id, _) | ty::Closure(def_id, _) => {
@@ -3101,4 +3513,24 @@ fn interior_kind<'tcx>(tcx: TyCtxt<'tcx>, mut ty: Ty<'tcx>) -> Option<String> {
             _ => return None,
         }
     }
+}
+
+/// The outermost `select!`-like macro (the names of `AWAITING_MACROS` in psync-graph's classify.rs) whose
+/// expansion wrote `span`, with the span of its call.
+fn awaiting_macro(mut span: Span) -> Option<(String, Span)> {
+    const NAMES: &[&str] = &["select", "select_biased", "join", "try_join"];
+    let mut found = None;
+    for _ in 0..64 {
+        let data = span.ctxt().outer_expn_data();
+        if data.is_root() {
+            break;
+        }
+        if let rustc_span::ExpnKind::Macro(rustc_span::MacroKind::Bang, name) = data.kind
+            && NAMES.contains(&name.as_str())
+        {
+            found = Some((name.to_string(), data.call_site));
+        }
+        span = data.call_site;
+    }
+    found
 }

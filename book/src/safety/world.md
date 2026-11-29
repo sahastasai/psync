@@ -11,6 +11,10 @@ outside world*. psync's contribution is to make that model explicit, prove its s
 it, and make it testable. This chapter states the guarantee precisely. The proofs are in
 `verify/World.lean`, checked by Lean in CI.
 
+This chapter is about one client: your function, against servers that do what their
+specifications say. Read [The shared world](./shared-world.md) first. It covers what changes
+when other clients use the same service, and that is where psync's strongest assumption lives.
+
 ## The guarantee, in four layers
 
 | Layer | What psync knows | From | Strength |
@@ -56,7 +60,7 @@ updates commute because of the footprints, and their requests commute because th
 
 With the empty specification, in which no two requests commute (`empty_spec_sound`), the theorem
 holds for every server. Then no two calls overlap, and only client work and requests to different
-servers can. That is the conservative end. [`strict`](./effects.md#unclassified-calls-and-strict)
+servers can. That is the conservative end. [`strict`](./effects.md#unclassified-calls)
 moves psync towards it for the calls it cannot classify.
 
 ## psync's built-in rule is a specification, and it can be wrong
@@ -165,12 +169,23 @@ ETags.
 
 ## What is not modelled
 
-- **One client, one deterministic server.** With other clients, even the sequential program's
-  result depends on their timing. The theorem compares the two runs against the same server
-  behaviour, and a specification meant to hold under concurrent clients has to say so.
+- **Other clients.** The theorem is about one client against a deterministic server. With other
+  clients, overlapping even two reads of one service can produce an outcome the sequential
+  program could not. [The shared world](./shared-world.md) proves this, measures how much of
+  psync depends on it, and gives psync's three answers.
 - **The generated Rust**, which rustc type- and borrow-checks.
-- **Footprint soundness.** That MIR summaries over-approximate what a function touches is checked
-  by `cargo psync check` but not yet proved. That is also on the roadmap.
+- **Footprint soundness for real Rust.** That MIR summaries over-approximate what a function
+  touches is proved only for a small fragment of MIR (`verify/Footprint.lean`, see
+  [Footprints, proved for a fragment of MIR](./certificates.md#footprints-proved-for-a-fragment-of-mir)).
+  For the rest of Rust, `cargo psync check` checks it and nothing proves it.
+
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| The Scalable Commutativity Rule (Clements et al., SOSP 2013) | Defines when operations commute *as seen through an interface*, depending on the state, and checks 18 POSIX calls. | The same notion of commutativity, used for a different end: psync uses it to justify reordering a client's calls, not to design scalable kernels. |
+| Linearizability (Herlihy and Wing, 1990) | Each operation appears to take effect at one instant between its call and its return. | psync's world model makes each server operation one atomic step of a transition system; that is an assumption of linearizability, stated here. |
+| CompCert (2009) | Treats I/O as a trace that must not change. | psync allows the trace to change where the specification says the operations commute, and must therefore state the specification, and test it against server logs. |
 
 ## Exercises
 
@@ -204,3 +219,12 @@ ETags.
 5. "A listing and a `PUT` under its prefix", one of the four in `scripts/spec-check/selftest.sh`.
 
 </details>
+
+## Where to start reading
+
+- Austin Clements, M. Frans Kaashoek, Nickolai Zeldovich, Robert Morris and Eddie Kohler, *The scalable commutativity rule*, SOSP 2013: commutativity through an interface.
+- Maurice Herlihy and Jeannette Wing, *Linearizability: a correctness condition for concurrent objects*, ACM TOPLAS, 1990: each operation at one instant.
+- Xavier Leroy, *Formal verification of a realistic compiler*, Communications of the ACM, 2009: I/O as a trace that must not change.
+- Roy Fielding, Mark Nottingham and Julian Reschke (eds.), *HTTP Semantics*, RFC 9110, 2022: what HTTP promises.
+
+Backward from the scalable commutativity rule to Weihl; forward, papers citing it that mention *client* or *reordering*. [The literature, mapped](../literature.md#commutativity) places this line among the others.

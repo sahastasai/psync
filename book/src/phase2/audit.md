@@ -108,7 +108,7 @@ statement was its own chain, and it pushed the second lookup into a later level 
 ### tauri-bundler, built with psync
 
 `prepare_tools` in tauri-bundler, at commit `548a369`, fetches the tools that build an AppImage:
-three downloads, each skipped if the file is already in the cache. It was built three ways
+three downloads, each skipped if the file is already in the cache. It was built four ways
 (`scripts/audit/tauri/`):
 
 - **seq**: as released;
@@ -164,6 +164,8 @@ shared machine (load average about 40):
 | 100 ms | 20 MB/s | 1385 ms | 1385 ms | 720 ms | 720 ms | 1.00× | **1.92×** | **1.92×** |
 | 100 ms | 5 MB/s | 4537 ms | 4558 ms | 2540 ms | 2521 ms | 1.00× | **1.79×** | **1.80×** |
 
+{{#include ../figures/phase2-spec.svg}}
+
 `spec` and `hinted` build the same schedule, and their times agree. The 0 ms row is within the
 noise of the machine: an earlier run of the same binaries measured 57 ms for `seq`.
 
@@ -175,7 +177,7 @@ would be smaller.
 
 ### The shapes
 
-The audit's ten synchronous findings, rebuilt as shapes over real sockets in
+Three of the audit's ten synchronous findings, rebuilt as shapes over real sockets in
 `examples/phase2.rs`, are in [Synchronous code](./using.md#measurements): 2.0× to 3.0× where
 the downloads or reads are independent, 1.00× (correctly) for tauri's code as written, and a
 slowdown where a statement is cheaper than a thread.
@@ -188,3 +190,10 @@ and where it finds something, other sequential work in the same command dilutes 
 largest gains sit where a command is a few independent requests and little else, as in tauri's
 `prepare_tools`: 2.0× to 2.7× on the real code once latency matters. With `cargo psync build`, it
 takes one hint, `speculate`, which states intent. The effects come from the compiler.
+
+## Where to start reading
+
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: a study of real code, the method this audit follows.
+- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: which loops are parallel at run time.
+
+Forward from Lu et al., empirical studies of a single ecosystem.

@@ -11,7 +11,7 @@ The driver does not re-run psync's analysis. It reads what the macro *did*, from
 code's MIR, and compares that with what the compiled callees *do*.
 
 1. **Markers.** The macro wraps each concurrent chain in
-   `psync::__private::maybe_done_at::<JOIN, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>(async { .. })` (in
+   `psync::__private::maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>(async { .. })` (in
    synchronous code, each job in `job_at::<..>(|| ..)`), and each
    prefetched loop prefix in `over_at::<LOOP, TERMINATES, SPEC, INDEP, ..>`. `Checker::markers`
    finds these calls in a function's MIR, reads the const generic arguments, and finds the body of
@@ -46,7 +46,7 @@ async fn stamp_run() -> std::io::Result<()> {
     std::fs::write("run.stamp", b"1")
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn boot() -> Result<usize, Error> {
     let n = parse_config().await;          // no `?`: the macro sees no exit
     stamp_run().await?;                    // runs alongside it
@@ -116,3 +116,10 @@ rarely, and only where the fix is warranted.
   loop for a loop finding.
 - Fixture test, real-code run, and the book: [Checking rewrites](../safety/check.md) lists every
   kind of finding.
+
+## Where to start reading
+
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking outputs.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: deploying a checker.
+
+Forward from Bessey et al., papers on *triage* of static-analysis warnings. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

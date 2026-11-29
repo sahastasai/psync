@@ -110,6 +110,10 @@ a silent behaviour change.
 
 ## 4. HTTP semantics
 
+> **Built, in part.** A `Method::X` argument now decides read or write by RFC 9110, URLs compare
+> as paths, and a `POST` conflicts with everything on its server
+> ([Side effects](effects.md#domains-and-targets)). Idempotency is not used yet.
+
 **Problem.** A service call is a read or a write, nothing finer. HTTP says more.
 
 **Idea.** When a call names an HTTP method or uses a builder with a method argument
@@ -216,15 +220,19 @@ and that the rule is unsound for a server whose reads change state
 proven sound, accepts or rejects it; CI checks all of the repository's schedules
 ([Certified schedules](./certificates.md)). The checker's hypothesis, that footprints are right,
 is proved for a fragment of MIR with cross-function summaries (`verify/Footprint.lean`), and
-`hindB` decides it for a generated certificate against compiled statements, though none of the 47
+`hindB` decides it for a generated certificate against compiled statements, though none of the 49
 generated certificates is tied to compiled code yet ([the route](./certificates.md#the-route)).
 The certificates' places include what the driver finds the callees do, hidden state included
-(statics, thread-locals, cells and locks behind references): 34 are proved, 27 of them with state
-marked observed hidden, and the 13 planted unsafe ones in the driver fixture are refuted
+(statics, thread-locals, cells and locks behind references): 34 are proved, 25 of them with state
+marked observed hidden, and the 15 in the driver fixture are refuted
 ([Hidden state](./certificates.md#hidden-state-statics-thread-locals-and-cells)). Three are tied to
-compiled code through Charon: c28 and c32 proved, c29's tokens-only certificate refuted. Next:
-specifications for HTTP, the Kubernetes API and S3, checked against server logs, then
-certificates for prefetched loops and exits.
+compiled code through Charon: c31 and c35 proved, c32's tokens-only certificate refuted.
+Specifications for HTTP, the Kubernetes API and S3 are proved
+([What psync guarantees about the outside world](./world.md#specifications-for-http-s3-and-kubernetes)),
+and `scripts/spec-check` checks recorded request logs against them. Other clients are covered by
+`verify/Shared.lean` (overlapping calls on one service is observable) and `verify/Snapshot.lean`
+(snapshot regions refine the sequential program). Next: certificates for prefetched loops and
+exits.
 
 ## 10. Branches on several cores
 
@@ -273,5 +281,13 @@ tokio) is open.
 | 4. HTTP semantics | coarse service conflicts | small |
 | 7. processes and cwd | over-conservative processes; cwd hazard | small |
 | 5. staged writes, 6. cancellation | wasted work, writes waiting on exits | medium to large |
-| 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges and the macro's joins per async body (`cargo psync pdg`); hidden state (statics, thread-locals, cells behind references) in summaries and facts, `shared-state` findings; next: loop summaries in the PDG; paths computed by `join` in MIR; async closures |
-| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (34 of 47 proved, 27 of them but for observed state; 13 planted ones refuted), and c28 and c32 proved against compiled code through Charon (c29's tokens-only certificate refuted) |
+| 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges, the macro's joins and loop summaries per async body (`cargo psync pdg`); hidden state (statics, thread-locals, cells behind references) in summaries and facts, `shared-state` findings; reliance on other clients reported (`shared-world`); next: paths computed by `join` in MIR; async closures |
+| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (34 of 49 proved, 25 of them but for observed state; 15 in the fixture refuted), and c31 and c35 proved against compiled code through Charon (c32's tokens-only certificate refuted) |
+
+## Where to start reading
+
+- Ralf Jung, Jacques-Henri Jourdan, Robbert Krebbers and Derek Dreyer, *RustBelt: securing the foundations of the Rust programming language*, POPL 2018: what Rust's types guarantee.
+- Vytautas Astrauskas, Peter Müller, Federico Poli and Alexander Summers, *Leveraging Rust types for modular specification and verification*, OOPSLA 2019: verifying Rust through its types.
+- H. T. Kung and John T. Robinson, *On optimistic methods for concurrency control*, ACM TODS, 1981: the concurrency control behind snapshot regions.
+
+Forward from Prusti, Rust verifiers that work on MIR; forward from Kung and Robinson, Block-STM.
