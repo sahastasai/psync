@@ -14,11 +14,66 @@ use core::{
     task::{Context, Poll},
 };
 
-/// One branch of a concurrent join: a boxed future, its output, or nothing (taken).
+/// One branch of a concurrent join: a boxed future, its output, its panic, or nothing (taken).
+///
+/// A chain that panics is caught (wherever a panic can unwind: see `catch`), so the join runs every other chain of the level to
+/// its end, and the generated code resumes the panic at the statement that raised it, in program
+/// order among the exits: the first panic or exit sequential code would hit wins. Unwinding out
+/// of the join instead would cancel the other chains halfway, including writes that come
+/// *before* the panicking statement in the program and that sequential code had finished.
 pub enum MaybeDone<F: Future + Unpin> {
     Pending(F),
     Done(F::Output),
+    Panicked(Payload),
     Taken,
+}
+
+pub use catch::{Payload, resume};
+
+/// Catching a chain's panic. It is on wherever a panic can unwind: with `std`, or on any target
+/// with an operating system built with `panic = "unwind"` (std is there to link, whether or not
+/// psync's `std` feature is on). Under `panic = "abort"` or on bare metal there is nothing to
+/// catch: the process ends at the panic, with every chain.
+#[cfg(any(feature = "std", all(panic = "unwind", not(target_os = "none"))))]
+mod catch {
+    extern crate std;
+    use super::*;
+
+    /// A caught panic.
+    pub type Payload = Box<dyn core::any::Any + Send>;
+
+    /// Resume a caught panic.
+    pub fn resume(payload: Payload) -> ! {
+        std::panic::resume_unwind(payload)
+    }
+
+    pub(super) fn poll<F: Future + Unpin>(
+        future: &mut F,
+        cx: &mut Context<'_>,
+    ) -> Result<Poll<F::Output>, Payload> {
+        std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| Pin::new(future).poll(cx)))
+    }
+}
+
+/// See the other `catch`: here a panic cannot be caught, so there is none.
+#[cfg(not(any(feature = "std", all(panic = "unwind", not(target_os = "none")))))]
+mod catch {
+    use super::*;
+
+    /// A caught panic: there is none.
+    pub type Payload = core::convert::Infallible;
+
+    /// Resume a caught panic: there is none.
+    pub fn resume(payload: Payload) -> ! {
+        match payload {}
+    }
+
+    pub(super) fn poll<F: Future + Unpin>(
+        future: &mut F,
+        cx: &mut Context<'_>,
+    ) -> Result<Poll<F::Output>, Payload> {
+        Ok(Pin::new(future).poll(cx))
+    }
 }
 
 /// Box a future so a join can poll it without unsafe pin projection.
@@ -28,19 +83,31 @@ pub fn maybe_done<F: Future>(future: F) -> MaybeDone<Pin<Box<F>>> {
 
 impl<F: Future + Unpin> MaybeDone<F> {
     /// Poll if still pending. Returns true once an output is available.
+    /// A panic counts as done: it is kept for [`MaybeDone::take_caught`].
     pub fn poll_step(&mut self, cx: &mut Context<'_>) -> bool {
         if let MaybeDone::Pending(future) = self {
-            match Pin::new(future).poll(cx) {
-                Poll::Ready(output) => *self = MaybeDone::Done(output),
-                Poll::Pending => return false,
+            match catch::poll(future, cx) {
+                Ok(Poll::Ready(output)) => *self = MaybeDone::Done(output),
+                Ok(Poll::Pending) => return false,
+                // The future is dropped here, after its panic: it never runs again.
+                Err(payload) => *self = MaybeDone::Panicked(payload),
             }
         }
         true
     }
-    /// Take the output. Panics unless `poll_step` returned true and nothing took it yet.
+    /// Take the output, resuming the chain's panic if it panicked. Panics unless `poll_step`
+    /// returned true and nothing took it yet.
     pub fn take(&mut self) -> F::Output {
+        match self.take_caught() {
+            Ok(output) => output,
+            Err(payload) => resume(payload),
+        }
+    }
+    /// Take the output, or the chain's panic, for the generated code to resume in program order.
+    pub fn take_caught(&mut self) -> Result<F::Output, Payload> {
         match core::mem::replace(self, MaybeDone::Taken) {
-            MaybeDone::Done(output) => output,
+            MaybeDone::Done(output) => Ok(output),
+            MaybeDone::Panicked(payload) => Err(payload),
             _ => panic!("psync::graph: output taken before completion"),
         }
     }
@@ -122,7 +189,27 @@ fn give_tokens(n: usize) {
 /// Every item beyond the first one in flight also needs a token from the process-wide budget. The
 /// first is free, so every loop always makes progress and nested loops cannot deadlock. A loop
 /// refused a token tries again when one of its own items finishes (it always has one running).
-pub fn join_all_bounded<I>(iter: I, bound: usize) -> JoinAllBounded<I>
+///
+/// An item that panics: the items already started run to their end, no new one starts, and the
+/// panic is resumed (see [`join_all_bounded_caught`], which a prefetched loop uses instead).
+pub async fn join_all_bounded<I>(iter: I, bound: usize) -> Vec<<I::Item as Future>::Output>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    join_all_bounded_caught(iter, bound)
+        .await
+        .into_iter()
+        .map(|r| r.unwrap_or_else(|payload| resume(payload)))
+        .collect()
+}
+
+/// [`join_all_bounded`], keeping each item's panic. Once an item panics no new item starts (the
+/// loop as written never reaches them), but the items already started run to their end: a
+/// started write is never dropped. The output has one entry per started item, in input order; a
+/// prefetched loop resumes the panic at that item's turn, after the earlier items' bodies, where
+/// sequential code meets it.
+pub fn join_all_bounded_caught<I>(iter: I, bound: usize) -> JoinAllBounded<I>
 where
     I: Iterator,
     I::Item: Future,
@@ -143,7 +230,7 @@ where
     // Boxed: the iterator is never pinned, so it need not be `Unpin`.
     iter: Option<Box<I>>,
     active: Vec<(usize, Pin<Box<I::Item>>)>,
-    results: Vec<Option<<I::Item as Future>::Output>>,
+    results: Vec<Option<Result<<I::Item as Future>::Output, Payload>>>,
     bound: usize,
     /// Budget tokens held: one per active item beyond the first.
     tokens: usize,
@@ -167,7 +254,7 @@ where
     I: Iterator,
     I::Item: Future,
 {
-    type Output = Vec<<I::Item as Future>::Output>;
+    type Output = Vec<Result<<I::Item as Future>::Output, Payload>>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
         loop {
@@ -191,14 +278,24 @@ where
             }
             let before = this.active.len();
             let results = &mut this.results;
+            let mut panicked = false;
             this.active
-                .retain_mut(|(index, future)| match future.as_mut().poll(cx) {
-                    Poll::Ready(output) => {
-                        results[*index] = Some(output);
+                .retain_mut(|(index, future)| match catch::poll(future, cx) {
+                    Ok(Poll::Ready(output)) => {
+                        results[*index] = Some(Ok(output));
                         false
                     }
-                    Poll::Pending => true,
+                    Ok(Poll::Pending) => true,
+                    Err(payload) => {
+                        results[*index] = Some(Err(payload));
+                        panicked = true;
+                        false
+                    }
                 });
+            // After a panic, start nothing new: the loop as written stops at that item.
+            if panicked {
+                this.iter = None;
+            }
             // Keep one token per active item beyond the first.
             let keep = this.active.len().saturating_sub(1);
             if this.tokens > keep {
@@ -416,6 +513,12 @@ impl Gate {
         r
     }
 
+    /// Opens the gate when dropped: at the end of the chain, or as its panic unwinds (the panic
+    /// is caught and the join goes on, so the waiting chain must not wait forever).
+    pub fn opener(&self) -> GateOpener<'_> {
+        GateOpener(self)
+    }
+
     /// The earlier chain has ended.
     pub fn open(&self) {
         self.open.store(true, core::sync::atomic::Ordering::Release);
@@ -439,6 +542,15 @@ impl Gate {
             }
         })
         .await
+    }
+}
+
+/// See [`Gate::opener`].
+pub struct GateOpener<'a>(&'a Gate);
+
+impl Drop for GateOpener<'_> {
+    fn drop(&mut self) {
+        self.0.open();
     }
 }
 

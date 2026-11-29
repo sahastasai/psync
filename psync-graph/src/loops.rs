@@ -508,8 +508,14 @@ impl Rewriter<'_> {
             let __psync_futures: #krate::__private::Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
                 .map(|__psync_item| __psync_each(__psync_item))
                 .collect();
-            let __psync_items = #krate::__private::join_all_bounded(__psync_futures.into_iter(), #bound).await;
-            #(#attrs)* #loop_label for (#(#slot_idents,)* __psync_out) in __psync_items {
+            let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
+            #(#attrs)* #loop_label for __psync_item in __psync_items {
+                // An item's prefix that panicked: resumed at its turn, after the items before it.
+                let (#(#slot_idents,)* __psync_out) = match __psync_item {
+                    ::core::result::Result::Ok(v) => v,
+                    #[allow(unreachable_patterns)]
+                    ::core::result::Result::Err(p) => #krate::__private::resume(p),
+                };
                 #(#reraise)*
                 #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
                 #(#rest_stmts)*

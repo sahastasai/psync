@@ -292,7 +292,7 @@ pub(crate) fn chain_code(
 }
 
 /// [`chain_code`], optionally storing the index of the member about to run in the atomic
-/// `progress` (synchronous code: a panic is replayed at the member that raised it).
+/// `progress` (a caught panic is replayed at the member that raised it).
 pub(crate) fn chain_code_with(
     krate: &TokenStream,
     fresh: &std::collections::BTreeMap<String, (Ident, TokenStream)>,
@@ -470,7 +470,7 @@ pub(crate) fn emit(
                 &needed,
                 chain_no,
                 &[],
-                sync.then_some(&progress),
+                Some(&progress),
             );
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
@@ -548,25 +548,39 @@ pub(crate) fn emit(
                     };
                 });
             } else {
-                let opens = opens.then(|| {
+                // A gate is opened by a guard, so a chain that panics (caught by the join) opens
+                // it too.
+                let opener = opens.then(|| {
                     let gate = gate_of(c);
-                    quote!(#gate.open();)
+                    quote!(let __psync_opener = #gate.opener();)
                 });
                 let body = quote! {
                     #(#waits)*
-                    let __psync_r = { #body };
-                    #opens
-                    __psync_r
+                    #opener
+                    #body
                 };
                 futures.push(quote!(let mut #f = #krate::__private::maybe_done_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(async { #body });));
-                takes.push(quote!(let (#(#slot_idents,)* #out_k) = #taken;));
+                let nones = slot_idents
+                    .iter()
+                    .map(|_| quote!(::core::option::Option::None));
+                takes.push(quote! {
+                    let mut #panic = ::core::option::Option::None;
+                    let (#(#slot_idents,)* #out_k) = match #taken {
+                        (::core::result::Result::Ok(v), _) => v,
+                        #[allow(unreachable_patterns)]
+                        (::core::result::Result::Err(p), at) => {
+                            #panic = ::core::option::Option::Some((at, p));
+                            (#(#nones,)* ::core::option::Option::None)
+                        }
+                    };
+                });
             }
-            // In synchronous code a panic is replayed like an exit, at the member that raised it.
+            // A panic is replayed like an exit, at the member that raised it.
             let panic_at = |m: usize| {
                 let m = proc_macro2::Literal::usize_unsuffixed(m);
                 quote! {
                     if ::core::matches!(&#panic, ::core::option::Option::Some((#m, _))) {
-                        ::std::panic::resume_unwind(#panic.take().unwrap().1);
+                        #krate::__private::resume(#panic.take().unwrap().1);
                     }
                 }
             };
@@ -574,9 +588,7 @@ pub(crate) fn emit(
             let bind = quote!(#[allow(unused_mut)] let #pattern = #out_k.unwrap(););
             for (m, (slots, pos)) in code.slots.iter().zip(chain_positions).enumerate() {
                 let mut r = TokenStream::new();
-                if sync {
-                    r.extend(panic_at(m));
-                }
+                r.extend(panic_at(m));
                 r.extend(slots.reraise(krate));
                 if at == l {
                     reraises.push((pos, r));
@@ -633,14 +645,19 @@ pub(crate) fn emit(
         } else {
             // The futures live in an inner block: they (and whatever they borrow) are dropped as
             // soon as their outputs are taken, so later statements may move what they borrowed.
+            // Each chain's output, or its caught panic with the member it reached.
             quote! {{
                 let (#(#taken,)*) = {
+                    #(let #progress = ::core::sync::atomic::AtomicUsize::new(0);)*
                     #(#futures)*
                     ::core::future::poll_fn(|__psync_cx| {
                         #(let #done = #fs.poll_step(__psync_cx);)*
                         if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
                     }).await;
-                    (#(#fs.take(),)*)
+                    (#((
+                        #fs.take_caught(),
+                        #progress.load(::core::sync::atomic::Ordering::Relaxed),
+                    ),)*)
                 };
                 #(#takes)*
                 #(#reraises)*
