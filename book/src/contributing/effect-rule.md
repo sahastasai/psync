@@ -1,7 +1,19 @@
 # Adding an effect rule
 
 An *effect rule* teaches psync what a call does to the outside world. There are two places for
-rules, one for each half of psync, and a complete change usually touches both:
+rules, one for each half of psync, and a complete change usually touches both.
+
+## Definitions
+
+- An **effect rule** maps a call (by its tokens, or by its resolved callee) to the effects it
+  has: domain, access and target.
+- The **tokens** are what the macro sees: the call's path, method name and literal arguments.
+- The **resolved callee** is the function rustc says a call reaches, as the driver sees it in
+  MIR.
+- A rule is **sound** when it never misses an effect the call can have. A rule that over-reports
+  only costs concurrency.
+
+## The two halves
 
 | Where | Decides from | Used by |
 |---|---|---|
@@ -15,10 +27,13 @@ macro would have seen makes psync less safe with facts than without them.
 ## The shape of a rule
 
 Both halves describe an effect the same way: a **domain** (file system, network, environment,
-process, output, or a named service), an **access** (read, write, or ordered write) and an
-optional **target** (a path or key from a string literal). Two effects conflict when at least
-one writes, the domains match, and the targets may be equal (`psync_check::conflict`; see
-[Effects and summaries](../foundations/effects.md)).
+process, output, a named service, or, in the driver only, hidden state in memory and observed
+state), an **access** (read, write, or ordered write) and an optional **target** (a path or key
+from a string literal, or, in the driver, what the caller passes). Two effects conflict when at
+least one writes, the domains match, and the targets may name the same thing
+(`psync_check::conflict`; see [Effects and summaries](../foundations/effects.md)). For files that
+means the same file, not the same spelling: two literal paths may be one file through a
+symlink. Observed state never conflicts.
 
 ## Worked example: file operations on two paths
 
@@ -118,7 +133,9 @@ Note two choices that keep the rule sound:
   replace an existing link, so they count as writes on both paths. Only `copy`, which certainly
   does not change its source, gets a read.
 - **A missing constant means "any file".** If the second argument is not a string literal, `to`
-  is `None`, and the write conflicts with every file effect.
+  is `None`, and the write conflicts with every file effect. If it is the caller's own
+  parameter, the summary keeps it as `arg`, and each caller puts in what it passes; with the
+  facts, the macro then compares the passed paths at run time.
 
 **Step 3: run everything.** `cargo test` in `psync-check/` now passes, and `cargo psync fix` on
 the fixture inserts one more hint. Then run `cargo psync check` on a real project (the
@@ -127,7 +144,8 @@ create warnings in code that was clean.
 
 **Step 4: the book.** Say what changed where users will look for it. Here that is the list of
 recognized operations in [Side effects](../safety/effects.md) and the fixture counts in
-[Scheduling with compiler facts](../safety/facts.md).
+[Scheduling with compiler facts](../safety/facts.md). The fixture test reads that chapter's
+counts and lists, and fails until they say what the fixture now gives.
 
 ## Other kinds of rules
 
@@ -142,6 +160,14 @@ recognized operations in [Side effects](../safety/effects.md) and the fixture co
 Users can also extend the verbs without changing psync, with
 `#[psync::graph(effects(read(..), write(..), ordered(..)))]`. A rule belongs in psync itself when
 it holds for everyone who uses that API.
+
+## What you can now decide yourself
+
+- Which half a rule belongs in: the macro for what tokens show, the driver for what only the
+  resolved callee shows, and both when the macro can see it too.
+- Whether a rule is sound: when unsure, it writes, and a target it cannot name is any target.
+- Which test proves a rule: one that fails without it, with names the macro's verbs do not
+  already order.
 
 ## Where to start reading
 

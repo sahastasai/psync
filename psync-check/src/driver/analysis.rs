@@ -2926,7 +2926,7 @@ struct Chain {
     sync: bool,
     span: Span,
     /// The chains (by first statement) it waits for at run time when their file paths overlap
-    /// (`gated_by::<ON>()` in its body).
+    /// (`gated_by::<ON, PAIRS>()` in its body, with `PAIRS > 0`).
     gated_by: Vec<u64>,
 }
 
