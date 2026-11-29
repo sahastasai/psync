@@ -23,11 +23,63 @@ use std::collections::HashMap;
 use syn::{Expr, Stmt};
 
 /// A gate: chain `waits` starts only after chain `on` ends, when `cond` (a `bool` computed at the
-/// start of the region) is true.
+/// start of the region) is true. `cond` compares at least one pair of targets: a gate is built
+/// only by [`Gate::new`], from [`Compared`], which cannot be empty. A gate that compares nothing
+/// would order nothing, yet mark the pair as gated for `cargo psync check`.
 pub(crate) struct Gate {
     pub on: usize,
     pub waits: usize,
     pub cond: proc_macro2::Ident,
+    /// How many pairs `cond` compares: at least one.
+    pub pairs: std::num::NonZeroUsize,
+}
+
+/// The pairs of targets one gate compares: at least one.
+pub(crate) struct Compared {
+    first: (Expr, Expr, How),
+    rest: Pairs,
+}
+
+impl Compared {
+    /// `None` for no pairs: there is nothing to compare, so nothing to gate.
+    pub(crate) fn new(mut pairs: Pairs) -> Option<Self> {
+        (!pairs.is_empty()).then(|| {
+            let first = pairs.remove(0);
+            Compared { first, rest: pairs }
+        })
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &(Expr, Expr, How)> {
+        std::iter::once(&self.first).chain(&self.rest)
+    }
+
+    fn len(&self) -> std::num::NonZeroUsize {
+        std::num::NonZeroUsize::MIN.saturating_add(self.rest.len())
+    }
+}
+
+impl Gate {
+    /// The gate, and the statement computing its condition: true when any pair overlaps.
+    fn new(
+        on: usize,
+        waits: usize,
+        cond: proc_macro2::Ident,
+        compared: &Compared,
+        compare: &Compare,
+    ) -> (Gate, Stmt) {
+        let tests = compared.iter().map(|(a, b, h)| compare.test(a, b, *h));
+        let stmt = syn::parse_quote!(let #cond: bool = false #(|| #tests)*;);
+        let pairs = compared.len();
+        (
+            Gate {
+                on,
+                waits,
+                cond,
+                pairs,
+            },
+            stmt,
+        )
+    }
 }
 
 /// How two targets of one kind are compared at run time.
@@ -279,12 +331,14 @@ pub(crate) fn relax(
     let mut conds: Vec<_> = conds.into_iter().collect();
     conds.sort_by_key(|(k, _)| *k);
     for ((on, waits), pairs) in conds {
+        // A dependency dropped with nothing to compare would run unordered: keep the strict plan.
+        let compared = Compared::new(pairs)?;
         *ids += 1;
         let cond = format_ident!("__psync_overlap{}", *ids);
-        let tests = pairs.iter().map(|(a, b, h)| compare.test(a, b, *h));
-        paths |= !compare.owned_files && pairs.iter().any(|(_, _, h)| *h == How::Path);
-        prelude.push(syn::parse_quote!(let #cond: bool = false #(|| #tests)*;));
-        gates.push(Gate { on, waits, cond });
+        paths |= !compare.owned_files && compared.iter().any(|(_, _, h)| *h == How::Path);
+        let (gate, stmt) = Gate::new(on, waits, cond, &compared, compare);
+        prelude.push(stmt);
+        gates.push(gate);
     }
     if !paths {
         return Some((relaxed_plan, gates, prelude));
