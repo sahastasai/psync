@@ -41,7 +41,7 @@ check "$root/psync-check/tests/fixtures/hidden" "$work/fixture"
 # The lines of both crates' `$1` about the certified files, with paths relative to the repository.
 certified() {
     cat "$work/psync/psync/$1" "$work/fixture/psync/$1" | sed "s#^$root/##" |
-        grep -E '^(tests/graph\.rs|tests/sync\.rs|psync-check/tests/fixtures/hidden/app/src/lib\.rs|examples/graph_suite/)' |
+        grep -E '^(tests/graph\.rs|tests/sync\.rs|psync-check/tests/fixtures/hidden/app/src/(lib|exit_at)\.rs|examples/graph_suite/)' |
         LC_ALL=C sort -u
 }
 certified facts.tsv >"$root/verify/facts.tsv"

@@ -47,6 +47,7 @@ fn main() {
         ("keep_both", Box::new(|| format!("{:?}", block_on(app::keep_both())))),
         ("keep_same", Box::new(|| format!("{:?}", block_on(app::keep_same())))),
         ("stash_tail", Box::new(|| format!("{:?}", app::stash_tail()))),
+        ("peek_both", Box::new(|| format!("{:?}", app::exit_at::peek_both()))),
         (
             "read_then_write",
             Box::new(|| format!("{:?}", block_on(app::gated::read_then_write(src, dst)))),

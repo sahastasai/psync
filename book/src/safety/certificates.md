@@ -140,7 +140,7 @@ proved.
 Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
 callees do out of sight. With it, every place the compiler found is added (next section).
 
-`scripts/certify.sh` does this for the repository's own schedules: 49 certificates from the graph
+`scripts/certify.sh` does this for the repository's own schedules: 50 certificates from the graph
 tests, the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. Their
 facts are committed as `verify/facts.tsv`; `scripts/cert-facts.sh` regenerates them with
 `cargo psync check` (it needs psync-check's pinned nightly). The checker is the same for
@@ -214,16 +214,16 @@ nothing in the macro and is never reported by `cargo psync check`.
 
 ### What this changed
 
-All 49 certificates were regenerated with the facts. No schedule changed. With the facts:
+All 50 certificates were regenerated with the facts. No schedule changed. With the facts:
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 6: c18, c24, c36, c42, c44, c45 | nothing hidden meets (c36's two paths are compared at run time) |
+| safe as they are | 7: c18, c24, c36, c42, c44, c45, c49 | nothing hidden meets (c36's two paths are compared at run time; c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
 | safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
 | unsafe, and proved so (`check cN = false`) | 18: c22, c23, c25–c35, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below) |
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
-decides each one: 31 hold outright or but for state marked observed, and the 18 in the fixture
+decides each one: 32 hold outright or but for state marked observed, and the 18 in the fixture
 are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
@@ -376,7 +376,7 @@ What the fragment leaves out, and so stays assumed for real Rust:
 
 ## The generated certificates against compiled code
 
-`CharonDrain.lean` is one crate written for the purpose. The 49 certificates in `Certs.lean` are
+`CharonDrain.lean` is one crate written for the purpose. The 50 certificates in `Certs.lean` are
 psync's real output for the tests, the driver fixture and `graph_suite`. Nothing yet ties any of
 them to compiled code. This section says why, and how it will be done.
 
@@ -416,7 +416,7 @@ Every node mixes three kinds of places:
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
 
-Three of the 49 are now tied to compiled code: c31 and c35 are proved against it under the
+Three of the 50 are now tied to compiled code: c31 and c35 are proved against it under the
 premise `files = "distinct"` (as built, they are refuted), and c32 is refuted (see [the
 route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
@@ -462,7 +462,7 @@ models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of
 ## What a certificate does not cover
 
 - **That the places describe the statements.** This is the hypothesis `hind` of `check_sound`.
-  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 49 generated
+  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 50 generated
   certificates, it is decided against compiled code for c31 and c35 under `files = "distinct"`
   (and c32's tokens-only certificate is refuted), under the models of body-less calls listed above. For the others it
   is not proved (see the table above). Their places come from
