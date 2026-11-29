@@ -704,7 +704,7 @@ pub(crate) fn emit(
             for (m, (slots, pos)) in code.slots.iter().zip(chain_positions).enumerate() {
                 let mut r = TokenStream::new();
                 r.extend(panic_at(m));
-                r.extend(slots.reraise(krate));
+                r.extend(slots.reraise(krate, Some((region, pos))));
                 if at == l {
                     reraises.push((pos, r));
                 } else {

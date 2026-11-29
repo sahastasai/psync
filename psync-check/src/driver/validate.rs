@@ -160,6 +160,10 @@ struct Calls<'tcx> {
     uses: Vec<(bool, Place<'tcx>)>,
     /// `gated_by::<ON, PAIRS>()`: the marker's claims, a cross-check only.
     gated_by: Vec<(usize, usize)>,
+    /// Per job: its marker's `EXITS` and `EXIT_AT`, the claims checked against `exit_marks`.
+    job_exits: Vec<(DefId, bool, usize)>,
+    /// `exit_at::<REGION, POS>()`: here the code replays statement `POS`'s recorded exit.
+    exit_marks: Vec<(usize, usize)>,
 }
 
 fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
@@ -200,6 +204,12 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
             ("psync", "maybe_done_at" | "job_at") => {
                 if let Some(job) = super::coroutine_of(gargs.type_at(7)) {
                     out.jobs.push((bb, *destination, job));
+                    if let ty::ConstKind::Value(v) = gargs.const_at(3).kind()
+                        && let Some(exits) = v.try_to_bool()
+                        && let Some(at) = usize_at(4)
+                    {
+                        out.job_exits.push((job, exits, at as usize));
+                    }
                     if let Some(value) = places().first() {
                         out.job_values.push((job, *value));
                     }
@@ -207,6 +217,11 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
             }
             ("psync", "par_run") | ("core" | "std", "poll_fn") => {
                 out.joins.push((bb, places()));
+            }
+            ("psync", "exit_at") => {
+                if let (Some(r), Some(p)) = (usize_at(0), usize_at(1)) {
+                    out.exit_marks.push((r as usize, p as usize));
+                }
             }
             ("psync", "files_overlap" | "paths_overlap" | "urls_overlap" | "keys_overlap") => {
                 out.compares.push((*destination, places()));
@@ -768,6 +783,37 @@ fn recover<'tcx>(
         _ => return Err("its statements are spread over several bodies".into()),
     };
     let calls = &found[&host];
+    // EXITS, from the code: a job can end the function early exactly when the host replays a
+    // recorded exit of one of its own statements (`exit_at`), and the first such statement is
+    // EXIT_AT. A `?` in a job is not enough: a hoisted guard records its `?` and the host replays
+    // it at a later statement, not the guard's.
+    let replayed: Vec<usize> = calls
+        .exit_marks
+        .iter()
+        .filter(|(region, _)| *region == r)
+        .map(|(_, pos)| *pos)
+        .collect();
+    for (job, exits, exit_at) in calls
+        .job_exits
+        .iter()
+        .filter(|(j, ..)| job_bodies.contains(j))
+    {
+        let stmts = job_stmts(*job)?;
+        let first = stmts.iter().copied().find(|p| replayed.contains(p));
+        let derived = (first.is_some(), first.unwrap_or(0));
+        if derived != (*exits, *exit_at) {
+            let start = stmts.first().copied().unwrap_or(0);
+            let says = |(e, a): (bool, usize)| match e {
+                true => format!("it can exit early, first at statement {a}"),
+                false => "it cannot exit early".to_string(),
+            };
+            return Err(format!(
+                "the job of statement {start}: the compiled code says {}, but its marker says {}",
+                says(derived),
+                says((*exits, *exit_at))
+            ));
+        }
+    }
     let body = tcx.optimized_mir(host);
     let order = Order::new(tcx, host, body);
     // Each job's join: where its value flows.

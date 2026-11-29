@@ -7,10 +7,9 @@ open PsyncCert
 
 /-- tests/graph.rs: `graph_tree`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3;4|5;6` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3;4|5;6` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3, 4, 5, 6;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -43,10 +42,9 @@ theorem c0_strict : check c0 = false := by decide
 
 /-- tests/graph.rs: `chains`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1,3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1,3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -76,10 +74,9 @@ theorem c1_strict : check c1 = false := by decide
 
 /-- tests/graph.rs: `first_error_wins`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -108,10 +105,9 @@ theorem c2_strict : check c2 = false := by decide
 
 /-- tests/graph.rs: `exit_after_later_level`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 2, 3.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 2, 3 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -141,10 +137,9 @@ theorem c3_strict : check c3 = false := by decide
 
 /-- tests/graph.rs: `options`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -172,10 +167,9 @@ theorem c4_strict : check c4 = false := by decide
 
 /-- tests/graph.rs: `shadowing_and_mut`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2;3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2;3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -205,10 +199,9 @@ theorem c5_strict : check c5 = false := by decide
 
 /-- tests/graph.rs: `early_return`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -237,10 +230,9 @@ theorem c6_strict : check c6 = false := by decide
 
 /-- tests/graph.rs: `awaited_arguments`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -271,10 +263,9 @@ theorem c7_strict : check c7 = false := by decide
 
 /-- tests/graph.rs: `effects_keep_order`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0,1|2|4;3;5` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,1|2|4;3;5` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2, 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -306,10 +297,9 @@ theorem c8_strict : check c8 = false := by decide
 
 /-- tests/graph.rs: `fresh_pool`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `1|2` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `1|2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -337,10 +327,9 @@ theorem c9_strict : check c9 = false := by decide
 
 /-- tests/graph.rs: `run`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3,4;2;5` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3,4;2;5` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1, 5.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 1, 5 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -372,10 +361,9 @@ theorem c10_strict : check c10 = false := by decide
 
 /-- tests/graph.rs: `reads_then_one_write`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -403,10 +391,9 @@ theorem c11_strict : check c11 = false := by decide
 
 /-- tests/graph.rs: `await_inside_a_binding`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0,4|1|2|5;3|6;7` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,4|1|2|5;3|6;7` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 2, 4, 5;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -440,10 +427,9 @@ theorem c12_strict : check c12 = false := by decide
 
 /-- tests/graph.rs: `crossing`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2|3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2|3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -473,10 +459,9 @@ theorem c13_strict : check c13 = false := by decide
 
 /-- tests/graph.rs: `get_then_set`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -504,10 +489,9 @@ theorem c14_strict : check c14 = false := by decide
 
 /-- tests/sync.rs: `three_downloads`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -535,10 +519,9 @@ theorem c15_strict : check c15 = false := by decide
 
 /-- tests/sync.rs: `first_error_wins`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -565,10 +548,9 @@ theorem c16_strict : check c16 = false := by decide
 
 /-- tests/sync.rs: `panic_after_error`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -595,10 +577,9 @@ theorem c17_strict : check c17 = false := by decide
 
 /-- tests/sync.rs: `returns_future`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -617,10 +598,9 @@ theorem c18_ok : check c18 = true := by decide
 
 /-- tests/sync.rs: `speculative_writes`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:8`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:8`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -648,10 +628,9 @@ theorem c19_strict : check c19 = false := by decide
 
 /-- tests/sync.rs: `read_then_write`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -678,10 +657,9 @@ theorem c20_strict : check c20 = false := by decide
 
 /-- tests/sync.rs: `read_then_write_text`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -708,10 +686,9 @@ theorem c21_strict : check c21 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -741,10 +718,9 @@ theorem c22_files_distinct_rejected : check c22_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -772,10 +748,9 @@ theorem c23_files_distinct_rejected : check c23_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -805,10 +780,9 @@ theorem c24_files_distinct_ok : check c24_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -827,10 +801,9 @@ theorem c25_rejected : check c25 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -860,10 +833,9 @@ theorem c26_files_distinct_rejected : check c26_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -893,10 +865,9 @@ theorem c27_files_distinct_ok : check c27_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -926,10 +897,9 @@ theorem c28_files_distinct_rejected : check c28_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -959,10 +929,9 @@ theorem c29_files_distinct_rejected : check c29_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -990,10 +959,9 @@ theorem c30_files_distinct_rejected : check c30_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1021,10 +989,9 @@ theorem c31_files_distinct_ok : check c31_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1052,10 +1019,9 @@ theorem c32_files_distinct_rejected : check c32_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1083,10 +1049,9 @@ theorem c33_files_distinct_ok : check c33_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1114,10 +1079,9 @@ theorem c34_files_distinct_rejected : check c34_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 2.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 2 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1147,10 +1111,9 @@ theorem c35_files_distinct_ok : check c35_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1169,10 +1132,9 @@ theorem c36_ok : check c36 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2 gates 1<0:1`: its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2 gates 1<0:1`: its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1202,10 +1164,9 @@ theorem c37_files_distinct_rejected : check c37_files_distinct = false := by dec
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1224,10 +1185,9 @@ theorem c38_rejected : check c38 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1246,10 +1206,9 @@ theorem c39_rejected : check c39 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1268,10 +1227,9 @@ theorem c40_rejected : check c40 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1290,10 +1248,9 @@ theorem c41_rejected : check c41 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1312,10 +1269,9 @@ theorem c42_ok : check c42 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1343,10 +1299,9 @@ theorem c43_strict : check c43 = false := by decide
 
 /-- examples/graph_suite/chains.rs: `run`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4;5` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4;5` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1, 2, 5.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 1, 2, 5 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1369,10 +1324,9 @@ theorem c44_ok : check c44 = true := by decide
 
 /-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2,3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2,3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 2, 3.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 2, 3 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1393,10 +1347,9 @@ theorem c45_ok : check c45 = true := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1425,10 +1378,9 @@ theorem c46_strict : check c46 = false := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|4|5|6|7|8|9;1|2,3` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|4|5|6|7|8|9;1|2,3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 3, 4, 5, 6, 7, 8, 9.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 3, 4, 5, 6, 7, 8, 9 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
@@ -1464,10 +1416,9 @@ theorem c47_strict : check c47 = false := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0
 
-Validated (P5): `cargo psync check` found the compiled code running the plan `1|2|3|4|5|6` (no gates): its levels, chains, statement order and gates.
+Validated (P5): `cargo psync check` found the compiled code running the plan `1|2|3|4|5|6` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3.
 
 Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3 (taken from marker);
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4, 5;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
