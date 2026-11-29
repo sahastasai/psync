@@ -15,7 +15,9 @@ fn slow<T>(log: &Mutex<Vec<&'static str>>, name: &'static str, ms: u64, value: T
     value
 }
 
-#[psync::graph]
+// `log` records when each call ran: the test reads the schedule from it, so it is observed state.
+// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
+#[psync::graph(observe(log), calls = read)]
 fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
     #[psync::par]
     let a = slow(log, "a", 100, 1);
@@ -41,7 +43,9 @@ fn independent_blocking_statements_overlap() {
     assert!(pos("a") < pos("c"), "{log:?}");
 }
 
-#[psync::graph]
+// `log` records when each call ran: the test reads the schedule from it, so it is observed state.
+// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
+#[psync::graph(observe(log), calls = read)]
 fn first_error_wins(log: &Mutex<Vec<&'static str>>) -> Result<u32, &'static str> {
     #[psync::par]
     let a: u32 = slow(log, "a", 100, Err("first"))?;
@@ -58,7 +62,9 @@ fn errors_are_replayed_in_program_order() {
     assert_eq!(first_error_wins(&log), Err("first"));
 }
 
-#[psync::graph]
+// `log` records when each call ran: the test reads the schedule from it, so it is observed state.
+// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
+#[psync::graph(observe(log), calls = read)]
 fn panic_after_error(log: &Mutex<Vec<&'static str>>, fail: bool) -> Result<u32, &'static str> {
     #[psync::par]
     let a: u32 = slow(log, "a", 50, if fail { Err("early") } else { Ok(1) })?;
@@ -156,7 +162,8 @@ fn guarded_writes(
     Ok(())
 }
 
-#[psync::graph]
+// `log` records when each call ran: the test reads the schedule from it, so it is observed state.
+#[psync::graph(observe(log))]
 fn speculative_writes(
     dir: &str,
     log: &Mutex<Vec<&'static str>>,
@@ -220,7 +227,9 @@ mod fs {
 
     /// Calls in flight now, and the most at once since [`reset`]: 2 means a read and a write
     /// overlapped, whatever the machine's load does to wall-clock time.
+    #[psync::observed]
     static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+    #[psync::observed]
     static PEAK: AtomicUsize = AtomicUsize::new(0);
 
     /// Forget the peak.

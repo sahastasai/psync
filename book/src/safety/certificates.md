@@ -24,6 +24,10 @@ prefix of the other:
 | an effect conflict | `w/<domain>/t/<target>`: `w/fs/t/` then the characters of `cache.json/`; `w/svc/api/t/…` for a service; `w/svc/{receiver}/t/…` for a service reached by a free function such as `redis::cmd(..)`, where `{receiver}` is a hole, so it overlaps every receiver but two different keys still differ. An unknown target stops at the domain, and a process or unknown callee at `w` |
 | ``may exit before `op` runs`` | `x/i`: written by statement `i` if it may exit, read by later writes |
 | `effect order` | `e`: written by every ordinary effect statement |
+| hidden state, from the compiler's facts | `h/<crate>/<path>` for a `static` or `thread_local!` (`h/graph/PEAK`); `n/x/$state` for a cell, lock or atomic behind the reference `x`, plus a read of `h/$ref`; `h` alone for state behind a reference the driver could not follow (it overlaps every `h/…`) |
+
+The last row comes from the compiler, not from the tokens: see
+[Hidden state](#hidden-state-statics-thread-locals-and-cells) below.
 
 Targets are spelled out character by character. That makes a `format!("m.key.{id}")` prefix
 overlap exactly the strings that start with `m.key.`, as psync's own rule says. A placeholder in a
@@ -81,15 +85,143 @@ is false
 ## Running it
 
 ```sh
-cargo run -p psync-graph --features cli --bin psync-cert -- src/lib.rs > verify/Certs.lean
+cargo psync check                                       # writes target/psync/facts.tsv
+cargo run -p psync-graph --features cli --bin psync-cert -- \
+    --facts target/psync/facts.tsv src/lib.rs > verify/Certs.lean
 cd verify && lake build GeneratedCerts
 ```
 
-`scripts/certify.sh` does this for the repository's own schedules: 46 certificates from the graph tests,
-the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. The checker is
-the same for synchronous code: a level is a set of chains, whether they run as futures or on
-threads. CI regenerates the certificates,
-fails if they changed without being committed, and checks them with Lean.
+Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
+callees do out of sight. With it, every place the compiler found is added (next section).
+
+`scripts/certify.sh` does this for the repository's own schedules: 49 certificates from the graph
+tests, the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. Their
+facts are committed as `verify/facts.tsv`; `scripts/cert-facts.sh` regenerates them with
+`cargo psync check` (it needs psync-check's pinned nightly). The checker is the same for
+synchronous code: a level is a set of chains, whether they run as futures or on threads. CI
+regenerates the facts and the certificates, fails if either changed without being committed, and
+checks the certificates with Lean.
+
+## Hidden state: statics, thread-locals and cells
+
+A proc macro cannot see callee bodies, so the places above miss what a callee does to memory
+that no argument names. `io` in `tests/graph.rs` bumps thread-local counters, `slow` in
+`tests/sync.rs` pushes onto a `Mutex` behind a `&`, and `graph_suite`'s stubs push onto a global
+timer queue. `psync-driver` reads the compiled bodies (MIR), so it is where this information comes
+from. For every function of the workspace it records, next to file and service effects:
+
+- **a `static` or `thread_local!`** it names, directly or through any callee: written, unless
+  the method only reads (`Cell::get`, `load`, `RefCell::borrow`, `RwLock::read`, a `thread_local!`
+  `get`). A `static` whose type has no interior mutability cannot change and is left out; a
+  `static mut` is always written. A lazy value (`LazyLock`, `LazyCell`) counts as read when
+  what it holds cannot change behind `&`, and as written otherwise;
+- **a cell, lock or atomic behind a reference** (`Cell`, `RefCell`, `Mutex`, `RwLock`, atomics,
+  `OnceCell`/`OnceLock`, `Condvar`, anything whose type is not `Freeze`) that a standard-library
+  call changes through `&`. The driver follows the reference back to where it came from: a
+  parameter (then the caller substitutes what it passes, as for file paths), a static, or a value
+  the function owns (no other statement can reach it, so nothing is recorded). A pointer read from
+  inside an object is named by that object: what the `&'static Timers` inside `TIMERS` points to
+  is `TIMERS`. When the origin is unknown, the effect is on *any* state.
+
+The facts file gives each call site of a `#[psync::graph]` function these effects, and
+`psync-cert` turns them into places: `h/<static path>`, `n/x/$state` when the state is behind
+the argument `x` (it overlaps every use of `x`), and `h` for any state. It rounds toward conflict:
+a call it cannot follow writes `h`, and an argument that is not a plain binding writes `h` too.
+
+The schedule is still the one the macro builds from the tokens, as `cargo build` compiles it.
+`psync-cert` expands each function twice, without the facts (the schedule) and with them (the
+extra places), and the certificate's nodes are the union. If the schedule is unsafe with those
+places, `psync-cert` fails, and `cargo psync check` reports the pair as `shared-state` (a warning,
+an error with `--deny`). `cargo psync build` and `fix` then order the two statements.
+
+### Observed state
+
+Some hidden state is written on purpose to *measure* the schedule. The graph tests count how
+many requests are in flight (`PEAK` is 1 in program order and up to 4 concurrently, and the tests
+assert both), the Phase II tests log when each call ran, and `graph_suite`'s stubs sleep on a
+shared timer. A concurrent schedule changes that state: that is what the tests check. Such state is
+marked, and stays in the certificate:
+
+```rust,ignore
+thread_local! {
+    #[psync::observed]                       // a static or thread-local
+    static PEAK: Cell<usize> = const { Cell::new(0) };
+}
+
+#[psync::graph(observe(log))]                // the state behind a binding of the function
+fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) { .. }
+```
+
+For such a certificate `psync-cert` writes two theorems:
+
+```lean
+def c15_observed : List Place := [[0, 36, 39]]            -- n/log/$state
+theorem c15_ok : check (c15.hiding c15_observed) = true := by decide
+theorem c15_strict : check c15 = false := by decide
+```
+
+`Cert.hiding` removes the observed places from the nodes. By `check_sound`, the first theorem
+says that every run of the schedule ends as the program run in order does *on everything but
+the observed state*. The second says, also by `decide`, that counting it the schedule is not
+equivalent. That is the honest claim for a test that measures concurrency. Observed state orders
+nothing in the macro and is never reported by `cargo psync check`.
+
+### What this changed
+
+All 49 certificates were regenerated with the facts. No schedule changed. With the facts:
+
+| | Certificates | Why |
+|---|---|---|
+| safe as they are | 9: c18, c24, c31, c33, c35, c36, c42, c44, c45 | nothing hidden meets (c36's two paths are compared at run time) |
+| safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
+| unsafe, and proved so (`check cN = false`) | 15: c22, c23, c25–c30, c32, c34, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and `walk_then_read` (below) |
+
+So every certificate now lists the places that the driver found its statements touch, and Lean
+decides each one: 34 hold outright or but for state marked observed, and the 15 in the fixture
+are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
+its calls of `slow` push onto the observed `log`.)
+
+One refutation is of a different kind. c27 (`walk_then_read`) plants nothing: `walk` writes
+`walk.log`, and `read_notes` reads `notes.txt`. But files are compared as files, not spellings
+([Owned files](../internals/schedule.md#owned-files-files-not-spellings)): two spellings may name one
+file through a link, and the macro, which sees neither call's file, compares nothing at run time.
+So the certificate cannot tell the two files apart, and Lean refutes it. `cargo psync check`
+compares spellings and reports nothing there. The two disagree, and the certificate is the
+stricter of them. The fixture is the one file whose unsafe schedules are expected:
+`psync-cert --expect-unsafe psync-check/tests/fixtures/` writes `theorem cN_rejected : check cN
+= false` there, and fails on an unsafe schedule anywhere else.
+
+The new fixture functions are the regression tests: a static atomic (`counted`), a static
+`Mutex` (`journaled`), a `thread_local!` (`nested`), a `Mutex` behind a reference (`appended`),
+each touched by two statements that psync runs on two threads (they are declared
+`calls = read`, so that the tokens take the calls for reads). Each is refused three ways:
+`cargo psync check` reports `shared-state`, `cargo psync build` orders the two statements, and
+Lean refutes the certificate. Two different statics (`hit_and_miss`, c42) stay concurrent and are
+proved; two calls that bump an observed counter (`probed`, c43) are proved but for it.
+
+### What the facts do not see
+
+The places are those the driver can see, so the claim is "every place the driver found", not
+"every place". Still assumed:
+
+- **Published crates' own state.** Statics of crates from crates.io or git (a runtime's context,
+  a logger, a cache) are left out, as their sockets are: the driver assumes they do not change
+  what the function computes. psync's own runtime is left out the same way.
+- **What the driver cannot follow.** Function pointers, `dyn` methods with no implementation in
+  the build, FFI, drop glue and inline assembly. Raw pointers that the driver cannot trace are
+  "any state" only when they reach a standard-library call on a non-`Freeze` type; writes
+  through a raw pointer by hand are not seen.
+- **Aliasing between references.** The state behind `x` is named by the binding `x`. Two
+  different bindings are taken to reach different state, unless one is computed from the other in
+  the region (then data flow orders them). So two parameters that the caller points at the same
+  cell, or a reference parameter that points to a static another statement names directly, are a
+  conflict the certificate misses. Only a reference the driver could not follow is "any state"
+  (`h`, which every `h/…` and `h/$ref` meets).
+- **Generic code.** A summary is computed once for a generic function. State behind a reference
+  to a type parameter counts only if the type is a cell, lock or atomic for every instance.
+- **The facts are as current as the last `cargo psync check`.** CI regenerates them; locally,
+  `scripts/cert-facts.sh` does. A stale fact (the callee's name no longer matches its site) is
+  ignored rather than misapplied, which loses places, so CI's diff check is what keeps them.
 
 Building the certificates found one false alarm, and no unsafe schedule. The first version of the
 place encoding dropped `format!` targets, and Lean rejected `graph_suite`'s matrix-rust-sdk
@@ -182,13 +314,101 @@ What the fragment leaves out, and so stays assumed for real Rust:
 - **That real MIR is faithfully translated into the fragment**, and that psync's emitter writes
   certificate places that cover the summaries it computed.
 
+## The generated certificates against compiled code
+
+`CharonDrain.lean` is one crate written for the purpose. The 49 certificates in `Certs.lean` are
+psync's real output for the tests, the driver fixture and `graph_suite`. Nothing yet ties any of
+them to compiled code. This section says why, and how it will be done.
+
+### Deciding `hind`, not comparing names
+
+A certificate names source bindings and paths (`n/a`, `p/self/groups`, `w/fs/t/…`). Compiled code
+names MIR locals and fields. Translating one naming into the other would be a second trusted
+script. `Footprint.lean` now avoids it: `hindB` takes the certificate as `psync-cert` wrote it and
+a list of compiled statements, one per node, and decides that every pair of nodes the certificate
+calls independent has disjoint real footprints. That is exactly `check_sound`'s hypothesis `hind`
+(`hind_of_hindB`), so `cert_schedule_sound` needs no assumption about footprints: link check,
+`hindB` and `check` by `decide`, and every run of the schedule equals the statements in order.
+`callers_hindB` checks it on `drain`. `callers_shared_hindB` is the red check: a second call that
+shares `s.b` with the first is rejected, though the certificate still calls the nodes independent.
+
+So the claim to prove for each certificate is "its independence is real independence". That is
+weaker than "its places equal the real places", and it is what soundness needs.
+
+### What each certificate's statements do
+
+Every node mixes three kinds of places:
+
+- **client places**, `n/x` and `p/a/b`. They are the statement's own bindings and paths. This is
+  `Footprint.lean`'s job.
+- **world places**, `w/…`. They come from callees: files, services, processes. They belong to
+  `World.lean` and its commutativity specification, or, for files, to a model of the file system
+  as memory indexed by path.
+- **`x/i` and `e`.** They are psync's own encoding of exit order and effect order. They are justified by
+  `replay_correct` and `recording_slot`, not by any callee's footprint.
+
+| Certificates | Functions | Can the current pipeline extract them? | Hidden state the certificate now lists |
+|---|---|---|---|
+| c0–c14 | `tests/graph.rs`: `graph_tree`, `chains`, `first_error_wins`, `exit_after_later_level`, `options`, `shadowing_and_mut`, `early_return`, `awaited_arguments`, `effects_keep_order`, `fresh_pool`, `Aggregated::run`, `reads_then_one_write`, `await_inside_a_binding`, `crossing`, `get_then_set` | No: `async fn` (coroutines). `io` also uses `poll_fn` closures, loops and generics | `io`'s thread-local counters `h/graph/ACTIVE`, `PEAK`, `TICKS` (observed); `logged`'s `RefCell` behind `log` (c3); the `Store` log behind `store` (c11, c14, observed) |
+| c15–c21 | `tests/sync.rs`: `three_downloads`, `first_error_wins`, `panic_after_error`, `returns_future`, `speculative_writes`, `read_then_write`, `read_then_write_text` | No: async blocks (c18); `thread::sleep` and `Mutex::lock` have no body, generics, `?` and `expect` (unwinding) | `slow`'s `Mutex` log behind `log`, `n/log/$state` (c15–c17, c19), and the file stub's `IN_FLIGHT` and `PEAK` (c20, c21), all observed |
+| c22–c30, c32, c34, c36, c37 | fixture: `start`, `login`, `sizes`, `shared`, `snapshot`, `walk_then_read`, `tour`, `release`, `boot`, `stash_same`, `keep_same`, `gated::read_then_write`, `gated::read_then_log` | No: `async fn`, plus `dyn` (c26), mutual recursion through `Box::pin` (c27, c28), and other crates' functions (c24) | the planted files and the panic, and `shared`'s `RefCell`: refuted, except `sizes` and `gated::read_then_write` |
+| c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
+| c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
+| c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
+
+Three of the 49 are now tied to compiled code: c31 and c35 are proved against it, and c32 is
+refuted (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
+the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
+false for them in the strict sense, and nothing said so. Now every certificate lists the state
+the driver found, and Lean decides each one with it (see [What this changed](#what-this-changed)):
+the planted fixture cases are refuted, and the tests that measure concurrency are proved
+equivalent on everything but the observed state. What remains for each is extraction: showing,
+from compiled code, that the places are complete.
+
+### The route
+
+1. **The three synchronous fixture functions** (c31, c32, c35): done.
+   `scripts/charon/fixture2lean.py` reads Charon's LLBC of the fixture compiled as written
+   (`#[psync::graph]` replaced by a macro that only removes psync's statement attributes), finds
+   each node's statements by the source lines `psync-cert --index` records, and writes
+   `verify/CharonFixture.lean`. It models what has no body: a string constant is a place of its
+   own, `fs::write(p, d)` writes the file `*p.0`, `AsRef::as_ref` is the identity on the
+   reference, `Result::and` and the `?` machinery move values, drops do nothing. Lean then decides
+   `hindB` for `PsyncCerts.c31` and `c35` as `psync-cert` wrote them, and `c31_sound` and
+   `c35_sound` are `cert_schedule_sound` for the compiled code: psync's schedules for
+   `stash_both` and `stash_tail` equal their statements in order. For c32, the certificate from
+   the tokens alone (before the facts) is refuted by `hindB` (`c32_tokens_refuted`): both
+   compiled calls write `a.json`. With the facts, c32's certificate names that file in both
+   nodes, so `hindB` holds, and `check` refutes the schedule instead (`c32_rejected`).
+2. **Interior mutability as places.** Done on the certificate side
+   ([Hidden state](#hidden-state-statics-thread-locals-and-cells)): statics, thread-locals and
+   cells behind references are places, c25 (`shared`) and c38–c41 are refuted, and the tests that
+   measure concurrency are proved with their observed state hidden (`Cert.hiding`). Extracting
+   it needs models of `Cell::set`, `Mutex::lock` and `LocalKey::with` as writes to such places.
+3. **Coroutines.** The Phase I functions need an extractor that handles `async fn`. Either
+   Charon's support for coroutines, or `psync-driver`, which already reads the coroutines'
+   MIR for `cargo psync check`, exporting bodies in the fragment. A statement `let a = f().await`
+   is then the call of `f`'s coroutine body to completion. Its footprint is `f`'s summary, and the
+   link check stays as it is.
+
+What stays assumed on every step: that the extraction is faithful to the compiled code, the
+models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of the fragment
+(references stored in memory, `unsafe`, unwinding).
+
 ## What a certificate does not cover
 
 - **That the places describe the statements.** This is the hypothesis `hind` of `check_sound`.
-  For a fragment of MIR it is now proved: `verify/Footprint.lean` (below). For real Rust, psync
-  computes the places from tokens, and from compiler facts under `cargo psync build`, and
-  [`cargo psync check`](./check.md) compares them with MIR. The gap between real MIR and the
+  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 49 generated
+  certificates, it is decided against compiled code for c31 and c35 (and c32's tokens-only
+  certificate is refuted), under the models of body-less calls listed above. For the others it
+  is not proved (see the table above). Their places come from
+  the tokens and from the driver's facts about the compiled callees, including hidden state, so
+  what they still omit is what the driver cannot see
+  ([What the facts do not see](#what-the-facts-do-not-see)). The gap between real MIR and the
   fragment is what stays assumed.
+- **Observed state.** Where a certificate hides observed places, its theorem is about everything
+  else. That the hidden state is only measured, and never feeds a result, is the programmer's
+  claim when they write `#[psync::observed]` or `observe(..)`.
 - **Prefetched loops.** Certificates cover regions. A loop's prefix is checked by the macro's
   refusal rules, and certifying it is the next step.
 - **Exit replay.** `replay_correct` in `Schedule.lean` proves the rule in general. Certificates do

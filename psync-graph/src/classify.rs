@@ -62,7 +62,7 @@ pub(crate) struct Node {
     pub label: String,
     /// Source line (0 when spans carry no location).
     pub line: usize,
-    /// Last source line of the statement.
+    /// Last source line of the statement (0 when spans carry no location).
     pub end_line: usize,
 }
 
