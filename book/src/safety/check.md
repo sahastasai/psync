@@ -102,20 +102,50 @@ Others come from cases explained elsewhere in the book:
 | `release` | `conflict`: `fs::copy` writes its second path, `site.html` | [Adding an effect rule](../contributing/effect-rule.md) |
 | `boot` | `speculative-write`: a write starts before a call that may panic (`unwrap`) | [Adding a check](../contributing/check.md) |
 | `gated::read_then_log` | `conflict`: a helper writes a file next to two gated chains, and the gate does not compare it | [What it does not check](#what-it-does-not-check) |
+| `walk_then_read`, `stash_both`, `keep_both`, `stash_tail` | `conflict`: two differently spelled paths, one written, that no gate compares | [Two spellings, one file](#two-spellings-one-file) |
 
 Four more plant hidden state, each touched by two statements that psync runs on two threads:
 `counted` (a static atomic), `journaled` (a static `Mutex`), `nested` (a `thread_local!`) and
 `appended` (a `Mutex` behind a reference). Each gets a `shared-state` warning that names the state
 (``write state `app::HITS` ``, ``write state behind parameter 0``).
 
-Functions with nothing to report get no finding: `walk_then_read` reads a file nobody writes,
-`gated::read_then_write`'s two paths are compared at run time, `hit_and_miss` touches two
+Functions with nothing to report get no finding: `gated::read_then_write`'s two paths are
+compared at run time, `hit_and_miss` touches two
 different statics, and `probed` bumps a counter marked `#[psync::observed]` (state measured on
 purpose, see [Observed state](./certificates.md#observed-state)). `sizes` reads two files nobody
 writes, through two free functions declared `calls = read`, so its only finding is a note: they
 are unnamed services run at once, which relies on premise P11a ([The shared
 world](./shared-world.md)). The test (`psync-check/tests/fixture.rs`) checks each finding and the
 total.
+
+## Two spellings, one file
+
+`stash("a.json", ..)` next to `stash("b.json", ..)` writes two files, if `a.json` and `b.json` are
+two files. A hard link, a symlink, `..` or a bind mount can make them one, and nothing in the
+source can rule that out. So the check takes a path for what it names, not for how it is spelled:
+
+- **By default, differently spelled paths may name one file.** Two chains that touch two such
+  paths, one writing, conflict. The report says so: "the paths differ, but may name one file (a
+  link, `..`)". Paths that are equal, or a directory and a file in it, conflict as before.
+- **A run-time gate settles it.** Where the macro sees the paths (a direct `std::fs` call, or the
+  path a statement passes to a helper, with the compiler's facts), it compares the two files at
+  run time, by identity, and orders the chains when they are one file. Those pairs are not
+  reported. "The path a statement passes" means exactly the argument: a helper that writes
+  `p.join("x")` is not keyed on `p`, since comparing two `p`s decides `p/x` only for a relative
+  `x` without `..`. A path that a callee names out of sight (`walk` writes `walk.log`) has no
+  gate. `passed_paths_are_gated_at_run_time` runs the gate: a helper `log(p)` called on one
+  file through a symlink and through `a/../a/x` runs in order and loses no line, and on two
+  files overlaps. With the gate's comparison removed, it fails.
+- **`files = "distinct"` in `psync.toml` is the premise, stated.** It says that, in this project,
+  differently spelled paths name different files. The check then accepts those pairs, and prints
+  a note for each instead: "relies on: distinct paths name distinct files". Under `consistency =
+  "strict"` the premise is refused and the pairs are conflicts again.
+
+The certificates use the same rule, so the two agree by construction
+([What the facts do not see](./certificates.md#two-spellings-in-the-certificates)):
+`psync-check/tests/fixture.rs` runs both on the fixture, by default and with the premise, and
+requires the same verdict for every certified function. In the fixture, `walk_then_read`,
+`stash_both`, `keep_both` and `stash_tail` are refuted by default and proved under the premise.
 
 ## Walkthrough: check, fix, build
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tie psync's generated certificates for the driver fixture's synchronous functions to the
-compiled code: Charon's LLBC of `stash_both`, `stash_same` and `stash_tail` (c28, c29, c32),
+compiled code: Charon's LLBC of `stash_both`, `stash_same` and `stash_tail` (c31, c32, c35),
 translated into the MIR fragment of verify/Footprint.lean, one statement per certificate node.
 
     cd scripts/charon/fixture && charon cargo --preset=aeneas \\
@@ -8,11 +8,11 @@ translated into the MIR fragment of verify/Footprint.lean, one statement per cer
         --start-from fixture::app::stash_tail                       # writes fixture.llbc
     psync-cert --facts verify/facts.tsv --index index.json FILE... > verify/Certs.lean
     psync-cert --index index-tokens.json FILE... > certs-tokens.lean   # without the facts
-    fixture2lean.py fixture.llbc index.json verify/Certs.lean certs-tokens.lean c28 c29 c32 \
+    fixture2lean.py fixture.llbc index.json verify/Certs.lean certs-tokens.lean c31 c32 c35 \
         > verify/CharonFixture.lean
 
 Lean then decides `hindB` for each certificate as `psync-cert` wrote it (`PsyncCerts.cN`) against
-the compiled statements of its nodes, found by the source lines in the index. For c29 it also
+the compiled statements of its nodes, found by the source lines in the index. For c32 (`stash_same`) it also
 decides it for the certificate psync wrote from the tokens alone, before the driver's facts.
 
 It extends `llbc2lean.py` with models of what the fragment has no body for (stated in the
@@ -279,6 +279,10 @@ Models of what has no body (the script's, and so assumed): a string constant is 
 own (`{STR}.k`, one per text: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'});
 `fs::write(p, d)` writes the file `*p.0` and reads `*p` and `*d`; `AsRef::as_ref` is the identity
 on the reference; `Result::and`, `Try::branch` and `from_residual` move values; drops do nothing.
+For file paths, a constant as its own place is the premise `files = "distinct"`: two spellings are
+two files. The build does not check it, so where `psync-cert` refutes a certificate as built and
+proves its premise certificate (`cN_files_distinct`), the theorems below are about the latter and
+say so in their names.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
 line): every pair of nodes that the certificate, as `psync-cert` wrote it, calls independent has
@@ -310,27 +314,37 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
         nodes = [fn.node(stmts, lines, line_of) for lines in c["lines"]]
         print(f"/-- The compiled statements of `{c['function']}`'s certificate nodes (lines {c['lines']}). -/")
         print(f"def st_{cid} : List Stmt := [\n  " + ",\n  ".join(L.lstmt(s, '  ') for s in nodes) + "]\n")
-        print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{cid}}}, \\mathrm{{st}}) = \\mathsf{{true}}$$
+        # Under the premise where the certificate as built is refuted and the premise one proved.
+        d = f"{cid}_files_distinct"
+        premised = f"theorem {d}_ok : check {d} = true" in certs_text
+        cert = d if premised else cid
+        tex = cert.replace("_", "\\_")
+        both = ", with the two path constants as two places (the premise)" if premised else ""
+        print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{tex}}}, \\mathrm{{st}}) = \\mathsf{{true}}$$
 
-Every pair of nodes that `{cid}` calls independent has disjoint footprints in the compiled code. -/
-theorem {cid}_hindB : hindB prog.sum {cid} st_{cid} = true := by decide
+Every pair of nodes that `{cert}` calls independent has disjoint footprints in the compiled code{both}. -/
+theorem {cert}_hindB : hindB prog.sum {cert} st_{cid} = true := by decide
 """)
-        if f"theorem {cid}_ok : check {cid} = true" in certs_text:
+        if f"theorem {cert}_ok : check {cert} = true" in certs_text:
+            claim = (f"**If its two paths name two files, psync's schedule for `{c['function']}`, as compiled, equals its\nstatements in order**"
+                     if premised else f"**psync's schedule for `{c['function']}`, as compiled, equals its statements in order**")
+            name = f"{cid}_sound_if_files_distinct" if premised else f"{cid}_sound"
+            tail = f" Without the premise, `{cid}_rejected`." if premised else ""
             print(f"""/-- $$\\mathrm{{run}}(\\mathrm{{schedule}}) = \\mathrm{{run}}(\\mathrm{{st}}_0; \\dots)$$
 
-**psync's schedule for `{c['function']}`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `{cid}_hindB` and `{cid}_ok` (`check`, in `Certs.lean`). -/
-theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
-    (hx : Execs ({cid}.levels.map (List.map (List.map (stmtAt st_{cid})))) ms) (m : Mem) :
+{claim}, for every fuel and every memory: the link check, `{cert}_hindB` and `{cert}_ok`
+(`check`, in `Certs.lean`).{tail} -/
+theorem {name} (n : Nat) {{ms : List (List Stmt)}}
+    (hx : Execs ({cert}.levels.map (List.map (List.map (stmtAt st_{cid})))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range {cid}.nodes.length).map (stmtAt st_{cid})) m :=
-  cert_schedule_sound (prog.valid prog_valid) n {cid} st_{cid} {cid}_hindB {cid}_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range {cert}.nodes.length).map (stmtAt st_{cid})) m :=
+  cert_schedule_sound (prog.valid prog_valid) n {cert} st_{cid} {cert}_hindB {cert}_ok hx m
 """)
-        if cid == "c29":
+        if c["function"] == "stash_same":
             # The certificate psync wrote from the tokens alone.
             start = tokens_text.index(f"def {cid} : Cert where")
             end = tokens_text.index("\n\n", start)
-            print("/-- `c29` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it\nnames no file. -/")
+            print(f"/-- `{cid}` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it\nnames no file. -/")
             print(tokens_text[start:end].replace(f"def {cid} :", f"def {cid}_tokens :") + "\n")
             print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{cid}\\_tokens}}, \\mathrm{{st}}) = \\mathsf{{false}}$$
 

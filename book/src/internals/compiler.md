@@ -216,7 +216,8 @@ async fn keep(path: &str, data: &str) -> std::io::Result<()> {
 ```
 
 Its summary is `Fs Write arg 0`. `keep("x.json", ..)` and `keep("y.json", ..)` are two different
-files (`keep_both`, accepted), and `keep("x.json", ..)` twice is a conflict (`keep_same`). An
+names (`keep_both`: two files under `files = "distinct"`, otherwise a conflict, since a link can
+make them one), and `keep("x.json", ..)` twice is a conflict (`keep_same`). An
 async closure's body is another coroutine, built by the closure. It is not followed yet.
 
 The edges form a call graph, and a function's summary is its own effects plus the summaries of

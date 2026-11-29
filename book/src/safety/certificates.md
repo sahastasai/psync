@@ -172,22 +172,36 @@ All 49 certificates were regenerated with the facts. No schedule changed. With t
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 9: c18, c24, c31, c33, c35, c36, c42, c44, c45 | nothing hidden meets (c36's two paths are compared at run time) |
+| safe as they are | 6: c18, c24, c36, c42, c44, c45 | nothing hidden meets (c36's two paths are compared at run time) |
 | safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
-| unsafe, and proved so (`check cN = false`) | 15: c22, c23, c25–c30, c32, c34, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and `walk_then_read` (below) |
+| unsafe, and proved so (`check cN = false`) | 18: c22, c23, c25–c35, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below) |
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
-decides each one: 34 hold outright or but for state marked observed, and the 15 in the fixture
+decides each one: 31 hold outright or but for state marked observed, and the 18 in the fixture
 are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
-One refutation is of a different kind. c27 (`walk_then_read`) plants nothing: `walk` writes
-`walk.log`, and `read_notes` reads `notes.txt`. But files are compared as files, not spellings
-([Owned files](../internals/schedule.md#owned-files-files-not-spellings)): two spellings may name one
-file through a link, and the macro, which sees neither call's file, compares nothing at run time.
-So the certificate cannot tell the two files apart, and Lean refutes it. `cargo psync check`
-compares spellings and reports nothing there. The two disagree, and the certificate is the
-stricter of them. The fixture is the one file whose unsafe schedules are expected:
+### Two spellings in the certificates
+
+Four refutations plant nothing. In c27 (`walk_then_read`), `walk` writes `walk.log` and
+`read_notes` reads `notes.txt`; in c31, c33 and c35 (`stash_both`, `keep_both`, `stash_tail`) a
+helper writes `a.json` next to `b.json`. Two spellings may name one file (a link, `..`), and only
+a run-time gate compares files, by identity. The build (`cargo build`, from the tokens) gates the
+file calls it sees in a statement; these files are named by callees, out of its sight, so nothing
+compares them. A file place from the facts that is neither gated nor the tokens' own is
+therefore cut back to `w/fs`, any file, and Lean refutes the four.
+
+Until this was found, `psync-cert` planned the facts pass's gates as if the build had them (with
+the facts, the macro does gate `stash("a.json", ..)`), and c31, c33 and c35 were "proved" for
+code that compares nothing. That claimed more than the build does.
+
+Where the premise changes a certificate, `psync-cert` also writes it under the premise `files =
+"distinct"` (differently spelled paths are different files), as `cN_files_distinct` with its own
+theorem: 14 of them, of which `walk_then_read`, `stash_both`, `keep_both`, `stash_tail` and
+`sizes` are proved. `cargo psync check` follows the same rule, and the fixture test requires the
+same verdicts from both ([Two spellings, one file](./check.md#two-spellings-one-file)).
+
+The fixture is the one file whose unsafe schedules are expected:
 `psync-cert --expect-unsafe psync-check/tests/fixtures/` writes `theorem cN_rejected : check cN
 = false` there, and fails on an unsafe schedule anywhere else.
 
@@ -352,12 +366,13 @@ Every node mixes three kinds of places:
 | c0–c14 | `tests/graph.rs`: `graph_tree`, `chains`, `first_error_wins`, `exit_after_later_level`, `options`, `shadowing_and_mut`, `early_return`, `awaited_arguments`, `effects_keep_order`, `fresh_pool`, `Aggregated::run`, `reads_then_one_write`, `await_inside_a_binding`, `crossing`, `get_then_set` | No: `async fn` (coroutines). `io` also uses `poll_fn` closures, loops and generics | `io`'s thread-local counters `h/graph/ACTIVE`, `PEAK`, `TICKS` (observed); `logged`'s `RefCell` behind `log` (c3); the `Store` log behind `store` (c11, c14, observed) |
 | c15–c21 | `tests/sync.rs`: `three_downloads`, `first_error_wins`, `panic_after_error`, `returns_future`, `speculative_writes`, `read_then_write`, `read_then_write_text` | No: async blocks (c18); `thread::sleep` and `Mutex::lock` have no body, generics, `?` and `expect` (unwinding) | `slow`'s `Mutex` log behind `log`, `n/log/$state` (c15–c17, c19), and the file stub's `IN_FLIGHT` and `PEAK` (c20, c21), all observed |
 | c22–c30, c32, c34, c36, c37 | fixture: `start`, `login`, `sizes`, `shared`, `snapshot`, `walk_then_read`, `tour`, `release`, `boot`, `stash_same`, `keep_same`, `gated::read_then_write`, `gated::read_then_log` | No: `async fn`, plus `dyn` (c26), mutual recursion through `Box::pin` (c27, c28), and other crates' functions (c24) | the planted files and the panic, and `shared`'s `RefCell`: refuted, except `sizes` and `gated::read_then_write` |
-| c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
+| c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
 
-Three of the 49 are now tied to compiled code: c31 and c35 are proved against it, and c32 is
-refuted (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
+Three of the 49 are now tied to compiled code: c31 and c35 are proved against it under the
+premise `files = "distinct"` (as built, they are refuted), and c32 is refuted (see [the
+route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
 false for them in the strict sense, and nothing said so. Now every certificate lists the state
 the driver found, and Lean decides each one with it (see [What this changed](#what-this-changed)):
@@ -373,10 +388,13 @@ from compiled code, that the places are complete.
    each node's statements by the source lines `psync-cert --index` records, and writes
    `verify/CharonFixture.lean`. It models what has no body: a string constant is a place of its
    own, `fs::write(p, d)` writes the file `*p.0`, `AsRef::as_ref` is the identity on the
-   reference, `Result::and` and the `?` machinery move values, drops do nothing. Lean then decides
-   `hindB` for `PsyncCerts.c31` and `c35` as `psync-cert` wrote them, and `c31_sound` and
-   `c35_sound` are `cert_schedule_sound` for the compiled code: psync's schedules for
-   `stash_both` and `stash_tail` equal their statements in order. For c32, the certificate from
+   reference, `Result::and` and the `?` machinery move values, drops do nothing. A string
+   constant as a place of its own is, for paths, the premise `files = "distinct"`. So Lean
+   decides `hindB` for the premise certificates `c31_files_distinct` and `c35_files_distinct`,
+   and `c31_sound_if_files_distinct` and `c35_sound_if_files_distinct` are `cert_schedule_sound`
+   for the compiled code: if their two paths name two files, psync's schedules for `stash_both`
+   and `stash_tail` equal their statements in order. Without the premise, `c31_rejected` and
+   `c35_rejected`. For c32, the certificate from
    the tokens alone (before the facts) is refuted by `hindB` (`c32_tokens_refuted`): both
    compiled calls write `a.json`. With the facts, c32's certificate names that file in both
    nodes, so `hindB` holds, and `check` refutes the schedule instead (`c32_rejected`).
@@ -399,8 +417,8 @@ models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of
 
 - **That the places describe the statements.** This is the hypothesis `hind` of `check_sound`.
   For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 49 generated
-  certificates, it is decided against compiled code for c31 and c35 (and c32's tokens-only
-  certificate is refuted), under the models of body-less calls listed above. For the others it
+  certificates, it is decided against compiled code for c31 and c35 under `files = "distinct"`
+  (and c32's tokens-only certificate is refuted), under the models of body-less calls listed above. For the others it
   is not proved (see the table above). Their places come from
   the tokens and from the driver's facts about the compiled callees, including hidden state, so
   what they still omit is what the driver cannot see

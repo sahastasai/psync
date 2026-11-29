@@ -138,7 +138,9 @@ service or server in that function, including calls declared `independent`. Call
 local state still overlap. On the measured examples this removes nearly all of psync's speedup,
 for the reason in the table above. And `consistency = "strict"` at the top of a crate's
 `psync.toml` turns every remaining reliance into an error in `cargo psync check`, so the check
-fails until each function is strict, uses a snapshot, or is changed.
+fails until each function is strict, uses a snapshot, or is changed. It also refuses the file
+premise `files = "distinct"` ([Two spellings, one file](./check.md#two-spellings-one-file)):
+under strict, differently spelled paths that no gate compares conflict again.
 
 **Check it.** Where the service keeps versions, psync can keep the overlap and check, at one
 moment, that no other client came between. That is the next section.
