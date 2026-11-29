@@ -177,8 +177,8 @@ name for its expression. Every dependency that only the second plan drops must c
 paths. Each one becomes a **gate** between its two chains:
 
 ```rust,ignore
-let __psync_overlap = |a: &dyn AsRef<Path>, b: &dyn AsRef<Path>| { /* normalize; one contains the other */ };
-let __psync_overlap1: bool = false || __psync_overlap(&(src), &(dst));
+// `files_overlap` by default (file identity); `paths_overlap` under `path_text`.
+let __psync_overlap1: bool = false || ::psync::__private::files_overlap(&(src), &(dst));
 let (__psync_taken0, __psync_taken1) = {
     let __psync_gate2_0 = ::psync::__private::Gate::new();
     let mut __psync_f0 = maybe_done_at::<..>(async {

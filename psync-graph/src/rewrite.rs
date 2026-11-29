@@ -286,6 +286,9 @@ impl Rewriter<'_> {
         };
         let mut report = plan.report.clone();
         report.runtime_checks = gates.len();
+        if plan.report.changed {
+            report.plan = crate::schedule::plan_text(&plan, &positions, &gates);
+        }
         self.report.regions.push(report);
         if !plan.report.changed {
             return nodes.into_iter().map(|n| n.stmt).collect();

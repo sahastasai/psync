@@ -440,7 +440,38 @@ pub struct CrateFindings {
     /// (P5). A region where it is not is a `cert-mismatch` finding.
     #[serde(default)]
     pub validated_regions: usize,
+    /// Each of those regions, for `psync-cert --validated`.
+    #[serde(default)]
+    pub validated: Vec<Validated>,
     pub findings: Vec<Finding>,
+}
+
+/// A region whose compiled schedule is its embedded plan.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Validated {
+    /// The function's file, absolute.
+    pub file: String,
+    /// The function's name.
+    pub function: String,
+    /// The plan as the macro embedded it (`__PSYNC_PLAN_<region>`).
+    pub plan: String,
+    /// The macro planned with the compiler's facts (`check --facts`), not from the tokens alone
+    /// as `cargo build` does.
+    pub facts: bool,
+}
+
+/// `validated.tsv`: one validated region per line, `file<TAB>function<TAB>plan<TAB>tokens|facts`,
+/// sorted. `psync-cert --validated` refuses to certify a region with no line.
+pub fn validated_text(crates: &[CrateFindings]) -> String {
+    let mut rows: Vec<&Validated> = crates.iter().flat_map(|c| &c.validated).collect();
+    rows.sort();
+    rows.dedup();
+    rows.iter()
+        .map(|v| {
+            let how = if v.facts { "facts" } else { "tokens" };
+            format!("{}\t{}\t{}\t{how}\n", v.file, v.function, v.plan)
+        })
+        .collect()
 }
 
 /// Read every `*.json` file in `dir` as `T`, skipping files that do not parse.

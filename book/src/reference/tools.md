@@ -99,8 +99,11 @@ are not seen. See [The audit](../phase2/audit.md).
 ## `psync-cert`
 
 ```sh
-cargo run -q -p psync-graph --features cli --bin psync-cert -- FILE... > verify/Certs.lean
+cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD FILE... > verify/Certs.lean
 ```
+
+`RECORD` is the `validated.tsv` that `cargo psync check` writes: a region it has no record of gets
+no certificate (see [Certificates](../safety/certificates.md#running-it)).
 
 Writes a Lean module with a certificate for every concurrent region of every `#[psync::graph]`
 function in the files (and every `example!` of `graph_suite`), each with a theorem

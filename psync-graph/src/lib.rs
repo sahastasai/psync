@@ -439,6 +439,9 @@ pub struct RegionReport {
     /// Services this region calls at once from two chains with no check: correct only if no
     /// other client depends on the order of those calls (premise P11a, `verify/Shared.lean`).
     pub relies: Vec<String>,
+    /// The plan embedded in the expansion (`__PSYNC_PLAN_<region>`), when `changed`: what
+    /// `cargo psync check` compares with the compiled code (P5).
+    pub plan: String,
 }
 
 /// One node as a certificate describes it: the places it may read and write, each a path of

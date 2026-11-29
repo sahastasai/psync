@@ -101,11 +101,20 @@ is false
 ## Running it
 
 ```sh
-cargo psync check                                       # writes target/psync/facts.tsv
+cargo psync check                 # writes target/psync/facts.tsv and target/psync/validated.tsv
 cargo run -p psync-graph --features cli --bin psync-cert -- \
-    --facts target/psync/facts.tsv src/lib.rs > verify/Certs.lean
+    --validated target/psync/validated.tsv --facts target/psync/facts.tsv \
+    src/lib.rs > verify/Certs.lean
 cd verify && lake build GeneratedCerts
 ```
+
+`--validated` is required. `cargo psync check` records each region whose compiled code, read back
+from MIR, runs the plan the macro embedded: the same levels, the same chains with the same
+statements in the same order, and the same gates comparing the same number of pairs. psync-cert
+certifies only a region with such a record. Any other region is listed as "not validated, so no
+certificate", and psync-cert exits with status 1. A certificate is therefore about the schedule
+the build compiles, not only about the one the planner printed. That the compiled code is what
+runs is not checked. It is a premise: rustc's code generation is trusted.
 
 Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
 callees do out of sight. With it, every place the compiler found is added (next section).
