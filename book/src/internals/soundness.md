@@ -67,25 +67,27 @@ When you add `#[psync::graph]`, you assert:
    report says "relies on P11a" wherever this is assumed. `consistency = strict` keeps the order
    instead, and `snapshot(..)` checks it.
 
-*A construal* (it organises this chapter; the reading is ours). The *Bhagavad Gītā* (18.14)
-names five causes of every action: *adhiṣṭhānaṃ tathā kartā karaṇaṃ ca pṛthag-vidham /
-vividhāś ca pṛthak ceṣṭā daivaṃ caivātra pañcamam*. They are the seat, the agent, the instruments
-of many kinds, the many separate efforts, and, fifth, *daiva*, often rendered as the unseen, or
-providence: what acts on the outcome but is not the agent's. (Śaṅkara reads it as the deities
-that preside over the senses. The table below uses the common rendering.) Verse 18.16 says that whoever takes himself alone for the doer does not see. Laid
-over psync, the five say where its assurance comes from, and where it stops:
+*A construal* (it organises this chapter; the mapping is ours). The *Bhagavad Gītā* (18.14)
+names five constituents of every action: *adhiṣṭhānaṃ tathā kartā karaṇaṃ ca pṛthag-vidham /
+vividhāś ca pṛthak ceṣṭā daivaṃ caivātra pañcamam*. Swami Chinmayananda renders it "the 'seat'
+(body), the doer (ego), the various organs-of-perception, the different functions of various
+organs-of-action, and also the presiding deity, the fifth" (*The Holy Geeta*, p. 1217). He reads
+the presiding deity as the faculty that makes each organ work, "the 'power of vision' of the eye"
+(p. 1218). Laid over one call of a rewritten function, the five say where each kind of assurance
+comes from:
 
-| cause | in psync | assured by |
+| constituent | in psync | assured by |
 |---|---|---|
-| the agent | your function and its bindings | rustc: checked |
-| the instruments | the libraries it calls, through every callee | `cargo psync check`: checked, up to stated gaps |
-| the efforts | the calls, and the order psync gives them | psync's rules and certificates: proved |
-| the seat | the services the calls act on | resource specifications: assumed, tested against logs |
-| the fifth | other clients of those services | P11a: reported, kept in order, or checked under a snapshot |
+| the seat, through which stimuli enter and responses leave | the service the call goes through | its resource specification: assumed, tested against logs |
+| the doer | your function and its bindings | rustc: checked |
+| the organs of perception | the calls that read | psync's rules, and `cargo psync check` through every callee |
+| the organs of action | the calls that write | the same, and no write runs before an earlier exit: proved |
+| the presiding faculty | what makes a call mean what it does: the service's semantics | the commutativity specification, proved sound for HTTP, S3 and Kubernetes models |
 
-The first three rows are about the function. The last two are about the world, and no analysis of
-the function can settle them. The fifth row was missing from psync until it was proved
-observable.
+What the five do not contain is just as useful: **other doers**. The verse counts the
+constituents of one action, and psync's world model, built for one function, left out the other
+clients of the same service in the same way. Verse 18.16 warns against taking oneself alone for
+the doer. In psync's terms, that is assumption 7, checked only under `snapshot(..)`.
 
 ## Machine-checked
 
