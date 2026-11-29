@@ -6,6 +6,15 @@ The question is not whether threads can make synchronous code faster: they can. 
 psync, as built, finds a place where they do, and whether that place is worth it. This chapter
 records the answer, including where the answer is "nowhere".
 
+## Definitions
+
+- A **corpus scan** runs psync over many crates' functions as if each were annotated
+  (`psync-scan`), and counts the places where it would overlap two waits.
+- A **shape** is a recurring pattern of code in which overlap pays, or does not: a few
+  independent requests, a loop of downloads, a command that does much else.
+- **Dilution** is the speedup lost because the overlapped part is a small share of the whole
+  command's time.
+
 ## The corpus scan
 
 `psync-scan` applies `#[psync::graph]` with default options to every function of a set of files,
@@ -190,6 +199,14 @@ and where it finds something, other sequential work in the same command dilutes 
 largest gains sit where a command is a few independent requests and little else, as in tauri's
 `prepare_tools`: 2.0× to 2.7× on the real code once latency matters. With `cargo psync build`, it
 takes one hint, `speculate`, which states intent. The effects come from the compiler.
+
+## What you can now decide yourself
+
+- Whether Phase II is worth trying on a project: count the blocking statements a scan finds,
+  and the share of the command's time they take.
+- What to expect from the gain: bounded by dilution, largest where a command is a few
+  independent requests.
+- Which hint a found place needs, with and without the compiler's facts.
 
 ## Where to start reading
 
