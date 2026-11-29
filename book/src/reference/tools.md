@@ -1,5 +1,13 @@
 # Environment variables and tools
 
+## Definitions
+
+- An **environment variable** here is read by the macro when it expands, or by `cargo psync`
+  and its driver. Cargo does not track the macro's, so a build must be redone by hand when one
+  changes.
+- A **tool** is one of psync's command-line programs: `cargo psync`, and `psync-graph`'s
+  `psync-expand`, `psync-scan`, `psync-predict` and `psync-cert`.
+
 ## `PSYNC_GRAPH`
 
 | Value | Effect |
@@ -10,6 +18,16 @@
 The variable is read when the macro expands. Cargo does not track it, so touch the annotated
 files, or use a separate `CARGO_TARGET_DIR`, whenever you change it. See
 [Comparing builds](../guide/comparing.md).
+
+## `PSYNC_GUESS`
+
+| Value | Effect |
+|---|---|
+| `none`, `verbs`, `all` | the `guess` level of every `#[psync::graph]` function in the build ([Attributes](./attributes.md)), unless the function's own option sets it |
+| unset | each function's own option, or the default, `verbs` |
+
+For experiments that compare the levels over a whole crate. Cargo does not track it either:
+build each level in its own target directory.
 
 ## `cargo psync`
 
@@ -207,6 +225,13 @@ cargo test -p psync-graph                            # analysis unit tests
 |---|---|---|
 | `psync` | `rp235x` (default) | RP2350 heap (`init_heap`), `WFE`/`SEV` parking and HAL dependencies, on `thumbv8m.main-none-eabihf` only |
 | `psync-graph` | `cli` | the `psync-expand`, `psync-scan`, `psync-cert` and `psync-predict` binaries, line numbers, JSON reports |
+
+## What you can now decide yourself
+
+- Which tool answers your question: what psync would do (`psync-expand`, `psync-scan`), what it
+would gain (`psync-predict`), whether it is right (`cargo psync check`), or what it proves
+(`psync-cert`).
+- When a build must be redone by hand: after changing `PSYNC_GRAPH` or `PSYNC_GUESS`.
 
 ## Where to start reading
 

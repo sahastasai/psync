@@ -7,6 +7,14 @@ This page lists the work psync's diagnosis features build on: the conditional cr
 code from MIR ([Dependence graphs](../internals/compiler.md#dependence-graphs-which-branch-decides-a-call), built). For each,
 it says what the work does and what psync takes from it.
 
+## Definitions
+
+- The **critical path** of a request is the chain of waits that decides how long it takes;
+  shortening anything off it changes nothing.
+- A **conditional** critical path is the critical path given which branches a run took.
+- A **causal profiler** measures what speeding up one part would do to the whole, by slowing
+  everything else down instead.
+
 ## The program dependence graph (Ferrante, Ottenstein and Warren, 1987)
 
 Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The Program Dependence Graph and Its Use in
@@ -98,6 +106,12 @@ rewrite, and `cargo psync pdg --entries` finds where requests enter (`main`, axu
 handlers; [Entry points](../internals/compiler.md#entry-points-where-a-request-starts)). Still to
 come: predicting the gain of a hint such as `speculate` or `independent` before adding it, and UI
 events as entry points.
+
+## What you can now decide yourself
+
+- Which older tool answers a diagnosis question psync also asks, and what psync takes from it.
+- Where psync differs: the diagnosis tools tell a person where to look; psync changes the
+  program, and predicts the gain from the schedule it would run.
 
 ## Where to start reading
 
