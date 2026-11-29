@@ -22,6 +22,20 @@ The effect analysis closes this gap. It gives every statement a list of **effect
 read or a write of a *target* in a *domain*. Statements whose effects conflict keep their order,
 and a write never runs before an earlier statement that might leave.
 
+## Definitions
+
+- An **effect** is one thing a statement does outside the program: a read or a write of a
+  **target** (a file path, a URL, a key, an object name) in a **domain** (files, the network, a
+  service, processes, the environment, hidden state).
+- Two effects **conflict** when they are in one domain, their targets may overlap, and at least
+  one writes. A target psync cannot tell apart from another may overlap it.
+- An **ordered write** must keep its place among the other operations on its resource, even
+  against another ordered write.
+- A call is **classified** when something says what it does: its verb, a spec, a declaration,
+  or the compiler's facts. An **unclassified** call is an ordered write to anything.
+- **Speculation** runs a statement before it is known that sequential code would reach it.
+  psync speculates reads, and a write only where you say so (`#[psync::speculate]`).
+
 ## In numbers
 
 | | |
@@ -424,8 +438,11 @@ This is still a token-level analysis:
   default). An unclassified call is no longer trusted: it is an ordered write to anything.
   `strict` removes the second risk. Only types can remove the first (see the
   [roadmap](./roadmap.md)).
-- **Aliasing outside the program is invisible.** Two receivers that reach the same server, a
-  symlink, or two paths to one file are treated as different.
+- **Aliasing outside the program is invisible, except for files.** Two receivers that reach the
+  same server are treated as different. Files are compared by identity by default: a symlink or
+  a hard link makes two paths one file at run time, and a pair the macro cannot compare stays in
+  order ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)). Under
+  `path_text`, two spellings are two files.
 - **Callees are opaque to the macro.** An awaited call to your own helper is classified by the
   helper's name, not by what its body does. [`cargo psync check`](./check.md) reads the bodies and
   reports where that guess was wrong.
@@ -524,6 +541,13 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    (Check with `psync-expand`.)
 
 </details>
+
+## What you can now decide yourself
+
+- Whether two calls with no variable in common must stay ordered: their effects conflict.
+- What psync takes an unrecognized call for (an ordered write to anything), and which
+  declaration changes that (`effects(..)`, `calls = ..`, a spec).
+- Whether a write may run before an earlier exit: never, unless it is marked `speculate`.
 
 ## Where to start reading
 

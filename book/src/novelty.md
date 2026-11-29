@@ -90,6 +90,8 @@ whose second half must wait for its first gains little.
 
 {{#include figures/graph-suite.svg}}
 
+Data: [Sixteen real-world shapes](./case-studies/graph-suite.md).
+
 ## Measured: the same functions under ReSynchronizer's rules
 
 The closest earlier tool, ReSynchronizer, works on JavaScript, so it cannot run on these Rust

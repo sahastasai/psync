@@ -1,13 +1,30 @@
 # The pipeline
 
-The rest of the book is about what psync does. This part is about how. The code lives in two
-crates:
+The rest of the book is about what psync does. This part is about how.
+
+## Definitions
+
+- A **pipeline** is a sequence of stages, each taking the previous one's output. psync's runs
+  inside the compiler, once per annotated function.
+- A **node** is a statement psync may move; a **barrier** is one it may not, and nothing moves
+  across it. A **region** is a run of nodes between two barriers.
+- A **chain** is a sequence of nodes that runs in order. A **level** is a set of chains that run
+  at the same time; levels run one after another.
+- A **gate** orders two chains of one level at run time, when their targets (files, URLs, keys)
+  turn out to overlap.
+- A **fact** is what the compiler found a call really does, read by the macro in place of the
+  call's name (`cargo psync build`).
+
+## The crates
+
+The code lives in four crates:
 
 | Crate | Role |
 |---|---|
-| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`, `par`); `graph` calls `psync_graph::expand` |
-| `psync-graph` | the analysis and code generation, an ordinary library (also used by `psync-expand`) |
+| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`, `par`, `spec`, `observed`); `graph` calls `psync_graph::expand` |
+| `psync-graph` | the analysis and code generation, an ordinary library (also used by `psync-expand`, `psync-scan`, `psync-predict` and `psync-cert`) |
 | `psync` (`src/graph_rt.rs`, exported as `psync::__private`) | the small runtime the generated code calls |
+| `psync-check` | `cargo psync` and `psync-driver`, a compiler driver that reads MIR: it checks what the macro generated, and writes the facts ([From MIR to summaries](./compiler.md)) |
 
 The proc macro is a thin wrapper, so the whole analysis can be tested and run outside the compiler.
 `psync-expand` does exactly that.
@@ -16,15 +33,20 @@ The proc macro is a thin wrapper, so the whole analysis can be tested and run ou
 
 `psync_graph::expand(attr, item)`:
 
-1. Parses the options (`bound`, `explain`, `off`, `strict`, `speculate`, `effects(..)`,
-   `yield_every`, `crate`; see [Attribute options](../reference/attributes.md)). If `off` is set, or
-   `PSYNC_GRAPH=off`, it only strips hint attributes and returns the function.
+1. Parses the options (`bound`, `explain`, `off`, `strict`, `calls`, `guess`, `speculate`,
+   `effects(..)`, `observe(..)`, `consistency`, `snapshot(..)`, `path_text`, `profile`,
+   `yield_every`, `crate`; see [Attribute options](../reference/attributes.md)), and reads the
+   crate's `psync.toml` and `#[psync::spec]` hints. If `off` is set, or `PSYNC_GRAPH=off`, it only
+   strips hint attributes and returns the function; `profile` instead times every awaiting
+   statement, for `psync-predict`.
 2. Builds a **`Scope`** of mutability facts for the whole function. These are the `mut` bindings,
    the bindings that hold `&mut` values (including `&mut self` and `&mut T` parameters), and the
    `#[psync::fresh]` bindings with their initializers.
 3. Runs the **`Rewriter`** (`rewrite.rs`) over the body. It is a `syn::visit_mut::VisitMut` that
-   handles blocks innermost first. It only rewrites code inside `async fn`s, async blocks and async
-   closures, and it skips nested items.
+   handles blocks innermost first. It rewrites the body of an `async fn`, async blocks and async
+   closures, and the body of a synchronous function (Phase II: blocking calls marked
+   `#[psync::par]` run as jobs on threads, see [Synchronous code](../phase2/using.md)). It skips
+   nested items. Loops are rewritten only in async code.
 4. With `yield_every = N`, inserts a yield to the executor at the start of every Nth iteration of each
    loop (`YieldInjector`), so a long loop cannot hold back other tasks.
 5. Inserts `const __PSYNC_GRAPH: Option<&str> = option_env!("PSYNC_FACTS_STAMP");` at the top of
@@ -32,7 +54,7 @@ The proc macro is a thin wrapper, so the whole analysis can be tested and run ou
    function when its compiler facts change. It has no effect at run time.
 6. Strips the hints, and prints the report if `explain` was given.
 
-For each block of async code, the rewriter does five steps:
+For each block, the rewriter does five steps:
 
 ```text
  statements
@@ -57,8 +79,12 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 |---|---|
 | `classify.rs` | node or barrier; awaits, exits, effects; labels |
 | `access.rs` | which variables and field paths a statement reads and writes |
+| `effects.rs` | what a call does outside the program: files, network, services, processes, hidden state |
+| `specs.rs` | resource specifications (`psync.toml`, `#[psync::spec]`): declared instead of guessed |
+| `facts.rs` | the compiler's facts, when `cargo psync build` supplies them |
 | `hoist.rs` | how to split a statement so its await becomes its own node |
 | `schedule.rs` | edges, chain fusion, levels, and the generated join |
+| `gates.rs` | targets compared at run time: the relaxed plan and its gates |
 | `exits.rs` | how `?`/`return`/`break`/`continue` are recorded and replayed |
 | `loops.rs` | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
 | `rewrite.rs` | the walk that ties it together |
@@ -93,6 +119,15 @@ For each question, name the module (or step) where you would look first.
    is a thin wrapper around the same function.
 
 </details>
+
+## What you can now decide yourself
+
+- Which stage to read first for a question about a schedule: the table above maps each kind of
+  surprise to one module.
+- Whether a function was rewritten at all: a block with no level of two chains comes out as
+  written.
+- Whether a result came from tokens alone or from the compiler's facts: `cargo build` uses tokens,
+  `cargo psync build` facts.
 
 ## Where to start reading
 

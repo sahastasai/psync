@@ -140,6 +140,90 @@ impl Default for Options {
     }
 }
 
+/// The three forms an option takes: `name`, `name(..)`, `name = value`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Form {
+    Flag,
+    List,
+    Value,
+}
+
+/// Every option `#[psync::graph(..)]` accepts: its name, its form, how the error message shows
+/// it, and an example that parses. [`Options::parse`] accepts an option only if it is listed
+/// here, and builds its error message from this table; the test `every_listed_option_parses`
+/// parses each example, so a listed option the parser does not handle fails it. The two cannot
+/// drift apart.
+const OPTIONS: &[(&str, Form, &str, &str)] = &[
+    ("bound", Form::Value, "bound = N", "bound = 4"),
+    ("explain", Form::Flag, "explain", "explain"),
+    ("off", Form::Flag, "off", "off"),
+    ("strict", Form::Flag, "strict", "strict"),
+    ("guess", Form::Flag, "guess", "guess"),
+    (
+        "guess",
+        Form::Value,
+        "guess = none | verbs | all",
+        "guess = verbs",
+    ),
+    (
+        "calls",
+        Form::Value,
+        "calls = read | write | write_independent | independent",
+        "calls = read",
+    ),
+    ("speculate", Form::Flag, "speculate", "speculate"),
+    (
+        "effects",
+        Form::List,
+        "effects(read(..), write(..), ordered(..))",
+        "effects(read(a), write(b), ordered(c))",
+    ),
+    ("observe", Form::List, "observe(x, ..)", "observe(log)"),
+    (
+        "consistency",
+        Form::Value,
+        "consistency = strict | assumed",
+        "consistency = strict",
+    ),
+    ("snapshot", Form::List, "snapshot(kv)", "snapshot(kv)"),
+    (
+        "baseline",
+        Form::Value,
+        "baseline = resync",
+        "baseline = resync",
+    ),
+    (
+        "yield_every",
+        Form::Value,
+        "yield_every = N",
+        "yield_every = 8",
+    ),
+    ("profile", Form::Flag, "profile", "profile"),
+    ("owned_files", Form::Flag, "owned_files", "owned_files"),
+    ("path_text", Form::Flag, "path_text", "path_text"),
+    ("crate", Form::Value, "crate = path", "crate = ::psync"),
+];
+
+/// An option's name and form, as written.
+fn shape(meta: &syn::Meta) -> (String, Form) {
+    let (path, form) = match meta {
+        syn::Meta::Path(p) => (p, Form::Flag),
+        syn::Meta::List(l) => (&l.path, Form::List),
+        syn::Meta::NameValue(nv) => (&nv.path, Form::Value),
+    };
+    (path.to_token_stream().to_string(), form)
+}
+
+/// "expected `bound = N`, `explain`, .. or `crate = path`", from [`OPTIONS`].
+fn expected_options() -> String {
+    let shown: Vec<String> = OPTIONS
+        .iter()
+        .map(|(_, _, s, _)| format!("`{s}`"))
+        .collect();
+    let (last, rest) = shown.split_last().expect("options");
+    format!("expected {} or {last}", rest.join(", "))
+}
+
 impl Options {
     /// Parse the attribute's arguments.
     pub fn parse(attr: TokenStream) -> syn::Result<Self> {
@@ -149,6 +233,10 @@ impl Options {
         }
         let metas = Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated.parse2(attr)?;
         for meta in metas {
+            let (name, form) = shape(&meta);
+            if !OPTIONS.iter().any(|(n, f, ..)| *n == name && *f == form) {
+                return Err(syn::Error::new_spanned(meta, expected_options()));
+            }
             match &meta {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
                 syn::Meta::List(l) if l.path.is_ident("snapshot") => {
@@ -299,11 +387,11 @@ impl Options {
                 syn::Meta::NameValue(nv) if nv.path.is_ident("crate") => {
                     options.krate = nv.value.to_token_stream();
                 }
+                // Listed in `OPTIONS` but not parsed: `every_listed_option_parses` fails.
                 _ => {
                     return Err(syn::Error::new_spanned(
                         meta,
-                        "expected `bound = N`, `explain`, `off`, `strict`, `guess`, `speculate`, `effects(..)`, \
-                         `calls = ..`, `yield_every = N`, `profile`, `owned_files`, `path_text` or `crate = path`",
+                        format!("psync: option `{name}` is listed but not parsed"),
                     ));
                 }
             }
@@ -915,6 +1003,24 @@ mod tests {
         );
         assert!(edges(&r).is_empty(), "{:?}", edges(&r));
         assert!(r.regions[0].changed);
+    }
+
+    /// Every option in `OPTIONS` parses from its example, and an unknown one is refused with a
+    /// message that lists them all.
+    #[test]
+    fn every_listed_option_parses() {
+        for (name, _, _, example) in super::OPTIONS {
+            let attr: proc_macro2::TokenStream = example.parse().expect("tokens");
+            if let Err(e) = Options::parse(attr) {
+                panic!("`{name}` ({example}): {e}");
+            }
+        }
+        let e = Options::parse(quote::quote!(nonsense))
+            .err()
+            .expect("refused");
+        for (_, _, shown, _) in super::OPTIONS {
+            assert!(e.to_string().contains(&format!("`{shown}`")), "{e}");
+        }
     }
 
     /// rustic's `diff`: `let path2 = path2.unwrap_or(path1);` sits between the two lookups and feeds

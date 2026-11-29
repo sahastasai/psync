@@ -93,7 +93,9 @@ project so the pinned toolchain is used.
 Lean: install `elan`. `lean verify/Schedule.lean` fetches nothing, because the proofs use only
 Lean's core library.
 
-The book: `cd book && mdbook build`, then open `book/book/index.html`.
+The book: `cd book && mdbook build`, then open `book/book/index.html`. Links between pages are
+relative (never `/...`), so the book works offline and under any base path;
+`scripts/check-book-links.py` fails on any link that does not resolve.
 
 ## Before you send a change
 
@@ -107,6 +109,7 @@ cargo run --example graph_suite --no-default-features -- --brief    # speedups: 
 (cd psync-check && cargo test)                                      # driver: check, --facts, fix
 lean verify/Schedule.lean && lean verify/Tutorial.lean              # proofs
 (cd book && mdbook build)                                           # the book
+./scripts/check-book-links.py                                       # every link in it resolves
 ```
 
 If your change alters what psync does, it changes the book too. Update the chapter that

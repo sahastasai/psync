@@ -15,6 +15,18 @@ This chapter is about one client: your function, against servers that do what th
 specifications say. Read [The shared world](./shared-world.md) first. It covers what changes
 when other clients use the same service, and that is where psync's strongest assumption lives.
 
+## Definitions
+
+- A **model** of the outside world is a description precise enough to prove things against:
+  here, a server as a function from a request and a state to a new state and a response (a
+  *labelled transition system*).
+- Two requests **commute** when, in either order, the server ends in the same state and each
+  request gets the same response.
+- A **commutativity specification** says which pairs of requests are taken to commute. It is
+  **sound** for a server when every pair it allows really commutes there.
+- A guarantee is **relative** to a model when it holds whenever the model is right, and says
+  nothing when it is not.
+
 ## The guarantee, in four layers
 
 | Layer | What psync knows | From | Strength |
@@ -219,6 +231,13 @@ ETags.
 5. "A listing and a `PUT` under its prefix", one of the four in `scripts/spec-check/selftest.sh`.
 
 </details>
+
+## What you can now decide yourself
+
+- What any reordering of calls to a server rests on: a commutativity specification, stated or
+  not.
+- Whether psync's built-in rule fits your service, and when to give a specification of your own.
+- How to test a specification against a real server, instead of trusting it.
 
 ## Where to start reading
 

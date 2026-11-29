@@ -3,6 +3,18 @@
 This chapter follows one function through code generation. The output below is real `psync-expand`
 output, lightly trimmed.
 
+## Definitions
+
+- A **branch** of a join is one chain's future. A **join** polls every branch until all are done.
+- An **exit slot** is a variable in which a chain records an exit instead of taking it.
+- To **re-raise** a recorded exit is to perform it after the join, through the function's own
+  `?`, `return`, `break` or `continue`.
+- A **residual** is what `?` keeps of a failure (the `E` of `Err(e)`, or nothing for `None`), so
+  that the exit can be performed later.
+
+(Synchronous levels are generated the same way, with jobs on threads in place of futures:
+[Synchronous code](../phase2/using.md).)
+
 ```rust,ignore
 #[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
@@ -146,6 +158,15 @@ error type and conversion are unchanged.
    `?` applies `From<HttpError> for AppError`, just as the original `?` would have.
 
 </details>
+
+## What you can now decide yourself
+
+- Which statement's error the function returns when several chains fail: the first in source
+  order, whichever chain it is in.
+- Whether the rewrite changes your error type or its conversion: it does not, since re-raising
+  goes through your own `?`.
+- What a `psync-expand` output means, name by name: chains, exit slots, the join and the
+  re-raises.
 
 ## Where to start reading
 

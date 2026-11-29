@@ -11,6 +11,22 @@ schedule is safe, and the checker itself is proven sound. This is *translation v
 idea CompCert uses for some of its optimizations: rather than trusting the transformer, check each
 transformation's result with something small enough to prove.
 
+## Definitions
+
+- A **certificate** lists, for one region psync made concurrent, the places each statement may
+  read and write, and the levels of chains psync chose.
+- A **place** is a path of names (`n/x`, `p/self/groups`, `w/fs/t/...`); two places overlap when
+  one is a prefix of the other, or where either has a **hole**, a segment that stands for any
+  text.
+- A **footprint** is what a statement really reads and writes. The hypothesis **`hind`** says the
+  certificate's places cover the footprints, so that what it calls independent is.
+- **Observed state** is state measured on purpose (a test's counter). A certificate proved "but
+  for observed state" is equivalent on everything else.
+- A **premise certificate** (`cN_files_distinct`) is a certificate under a stated premise, with
+  its own theorem, written where the premise changes the verdict.
+- **Translation validation** checks each output of a transformer, instead of proving the
+  transformer.
+
 ## What a certificate says
 
 Every reason psync can give for an edge becomes a **place**, a path of names. Two statements
@@ -475,6 +491,15 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
    and `p/self/groups` first differ at the third segment, so they are apart.
 
 </details>
+
+## What you can now decide yourself
+
+- What a certified schedule guarantees, and what it takes as given: the places, and any premise
+  named in the theorem.
+- Whether a certificate's verdict is about the build you run: psync-cert certifies the schedule
+  `cargo build` compiles.
+- Where a proof stops at assumed models (`fs::write`, `Mutex::lock`), and so what is left to
+  check by other means.
 
 ## Where to start reading
 

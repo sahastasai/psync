@@ -16,6 +16,14 @@ sequential one*. In practice that means two properties:
 
 Everything below strengthens the second property.
 
+## Definitions
+
+- An analysis is **sound** when everything it allows is safe: it may refuse a safe schedule, never
+  accept an unsafe one. It is **precise** when it refuses few safe ones.
+- A **runtime check** decides at run time what the analysis could not decide while compiling,
+  and falls back to the order as written.
+- An item's **status** says what of it is built and what is next.
+
 ## 1. Runtime disambiguation of targets
 
 **Problem.** `fs::write(&a, ..)` and `fs::read(&b)` conflict today, because `a` and `b` may name the
@@ -45,8 +53,12 @@ When every per-item path can be evaluated ahead, the items' paths are compared b
 starts, and with a duplicate the loop runs as written. Straight-line asynchronous code is built
 too ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). It does
 not branch between two schedules. Each dropped dependency becomes a gate that orders the two
-chains when their paths overlap. A canonicalizing option, other domains, Phase II and the
-checker's view of gates are next.
+chains when their paths overlap. Since then the rest of it is built too: files are compared by
+identity, not text, by default ([Owned files](../internals/schedule.md#owned-files-files-not-spellings));
+URLs and Redis keys have gates of their own; synchronous code blocks on a gate that opens on drop;
+and `cargo psync check` knows a gate from its `gated_by::<ON, PAIRS>()` marker. A gate is built
+only from at least one pair to compare. What is left: targets the macro cannot see (a path a
+callee names itself), which stay ordered.
 
 ## 2. Effect contracts checked by the type system
 
@@ -220,8 +232,9 @@ and that the rule is unsound for a server whose reads change state
 proven sound, accepts or rejects it; CI checks all of the repository's schedules
 ([Certified schedules](./certificates.md)). The checker's hypothesis, that footprints are right,
 is proved for a fragment of MIR with cross-function summaries (`verify/Footprint.lean`), and
-`hindB` decides it for a generated certificate against compiled statements, though none of the 49
-generated certificates is tied to compiled code yet ([the route](./certificates.md#the-route)).
+`hindB` decides it for a generated certificate against compiled statements
+([the route](./certificates.md#the-route)): three of the 49 are tied to compiled code so far
+(below).
 The certificates' places include what the driver finds the callees do, hidden state included
 (statics, thread-locals, cells and locks behind references): 31 are proved, 25 of them with state
 marked observed hidden, and the 18 in the driver fixture are refuted (four of them only because
@@ -285,6 +298,13 @@ tokio) is open.
 | 5. staged writes, 6. cancellation | wasted work, writes waiting on exits | medium to large |
 | 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges, the macro's joins and loop summaries per async body (`cargo psync pdg`); hidden state (statics, thread-locals, cells behind references) in summaries and facts, `shared-state` findings; reliance on other clients reported (`shared-world`); next: paths computed by `join` in MIR; async closures |
 | 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (31 of 49 proved, 25 of them but for observed state; 18 in the fixture refuted, 4 of them proved under `files = "distinct"`), and c31 and c35 proved against compiled code through Charon under that premise (c32's tokens-only certificate refuted) |
+
+## What you can now decide yourself
+
+- Which gap a proposed change closes, and what it costs, before building it.
+- How much of an item is already built: its status, or the note at its head, says so; an item
+  with neither is not started.
+- Which of the two properties (same exits, same effects) a change strengthens.
 
 ## Where to start reading
 

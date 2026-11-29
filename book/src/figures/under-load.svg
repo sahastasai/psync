@@ -18,4 +18,4 @@
 <text x="580.0" y="206" fill="currentColor" opacity="0.6" text-anchor="middle">6×</text>
 <line x1="305.0" y1="34" x2="305.0" y2="192" stroke="currentColor" stroke-dasharray="3 3" opacity="0.6"><title>1×: as fast as the sequential code</title></line>
 </svg>
-<figcaption>Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server. Data: <a href="/case-studies/kube-datafusion.html">kube-rs and DataFusion</a>.</figcaption></figure>
+<figcaption>Below the dashed line psync is slower: 32 clients refreshing a catalog at once overload the server.</figcaption></figure>

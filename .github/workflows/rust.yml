@@ -30,6 +30,14 @@ jobs:
         git diff --exit-code verify/Certs.lean
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
+    - name: Install mdBook
+      uses: peaceiris/actions-mdbook@v2
+      with:
+        mdbook-version: '0.5.4'
+    - name: The book builds, and every link in it resolves (no exceptions)
+      run: |
+        mdbook build book
+        ./scripts/check-book-links.py book/book
 
   psync-check:
     # `cargo psync check` links rustc's internals; rustup installs the nightly pinned in

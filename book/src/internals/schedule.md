@@ -3,6 +3,19 @@
 A region is a run of nodes between barriers. Regions with fewer than two awaits are left alone.
 `schedule::plan(nodes)` turns each remaining region into a schedule.
 
+## Definitions
+
+- The **graph** of a region has a node per statement and an edge `u -> v` when `v` must wait for
+  `u`.
+- **Fusing** puts a node into its predecessor's chain, so the two run in order inside one branch
+  instead of in two levels.
+- A chain's **level** is when it runs: after every chain it waits for. Its **release** is when its
+  exits are replayed and its bindings handed back.
+- A **gate** makes one chain wait for another of the same level when a condition, computed at the
+  start of the region, says their targets overlap. It compares at least one pair of targets.
+- A file's **identity** is what the operating system says it is (its inode, its resolved path),
+  not how its path is spelled.
+
 ## Edges
 
 For every pair `i < j`, `depends(nodes[i], nodes[j])` returns the reason `j` must wait for `i`, if
@@ -289,9 +302,10 @@ Limits:
   [files, not spellings](#owned-files-files-not-spellings);
 - the region's certificate describes the relaxed plan, in which each qualifying path is its own
   place, so it holds only together with the gate;
-- `cargo psync check` knows the gate from `gated_by`, but exempts only the pair's direct `fs`
-  calls. For a gated URL or key pair it still reports what MIR shows of the client (a conflict on
-  the network), a false alarm.
+- `cargo psync check` knows the gate from `gated_by` (a marker with at least one pair), but
+  exempts only the file effects the gate compares: the chain's direct `fs` calls, and, with the
+  facts, a helper's write to the path the statement passes it. For a gated URL or key pair it
+  still reports what MIR shows of the client (a conflict on the network), a false alarm.
 
 `tests/targets.rs` runs a read of `src` and a write of `dst`. With two files they overlap. With
 one file, written as `dir/./a` and `dir/a`, the write waits. Without the gate, the read returns the
@@ -355,6 +369,13 @@ link has one inode. A new file written through `sub/../new.txt` resolves to the 
    [run-time gate](#paths-compared-at-run-time), guarded by `files_overlap(&a, &b)`.
 2. **Loop items are compared by identity.** The [per-item check](./loops.md#checking-per-item-files)
    builds `ItemTarget::file(&path)` instead of `ItemTarget::path(&path)`.
+3. **A path the macro cannot see stays any file.** A gate needs both paths at the start of the
+   region. With the compiler's facts, a file a callee names itself (`walk()` writes `walk.log`)
+   has no key, so it stays widened, and the pair stays ordered; a helper's write to the path the
+   statement passes it is keyed on that argument, and gated. Without the facts the macro does not
+   see the file at all: the call is an ordered write to anything, unless it is declared to read,
+   and then `cargo psync check` reports the pair. The certificates and the checker take such
+   pairs the same way ([Two spellings, one file](../safety/check.md#two-spellings-one-file)).
 
 ```rust,ignore
 #[psync::graph(speculate)]      // identity is the default
@@ -448,6 +469,15 @@ file itself. We chose not to, for now:
    built with `format!` or held as `String` have text and are compared.
 
 </details>
+
+## What you can now decide yourself
+
+- Which chains and levels a region gets, from its edges, and how long the schedule takes against
+  one where every statement starts as soon as its inputs are ready.
+- Whether two computed paths, URLs or keys can run side by side behind a gate: both must be
+  total and fixed at the start of the region.
+- Whether `path_text` is right for a function: only if its paths are plain files with one name
+  each, since identity is the default for a reason.
 
 ## Where to start reading
 
