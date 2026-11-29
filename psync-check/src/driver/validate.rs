@@ -380,14 +380,30 @@ fn flows<'tcx>(body: &Body<'tcx>, start: Place<'tcx>) -> Vec<Place<'tcx>> {
             } = &data.terminator().kind
                 && tracked.iter().any(|t| within(t, d))
             {
+                // Each arm runs on until it joins another path or calls: drops of
+                // temporaries may come before the assignment.
+                let preds = body.basic_blocks.predecessors();
                 for target in targets.all_targets() {
-                    for st in &body.basic_blocks[*target].statements {
-                        if let StatementKind::Assign(assign) = &st.kind
-                            && !tracked.contains(&assign.0)
-                        {
-                            tracked.push(assign.0);
-                            changed = true;
+                    let mut at = *target;
+                    for _ in 0..64 {
+                        let arm = &body.basic_blocks[at];
+                        for st in &arm.statements {
+                            if let StatementKind::Assign(assign) = &st.kind
+                                && !tracked.contains(&assign.0)
+                            {
+                                tracked.push(assign.0);
+                                changed = true;
+                            }
                         }
+                        let next = match &arm.terminator().kind {
+                            TerminatorKind::Goto { target, .. } => *target,
+                            TerminatorKind::Drop { target, .. } => *target,
+                            _ => break,
+                        };
+                        if preds[next].len() != 1 {
+                            break;
+                        }
+                        at = next;
                     }
                 }
             }
@@ -425,6 +441,16 @@ fn roots<'tcx>(
                 }
                 Rvalue::Ref(_, _, q) | Rvalue::RawPtr(_, q) => {
                     borrows.insert(*lhs, *q);
+                }
+                // With `through_calls`, a value built from parts (`Key(&a)`, a `format!`
+                // argument list) comes from its parts, as a call's result comes from its
+                // arguments.
+                Rvalue::Aggregate(_, ops) if through_calls => {
+                    for o in ops.iter() {
+                        if let Operand::Copy(q) | Operand::Move(q) = o {
+                            defs.entry(*lhs).or_default().push(*q);
+                        }
+                    }
                 }
                 _ => {}
             }
