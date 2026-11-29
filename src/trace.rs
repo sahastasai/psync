@@ -12,8 +12,9 @@
 //!
 //! An instance that ends early (an exit or a panic) does not run every statement and is not
 //! compared: [`summary`] counts it. Regions are told apart by the context that runs them (a job,
-//! or a thread outside any job), so a task that moves between threads (`MultiExecutor`) is not
-//! traced correctly.
+//! or a thread outside any job). A task that moves to another thread after a region started
+//! (`MultiExecutor`) fails closed: each statement it runs there is counted as untraceable and
+//! logged, and its instance is never compared.
 extern crate std;
 
 use crate::__private::Site;
@@ -53,6 +54,9 @@ struct State {
     started: Vec<u64>,
     checked: usize,
     incomplete: usize,
+    /// Statements that ran in a context with no instance of their region open: the task moved to
+    /// another thread after its region started. Never compared.
+    untraceable: usize,
     sites: Vec<usize>,
 }
 
@@ -226,7 +230,14 @@ pub(crate) fn stmt(site: &'static Site, pos: usize) {
                 })
                 .map(|i| (i, None))
         });
-        let (id, job) = found?;
+        let Some((id, job)) = found else {
+            // The region began in this task, but not in this context: the task resumed on
+            // another thread. What it runs here cannot be told apart from another task's, so it
+            // is reported, not compared (the instance it belongs to never completes).
+            s.untraceable += 1;
+            log("untraceable here", site);
+            return None;
+        };
         let instance = s.instances.get_mut(&id)?;
         instance.ran.push((pos, job));
         if instance.ran.len() < instance.wanted {
@@ -257,8 +268,8 @@ pub(crate) fn stmt(site: &'static Site, pos: usize) {
     }
 }
 
-/// With `PSYNC_TRACE_LOG=<file>`, one line per instance: `same`, `differs` or `ended early`, the
-/// function's `file:line:name`, and the plan.
+/// With `PSYNC_TRACE_LOG=<file>`, one line per instance (`same`, `differs`, `ended early`) or per
+/// statement `untraceable here`, then the function's `file:line:name`, and the plan.
 fn log(what: &str, site: &Site) {
     use std::io::Write;
     let Some(path) = std::env::var_os("PSYNC_TRACE_LOG") else {
@@ -273,9 +284,28 @@ fn log(what: &str, site: &Site) {
     }
 }
 
-/// `(instances compared with their plan, instances that ended early, regions compared)`.
-pub fn summary() -> (usize, usize, usize) {
-    with(|s| (s.checked, s.incomplete, s.sites.len()))
+/// What the trace saw so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Summary {
+    /// Instances compared with their plan (each equal: one that differs panics).
+    pub checked: usize,
+    /// Instances that ended early, by an exit or a panic, and were not compared.
+    pub incomplete: usize,
+    /// Distinct regions compared.
+    pub regions: usize,
+    /// Statements that ran after their task moved to another thread: not compared, and a run
+    /// with any is not a test of plan = run (`scripts/plan-run.sh` fails on them).
+    pub untraceable: usize,
+}
+
+/// What the trace saw so far.
+pub fn summary() -> Summary {
+    with(|s| Summary {
+        checked: s.checked,
+        incomplete: s.incomplete,
+        regions: s.sites.len(),
+        untraceable: s.untraceable,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

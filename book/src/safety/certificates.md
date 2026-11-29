@@ -122,7 +122,9 @@ together or run by one `par_run`. When an instance has run every statement, the 
 with the embedded plan, and a run that differs panics. `scripts/plan-run.sh` (in CI) runs
 `tests/graph.rs`, `tests/sync.rs`, `graph_suite` and the driver fixture's `plan_run` example this
 way. It fails unless every region in `verify/validated.tsv` ran to its end at least once and
-matched. For the runs the tests do not make, rustc's code generation is trusted (P16).
+matched. A task that moves to another thread after a region started cannot be traced. Each
+statement it runs there is reported as "untraceable here", its run is never compared, and the
+script fails. For the runs the tests do not make, rustc's code generation is trusted (P16).
 
 Each certificate's comment names the plan that was validated and lists what it still takes on
 trust. Which nodes may end the function early, which may panic and which are `speculate` are read
