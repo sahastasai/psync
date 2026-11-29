@@ -1,6 +1,7 @@
 # Summary
 
 [Introduction](./introduction.md)
+[The literature, mapped](./literature.md)
 [Getting started](./getting-started.md)
 [Project: concurrency by hand](./by-hand.md)
 
@@ -44,6 +45,7 @@
 
 # Safety
 
+- [The shared world: other clients](./safety/shared-world.md)
 - [Side effects: files, network and processes](./safety/effects.md)
 - [Checking rewrites: `cargo psync check`](./safety/check.md)
 - [Scheduling with compiler facts: `cargo psync build`](./safety/facts.md)

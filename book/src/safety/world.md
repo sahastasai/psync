@@ -11,6 +11,10 @@ outside world*. psync's contribution is to make that model explicit, prove its s
 it, and make it testable. This chapter states the guarantee precisely. The proofs are in
 `verify/World.lean`, checked by Lean in CI.
 
+This chapter is about one client: your function, against servers that do what their
+specifications say. Read [The shared world](./shared-world.md) first. It covers what changes
+when other clients use the same service, and that is where psync's strongest assumption lives.
+
 ## The guarantee, in four layers
 
 | Layer | What psync knows | From | Strength |
@@ -56,7 +60,7 @@ updates commute because of the footprints, and their requests commute because th
 
 With the empty specification, in which no two requests commute (`empty_spec_sound`), the theorem
 holds for every server. Then no two calls overlap, and only client work and requests to different
-servers can. That is the conservative end. [`strict`](./effects.md#unclassified-calls-and-strict)
+servers can. That is the conservative end. [`strict`](./effects.md#unclassified-calls)
 moves psync towards it for the calls it cannot classify.
 
 ## psync's built-in rule is a specification, and it can be wrong
@@ -163,96 +167,12 @@ the server. That needs bodies and resourceVersions, which these logs do not reco
 audit level). A `RequestResponse`-level audit log would show it, as would S3 access logs with
 ETags.
 
-## Other clients
-
-Everything above is about *one* client: the function psync rewrote, against servers that do
-what their specifications say. But a service is shared. Other programs read and write it while
-your function runs, and they can see the order of your calls even when those calls touch
-different keys. `verify/Shared.lean` proves it for the three classic shapes, with two clients and
-one store:
-
-| shape | client 1 (yours) | client 2 | possible only if client 1's calls overlap |
-|---|---|---|---|
-| store buffering | `put A; get B` | `put B; get A` | both read the old value |
-| load buffering | `get B; put A` | `get A; put B` | both read the new value |
-| message passing | `get A; get B` | `put B; put A` | client 1 sees the new A and the old B |
-
-In each row, no interleaving of the programs as written produces the outcome in the last
-column, and once client 1's two calls overlap, one does (`decide`, no axioms). The third row
-is the surprising one: **two reads**. So "independent calls on different keys" is a fact about
-your function, not about the world. Overlapping them is safe only if no other client depends on
-their order. psync's speedups are nearly all of this kind. Of the functions whose overlaps touch
-a service, 11 of 11 in graph_suite and 38 of 40 in the audit overlap calls on one service
-(`ideas/p11-literature.md`).
-
-So psync says where it relies on this. A region or loop that runs calls on one service at once
-with no check gets a line in its report:
-
-```text
-  region 0:
-    n0: x = get()? [await] {read `kv` `a` (get)}
-    n1: y = get()? [await] {read `kv` `b` (get)}
-    level 0: n0 || n1
-    relies on P11a for `kv`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
-```
-
-Calls on unnamed services, such as free functions declared `calls = read`, count too. psync
-can't tell which service they reach, so it counts their pairs instead: "relies on P11a for
-unnamed services (3 pair(s))". `cargo psync check --notes` shows the same thing as a note on the
-function. There are three ways
-to stop relying on it:
-
-- `#[psync::graph(consistency = strict)]` keeps the order of every call on a service or server
-  in that function, including calls declared `independent`. Calls on files and local state still overlap. On the measured examples this
-  removes nearly all of psync's speedup, because nearly all of it is this kind of overlap.
-- `consistency = "strict"` at the top of the crate's `psync.toml` turns every remaining
-  reliance into an error in `cargo psync check`, so the check fails until each function is
-  strict, uses a snapshot, or is changed.
-- `snapshot(kv)` keeps the overlap and checks it, described next.
-
-Where the service keeps versions, psync can check this instead of assuming it. Write the
-function against `psync::snapshot::Kv` and ask for a snapshot:
-
-```rust,ignore
-#[psync::graph(snapshot(kv))]
-async fn increment(kv: &Etcd, key: &String) -> std::io::Result<u64> {
-    let n = kv.get(key).await?.unwrap_or(0);
-    kv.put(key.clone(), n + 1).await?;
-    Ok(n + 1)
-}
-```
-
-The body runs against a `Snapshot` of `kv`, rewritten as usual (its reads may overlap):
-
-- every read records its key's revision;
-- every write is kept in a buffer, which the body's later reads see;
-- at the end, **one** conditional write commits the buffer only if every key the body read still
-  has the revision it was read at. With etcd, that is a `Txn` whose compares are the read keys'
-  `mod_revision`s.
-
-If another client wrote one of those keys, nothing is written, and the body runs again as
-written, against the real store. `verify/Snapshot.lean` proves the committed case
-(`guarded_refines`): the reads, and the store afterwards, are those of the body run *at once* at
-the moment of the commit. That is one interleaving of the sequential program with every other
-client, so no client can tell. `unguarded_loses_update` shows the check is needed: without it,
-an increment overwrites the other client's write. `tests/etcd.rs` runs both against a real etcd.
-
-The rules:
-
-- The body may call only `kv`, because a failed commit runs it again. Anything else is a
-  compile error that names the effect.
-- The function returns a `Result` whose error converts from the store's error. A commit whose
-  outcome is unknown, such as a dropped connection, is returned as that error and not replayed.
-- The service must change a key's revision on every write to it, and check and commit in one
-  atomic step. etcd, DynamoDB (`TransactWriteItems` with `ConditionCheck`) and a serializable
-  Postgres transaction can. Plain HTTP and S3 `If-Match` condition only the object being written,
-  so there the order stays an assumption.
-
 ## What is not modelled
 
-- **One client, one deterministic server.** With other clients, even the sequential program's
-  result depends on their timing. The theorem compares the two runs against the same server
-  behaviour, and a specification meant to hold under concurrent clients has to say so.
+- **Other clients.** The theorem is about one client against a deterministic server. With other
+  clients, overlapping even two reads of one service can produce an outcome the sequential
+  program could not. [The shared world](./shared-world.md) proves this, measures how much of
+  psync depends on it, and gives psync's three answers.
 - **The generated Rust**, which rustc type- and borrow-checks.
 - **Footprint soundness for real Rust.** That MIR summaries over-approximate what a function
   touches is proved only for a small fragment of MIR (`verify/Footprint.lean`, see

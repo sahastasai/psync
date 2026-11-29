@@ -26,7 +26,8 @@ geometric mean of **1.21×**, and psync **2.66×**
 ([details below](#measured-the-same-functions-under-resynchronizers-rules)).
 
 What psync adds is the **combination**, and a few specific differences in each idea that the
-earlier systems do not have:
+earlier systems do not have. One of them is a component rather than a difference: number 5.
+Its literature check is in `ideas/p11-literature.md`, and its verdict is **partly new**.
 
 1. **Effects compared by target, not by kind.** ReSynchronizer keeps every file read behind every
    file write. psync compares paths, URLs and keys, so two writes to different files overlap. When
@@ -44,6 +45,17 @@ earlier systems do not have:
    Futures proves schedules equivalent for memory. psync's Lean checker validates each rewritten
    function's schedule, with I/O events allowed to reorder only where a commutativity
    specification of the service says they commute.
+5. **Other clients, checked rather than assumed.** Overlapping two calls on one service is
+   observable by other clients, even when both are reads ([The shared world](./safety/shared-world.md)).
+   psync reports every such overlap, and under `snapshot(..)` it derives optimistic concurrency
+   control from the sequential function: reads record the service's own revisions, writes wait in
+   a buffer, and one conditional write validates every key read, or the body runs again as
+   written. OCC itself is Kung and Robinson's (1981). Running sequential code optimistically, with
+   a proof that the result equals the sequential order, is thread-level speculation's and
+   Block-STM's, for memory. Rewriting database clients automatically is DBridge's and Sloth's,
+   without validation. We found no system that joins them: a compiler deriving the validation from
+   ordinary client code, against an external service's clock, with a machine-checked theorem
+   (`verify/Snapshot.lean`). One search is not a survey, so this is a claim to test.
 
 ## Idea by idea
 
@@ -57,6 +69,7 @@ earlier systems do not have:
 | Summaries across crates | Zhou, Sun and Criswell (2023), MirChecker (CCS 2021) | per-function MIR summaries for whole programs | the summaries hold effects and their targets, fed back to the macro | [From MIR to summaries](./internals/compiler.md#prior-work-and-novelty) |
 | Certificates | Translation validation (1998, 2000), CompCert, Safe Futures | per-run validation; a verified compiler with identical I/O traces; serial equivalence for memory | I/O may reorder under a commutativity spec; a Lean checker proved sound | [Certified schedules](./safety/certificates.md#prior-work-and-novelty) |
 | World model | Scalable Commutativity Rule (SOSP 2013), linearizability (1990) | interface-level commutativity of POSIX calls; atomic operations | the same idea, used to justify reordering a client's calls | [The outside world](./safety/world.md#prior-work-and-novelty) |
+| Other clients | Delay sets (TOPLAS 1988), OCC (TODS 1981), Block-STM (PPoPP 2023), DBridge (ICDE 2011), Sloth (SIGMOD 2014) | observable reorderings; validate and restart; sequential equivalence for memory; automatic client rewriting | reports its reliance; derives OCC from sequential client code, validated against the service's revisions | [The shared world](./safety/shared-world.md#prior-work-and-novelty) |
 | Predicting the speedup | Coz (SOSP 2015), Yang and Miller (1988), WebProphet (NSDI 2010) | virtual speedups; critical paths; what-if latency from a fetch graph | the graph comes from the code, per control path, for one automatic rewrite | [Predicting the speedup](./guide/predicting.md#prior-work-and-novelty) |
 | Synchronous code (Phase II) | thread-level speculation (ISCA 2000), SpecHint (OSDI 1999), Rayon | speculative threads that stall on system calls; speculative read hints; data parallelism by hand | real calls, reads and ordered writes, on worker threads, chosen automatically | [Phase II design](./phase2/design.md#prior-work-and-novelty) |
 

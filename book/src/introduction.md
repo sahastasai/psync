@@ -68,6 +68,11 @@ psync only reorders code in ways the Rust compiler can still check:
 - Ordinary statements keep their order. So do locks, permits, transactions, sleeps, clock reads,
   and order-sensitive calls such as `send`, `write` and `recv`. Everything else that is fixed in
   place is listed in [Basic concepts](./guide/concepts.md).
+- Other programs that use the same service can see the order of your calls, even of two reads.
+  psync says, in its report, every place it relies on nobody depending on that order. It can
+  keep the order (`consistency = strict`), or check it at one moment against the service's own
+  revisions (`snapshot(..)`). [The shared world](./safety/shared-world.md) explains why this is
+  needed and what each option costs.
 - One build switch, `PSYNC_GRAPH=off`, compiles every annotated function exactly as written. This
   makes it easy to compare the two builds and to back psync out.
 
@@ -117,6 +122,8 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
 
 ## How to read this book
 
+- [The literature, mapped](./literature.md) places psync among the lines of work it draws on, and
+  says how to follow each one. Every chapter ends with *Where to start reading*.
 - [Getting started](./getting-started.md) takes you from an empty project to your first concurrent
   function.
 - **Guide** explains what psync does with each kind of code, how to read its report, and how to
@@ -127,7 +134,9 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
   before **How psync works** if those words are new to you.
 - **How psync works** walks through the implementation: classification, the token-level read/write
   analysis, the graph, the schedule and the generated code.
-- **Safety** covers side effects: files, network, processes.
+- **Safety** starts with [the shared world](./safety/shared-world.md): what other clients of a
+  service can see. Then it covers side effects (files, network, processes), the checker, and the
+  proofs.
 - **Case studies** show psync on real projects.
 - **Contributing** is a tour of every crate, and recipes for adding an effect rule, a check or a
   test.
