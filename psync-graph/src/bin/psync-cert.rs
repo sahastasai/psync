@@ -296,6 +296,51 @@ fn union(a: &CertNode, b: &CertNode) -> CertNode {
     out
 }
 
+/// What a certificate rests on besides Lean's check, for its doc comment. The schedule was
+/// checked against the compiled code (P5); exits, panics and `speculate` were not, and are
+/// listed as taken from the tokens and the compiler's facts.
+fn premises(region: &psync_graph::RegionReport, cert: &[CertNode]) -> String {
+    let list = |nodes: Vec<usize>| -> String {
+        if nodes.is_empty() {
+            "none".into()
+        } else {
+            nodes
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    let exit_place = |j: usize| vec!["x".to_string(), j.to_string()];
+    let exits: Vec<usize> = (0..cert.len())
+        .filter(|&j| region.nodes.get(j).is_some_and(|n| n.exits))
+        .collect();
+    let panics: Vec<usize> = (0..cert.len())
+        .filter(|&j| cert[j].writes.contains(&exit_place(j)) && !exits.contains(&j))
+        .collect();
+    let speculate: Vec<usize> = (0..cert.len())
+        .filter(|&j| region.nodes.get(j).is_some_and(|n| n.speculate))
+        .collect();
+    format!(
+        "Validated (P5): `cargo psync check` found the compiled code running the plan `{}: its \
+         levels, chains, statement order and gates.\n\n\
+         Premises, taken from the tokens and the compiler's facts, not read from the compiled code:\n\
+         - nodes that may end the function early (`?`, `return`, `break`): {} (taken from marker);\n\
+         - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): {};\n\
+         - nodes whose writes may run ahead of earlier exits (`speculate`): {} (taken from marker);\n\
+         - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each \
+         one's marker;\n\
+         - trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.\n",
+        match region.plan.strip_suffix(" gates ") {
+            Some(levels) => format!("{levels}` (no gates)"),
+            None => format!("{}`", region.plan),
+        },
+        list(exits),
+        list(panics),
+        list(speculate),
+    )
+}
+
 fn main() {
     let mut files = Vec::new();
     let mut facts_text = String::new();
@@ -530,7 +575,8 @@ fn main() {
                 let (n, depth) = (nodes.len(), levels.len());
                 let _ = write!(
                     out,
-                    "\n/-- {file}: `{name}`, region {r} -/\ndef {id} : Cert where\n  nodes := [\n{}]\n  levels := [{}]{holes}\n",
+                    "\n/-- {file}: `{name}`, region {r}\n\n{}-/\ndef {id} : Cert where\n  nodes := [\n{}]\n  levels := [{}]{holes}\n",
+                    premises(region, &cert),
                     nodes.join(",\n"),
                     levels.join(", ")
                 );
