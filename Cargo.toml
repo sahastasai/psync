@@ -23,6 +23,8 @@ serde_json = "1"
 default = ["rp235x"]
 # `MultiExecutor`: worker threads (host targets).
 std = []
+# Record each rewritten region's run and compare it with its embedded plan (P5, plan = run).
+trace = ["std"]
 rp235x = ["dep:embedded-alloc", "dep:rp235x-hal", "dep:cortex-m-rt", "dep:cortex-m"]
 
 [target.'cfg(all(target_os = "none", target_arch = "arm"))'.dependencies]

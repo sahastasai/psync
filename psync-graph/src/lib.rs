@@ -639,6 +639,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         loop_check: String::new(),
         loop_lines: Vec::new(),
         loop_relies: Vec::new(),
+        function: function.sig.ident.to_string(),
     };
     rewriter.visit_block_mut(&mut function.block);
     if let Some(every) = options.yield_every {

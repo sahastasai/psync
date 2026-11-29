@@ -122,9 +122,49 @@ pub fn gated_by<const ON: usize, const PAIRS: usize>() {}
 /// Names the statement that follows it: statement `POS` (its index in its block) of region
 /// `REGION` of the enclosing function. It names, and nothing else: `cargo psync check` recovers
 /// which job runs the statement, in which join and in which order, from where this call is, and
-/// compares that with the plan the macro embedded (`__PSYNC_PLAN_<REGION>`). It costs nothing.
+/// compares that with the plan the macro embedded (`__PSYNC_PLAN_<REGION>`). It costs nothing,
+/// unless the `trace` feature records the run (see `psync::trace`).
 #[inline(always)]
-pub fn stmt_at<const REGION: usize, const POS: usize>() {}
+pub fn stmt_at<const REGION: usize, const POS: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::stmt(_site, POS);
+}
+
+/// A region of a rewritten function: its embedded plan, and the function's file, line and name.
+/// One `static` per region, so that the `trace` feature tells regions of different functions apart.
+pub struct Site(
+    pub &'static str,
+    pub &'static str,
+    pub u32,
+    pub &'static str,
+);
+
+/// The region at `site` starts here. It costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn region_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::begin(_site);
+}
+
+/// With the `trace` feature, a job's future runs as that job, so the statements it runs are
+/// recorded as its own.
+#[cfg(feature = "trace")]
+pub struct Traced<F> {
+    key: u64,
+    future: F,
+}
+
+#[cfg(feature = "trace")]
+impl<F: Future> Future for Traced<F> {
+    type Output = F::Output;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        // SAFETY: `future` is structurally pinned: it is never moved out of `self`.
+        let this = unsafe { self.get_unchecked_mut() };
+        let key = this.key;
+        let future = unsafe { Pin::new_unchecked(&mut this.future) };
+        crate::trace::enter(key, || future.poll(cx))
+    }
+}
 
 /// A synchronous chain's job, tagged for `cargo psync check` as [`maybe_done_at`] tags a future.
 /// It returns the closure unchanged.
@@ -160,9 +200,21 @@ pub fn maybe_done_at<
     F: Future,
 >(
     future: F,
-) -> MaybeDone<Pin<Box<F>>> {
+) -> MaybeDone<Pin<Box<Job<F>>>> {
+    #[cfg(feature = "trace")]
+    let future = Traced {
+        key: crate::trace::create(),
+        future,
+    };
     maybe_done(future)
 }
+
+/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+#[cfg(not(feature = "trace"))]
+pub type Job<F> = F;
+/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+#[cfg(feature = "trace")]
+pub type Job<F> = Traced<F>;
 
 /// The process-wide budget of extra loop items in flight (see [`crate::set_in_flight_budget`]).
 static BUDGET: AtomicUsize = AtomicUsize::new(usize::MAX);

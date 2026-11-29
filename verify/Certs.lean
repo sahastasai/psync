@@ -14,7 +14,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3, 4, 5, 6;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c0 : Cert where
   nodes := [
@@ -50,7 +50,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c1 : Cert where
   nodes := [
@@ -83,7 +83,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c2 : Cert where
   nodes := [
@@ -115,7 +115,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c3 : Cert where
   nodes := [
@@ -148,7 +148,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c4 : Cert where
   nodes := [
@@ -179,7 +179,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c5 : Cert where
   nodes := [
@@ -212,7 +212,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c6 : Cert where
   nodes := [
@@ -244,7 +244,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c7 : Cert where
   nodes := [
@@ -278,7 +278,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2, 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c8 : Cert where
   nodes := [
@@ -313,7 +313,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c9 : Cert where
   nodes := [
@@ -344,7 +344,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c10 : Cert where
   nodes := [
@@ -379,7 +379,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c11 : Cert where
   nodes := [
@@ -410,7 +410,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 2, 4, 5;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c12 : Cert where
   nodes := [
@@ -447,7 +447,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c13 : Cert where
   nodes := [
@@ -480,7 +480,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c14 : Cert where
   nodes := [
@@ -511,7 +511,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c15 : Cert where
   nodes := [
@@ -542,7 +542,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c16 : Cert where
   nodes := [
@@ -572,7 +572,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c17 : Cert where
   nodes := [
@@ -602,7 +602,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c18 : Cert where
   nodes := [
@@ -624,7 +624,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c19 : Cert where
   nodes := [
@@ -655,7 +655,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c20 : Cert where
   nodes := [
@@ -685,7 +685,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c21 : Cert where
   nodes := [
@@ -715,7 +715,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c22 : Cert where
   nodes := [
@@ -748,7 +748,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c23 : Cert where
   nodes := [
@@ -779,7 +779,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c24 : Cert where
   nodes := [
@@ -812,7 +812,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c25 : Cert where
   nodes := [
@@ -834,7 +834,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c26 : Cert where
   nodes := [
@@ -867,7 +867,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c27 : Cert where
   nodes := [
@@ -900,7 +900,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c28 : Cert where
   nodes := [
@@ -933,7 +933,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c29 : Cert where
   nodes := [
@@ -966,7 +966,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c30 : Cert where
   nodes := [
@@ -997,7 +997,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c31 : Cert where
   nodes := [
@@ -1028,7 +1028,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c32 : Cert where
   nodes := [
@@ -1059,7 +1059,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c33 : Cert where
   nodes := [
@@ -1090,7 +1090,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c34 : Cert where
   nodes := [
@@ -1121,7 +1121,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c35 : Cert where
   nodes := [
@@ -1154,7 +1154,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c36 : Cert where
   nodes := [
@@ -1176,7 +1176,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c37 : Cert where
   nodes := [
@@ -1209,7 +1209,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c38 : Cert where
   nodes := [
@@ -1231,7 +1231,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c39 : Cert where
   nodes := [
@@ -1253,7 +1253,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c40 : Cert where
   nodes := [
@@ -1275,7 +1275,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c41 : Cert where
   nodes := [
@@ -1297,7 +1297,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c42 : Cert where
   nodes := [
@@ -1319,7 +1319,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c43 : Cert where
   nodes := [
@@ -1350,7 +1350,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c44 : Cert where
   nodes := [
@@ -1376,7 +1376,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c45 : Cert where
   nodes := [
@@ -1400,7 +1400,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c46 : Cert where
   nodes := [
@@ -1432,7 +1432,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c47 : Cert where
   nodes := [
@@ -1471,7 +1471,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4, 5;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c48 : Cert where
   nodes := [

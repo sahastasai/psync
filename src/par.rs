@@ -111,6 +111,14 @@ impl Drop for WaitOnDrop<'_> {
 struct SendPtr<T: ?Sized>(*mut T);
 unsafe impl<T: ?Sized> Send for SendPtr<T> {}
 
+/// Runs `f` as the job `key` of the `trace` feature (nothing else without it).
+fn run_as<R>(_key: u64, f: impl FnOnce() -> R) -> R {
+    #[cfg(feature = "trace")]
+    return crate::trace::enter(_key, f);
+    #[cfg(not(feature = "trace"))]
+    f()
+}
+
 /// Run every job, the first on this thread and the rest on the pool, and return when all have
 /// finished. A job that panics on a worker is caught there, and the panic is resumed here after
 /// every job has finished (psync's generated jobs catch their own panics, to replay them in
@@ -123,6 +131,12 @@ pub fn par_run(jobs: &mut [&mut (dyn FnMut() + Send)]) {
         first();
         return;
     }
+    // With the `trace` feature, each job runs as a job of one join.
+    #[cfg(feature = "trace")]
+    let keys = crate::trace::batch(rest.len() + 1);
+    #[cfg(not(feature = "trace"))]
+    let keys = alloc::vec![0u64; 0];
+    let key = move |k: usize| keys.get(k).copied().unwrap_or(0);
     let latch = Latch {
         left: Mutex::new(rest.len()),
         done: Condvar::new(),
@@ -131,7 +145,8 @@ pub fn par_run(jobs: &mut [&mut (dyn FnMut() + Send)]) {
     {
         let _wait = WaitOnDrop(&latch);
         let mut inline = alloc::vec::Vec::new();
-        for job in rest.iter_mut() {
+        for (k, job) in rest.iter_mut().enumerate() {
+            let job_key = key(k + 1);
             // SAFETY: `_wait` blocks until every submitted job has called `finish`, so the job,
             // the latch and `panicked` outlive every use of these pointers, even if this thread
             // panics while running its own job.
@@ -147,7 +162,7 @@ pub fn par_run(jobs: &mut [&mut (dyn FnMut() + Send)]) {
             let run: Job = Box::new(move || {
                 let (job, latch_ptr, panicked_ptr) = (job, latch_ptr, panicked_ptr);
                 let result = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| unsafe {
-                    (*job.0)()
+                    run_as(job_key, || (*job.0)())
                 }));
                 unsafe {
                     if let Err(p) = result {
@@ -160,7 +175,7 @@ pub fn par_run(jobs: &mut [&mut (dyn FnMut() + Send)]) {
                 inline.push(run);
             }
         }
-        first();
+        run_as(key(0), first);
         for run in inline {
             run();
         }

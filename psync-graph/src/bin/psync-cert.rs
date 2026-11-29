@@ -330,7 +330,9 @@ fn premises(region: &psync_graph::RegionReport, cert: &[CertNode]) -> String {
          - nodes whose writes may run ahead of earlier exits (`speculate`): {} (taken from marker);\n\
          - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each \
          one's marker;\n\
-         - trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.\n",
+         - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, \
+         graph_suite and the driver fixture with psync's `trace` feature, and each run of this region \
+         to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.\n",
         match region.plan.strip_suffix(" gates ") {
             Some(levels) => format!("{levels}` (no gates)"),
             None => format!("{}`", region.plan),

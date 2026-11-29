@@ -487,6 +487,7 @@ pub(crate) fn emit(
     mentions: &[Set],
     ids: &mut usize,
     gates: &[crate::gates::Gate],
+    function: &str,
 ) -> Vec<Stmt> {
     let mut out = Vec::new();
     // Exit replays and bindings deferred to a later level: (level, position, tokens).
@@ -497,14 +498,23 @@ pub(crate) fn emit(
     // The region's number, for its `stmt_at` markers and its embedded plan: the id its first join
     // will take. A region psync changed has at least one join, so no other region takes it.
     let region = *ids + 1;
+    // The region's site: its plan, as a `static` the `trace` feature tells regions apart by.
+    let site = format_ident!("__PSYNC_SITE_{}", region);
     let mark = |v: usize| -> TokenStream {
         let (r, p) = (
             proc_macro2::Literal::usize_unsuffixed(region),
             proc_macro2::Literal::usize_unsuffixed(positions[v]),
         );
-        quote!(#krate::__private::stmt_at::<#r, #p>();)
+        quote!(#krate::__private::stmt_at::<#r, #p>(&#site);)
     };
     out.push(plan_const(region, plan, positions, gates));
+    let plan_name = format_ident!("__PSYNC_PLAN_{}", region);
+    out.push(syn::parse_quote! {
+        #[allow(non_upper_case_globals)]
+        static #site: #krate::__private::Site =
+            #krate::__private::Site(#plan_name, ::core::file!(), ::core::line!(), #function);
+    });
+    out.push(syn::parse_quote!(#krate::__private::region_at(&#site);));
     for (l, level) in plan.levels.iter().enumerate() {
         let mut reraises: Vec<(usize, TokenStream)> = Vec::new();
         let mut binds = Vec::new();

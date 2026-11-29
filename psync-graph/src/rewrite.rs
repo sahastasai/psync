@@ -40,6 +40,8 @@ pub(crate) struct Rewriter<'a> {
     pub loop_lines: Vec<(usize, usize)>,
     /// The prefetched statements' unchecked shared services, for the loop's report.
     pub loop_relies: Vec<String>,
+    /// The function's name, for its regions' sites (`psync::trace`).
+    pub function: String,
 }
 
 impl VisitMut for Rewriter<'_> {
@@ -304,6 +306,7 @@ impl Rewriter<'_> {
             mentions,
             &mut self.fresh,
             &gates,
+            &self.function,
         ));
         out
     }
