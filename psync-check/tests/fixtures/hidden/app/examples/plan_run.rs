@@ -1,0 +1,88 @@
+//! Runs every function psync certifies in this crate, twice, in the directory given: the first run
+//! creates the files the second reads. With `--features trace`, psync compares each run of a
+//! rewritten region with the plan it embedded (P5, plan = run), and a run that differs panics.
+//! Prints, per function, whether each call returned, failed or panicked.
+//!
+//! ```sh
+//! cargo run --example plan_run --features trace -- DIR   # PSYNC_TRACE_LOG=FILE logs each region
+//! ```
+
+use std::cell::RefCell;
+use std::future::Future;
+use std::path::Path;
+use std::sync::Mutex;
+use std::task::{Context, Poll, Waker};
+
+/// Poll to completion: the fixture's futures only wait on each other, never on the outside.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let mut cx = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(v) = future.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+}
+
+fn main() {
+    let dir = std::env::args().nth(1).expect("a directory");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    let (src, dst) = (Path::new("src.txt"), Path::new("dst.txt"));
+    std::fs::write(src, "data").unwrap();
+    let log = RefCell::new(Vec::new());
+    let journal = Mutex::new(Vec::new());
+    let runs: Vec<(&str, Box<dyn Fn() -> String + '_>)> = vec![
+        ("start", Box::new(|| format!("{:?}", block_on(app::start())))),
+        ("login", Box::new(|| format!("{:?}", block_on(app::login(&app::Session))))),
+        ("sizes", Box::new(|| format!("{:?}", block_on(app::sizes())))),
+        ("shared", Box::new(|| format!("{:?}", block_on(app::shared(&log))))),
+        ("snapshot", Box::new(|| format!("{:?}", block_on(app::snapshot(&app::FileStore))))),
+        ("walk_then_read", Box::new(|| format!("{:?}", block_on(app::walk_then_read())))),
+        ("tour", Box::new(|| format!("{:?}", block_on(app::tour())))),
+        ("release", Box::new(|| format!("{:?}", block_on(app::release())))),
+        ("boot", Box::new(|| format!("{:?}", block_on(app::boot())))),
+        ("stash_both", Box::new(|| format!("{:?}", app::stash_both()))),
+        ("stash_same", Box::new(|| format!("{:?}", app::stash_same()))),
+        ("keep_both", Box::new(|| format!("{:?}", block_on(app::keep_both())))),
+        ("keep_same", Box::new(|| format!("{:?}", block_on(app::keep_same())))),
+        ("stash_tail", Box::new(|| format!("{:?}", app::stash_tail()))),
+        (
+            "read_then_write",
+            Box::new(|| format!("{:?}", block_on(app::gated::read_then_write(src, dst)))),
+        ),
+        (
+            "read_then_log",
+            Box::new(|| format!("{:?}", block_on(app::gated::read_then_log(src, dst)))),
+        ),
+        ("counted", Box::new(|| format!("{:?}", app::counted()))),
+        ("journaled", Box::new(|| format!("{:?}", app::journaled()))),
+        ("nested", Box::new(|| format!("{:?}", app::nested()))),
+        ("appended", Box::new(|| format!("{:?}", app::appended(&journal)))),
+        ("hit_and_miss", Box::new(|| format!("{:?}", app::hit_and_miss()))),
+        ("probed", Box::new(|| format!("{:?}", app::probed()))),
+    ];
+    let mut differs = 0;
+    for (name, run) in &runs {
+        for round in 0..2 {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+                Ok(out) => println!("{name} {round}: {out}"),
+                Err(p) => {
+                    let why = p
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                        .unwrap_or_default();
+                    if why.contains("the run is not the plan") {
+                        differs += 1;
+                    }
+                    println!("{name} {round}: panicked: {why}");
+                }
+            }
+        }
+    }
+    if differs > 0 {
+        eprintln!("plan_run: {differs} run(s) differ from their plan");
+        std::process::exit(1);
+    }
+}

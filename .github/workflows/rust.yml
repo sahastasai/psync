@@ -52,6 +52,8 @@ jobs:
       run: |
         ./scripts/cert-facts.sh
         git diff --exit-code verify/facts.tsv verify/validated.tsv
+    - name: Every certified region, run, is its plan (P5, plan = run)
+      run: ./scripts/plan-run.sh
 
   lean:
     runs-on: ubuntu-latest
