@@ -319,11 +319,13 @@ pub(crate) fn chain_code(
     k: usize,
     extra: &[(Ident, bool)],
 ) -> ChainCode {
-    chain_code_with(krate, fresh, members, needed, k, extra, None)
+    chain_code_with(krate, fresh, members, needed, k, extra, None, None)
 }
 
 /// [`chain_code`], optionally storing the index of the member about to run in the atomic
-/// `progress` (a caught panic is replayed at the member that raised it).
+/// `progress` (a caught panic is replayed at the member that raised it), and putting each
+/// member's `stmt_at` marker (`marks`, one per member) before it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chain_code_with(
     krate: &TokenStream,
     fresh: &std::collections::BTreeMap<String, (Ident, TokenStream)>,
@@ -332,6 +334,7 @@ pub(crate) fn chain_code_with(
     k: usize,
     extra: &[(Ident, bool)],
     progress: Option<&Ident>,
+    marks: Option<&[TokenStream]>,
 ) -> ChainCode {
     let label = syn::Lifetime::new(&format!("'__psync_chain{k}"), Span::call_site());
     // Bindings are only mutated after the chain hands them back, so `mut` is dropped inside the
@@ -369,6 +372,9 @@ pub(crate) fn chain_code_with(
         if let Some(p) = progress {
             let m = proc_macro2::Literal::usize_unsuffixed(m);
             stmts.push(quote!(#p.store(#m, ::core::sync::atomic::Ordering::Relaxed);));
+        }
+        if let Some(marks) = marks {
+            stmts.push(marks[m].clone());
         }
         stmts.push(stmt.into_token_stream());
         slots.push(rewriter.slots);
@@ -418,6 +424,48 @@ pub(crate) fn chain_code_with(
     }
 }
 
+/// The plan a region's code was generated from, as `const __PSYNC_PLAN_<region>: &str`, for
+/// `cargo psync check` to compare with the schedule it recovers from the compiled code. Levels
+/// are separated by `;`, a level's chains by `|`, a chain's statements (their positions in the
+/// block) by `,`. After ` gates `, each gate as `waits<on:pairs`, chains named by their first
+/// statement.
+fn plan_const(
+    region: usize,
+    plan: &Plan,
+    positions: &[usize],
+    gates: &[crate::gates::Gate],
+) -> Stmt {
+    let chain = |c: usize| {
+        plan.chains[c]
+            .iter()
+            .map(|&v| positions[v].to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let levels = plan
+        .levels
+        .iter()
+        .map(|l| l.iter().map(|&c| chain(c)).collect::<Vec<_>>().join("|"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let gates = gates
+        .iter()
+        .map(|g| {
+            format!(
+                "{}<{}:{}",
+                positions[plan.chains[g.waits][0]], positions[plan.chains[g.on][0]], g.pairs
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let text = format!("{levels} gates {gates}");
+    let name = format_ident!("__PSYNC_PLAN_{}", region);
+    syn::parse_quote! {
+        #[allow(dead_code, non_upper_case_globals)]
+        const #name: &str = #text;
+    }
+}
+
 /// Generate a region's statements from its plan. `positions` are the nodes' statement indices
 /// in the block and `mentions` what each statement of the block mentions.
 #[allow(clippy::too_many_arguments)]
@@ -438,6 +486,17 @@ pub(crate) fn emit(
     let mut late_binds: Vec<(usize, TokenStream)> = Vec::new();
     // Chains are numbered across the region, so a deferred chain's slots are not shadowed.
     let mut chain_no = 0usize;
+    // The region's number, for its `stmt_at` markers and its embedded plan: the id its first join
+    // will take. A region psync changed has at least one join, so no other region takes it.
+    let region = *ids + 1;
+    let mark = |v: usize| -> TokenStream {
+        let (r, p) = (
+            proc_macro2::Literal::usize_unsuffixed(region),
+            proc_macro2::Literal::usize_unsuffixed(positions[v]),
+        );
+        quote!(#krate::__private::stmt_at::<#r, #p>();)
+    };
+    out.push(plan_const(region, plan, positions, gates));
     for (l, level) in plan.levels.iter().enumerate() {
         let mut reraises: Vec<(usize, TokenStream)> = Vec::new();
         let mut binds = Vec::new();
@@ -459,7 +518,10 @@ pub(crate) fn emit(
         if let [only] = level[..]
             && plan.release[only] == l
         {
-            out.extend(plan.chains[only].iter().map(|&v| nodes[v].stmt.clone()));
+            for &v in &plan.chains[only] {
+                out.push(syn::parse2(mark(v)).expect("psync::graph generated an invalid marker"));
+                out.push(nodes[v].stmt.clone());
+            }
             reraises.sort_by_key(|(p, _)| *p);
             let (r, b) = (reraises.into_iter().map(|(_, r)| r), binds);
             let block: syn::Block = syn::parse2(quote!({ #(#r)* #(#b)* }))
@@ -494,6 +556,7 @@ pub(crate) fn emit(
                 .flat_map(|(_, m)| m.iter().cloned())
                 .collect();
             let progress = format_ident!("__psync_at{}", chain_no);
+            let marks: Vec<TokenStream> = plan.chains[c].iter().map(|&v| mark(v)).collect();
             let code = chain_code_with(
                 krate,
                 fresh,
@@ -502,6 +565,7 @@ pub(crate) fn emit(
                 chain_no,
                 &[],
                 Some(&progress),
+                Some(&marks),
             );
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
@@ -701,6 +765,7 @@ pub(crate) fn emit(
             syn::parse2(tokens).expect("psync::graph generated an invalid level");
         out.extend(block.stmts);
     }
+    debug_assert!(*ids >= region, "a changed region has a join");
     out
 }
 

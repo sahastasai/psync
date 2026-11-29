@@ -119,6 +119,13 @@ impl<F: Future + Unpin> MaybeDone<F> {
 #[inline(always)]
 pub fn gated_by<const ON: usize, const PAIRS: usize>() {}
 
+/// Names the statement that follows it: statement `POS` (its index in its block) of region
+/// `REGION` of the enclosing function. It names, and nothing else: `cargo psync check` recovers
+/// which job runs the statement, in which join and in which order, from where this call is, and
+/// compares that with the plan the macro embedded (`__PSYNC_PLAN_<REGION>`). It costs nothing.
+#[inline(always)]
+pub fn stmt_at<const REGION: usize, const POS: usize>() {}
+
 /// A synchronous chain's job, tagged for `cargo psync check` as [`maybe_done_at`] tags a future.
 /// It returns the closure unchanged.
 #[inline(always)]

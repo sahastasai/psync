@@ -964,6 +964,32 @@ fn suggestion(call: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    /// The code carries the plan it was generated from, and names each statement of the region
+    /// where it runs, for `cargo psync check` to compare the two.
+    #[test]
+    fn generated_code_embeds_its_plan_and_names_its_statements() {
+        let mut f: syn::ItemFn = syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let x = api.get_a().await?;
+                let y = api.get_b().await?;
+                let z = api.get_c(&x).await?;
+                Ok(())
+            }
+        };
+        transform_fn(&mut f, &Options::default());
+        let code = quote::ToTokens::to_token_stream(&f).to_string();
+        // One level: `x` then `z` in one chain, `y` in another.
+        assert!(
+            code.contains(r#"const __PSYNC_PLAN_1 : & str = "0,2|1 gates " ;"#),
+            "{code}"
+        );
+        // Each statement is named once, inside the job that runs it, in the chain's order.
+        let marks: Vec<&str> = code
+            .match_indices("stmt_at :: < 1 , ")
+            .map(|(i, m)| &code[i + m.len()..i + m.len() + 1])
+            .collect();
+        assert_eq!(marks, ["0", "2", "1"], "{code}");
+    }
     /// The certificate is never more lenient than psync: every edge psync draws is a conflict
     /// between the two nodes' places, so `verify/Cert.lean` can only reject what psync accepted,
     /// not accept what psync would not. Checked over every annotated function of the graph
