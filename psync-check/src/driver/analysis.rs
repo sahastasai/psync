@@ -16,6 +16,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+#[path = "validate.rs"]
+mod validate;
+
 /// The label of each value a switch compares against (`None`: its `otherwise` edge).
 type Labels<'a> = Box<dyn Fn(Option<u128>) -> String + 'a>;
 
@@ -3007,6 +3010,23 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 self.check_prefix(def_id, &prefix);
             }
         }
+        // P5: the schedule the compiled code runs is the one the macro planned.
+        let planned = validate::plans(tcx);
+        let (matched, mismatches) = validate::validate(tcx, &planned);
+        self.findings.validated_regions += matched;
+        for m in mismatches {
+            self.report(
+                Severity::Warning,
+                "cert-mismatch",
+                m.function,
+                tcx.def_span(m.function),
+                format!(
+                    "region {}: {}; the certified schedule is not the compiled one (P5)",
+                    m.region, m.why
+                ),
+                None,
+            );
+        }
     }
 
     /// `const __PSYNC_P11A: &str = "services"`: the macro overlapped calls on these services with
@@ -3469,7 +3489,8 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let dcx = tcx.dcx();
         let mut diag = match severity {
             // A shared-world warning exists only under `consistency = "strict"`: always an error.
-            Severity::Warning if self.deny || kind == "shared-world" => {
+            // So is a schedule the compiled code does not run as planned (P5).
+            Severity::Warning if self.deny || kind == "shared-world" || kind == "cert-mismatch" => {
                 dcx.struct_span_err(span, message.clone())
             }
             Severity::Warning => dcx.struct_span_warn(span, message.clone()),
@@ -3486,9 +3507,11 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let location = tcx.sess.source_map().span_to_diagnostic_string(span);
         // `#[psync::seq]` does not fix an overlap on a shared service: `snapshot(..)` or
         // `consistency = strict` does.
-        let fix = (severity == Severity::Warning && kind != "shared-world")
-            .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
-            .flatten();
+        // Nor does it fix a mismatch between plan and code, which is psync's error, not the user's.
+        let fix =
+            (severity == Severity::Warning && kind != "shared-world" && kind != "cert-mismatch")
+                .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
+                .flatten();
         self.findings.findings.push(Finding {
             severity,
             kind: kind.to_string(),
