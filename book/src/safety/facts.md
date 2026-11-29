@@ -59,14 +59,15 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   compiler's effects *and* the name's guess.
 
 The test fixture shows all of it. Without facts, `cargo psync check` reports 23 warnings in 19
-functions. With facts, the macro produces a schedule with none (`psync-check/tests/fixture.rs`
-checks both). Fourteen functions are kept in order: `start`, `login`, `snapshot`, `tour` (whose
-`visit` writes a file through a mutual recursion), `release` (whose `fs::copy` writes its second
-path), `boot` (whose `parse_config` may panic before a write), the `sync_dirs` loop, `stash_same`
-and `keep_same` (one file twice), and the five that share hidden state (`shared`, `counted`,
-`journaled`, `nested`, `appended`). Others gain concurrency: `views`, whose `create_view` only
-reads; `stash_both` and `keep_both`, whose helpers write the paths they are given, now compared at
-run time; `hit_and_miss` and `probed`, whose state is two statics or observed.
+functions. With facts, the macro produces a schedule with none. Fourteen functions are kept in
+order: `start`, `login`, `snapshot`, `tour` (its `visit` writes a file through a mutual
+recursion), `release` (its `fs::copy` writes its second path), `boot` (its `parse_config` may
+panic before a write), the `sync_dirs` loop, `stash_same` and `keep_same` (one file twice), and
+`shared`, `counted`, `journaled`, `nested` and `appended` (hidden state that two chains share).
+Five gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
+(their helpers write the paths they are given, now compared at run time), and `hit_and_miss` and
+`probed` (two statics, or observed state). `psync-check/tests/fixture.rs` reads this paragraph:
+the counts, and the functions named outside parentheses, must be what the fixture gives.
 
 ## On real code
 
