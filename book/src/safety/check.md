@@ -329,7 +329,8 @@ warnings. The findings summary covers only crates recompiled in this run.
   conflict, even when the paths differ at run time. The macro can run them concurrently with
   a gate that orders them when the paths overlap
   ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The gated
-  chain carries a `gated_by::<ON>()` marker, so the driver knows the pair is gated and does not
+  chain carries a `gated_by::<ON, PAIRS>()` marker (`PAIRS`, the pairs compared, at least one), so
+  the driver knows the pair is gated and does not
   report the file calls the gate compares: calls into an `fs` module made by the chain itself.
   A file written *through another function* in either chain (a helper, `note(dst)`) is not
   compared by the gate, and is still a conflict. The fixture has both cases: `gated::read_then_write`

@@ -174,7 +174,7 @@ let (__psync_taken0, __psync_taken1) = {
         __psync_r
     });
     let mut __psync_f1 = maybe_done_at::<..>(async {
-        ::psync::__private::gated_by::<0>();   // for `cargo psync check`: waits on the chain at statement 0
+        ::psync::__private::gated_by::<0, 1>();   // for `cargo psync check`: waits on statement 0, compares 1 pair
         if __psync_overlap1 { __psync_gate2_0.wait().await; }
         let __psync_r = { /* chain 1: the write */ };
         __psync_r
@@ -192,9 +192,13 @@ The relaxed plan is not used when:
 - a gate would wait for a chain that starts later in program order. That rule makes gates
   acyclic, so they cannot deadlock.
 
-`gated_by::<ON>()` does nothing at run time. It is a marker, like `maybe_done_at`: it tells
-[`cargo psync check`](../safety/check.md) which chain the gated one waits for (by its first
+`gated_by::<ON, PAIRS>()` does nothing at run time. It is a marker, like `maybe_done_at`: it
+tells [`cargo psync check`](../safety/check.md) which chain the gated one waits for (by its first
 statement), so the checker does not report the file effects the gate compares as a conflict.
+`PAIRS` is how many pairs of targets the condition compares. It is at least one: a gate is built
+only from a non-empty list of pairs, since a gate that compares nothing would order nothing and
+still mark the pair as gated. Where a dependency would drop with nothing to compare, the
+relaxed plan is not used. The checker ignores a marker with `PAIRS = 0`, as a second guard.
 
 `Gate` is an atomic flag and one waker. Every chain of a join is polled by one task, so that waker
 is the join's. It is `Sync`, so the function's future stays `Send`.
@@ -251,7 +255,7 @@ let mut __psync_f0 = Some(job_at::<..>(|| {
     /* chain 0: the read */
 }));
 let mut __psync_f1 = Some(job_at::<..>(|| {
-    ::psync::__private::gated_by::<0>();
+    ::psync::__private::gated_by::<0, 1>();
     if __psync_overlap1 { __psync_gate3_0.wait(); }    // blocks this thread
     /* chain 1: the write */
 }));

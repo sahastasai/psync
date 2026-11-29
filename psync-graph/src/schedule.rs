@@ -529,14 +529,16 @@ pub(crate) fn emit(
             let slot_idents = code.slot_idents();
             let taken = format_ident!("__psync_taken{}", k);
             // Gated: wait for an earlier chain whose targets turned out to overlap this one's,
-            // and let later chains waiting for this one go when it ends. `gated_by::<ORDER>()`
-            // names the chain waited on (by its first statement) for `cargo psync check`, which
-            // then knows the pair's targets are compared.
+            // and let later chains waiting for this one go when it ends.
+            // `gated_by::<ORDER, PAIRS>()` names the chain waited on (by its first statement) for
+            // `cargo psync check`, which then knows the pair's targets are compared, and how many
+            // pairs the condition compares (at least one; check trusts no marker with zero).
             let waits: Vec<TokenStream> = gates
                 .iter()
                 .filter(|g| g.waits == c)
                 .map(|g| {
                     let (gate, cond) = (gate_of(g.on), &g.cond);
+                    let pairs = proc_macro2::Literal::usize_unsuffixed(g.pairs.get());
                     let on =
                         proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
                     let wait = if sync {
@@ -545,7 +547,7 @@ pub(crate) fn emit(
                         quote!(#gate.wait().await;)
                     };
                     quote! {
-                        #krate::__private::gated_by::<#on>();
+                        #krate::__private::gated_by::<#on, #pairs>();
                         if #cond { #wait }
                     }
                 })

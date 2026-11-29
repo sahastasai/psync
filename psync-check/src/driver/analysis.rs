@@ -3531,7 +3531,9 @@ fn is_state(e: &Effect) -> bool {
 }
 
 /// The body of an `async` block or async closure passed to a marker.
-/// The `ON` of every `psync::__private::gated_by::<ON>()` call in a chain's body.
+/// The `ON` of every `psync::__private::gated_by::<ON, PAIRS>()` call in a chain's body that
+/// compares at least one pair (`PAIRS > 0`): a marker on a condition that compares nothing
+/// gates nothing, and is ignored.
 fn gated_by_of(tcx: TyCtxt<'_>, body: DefId) -> Vec<u64> {
     if !tcx.is_mir_available(body) {
         return Vec::new();
@@ -3547,23 +3549,25 @@ fn gated_by_of(tcx: TyCtxt<'_>, body: DefId) -> Vec<u64> {
             (tcx.crate_name(callee.krate).as_str() == "psync"
                 && tcx.item_name(callee).as_str() == "gated_by")
                 .then_some(())?;
-            match gargs.const_at(0).kind() {
+            let usize_at = |i: usize| match gargs.const_at(i).kind() {
                 ty::ConstKind::Value(v) => v.try_to_target_usize(tcx),
                 _ => None,
-            }
+            };
+            (usize_at(1)? > 0).then_some(())?;
+            usize_at(0)
         })
         .collect()
 }
 
-/// A file effect made by a call into a `fs` module from the chain itself (`fs::write(dst, ..)`,
-/// `tokio::fs::read(src)`): what the macro saw in the tokens and compares at run time for a gate.
-/// An effect reached through another function (a helper writing some other file) is not.
 /// A file effect the macro's run-time gate compares: a direct `std::fs` call, or a callee's
 /// write to the path the statement passes it (the gate keys on the call's argument).
 fn keyed(effect: &Effect) -> bool {
     direct_fs(effect) || effect.domain == Domain::Fs && effect.passed
 }
 
+/// A file effect made by a call into a `fs` module from the chain itself (`fs::write(dst, ..)`,
+/// `tokio::fs::read(src)`): what the macro saw in the tokens and compares at run time for a gate.
+/// An effect reached through another function (a helper writing some other file) is not.
 fn direct_fs(effect: &Effect) -> bool {
     effect.domain == Domain::Fs
         && effect

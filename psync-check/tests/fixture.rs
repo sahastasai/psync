@@ -517,6 +517,29 @@ fn passed_paths_are_gated_at_run_time() {
             .any(|s| s.contains("targets compared at run time: 1 pair(s)")),
         "{stderr}"
     );
+    // And the checker's, at compile time: with the facts, the two calls are concurrent, and the
+    // pair is gated, by a marker on a condition that compares at least one pair, so no warning.
+    // A gate that compared nothing could not be built (`gates::Compared`), and a marker that
+    // claims zero pairs is ignored: either way this fails before anything runs.
+    let crates: Vec<CrateFindings> =
+        psync_check::read_all(&work.join("target").join("psync").join("findings"));
+    let app = crates
+        .iter()
+        .find(|c| c.crate_name == "app")
+        .expect("app was checked");
+    assert_eq!(
+        app.functions.get("passed::log_twice"),
+        Some(&(1, 0)),
+        "{:?}",
+        app.functions
+    );
+    assert!(
+        !app.findings
+            .iter()
+            .any(|f| f.function == "passed::log_twice" && f.severity == Severity::Warning),
+        "{:#?}",
+        app.findings
+    );
     let dir = work.join("run");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("run directory");
