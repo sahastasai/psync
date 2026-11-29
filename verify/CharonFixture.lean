@@ -81,51 +81,51 @@ def prog : Program := ⟨[(body0, sum0), (body1, sum1), (body2, sum2), (body3, s
 theorem prog_valid : prog.validB = true := by decide
 
 /-- The compiled statements of `stash_both`'s certificate nodes (lines [[197, 198], [199, 200]]). -/
-def st_c31 : List Stmt := [
+def st_c28 : List Stmt := [
   (.call 3 (fun k => match k with | 0 => (1, []) | 1 => (997, [1]) | 2 => (997, [0]) | j => if j = 999 then (999, [101]) else (999, [101, j]))),
   (.call 3 (fun k => match k with | 0 => (4, []) | 1 => (997, [3]) | 2 => (997, [2]) | j => if j = 999 then (999, [102]) else (999, [102, j])))]
 
-/-- $$\mathrm{hindB}(\mathtt{c31}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c28}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c31` calls independent has disjoint footprints in the compiled code. -/
-theorem c31_hindB : hindB prog.sum c31 st_c31 = true := by decide
+Every pair of nodes that `c28` calls independent has disjoint footprints in the compiled code. -/
+theorem c28_hindB : hindB prog.sum c28 st_c28 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
 **psync's schedule for `stash_both`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `c31_hindB` and `c31_ok` (`check`, in `Certs.lean`). -/
-theorem c31_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs (c31.levels.map (List.map (List.map (stmtAt st_c31)))) ms) (m : Mem) :
+fuel and every memory: the link check, `c28_hindB` and `c28_ok` (`check`, in `Certs.lean`). -/
+theorem c28_sound (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs (c28.levels.map (List.map (List.map (stmtAt st_c28)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range c31.nodes.length).map (stmtAt st_c31)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n c31 st_c31 c31_hindB c31_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range c28.nodes.length).map (stmtAt st_c28)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n c28 st_c28 c28_hindB c28_ok hx m
 
 /-- The compiled statements of `stash_same`'s certificate nodes (lines [[207, 208], [209, 210]]). -/
-def st_c32 : List Stmt := [
+def st_c29 : List Stmt := [
   (.call 3 (fun k => match k with | 0 => (1, []) | 1 => (997, [1]) | 2 => (997, [4]) | j => if j = 999 then (999, [101]) else (999, [101, j]))),
   (.call 3 (fun k => match k with | 0 => (4, []) | 1 => (997, [1]) | 2 => (997, [5]) | j => if j = 999 then (999, [102]) else (999, [102, j])))]
 
-/-- $$\mathrm{hindB}(\mathtt{c32}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c29}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c32` calls independent has disjoint footprints in the compiled code. -/
-theorem c32_hindB : hindB prog.sum c32 st_c32 = true := by decide
+Every pair of nodes that `c29` calls independent has disjoint footprints in the compiled code. -/
+theorem c29_hindB : hindB prog.sum c29 st_c29 = true := by decide
 
-/-- `c32` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it
+/-- `c29` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it
 names no file. -/
-def c32_tokens : Cert where
+def c29_tokens : Cert where
   nodes := [
     { reads := [[0, 93], [3, 93]], writes := [[0, 94]] },
     { reads := [[0, 93], [3, 93]], writes := [[0, 95]] }]
   levels := [[[0], [1]]]
 
-/-- $$\mathrm{hindB}(\mathtt{c32\_tokens}, \mathrm{st}) = \mathsf{false}$$
+/-- $$\mathrm{hindB}(\mathtt{c29\_tokens}, \mathrm{st}) = \mathsf{false}$$
 
 **Refuted**: that certificate calls the two `stash("a.json", ..)` calls independent, and both
 write the file `a.json`. -/
-theorem c32_tokens_refuted : hindB prog.sum c32_tokens st_c32 = false := by decide
+theorem c29_tokens_refuted : hindB prog.sum c29_tokens st_c29 = false := by decide
 
 /-- The compiled statements of `stash_tail`'s certificate nodes (lines [[242, 243], [244, 245], [246, 246]]). -/
-def st_c35 : List Stmt := [
+def st_c32 : List Stmt := [
   (.call 3 (fun k => match k with | 0 => (1, []) | 1 => (997, [7]) | 2 => (997, [6]) | j => if j = 999 then (999, [101]) else (999, [101, j]))),
   (.call 3 (fun k => match k with | 0 => (4, []) | 1 => (997, [9]) | 2 => (997, [8]) | j => if j = 999 then (999, [102]) else (999, [102, j]))),
   (.seq (.assign (8, []) (fun a _ => a) (.place (1, [])) (.const 0))
@@ -137,19 +137,19 @@ def st_c35 : List Stmt := [
             (.assign (0, []) (fun a _ => a) (.place (10, [])) (.const 0)))))
         (.assign (11, []) (fun a _ => a) (.place (7, [0])) (.const 0)))))]
 
-/-- $$\mathrm{hindB}(\mathtt{c35}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c32}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c35` calls independent has disjoint footprints in the compiled code. -/
-theorem c35_hindB : hindB prog.sum c35 st_c35 = true := by decide
+Every pair of nodes that `c32` calls independent has disjoint footprints in the compiled code. -/
+theorem c32_hindB : hindB prog.sum c32 st_c32 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
 **psync's schedule for `stash_tail`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `c35_hindB` and `c35_ok` (`check`, in `Certs.lean`). -/
-theorem c35_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs (c35.levels.map (List.map (List.map (stmtAt st_c35)))) ms) (m : Mem) :
+fuel and every memory: the link check, `c32_hindB` and `c32_ok` (`check`, in `Certs.lean`). -/
+theorem c32_sound (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs (c32.levels.map (List.map (List.map (stmtAt st_c32)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range c35.nodes.length).map (stmtAt st_c35)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n c35 st_c35 c35_hindB c35_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range c32.nodes.length).map (stmtAt st_c32)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n c32 st_c32 c32_hindB c32_ok hx m
 
 end PsyncCharon.Fixture

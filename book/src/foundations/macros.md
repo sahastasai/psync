@@ -239,16 +239,3 @@ things matter here:
    `#![no_implicit_prelude]` crate. A full path from the crate root `::core` cannot be shadowed.
 
 </details>
-
-## What you can now decide yourself
-
-- Whether a transformation belongs in a procedural macro: it must work from the tokens of one item.
-- When a macro should refuse, with a compile error, rather than guess.
-- How to see what a macro produced, and debug it.
-
-## Where to start reading
-
-- Eugene Kohlbecker, Daniel Friedman, Matthias Felleisen and Bruce Duba, *Hygienic macro expansion*, LISP and Functional Programming, 1986: macros that do not capture names.
-- Matthew Flatt, *Binding as sets of scopes*, POPL 2016: the model of names Rust's macros approximate.
-
-Forward from Flatt (2016), look for *procedural macros* or *staged* metaprogramming.

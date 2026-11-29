@@ -225,18 +225,3 @@ together.
    `u` does not await and `w` would wait for `v` anyway.
 
 </details>
-
-## What you can now decide yourself
-
-- Whether two statements must keep their order, and which of the three dependences keeps it.
-- Whether a dependence crosses iterations, and so stops a loop from running ahead.
-- When a question about a program with loops needs a dataflow analysis, and whether it ends.
-
-## Where to start reading
-
-- Gary Kildall, *A unified approach to global program optimization*, POPL 1973: the dataflow framework.
-- John Kam and Jeffrey Ullman, *Monotone data flow analysis frameworks*, Acta Informatica, 1977: when the iteration terminates and is exact.
-- Patrick Cousot and Radhia Cousot, *Abstract interpretation: a unified lattice model for static analysis of programs by construction or approximation of fixpoints*, POPL 1977: abstract interpretation, the general theory.
-- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: control and data dependence.
-
-Backward from Cousot and Cousot to Kildall; forward, citations of Kam and Ullman that mention *interprocedural*. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

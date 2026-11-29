@@ -32,7 +32,6 @@ const KEYWORDS: &[&str] = &[
     "unsafe", "struct", "enum", "type", "use", "crate", "super", "Self",
 ];
 
-// ANCHOR: pure-methods
 /// Methods assumed not to mutate their receiver.
 pub(crate) const PURE_METHODS: &[&str] = &[
     "clone",
@@ -54,9 +53,7 @@ pub(crate) const PURE_METHODS: &[&str] = &[
     "is_some",
     "is_none",
 ];
-// ANCHOR_END: pure-methods
 
-// ANCHOR: read-prefixes
 /// Prefixes of further read-only method names (`is_*`, `get*`, `as_*`, ...).
 const READ_PREFIXES: &[&str] = &[
     "is_",
@@ -95,9 +92,7 @@ const READ_PREFIXES: &[&str] = &[
     "download",
     "retrieve",
 ];
-// ANCHOR_END: read-prefixes
 
-// ANCHOR: ordered-methods
 /// Calls whose relative order is observable even through `&self`: channel, stream and I/O
 /// operations on one receiver must stay in program order.
 const ORDERED_METHODS: &[&str] = &[
@@ -121,7 +116,6 @@ const ORDERED_METHODS: &[&str] = &[
     "commit",
     "rollback",
 ];
-// ANCHOR_END: ordered-methods
 
 /// True when `method` is assumed not to mutate its receiver.
 fn reads_only(method: &str) -> bool {

@@ -38,14 +38,11 @@ These hold as long as the token analysis sees the dependency:
 
 When you add `#[psync::graph]`, you assert:
 
-1. **Declared reads tolerate speculation.** Awaited calls that psync recognizes as writes never
-   run before an earlier exit (see [Side effects](../safety/effects.md)), and neither do calls it
-   cannot classify: since 2026-11-28 they are ordered writes to anything. A call *declared* to
-   read (`effects(read(..))`, `calls = read`, a [spec](../guide/specs.md)) may run when sequential
-   code would have stopped at an earlier exit, and in loops every item's prefix runs, even after
-   an earlier item fails. `verify/Conflict.lean` proves the conflict rule sound given that
-   every "read" changes nothing; this assumption is that fact. `#[psync::graph(guess)]` brings
-   back the old one, that verb-less calls read, with a warning.
+1. **Unclassified calls tolerate speculation.** Awaited calls that psync recognizes as writes never
+   run before an earlier exit (see [Side effects](../safety/effects.md)). Calls it cannot classify
+   are assumed to read, and may run when sequential code would have stopped at an earlier exit. In
+   loops, every item's prefix runs, even after an earlier item fails. `strict` removes this
+   assumption.
 2. **Different handles are different resources.** Two calls through different receivers
    (`self.cache`, `self.db`) may run at the same time. That includes two handles to the same
    server, and interior mutability behind `&self`. A `RefCell` borrowed twice at once panics. It
@@ -55,39 +52,8 @@ When you add `#[psync::graph]`, you assert:
 4. **Loop items name different objects.** A write target computed from the loop item is assumed to
    differ between iterations. For files whose path can be evaluated ahead this is checked at run
    time, and with a duplicate the loop runs as written ([Loop rewriting](./loops.md#checking-per-item-files)).
-5. **Hints are true.** `#[psync::independent]`, `#[psync::fresh]`, `#[psync::speculate]` and
-   `calls = ..` turn checks off.
-6. **Implicit panics are not exits, without facts.** Explicit panics (`unwrap`, `expect`,
-   `panic!`, `assert!` and the like) count as exits, so no write runs beside an earlier one. A
-   panic the tokens do not show (an index out of bounds, an overflow, a callee that panics) is
-   not seen, so a write may run beside it. `cargo psync check` reports such a write, and with
-   [compiler facts](../safety/facts.md) the macro keeps it in place.
-7. **No other client depends on the order of your calls on a service** (premise P11a). Other
-   clients can see it, even for two reads ([The shared world](../safety/shared-world.md)). The
-   report says "relies on P11a" wherever this is assumed. `consistency = strict` keeps the order
-   instead, and `snapshot(..)` checks it.
-
-*A construal* (it organises this chapter; the mapping is ours). The *Bhagavad Gītā* (18.14)
-names five constituents of every action: *adhiṣṭhānaṃ tathā kartā karaṇaṃ ca pṛthag-vidham /
-vividhāś ca pṛthak ceṣṭā daivaṃ caivātra pañcamam*. Swami Chinmayananda renders it "the 'seat'
-(body), the doer (ego), the various organs-of-perception, the different functions of various
-organs-of-action, and also the presiding deity, the fifth" (*The Holy Geeta*, p. 1217). He reads
-the presiding deity as the faculty that makes each organ work, "the 'power of vision' of the eye"
-(p. 1218). Laid over one call of a rewritten function, the five say where each kind of assurance
-comes from:
-
-| constituent | in psync | assured by |
-|---|---|---|
-| the seat, through which stimuli enter and responses leave | the service the call goes through | its resource specification: assumed, tested against logs |
-| the doer | your function and its bindings | rustc: checked |
-| the organs of perception | the calls that read | psync's rules, and `cargo psync check` through every callee |
-| the organs of action | the calls that write | the same, and no write runs before an earlier exit: proved |
-| the presiding faculty | what makes a call mean what it does: the service's semantics | the commutativity specification, proved sound for HTTP, S3 and Kubernetes models |
-
-What the five do not contain is just as useful: **other doers**. The verse counts the
-constituents of one action, and psync's world model, built for one function, left out the other
-clients of the same service in the same way. Verse 18.16 warns against taking oneself alone for
-the doer. In psync's terms, that is assumption 7, checked only under `snapshot(..)`.
+5. **Hints are true.** `#[psync::independent]`, `#[psync::fresh]` and `#[psync::speculate]` turn
+   checks off.
 
 ## Machine-checked
 
@@ -166,11 +132,3 @@ checks results, peak in-flight counts and poll counts against the sequential sch
 - locks (kept and scoped), clock reads;
 - `seq`, `fresh`, `independent`;
 - `Send` over trait objects.
-
-## Where to start reading
-
-- Benjamin Livshits et al., *In defense of soundiness: a manifesto*, Communications of the ACM, 2015: what tools mean by sound, honestly.
-- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: an unsound tool that says so.
-- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking each output instead.
-
-Forward from the soundiness manifesto, papers that measure what an analysis misses. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

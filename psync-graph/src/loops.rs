@@ -14,7 +14,7 @@
 //!
 //! **Guards.** `if c { .. }` around awaited work becomes a prefix binding
 //! `let g = if c { Some(<work>) } else { None };`, and an early exit `if c { ..; continue; }`
-//! followed by awaited work becomes `let g = if c { None } else { Some(<work>) };` (with `c`
+//! followed by awaited work becomes `let g = if !(c) { Some(<work>) } else { None };` (with `c`
 //! pure), so the work runs ahead exactly for the items that reach it.
 //!
 //! **Fission.** When the body starts with statements that update loop-carried state without
@@ -371,8 +371,6 @@ impl Rewriter<'_> {
                     changed: true,
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
-                    prefetched_lines: std::mem::take(&mut self.loop_lines),
-                    relies: std::mem::take(&mut self.loop_relies),
                 });
                 Some(expr)
             }
@@ -417,8 +415,6 @@ impl Rewriter<'_> {
                     changed: true,
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
-                    prefetched_lines: std::mem::take(&mut self.loop_lines),
-                    relies: std::mem::take(&mut self.loop_relies),
                 });
                 Some(expr)
             }
@@ -453,12 +449,9 @@ impl Rewriter<'_> {
                 .unwrap_or_else(|| "no awaited statement can run ahead".into()));
         }
         let check = target_check(
-            &crate::gates::Compare {
-                krate: &self.options.krate,
-                owned_files: self.options.owned_files,
-            },
-            f,
+            &f.pat,
             &pattern,
+            &f.body,
             &prefix,
             &rest,
             &scope,
@@ -510,14 +503,8 @@ impl Rewriter<'_> {
             let __psync_futures: #krate::__private::Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
                 .map(|__psync_item| __psync_each(__psync_item))
                 .collect();
-            let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
-            #(#attrs)* #loop_label for __psync_item in __psync_items {
-                // An item's prefix that panicked: resumed at its turn, after the items before it.
-                let (#(#slot_idents,)* __psync_out) = match __psync_item {
-                    ::core::result::Result::Ok(v) => v,
-                    #[allow(unreachable_patterns)]
-                    ::core::result::Result::Err(p) => #krate::__private::resume(p),
-                };
+            let __psync_items = #krate::__private::join_all_bounded(__psync_futures.into_iter(), #bound).await;
+            #(#attrs)* #loop_label for (#(#slot_idents,)* __psync_out) in __psync_items {
                 #(#reraise)*
                 #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
                 #(#rest_stmts)*
@@ -542,11 +529,6 @@ impl Rewriter<'_> {
             }},
         };
         let prefetched = prefix.iter().map(|n| n.label.clone()).collect();
-        self.loop_lines = prefix.iter().map(|n| (n.line, n.end_line)).collect();
-        // Iterations' prefetched calls run at once with each other's.
-        let effects: Vec<Effect> = prefix.iter().flat_map(|n| n.effects.clone()).collect();
-        self.loop_relies.clear();
-        effects::relies(&effects, &effects, &mut self.loop_relies);
         Ok((
             syn::parse2(tokens).expect("psync::graph generated an invalid loop"),
             prefetched,
@@ -805,7 +787,7 @@ impl Rewriter<'_> {
 
     /// For an exit guard `if c { ..; continue; }` with pure `c`, take the awaited prefix of the
     /// statements after it, guarded by `!c`: returns the prefix node
-    /// `let g = if c { None } else { Some(<prefix chain>) };` and the statements that replace
+    /// `let g = if !(c) { Some(<prefix chain>) } else { None };` and the statements that replace
     /// `after` (unpacking `g`, which is `Some` once the guard has not exited).
     fn invert_guard(
         &mut self,
@@ -831,17 +813,12 @@ impl Rewriter<'_> {
         );
         let body = &code.body;
         let guard: Stmt = syn::parse_quote_spanned! {cond.span()=>
-            let #g = if #cond { ::core::option::Option::None } else { ::core::option::Option::Some({ #body }) };
+            let #g = if !(#cond) { ::core::option::Option::Some({ #body }) } else { ::core::option::Option::None };
         };
-        let mut node = match classify(&guard, &self.scope, true) {
+        let node = match classify(&guard, &self.scope, true) {
             Class::Node(n) if !n.effect && n.awaits => *n,
             _ => return None,
         };
-        // The node stands for the guard and the statements it took, so it spans them all.
-        node.end_line = inner
-            .iter()
-            .map(|n| n.end_line)
-            .fold(node.end_line, usize::max);
         let slot_idents = code.slot_idents();
         let reraise = code.slots.iter().map(|s| s.reraise(&krate));
         let bindings = code.binding_pattern();
@@ -955,7 +932,6 @@ impl Rewriter<'_> {
     }
 }
 
-// ANCHOR: total-methods
 /// Methods whose call on a total receiver neither panics nor touches anything: what a file
 /// path is usually built with.
 const TOTAL_METHODS: &[&str] = &[
@@ -972,7 +948,6 @@ const TOTAL_METHODS: &[&str] = &[
     "with_file_name",
     "path",
 ];
-// ANCHOR_END: total-methods
 
 /// An expression that can be evaluated once more, ahead of the loop, for every item: it has no
 /// effect and cannot panic (no indexing, no arithmetic, no unknown call).
@@ -1095,21 +1070,19 @@ fn binding_counts(
 /// written when two items share one and either writes it. `Ok(None)`: nothing to check;
 /// `Err(why)`: a path cannot be evaluated ahead, so distinct items are assumed, as before.
 fn target_check(
-    compare: &crate::gates::Compare,
-    f: &ExprForLoop,
+    pat: &syn::Pat,
     pattern: &[(Ident, bool)],
+    body: &Block,
     prefix: &[Node],
     rest: &[Stmt],
     scope: &LoopScope,
     config: &effects::Config,
 ) -> Result<Option<TokenStream>, String> {
-    let (pat, body, krate) = (&*f.pat, &f.body, compare.krate);
     if scope.independent {
         return Ok(None);
     }
-    // Files, HTTP URLs and Redis keys: the targets the runtime can compare.
     let per_item =
-        |e: &&Effect| crate::gates::how(e).is_some() && e.target.mentions_any(&scope.local);
+        |e: &&Effect| e.domain == effects::Domain::Fs && e.target.mentions_any(&scope.local);
     let ahead: Vec<&Effect> = prefix
         .iter()
         .flat_map(|n| &n.effects)
@@ -1179,28 +1152,38 @@ fn target_check(
             ));
         }
         let writes = e.writes();
-        let how = crate::gates::how(e).unwrap_or(crate::gates::How::Key);
-        let target = compare.item(&expr, how);
-        keys.push(quote!((#target, #writes)));
+        keys.push(quote!((&(#expr), #writes)));
     }
     let keys = keys.into_iter();
-    // Each item's targets are compared with every earlier item's: two overlap, and either
-    // writes, and the loop runs as written. Targets of one item never conflict with each other
-    // here: an item runs in order.
     Ok(Some(quote! {{
-        let mut __psync_seen =
-            ::std::vec::Vec::<(#krate::__private::ItemTarget, bool)>::new();
+        let mut __psync_seen = ::std::collections::HashMap::<::std::path::PathBuf, bool>::new();
         __psync_iter.iter().all(|__psync_r| {
             #[allow(unused_variables, unused_mut)]
             let #pat = __psync_r;
-            let __psync_mine = [#(#keys),*];
-            let __psync_ok = __psync_mine.iter().all(|(k, w)| {
-                __psync_seen
-                    .iter()
-                    .all(|(s, sw)| !((*w || *sw) && k.overlaps(s)))
-            });
-            __psync_seen.extend(__psync_mine);
-            __psync_ok
+            let mut __psync_mine = ::std::vec::Vec::<(::std::path::PathBuf, bool)>::new();
+            #({
+                let (__psync_p, __psync_w) = #keys;
+                let __psync_k: ::std::path::PathBuf =
+                    ::std::path::Path::new(__psync_p)
+                        .components()
+                        .filter(|c| !::core::matches!(c, ::std::path::Component::CurDir))
+                        .collect();
+                match __psync_mine.iter_mut().find(|(k, _)| *k == __psync_k) {
+                    ::core::option::Option::Some(m) => m.1 |= __psync_w,
+                    ::core::option::Option::None => __psync_mine.push((__psync_k, __psync_w)),
+                }
+            })*
+            __psync_mine.into_iter().all(|(k, w)| match __psync_seen.get_mut(&k) {
+                ::core::option::Option::Some(seen) => {
+                    let ok = !(*seen || w);
+                    *seen |= w;
+                    ok
+                }
+                ::core::option::Option::None => {
+                    __psync_seen.insert(k, w);
+                    true
+                }
+            })
         })
     }}))
 }

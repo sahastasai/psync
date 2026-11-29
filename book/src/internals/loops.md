@@ -48,7 +48,7 @@ says nothing about work done after the loop should have ended.
   [Exposing hidden awaits](./hoisting.md)).
 - `if c { <awaited work>; rest }` becomes a guard binding, `hoist_guard`.
 - `if c { ..; continue }` with a pure `c`, followed by awaited work, becomes an inverted guard,
-  `invert_guard`: `let g = if c { None } else { Some(<work>) };`. The rest of the body then
+  `invert_guard`: `let g = if !(c) { Some(<work>) } else { None };`. The rest of the body then
   unpacks `g` with `let Some(..) = g else { unreachable!(..) }` after the original guard. When the
   guard did not exit, its condition was false, so `g` is `Some`.
 
@@ -104,14 +104,11 @@ and one is written, the macro evaluates those paths for every item before it sta
 ```rust,ignore
 let __psync_iter: Vec<_> = IntoIterator::into_iter(<iter>).collect();
 let __psync_distinct: bool = {
-    let mut __psync_seen = Vec::<(ItemTarget, bool)>::new();  // target, written
+    let mut __psync_seen = HashMap::<PathBuf, bool>::new();   // path -> written
     __psync_iter.iter().all(|__psync_r| {
         let <pat> = __psync_r;                                // the item's names, by reference
-        let __psync_mine = [(ItemTarget::path(&(dir.join(name))), true), /* ... */];
-        // no target of this item overlaps one of an earlier item, where either writes it
-        let ok = __psync_mine.iter().all(|(k, w)| __psync_seen.iter().all(|(s, sw)| !((*w || *sw) && k.overlaps(s))));
-        __psync_seen.extend(__psync_mine);
-        ok
+        // each path, e.g. `&(dir.join(name))`, normalized; then: no path that another item
+        // also touches, where either writes it
     })
 };
 if __psync_distinct { <the prefetched loop> } else { <the loop as written> }
@@ -119,13 +116,9 @@ if __psync_distinct { <the prefetched loop> } else { <the loop as written> }
 
 The paths that count are the prefix's (reads and writes) and the rest's writes. Two reads of one
 file do not need ordering. A path is compared after `Path::components`, which drops `.` and
-repeated separators, so `dir/./a` and `dir/a` are one file. Two paths overlap when one is the
-other or a directory containing it: an item that writes `out/a` and one that removes `out` are
-ordered. (The first version compared paths for equality, and missed that.) Symlinks, hard links, case-folding
+repeated separators, so `dir/./a` and `dir/a` are one file. Symlinks, hard links, case-folding
 file systems and a relative path against an absolute one can still make two different strings
-name one file under `path_text`. By default items are compared by
-[file identity](./schedule.md#owned-files-files-not-spellings) (`ItemTarget::file`), which sees
-through symlinks and hard links.
+name one file. That is the same assumption psync makes for two different literals.
 
 A path is evaluated ahead only when that is harmless:
 - it is **total**: names, fields, references, `format!`, `join`, `with_extension`, `to_path_buf`
@@ -136,15 +129,11 @@ A path is evaluated ahead only when that is harmless:
 - the pattern can bind **by reference**, which `mut` inside a tuple pattern prevents.
 
 When one of these fails, as for `let path = api.locate(name).await?`, distinct items are
-assumed, as before. The report says which: `psync-expand` prints `per-item targets checked at run
-time`, or `per-item targets assumed distinct: the path ... depends on `path`, computed in the
-body`. `#[psync::independent]` on the loop skips the check.
-
-HTTP URLs and Redis keys computed from the item are checked the same way, with the rules of
-[URLs and Redis keys](./schedule.md#urls-and-redis-keys): a PUT to `format!("/items/{id}")` per
-item runs ahead when the ids differ. A file never overlaps a URL or a key; a URL and a key are
-taken to overlap. Any other per-item target, such as a service object or an environment
-variable, is still assumed to differ between items.
+assumed, as before. The report says which: `psync-expand` prints `per-item files checked at run
+time`, or `per-item files assumed distinct: the path ... depends on `path`, computed in the
+body`. `#[psync::independent]` on the loop skips the check. Only files are checked. A per-item
+target in another domain, such as a service object or an environment variable, is still assumed
+to differ between items.
 
 `tests/targets.rs` runs both cases. Without the check, a file named twice ends at `1`.
 
@@ -169,10 +158,10 @@ Each loop is `for name in names { .. }` in an async function with `dir: &Path`,
 <details>
 <summary>Answers</summary>
 
-1. ``prefetch [..], 16 at a time; per-item targets checked at run time``. The path is total and
+1. ``prefetch [..], 16 at a time; per-item files checked at run time``. The path is total and
    depends only on the item, so the generated code compares every item's path first, and runs
    the loop as written if two are the same file.
-2. ``per-item targets assumed distinct: the path `& path` depends on `path`, computed in the body``.
+2. ``per-item files assumed distinct: the path `& path` depends on `path`, computed in the body``.
    An awaited value cannot be computed ahead for every item, so psync falls back to assuming
    that different items name different files.
 3. The same message. `dirs[0]` is indexing, which may panic, so the `let` is not total, and `path`
@@ -196,7 +185,7 @@ Each loop is `for name in names { .. }` in an async function with `dir: &Path`,
 
    ```rust,ignore
    let __psync_first = {
-       let mut __psync_v = ::psync::__private::Vec::new();
+       let mut __psync_v = ::std::vec::Vec::new();
        '__psync_pre: <head> {
            <first half, with loop-ending exits recorded>
            __psync_v.push((<carried names>,));
@@ -229,11 +218,3 @@ This applies only when the outer body is exactly the inner loop, neither loop is
 has no `break` (which would end only the inner loop), and the outer pattern is a plain identifier.
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
-
-## Where to start reading
-
-- Randy Allen and Ken Kennedy, *Optimizing compilers for modern architectures: a dependence-based approach*, 2001: loop distribution and its legality.
-- Todd Mowry, Angela Demke and Orran Krieger, *Automatic compiler-inserted I/O prefetching for out-of-core applications*, OSDI 1996: prefetching ahead of a loop.
-- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: checking at run time that iterations are independent.
-
-Backward from the LRPD test to dependence tests; forward, citations of Rauchwerger and Padua that mention *speculative*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

@@ -60,7 +60,7 @@ async fn read_site() -> std::io::Result<usize> {
     Ok(std::fs::read("site.html")?.len())
 }
 
-#[graph(calls = read)]
+#[graph]
 pub async fn release() -> Result<usize, Error> {
     promote().await?;
     let n = read_site().await?;
@@ -142,11 +142,3 @@ recognized operations in [Side effects](../safety/effects.md) and the fixture co
 Users can also extend the verbs without changing psync, with
 `#[psync::graph(effects(read(..), write(..), ordered(..)))]`. A rule belongs in psync itself when
 it holds for everyone who uses that API.
-
-## Where to start reading
-
-- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: what an effect is.
-- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: an effect table, and its limits.
-- Roy Fielding, Mark Nottingham and Julian Reschke (eds.), *HTTP Semantics*, RFC 9110, 2022: the semantics an HTTP rule encodes.
-
-For a new service, read its consistency documentation first: what it promises decides the rule. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

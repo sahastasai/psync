@@ -268,18 +268,3 @@ Each has a solution at the end of `verify/Tutorial.lean`.
    fail. That is why the analyses that establish the hypotheses matter as much as the proof.
 
 </details>
-
-## What you can now decide yourself
-
-- What a Lean theorem guarantees, and what it assumes.
-- How to read `Schedule.lean`, check it, and add a lemma.
-- Whether a claim in this book is proved, tested or assumed.
-
-## Where to start reading
-
-- C. A. R. Hoare, *An axiomatic basis for computer programming*, Communications of the ACM, 1969: proofs about programs.
-- Antoni Mazurkiewicz, *Trace theory*, Advances in Petri Nets, LNCS 255, 1987: equivalence up to swapping independent steps.
-- Xavier Leroy, *Formal verification of a realistic compiler*, Communications of the ACM, 2009: a proof about a whole compiler.
-- Leonardo de Moura and Sebastian Ullrich, *The Lean 4 theorem prover and programming language*, CADE 2021: the prover this book uses.
-
-Backward from CompCert to Hoare; forward, citations of Mazurkiewicz that mention *partial order reduction*. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

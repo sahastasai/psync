@@ -4,7 +4,6 @@ This chapter follows one function through code generation. The output below is r
 output, lightly trimmed.
 
 ```rust,ignore
-#[psync::graph(effects(read(user, posts, avatar, friends)))]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -118,38 +117,3 @@ error type and conversion are unchanged.
 - A `break` or `continue` that leaves the node is stored as an index into a list of targets. It is
   replayed by `match __psync_c { Some(0) => { continue 'outer; } ... }`.
 - `break` with a value is not supported. It makes the statement a barrier.
-
-## Exercises
-
-1. In `profile_page`, `user` fails after 3 ms and `posts` fails after 1 ms. Which error does
-   the function return? Which calls ran?
-2. `avatar` is in `user`'s chain. If `user` fails, does `avatar` run? Does `friends`?
-3. Why can `__psync_out0.unwrap()` never panic, even though a chain's value may be `None`?
-4. The function returns `Result<Page, AppError>`, and `api.user` returns `Result<User, HttpError>`
-   with `impl From<HttpError> for AppError`. The generated code stores the residual of
-   `api.user(..)`. Where does the conversion to `AppError` happen?
-
-<details>
-<summary>Answers</summary>
-
-1. `user`'s error, although `posts`'s came first in time. Re-raises are sorted by source
-   position, and sequential code would have stopped at `user`. `user`, `posts` and `friends` all
-   ran; `avatar` did not. Test `errors_are_replayed_in_program_order` in `tests/sync.rs` checks
-   the same thing with two `#[psync::par]` statements.
-2. `avatar` does not: the chain breaks out at `user`'s `?`, as sequential code would. `friends`
-   runs, because it is in another chain. That is why only calls psync takes as reads may be
-   in chains that run beside an earlier exit ([Side effects](../safety/effects.md)).
-3. A chain ends in `None` only by a `break` that recorded an exit first. The re-raises run
-   before the `unwrap`s, and the first recorded exit leaves the function. So an `unwrap` is
-   reached only when no chain recorded one, and then every chain ended in `Some`.
-4. In the replay: `Rethrow::rethrow(r)?` gives `Err::<(), HttpError>(e)`, and the caller's own
-   `?` applies `From<HttpError> for AppError`, just as the original `?` would have.
-
-</details>
-
-## Where to start reading
-
-- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: generating joins from bindings.
-- Adam Welc, Suresh Jagannathan and Antony Hosking, *Safe futures for Java*, OOPSLA 2005: futures with sequential semantics.
-
-Forward from Marlow et al. (2016), papers on *applicative* or *selective* functors. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

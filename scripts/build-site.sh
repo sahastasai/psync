@@ -1,26 +1,17 @@
 #!/usr/bin/env bash
-# Builds https://psync.used.rs into book/book/: the book, and the Rustdoc of every crate
+# Builds https://psync.sahasta.com into book/book/: the book, and the Rustdoc of every crate
 # (public API and internals) under /api/. Deploy with `cd book && npx wrangler@4 deploy`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mdbook_build() { if command -v mdbook >/dev/null; then mdbook build; else nix-shell -p mdbook --run 'mdbook build'; fi; }
 (cd book && mdbook_build)
 
-# Build output follows CARGO_TARGET_DIR (keep it on a fast disk). psync-check builds with another
-# toolchain, so it gets a directory of its own: PSYNC_CHECK_TARGET_DIR, by default next to it.
-TARGET=${CARGO_TARGET_DIR:-$PWD/target}
-if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
-  CHECK_TARGET=${PSYNC_CHECK_TARGET_DIR:-$(dirname "$CARGO_TARGET_DIR")/psync-check}
-else
-  CHECK_TARGET=${PSYNC_CHECK_TARGET_DIR:-$PWD/psync-check/target}
-fi
-
 # The workspace crates: psync, psync-macros, psync-graph (internals included, for contributors).
 cargo doc --no-deps --no-default-features --features std -p psync -p psync-macros -p psync-graph \
   --document-private-items
 # psync-check links rustc's internals, so it builds with its pinned nightly.
 rustup_run() { if command -v rustup >/dev/null; then "$@"; else nix-shell -p rustup --run "$*"; fi; }
-(cd psync-check && CARGO_TARGET_DIR="$CHECK_TARGET" rustup_run cargo doc --no-deps --document-private-items)
+(cd psync-check && rustup_run cargo doc --no-deps --document-private-items)
 
 # The Lean proofs, with doc-gen4 (theorem statements in LaTeX, rendered by MathJax). The first
 # build fetches and compiles doc-gen4 (several minutes); later builds take seconds.
@@ -35,13 +26,11 @@ fi
 (cd verify/docbuild && PATH="$LEAN_BIN:$PATH" lake build PsyncVerify:docs GeneratedCerts:docs)
 
 rm -rf book/book/api && mkdir -p book/book/api
-cp -r "$TARGET/doc/." book/book/api/
-mkdir -p book/book/api/check && cp -r "$CHECK_TARGET/doc/." book/book/api/check/
+cp -r target/doc/. book/book/api/
+mkdir -p book/book/api/check && cp -r psync-check/target/doc/. book/book/api/check/
 mkdir -p book/book/api/lean
-# An absolute destination: `.lake` may be a symlink to another disk, where `..` leads elsewhere.
-LEAN_DOCS_DEST="$PWD/book/book/api/lean"
 (cd verify/docbuild/.lake/build/doc && find . -type f ! -name '*.hash' ! -name '*.trace' -print0 \
-  | xargs -0 -I{} cp --parents {} "$LEAN_DOCS_DEST/")
+  | xargs -0 -I{} cp --parents {} ../../../../../book/book/api/lean/)
 cat > book/book/api/index.html <<'HTML'
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>psync API reference</title>

@@ -147,26 +147,21 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:23:5	warm	0	0	fswcache.json
 psync-check/tests/fixtures/hidden/app/src/lib.rs:243:14	stash	0	0	fsw0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:245:14	stash	0	0	fsw0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:24:13	load	0	0	fsrcache.json
-psync-check/tests/fixtures/hidden/app/src/lib.rs:313:19	read_to_string	0	0	fsr0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:315:9	write	0	0	fsw0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:321:19	read_to_string	0	0	fsr0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:323:9	write	0	0	fsw0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:324:9	note	0	0	fsw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:322:13	hit	0	0	state:app::HITSw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:324:13	hit	0	0	state:app::HITSw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:332:13	note	0	0	state:app::JOURNALw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:334:13	note	0	0	state:app::JOURNALw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:342:13	enter	0	0	state:app::DEPTHw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:344:13	enter	0	0	state:app::DEPTHw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:352:13	tally	0	0	state:w0
+psync-check/tests/fixtures/hidden/app/src/lib.rs:354:13	tally	0	0	state:w0
+psync-check/tests/fixtures/hidden/app/src/lib.rs:362:13	hit	0	0	state:app::HITSw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:364:13	miss	0	0	state:app::MISSESw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:372:13	probe	0	0	observed:app::PROBESw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:374:13	probe	0	0	observed:app::PROBESw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:375:7	max	0	0	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:42:7	check	0	0	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:43:15	get_token	0	0	fswtoken
-psync-check/tests/fixtures/hidden/app/src/lib.rs:462:13	hit	0	0	state:app::HITSw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:464:13	hit	0	0	state:app::HITSw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:472:13	note	0	0	state:app::JOURNALw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:474:13	note	0	0	state:app::JOURNALw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:482:13	enter	0	0	state:app::DEPTHw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:484:13	enter	0	0	state:app::DEPTHw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:492:13	tally	0	0	state:w0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:494:13	tally	0	0	state:w0
-psync-check/tests/fixtures/hidden/app/src/lib.rs:502:13	hit	0	0	state:app::HITSw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:504:13	miss	0	0	state:app::MISSESw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:512:13	probe	0	0	observed:app::PROBESw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:514:13	probe	0	0	observed:app::PROBESw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:515:7	max	0	0	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:51:24	deref	0	0	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:51:9	stamp	0	0	fsw
 psync-check/tests/fixtures/hidden/app/src/lib.rs:59:13	inspect	0	0	fsr0
@@ -175,193 +170,182 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:71:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:72:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:87:15	create_view	0	0	fsr1
 psync-check/tests/fixtures/hidden/app/src/lib.rs:88:15	create_view	0	0	fsr1
-tests/graph.rs:100:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1014:21	new	0	0	
-tests/graph.rs:1015:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1016:17	combine	0	0	
-tests/graph.rs:1016:28	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1019:19	push	0	0	
-tests/graph.rs:101:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1020:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1022:9	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1024:11	push	0	0	
-tests/graph.rs:102:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:103:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1044:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1045:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1046:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1047:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:104:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:105:5	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1131:15	cmd	0	0	
-tests/graph.rs:1131:33	arg	0	0	
-tests/graph.rs:1131:40	query_async	1	0	state:w1state:r1observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:1132:5	cmd	0	0	
-tests/graph.rs:1133:10	arg	0	0	
-tests/graph.rs:1134:10	arg	0	0	
-tests/graph.rs:1135:10	query_async	1	0	state:w1state:r1observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:122:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:123:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:124:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:125:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:143:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:144:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:145:5	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:178:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:179:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:180:5	logged	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:181:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:205:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:206:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:219:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:220:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:221:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:222:7	push	0	0	
-tests/graph.rs:235:19	new	0	0	
-tests/graph.rs:237:23	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:246:13	push	0	0	
-tests/graph.rs:267:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:281:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:283:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:304:22	hit	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:305:22	hit	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:320:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:324:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:336:19	new	0	0	
-tests/graph.rs:338:27	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:344:13	push	0	0	
-tests/graph.rs:373:21	clear	0	0	
-tests/graph.rs:376:26	is_queryable	0	0	
-tests/graph.rs:377:32	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:386:29	push	0	0	
-tests/graph.rs:411:20	new	0	0	
-tests/graph.rs:412:10	push	0	0	
-tests/graph.rs:412:15	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:412:26	index	0	0	
-tests/graph.rs:412:30	len	0	0	
-tests/graph.rs:413:10	push	0	0	
-tests/graph.rs:413:15	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:413:26	index	0	0	
-tests/graph.rs:413:30	len	0	0	
-tests/graph.rs:425:19	new	0	0	
-tests/graph.rs:426:9	push	0	0	
-tests/graph.rs:427:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:428:9	push	0	0	
-tests/graph.rs:429:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:430:9	push	0	0	
-tests/graph.rs:450:18	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:451:21	lock	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:452:11	push	0	0	
-tests/graph.rs:452:5	deref_mut	0	0	
-tests/graph.rs:453:5	drop	0	0	
-tests/graph.rs:454:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:481:29	pool	0	0	
-tests/graph.rs:482:13	read_row	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:483:13	read_row	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:496:21	new	0	0	
-tests/graph.rs:499:19	contains_key	0	0	
-tests/graph.rs:500:21	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:501:19	insert	0	0	
-tests/graph.rs:504:11	into_iter	0	0	
-tests/graph.rs:504:23	collect	0	0	
-tests/graph.rs:518:25	new	0	0	
-tests/graph.rs:519:24	new	0	0	
-tests/graph.rs:521:22	insert	0	0	
-tests/graph.rs:522:27	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:523:22	push	0	0	
-tests/graph.rs:546:35	remove	0	0	
-tests/graph.rs:552:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:579:20	new	0	0	
-tests/graph.rs:584:14	push	0	0	
-tests/graph.rs:584:19	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:600:29	lock_buffer	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:600:41	deref	0	0	
-tests/graph.rs:601:13	take	0	0	
-tests/graph.rs:601:33	deref_mut	0	0	
-tests/graph.rs:603:18	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:603:24	deref	0	0	
-tests/graph.rs:603:30	iter	0	0	
-tests/graph.rs:603:37	sum	0	0	
-tests/graph.rs:624:20	new	0	0	
-tests/graph.rs:625:23	new	0	0	
-tests/graph.rs:627:21	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:629:21	push	0	0	
-tests/graph.rs:632:23	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:642:18	push	0	0	
-tests/graph.rs:644:21	push	0	0	
-tests/graph.rs:665:22	new	0	0	
-tests/graph.rs:671:25	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:672:20	push	0	0	
-tests/graph.rs:694:21	clear	0	0	
-tests/graph.rs:695:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:697:25	push	0	0	
-tests/graph.rs:701:24	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:710:25	push	0	0	
-tests/graph.rs:737:19	now	0	0	observed:graph::TICKSr
-tests/graph.rs:738:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:739:18	now	0	0	observed:graph::TICKSr
-tests/graph.rs:740:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:774:27	into_iter	0	0	
-tests/graph.rs:775:22	finish	0	0	
-tests/graph.rs:775:37	map_err	0	0	
-tests/graph.rs:776:22	is_empty	0	0	
-tests/graph.rs:834:11	delete	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:835:19	create	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:853:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:854:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:855:19	create	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:874:24	upload	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:884:24	upload	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:905:19	bump	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:906:19	bump	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:912:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:913:19	op	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:928:24	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:951:13	borrow_mut	0	0	state:w0
-tests/graph.rs:951:26	push	0	0	
-tests/graph.rs:951:9	deref_mut	0	0	
-tests/graph.rs:994:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:995:9	record	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/graph.rs:99:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
-tests/sync.rs:100:13	slow	1	0	state:w0
-tests/sync.rs:101:19	lock	0	0	state:w0
-tests/sync.rs:101:26	unwrap	1	0	
-tests/sync.rs:102:5	deref_mut	0	0	
-tests/sync.rs:104:13	slow	1	0	state:w0
-tests/sync.rs:105:5	drop	0	0	
-tests/sync.rs:153:53	exists	0	0	
-tests/sync.rs:153:9	new	0	0	
-tests/sync.rs:154:25	slow	1	0	state:w0
-tests/sync.rs:155:51	to_string	0	0	
-tests/sync.rs:155:64	map_err	0	0	
-tests/sync.rs:155:9	write	0	0	fsw0
-tests/sync.rs:158:53	exists	0	0	
-tests/sync.rs:158:9	new	0	0	
-tests/sync.rs:159:25	slow	1	0	state:w0
-tests/sync.rs:160:51	to_string	0	0	
-tests/sync.rs:160:64	map_err	0	0	
-tests/sync.rs:160:9	write	0	0	fsw0
-tests/sync.rs:173:53	exists	0	0	
-tests/sync.rs:173:9	new	0	0	
-tests/sync.rs:174:25	slow	1	0	state:w0
-tests/sync.rs:175:51	to_string	0	0	
-tests/sync.rs:175:64	map_err	0	0	
-tests/sync.rs:175:9	write	0	0	fsw0
-tests/sync.rs:179:53	exists	0	0	
-tests/sync.rs:179:9	new	0	0	
-tests/sync.rs:180:25	slow	1	0	state:w0
-tests/sync.rs:181:51	to_string	0	0	
-tests/sync.rs:181:64	map_err	0	0	
-tests/sync.rs:181:9	write	0	0	fsw0
-tests/sync.rs:23:13	slow	1	0	state:w0
-tests/sync.rs:25:13	slow	1	0	state:w0
-tests/sync.rs:27:13	slow	1	0	state:w0
-tests/sync.rs:283:15	read_to_string	1	0	fsr0observed:sync::fs::IN_FLIGHTwobserved:sync::fs::PEAKw
-tests/sync.rs:285:5	write	0	0	fsw0observed:sync::fs::IN_FLIGHTwobserved:sync::fs::PEAKw
-tests/sync.rs:321:15	read_to_string	1	0	fsr0observed:sync::fs::IN_FLIGHTwobserved:sync::fs::PEAKw
-tests/sync.rs:323:5	write	0	0	fsw0observed:sync::fs::IN_FLIGHTwobserved:sync::fs::PEAKw
-tests/sync.rs:51:18	slow	1	0	state:w0
-tests/sync.rs:53:18	slow	1	0	state:w0
-tests/sync.rs:70:18	slow	1	0	state:w0
-tests/sync.rs:72:18	slow	1	0	state:w0
-tests/sync.rs:72:50	expect	1	0	
+tests/graph.rs:1000:17	combine	0	0	
+tests/graph.rs:1000:28	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1003:19	push	0	0	
+tests/graph.rs:1004:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1006:9	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1008:11	push	0	0	
+tests/graph.rs:1028:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1029:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1030:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:1031:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:112:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:113:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:114:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:115:14	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:133:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:134:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:135:5	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:168:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:169:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:170:5	logged	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:171:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:195:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:196:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:209:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:210:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:211:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:212:7	push	0	0	
+tests/graph.rs:225:19	new	0	0	
+tests/graph.rs:227:23	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:236:13	push	0	0	
+tests/graph.rs:257:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:271:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:273:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:294:22	hit	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:295:22	hit	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:310:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:314:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:326:19	new	0	0	
+tests/graph.rs:328:27	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:334:13	push	0	0	
+tests/graph.rs:363:21	clear	0	0	
+tests/graph.rs:366:26	is_queryable	0	0	
+tests/graph.rs:367:32	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:376:29	push	0	0	
+tests/graph.rs:401:20	new	0	0	
+tests/graph.rs:402:10	push	0	0	
+tests/graph.rs:402:15	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:402:26	index	0	0	
+tests/graph.rs:402:30	len	0	0	
+tests/graph.rs:403:10	push	0	0	
+tests/graph.rs:403:15	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:403:26	index	0	0	
+tests/graph.rs:403:30	len	0	0	
+tests/graph.rs:415:19	new	0	0	
+tests/graph.rs:416:9	push	0	0	
+tests/graph.rs:417:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:418:9	push	0	0	
+tests/graph.rs:419:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:420:9	push	0	0	
+tests/graph.rs:440:18	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:441:21	lock	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:442:11	push	0	0	
+tests/graph.rs:442:5	deref_mut	0	0	
+tests/graph.rs:443:5	drop	0	0	
+tests/graph.rs:444:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:471:29	pool	0	0	
+tests/graph.rs:472:13	read_row	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:473:13	read_row	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:486:21	new	0	0	
+tests/graph.rs:489:19	contains_key	0	0	
+tests/graph.rs:490:21	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:491:19	insert	0	0	
+tests/graph.rs:494:11	into_iter	0	0	
+tests/graph.rs:494:23	collect	0	0	
+tests/graph.rs:508:25	new	0	0	
+tests/graph.rs:509:24	new	0	0	
+tests/graph.rs:511:22	insert	0	0	
+tests/graph.rs:512:27	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:513:22	push	0	0	
+tests/graph.rs:536:35	remove	0	0	
+tests/graph.rs:542:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:569:20	new	0	0	
+tests/graph.rs:574:14	push	0	0	
+tests/graph.rs:574:19	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:590:29	lock_buffer	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:590:41	deref	0	0	
+tests/graph.rs:591:13	take	0	0	
+tests/graph.rs:591:33	deref_mut	0	0	
+tests/graph.rs:593:18	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:593:24	deref	0	0	
+tests/graph.rs:593:30	iter	0	0	
+tests/graph.rs:593:37	sum	0	0	
+tests/graph.rs:614:20	new	0	0	
+tests/graph.rs:615:23	new	0	0	
+tests/graph.rs:617:21	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:619:21	push	0	0	
+tests/graph.rs:622:23	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:632:18	push	0	0	
+tests/graph.rs:634:21	push	0	0	
+tests/graph.rs:655:22	new	0	0	
+tests/graph.rs:661:25	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:662:20	push	0	0	
+tests/graph.rs:684:21	clear	0	0	
+tests/graph.rs:685:20	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:687:25	push	0	0	
+tests/graph.rs:691:24	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:700:25	push	0	0	
+tests/graph.rs:727:19	now	0	0	observed:graph::TICKSr
+tests/graph.rs:728:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:729:18	now	0	0	observed:graph::TICKSr
+tests/graph.rs:730:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:764:27	into_iter	0	0	
+tests/graph.rs:765:22	finish	0	0	
+tests/graph.rs:765:37	map_err	0	0	
+tests/graph.rs:766:22	is_empty	0	0	
+tests/graph.rs:824:11	delete	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:825:19	create	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:840:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:841:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:842:19	create	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:861:24	upload	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:871:24	upload	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:892:19	bump	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:893:19	bump	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:899:19	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:89:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:900:19	op	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:90:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:915:24	get	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:91:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:92:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:935:13	borrow_mut	0	0	state:w0
+tests/graph.rs:935:26	push	0	0	
+tests/graph.rs:935:9	deref_mut	0	0	
+tests/graph.rs:93:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:94:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:95:5	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:978:17	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:979:9	record	1	0	state:w0observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/graph.rs:998:21	new	0	0	
+tests/graph.rs:999:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
+tests/sync.rs:140:53	exists	0	0	
+tests/sync.rs:140:9	new	0	0	
+tests/sync.rs:141:25	slow	1	0	state:w0
+tests/sync.rs:142:51	to_string	0	0	
+tests/sync.rs:142:64	map_err	0	0	
+tests/sync.rs:142:9	write	0	0	fsw0
+tests/sync.rs:145:53	exists	0	0	
+tests/sync.rs:145:9	new	0	0	
+tests/sync.rs:146:25	slow	1	0	state:w0
+tests/sync.rs:147:51	to_string	0	0	
+tests/sync.rs:147:64	map_err	0	0	
+tests/sync.rs:147:9	write	0	0	fsw0
+tests/sync.rs:160:53	exists	0	0	
+tests/sync.rs:160:9	new	0	0	
+tests/sync.rs:161:25	slow	1	0	state:w0
+tests/sync.rs:162:51	to_string	0	0	
+tests/sync.rs:162:64	map_err	0	0	
+tests/sync.rs:162:9	write	0	0	fsw0
+tests/sync.rs:166:53	exists	0	0	
+tests/sync.rs:166:9	new	0	0	
+tests/sync.rs:167:25	slow	1	0	state:w0
+tests/sync.rs:168:51	to_string	0	0	
+tests/sync.rs:168:64	map_err	0	0	
+tests/sync.rs:168:9	write	0	0	fsw0
+tests/sync.rs:18:13	slow	1	0	state:w0
+tests/sync.rs:20:13	slow	1	0	state:w0
+tests/sync.rs:22:13	slow	1	0	state:w0
+tests/sync.rs:44:18	slow	1	0	state:w0
+tests/sync.rs:46:18	slow	1	0	state:w0
+tests/sync.rs:61:18	slow	1	0	state:w0
+tests/sync.rs:63:18	slow	1	0	state:w0
+tests/sync.rs:63:50	expect	1	0	
+tests/sync.rs:89:13	slow	1	0	state:w0
+tests/sync.rs:90:19	lock	0	0	state:w0
+tests/sync.rs:90:26	unwrap	1	0	
+tests/sync.rs:91:5	deref_mut	0	0	
+tests/sync.rs:93:13	slow	1	0	state:w0
+tests/sync.rs:94:5	drop	0	0	

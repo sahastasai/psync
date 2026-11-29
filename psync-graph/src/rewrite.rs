@@ -16,7 +16,7 @@ use crate::effects::{Target, value_target};
 use crate::schedule::{emit, plan};
 use crate::{Options, Report, hoist};
 use quote::{ToTokens, format_ident};
-use syn::{Block, Expr, Local, Stmt, spanned::Spanned, visit_mut::VisitMut};
+use syn::{Block, Expr, Stmt, spanned::Spanned, visit_mut::VisitMut};
 
 /// How many times a statement may be split while exposing nested awaits.
 const MAX_HOIST_DEPTH: usize = 8;
@@ -36,10 +36,6 @@ pub(crate) struct Rewriter<'a> {
     pub refusal: Option<String>,
     /// How the last prefetched loop's per-item files are kept apart, for its report.
     pub loop_check: String,
-    /// The source lines of the last prefetched loop's prefix, for its report.
-    pub loop_lines: Vec<(usize, usize)>,
-    /// The prefetched statements' unchecked shared services, for the loop's report.
-    pub loop_relies: Vec<String>,
 }
 
 impl VisitMut for Rewriter<'_> {
@@ -70,10 +66,7 @@ impl VisitMut for Rewriter<'_> {
                 // Loops are rewritten from their original bodies (the loop code visits the parts
                 // it keeps); other statements have their inner blocks rewritten first.
                 // Loops of synchronous code are not prefetched yet.
-                // A baseline that does not rewrite loops keeps them as written (a barrier).
-                Stmt::Expr(Expr::ForLoop(f), semi)
-                    if self.in_async && !self.scope.sync && self.rewrites_loops() =>
-                {
+                Stmt::Expr(Expr::ForLoop(f), semi) if self.in_async && !self.scope.sync => {
                     self.visit_expr_mut(&mut f.expr);
                     if let Some(rewritten) = self.rewrite_loop(f) {
                         stmts.push(Stmt::Expr(rewritten, *semi));
@@ -81,9 +74,7 @@ impl VisitMut for Rewriter<'_> {
                     }
                     self.visit_block_mut(&mut f.body);
                 }
-                Stmt::Expr(Expr::While(w), semi)
-                    if self.in_async && !self.scope.sync && self.rewrites_loops() =>
-                {
+                Stmt::Expr(Expr::While(w), semi) if self.in_async && !self.scope.sync => {
                     if let Some(rewritten) = self.rewrite_while(w) {
                         stmts.push(Stmt::Expr(rewritten, *semi));
                         continue;
@@ -103,11 +94,6 @@ impl VisitMut for Rewriter<'_> {
 }
 
 impl Rewriter<'_> {
-    /// Whether loops are rewritten: always, except under `baseline = resync`.
-    fn rewrites_loops(&self) -> bool {
-        self.options.baseline != Some(crate::Baseline::Resync)
-    }
-
     /// A fresh number for generated names.
     pub(crate) fn next(&mut self) -> usize {
         self.fresh += 1;
@@ -165,13 +151,7 @@ impl Rewriter<'_> {
                 let split = hoist::scrutinee(&stmt, n)
                     .map(|(value, rest)| (vec![value], rest))
                     .or_else(|| hoist::operands(&stmt, &mut self.fresh))
-                    // Work moved out of an `if` crosses a branch, which a baseline does not.
-                    .or_else(|| {
-                        self.rewrites_loops()
-                            .then(|| self.hoist_branch(&stmt))
-                            .flatten()
-                            .map(|(g, rest)| (vec![g], rest))
-                    });
+                    .or_else(|| self.hoist_branch(&stmt).map(|(g, rest)| (vec![g], rest)));
                 if let Some((values, rest)) = split {
                     work.push((rest, depth + 1));
                     work.extend(values.into_iter().rev().map(|v| (v, depth + 1)));
@@ -198,10 +178,7 @@ impl Rewriter<'_> {
         for (index, stmt) in stmts.into_iter().enumerate() {
             // The block's final expression is its value, so it stays last.
             let class = if index == last && matches!(stmt, Stmt::Expr(_, None)) {
-                // A loop psync already rewrote is reported as a loop, and its generated tokens
-                // carry no line of their own.
-                let generated = stmt.to_token_stream().to_string().contains("__psync");
-                let awaits = Exits::of_stmt(&stmt).awaits && !generated;
+                let awaits = Exits::of_stmt(&stmt).awaits;
                 Class::Barrier(
                     awaits.then(|| format!("line {}: the block's value", line_of(stmt.span()))),
                 )
@@ -222,14 +199,6 @@ impl Rewriter<'_> {
                     Class::Node(n)
                 }
                 barrier => barrier,
-            };
-            // ReSynchronizer moves nothing across a control-flow construct (its §4.6): under the
-            // baseline, an `if`, `match` or loop is a barrier even when psync could order it.
-            let class = match class {
-                Class::Node(_) if !self.rewrites_loops() && is_control_flow(&stmt) => {
-                    Class::Barrier(None)
-                }
-                class => class,
             };
             bind_values(&mut values, &stmt, &self.scope.mutable);
             match class {
@@ -253,36 +222,14 @@ impl Rewriter<'_> {
         if region.iter().filter(|(_, n)| n.awaits).count() < 2 {
             return region.into_iter().map(|(_, n)| n.stmt).collect();
         }
-        let (positions, mut nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
-        let baseline = self.options.baseline == Some(crate::Baseline::Resync);
-        if baseline {
-            crate::effects::per_environment(&mut nodes);
-        }
-        // What must stay ordered: under `owned_files`, any two file effects (one file may have
-        // two spellings); otherwise, what the tokens show.
-        let strict = match self.options.owned_files {
-            true => crate::gates::widen_files(&nodes),
-            false => nodes.clone(),
-        };
-        // Computed targets the tokens cannot tell apart are compared at run time instead, in
-        // asynchronous code (a `Gate`) and in synchronous code (a `SyncGate`, which blocks).
-        let relaxed = (!baseline)
-            .then(|| {
-                crate::gates::relax(
-                    &nodes,
-                    &strict,
-                    &self.scope.mutable,
-                    &mut self.fresh,
-                    &crate::gates::Compare {
-                        krate: &self.options.krate,
-                        owned_files: self.options.owned_files,
-                    },
-                )
-            })
+        let (positions, nodes): (Vec<usize>, Vec<Node>) = region.into_iter().unzip();
+        // Computed paths the tokens cannot tell apart are compared at run time instead.
+        let relaxed = (!self.scope.sync)
+            .then(|| crate::gates::relax(&nodes, &self.scope.mutable, &mut self.fresh))
             .flatten();
         let (plan, gates, prelude) = match relaxed {
             Some((plan, gates, prelude)) => (plan, gates, prelude),
-            None => (plan(&strict), Vec::new(), Vec::new()),
+            None => (plan(&nodes), Vec::new(), Vec::new()),
         };
         let mut report = plan.report.clone();
         report.runtime_checks = gates.len();
@@ -304,21 +251,6 @@ impl Rewriter<'_> {
         ));
         out
     }
-}
-
-/// A statement that is, or binds, a branch or a loop.
-fn is_control_flow(stmt: &Stmt) -> bool {
-    let expr = match stmt {
-        Stmt::Expr(e, _) => e,
-        Stmt::Local(Local {
-            init: Some(init), ..
-        }) => &init.expr,
-        _ => return false,
-    };
-    matches!(
-        expr,
-        Expr::If(_) | Expr::Match(_) | Expr::ForLoop(_) | Expr::While(_) | Expr::Loop(_)
-    )
 }
 
 /// Record what `stmt`'s bindings name. A `let` of one immutable name binds the target its value

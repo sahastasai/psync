@@ -105,7 +105,7 @@ example! {
 
 Add the module's `example()` to its file's `examples()` list. Keep the code as close to the
 original as the stubs allow, and cite the file and function in `origin`. The suite's geometric
-mean (about 2.7×) is quoted in the book, so update [Sixteen real-world shapes](../case-studies/graph-suite.md)
+mean (about 3.8×) is quoted in the book, so update [Sixteen real-world shapes](../case-studies/graph-suite.md)
 when it changes.
 
 ## Proofs
@@ -124,11 +124,3 @@ on the example and compares its explanation with the block, line for line. When 
 macro changes a report, run the script, and paste what it prints into the chapter. If the report
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
-
-## Where to start reading
-
-- Koen Claessen and John Hughes, *QuickCheck: a lightweight tool for random testing of Haskell programs*, ICFP 2000: properties instead of examples.
-- Richard DeMillo, Richard Lipton and Frederick Sayward, *Hints on test data selection: help for the practicing programmer*, IEEE Computer, 1978: mutants: does the test bite?.
-- Yue Jia and Mark Harman, *An analysis and survey of the development of mutation testing*, IEEE Transactions on Software Engineering, 2011: mutation testing, surveyed.
-
-Forward from DeMillo, Lipton and Sayward, the survey by Jia and Harman is the hub.

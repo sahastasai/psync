@@ -1,9 +1,7 @@
 # Summary
 
 [Introduction](./introduction.md)
-[The literature, mapped](./literature.md)
 [Getting started](./getting-started.md)
-[Project: concurrency by hand](./by-hand.md)
 
 # Guide
 
@@ -11,10 +9,8 @@
 - [Loops](./guide/loops.md)
 - [Early exits and errors](./guide/exits.md)
 - [Hints](./guide/hints.md)
-- [Resource specs](./guide/specs.md)
 - [Reading the report](./guide/explain.md)
 - [Comparing builds](./guide/comparing.md)
-- [Predicting the speedup](./guide/predicting.md)
 - [Patterns and pitfalls](./guide/patterns.md)
 - [The executor](./guide/executor.md)
 
@@ -45,7 +41,6 @@
 
 # Safety
 
-- [The shared world: other clients](./safety/shared-world.md)
 - [Side effects: files, network and processes](./safety/effects.md)
 - [Checking rewrites: `cargo psync check`](./safety/check.md)
 - [Scheduling with compiler facts: `cargo psync build`](./safety/facts.md)
@@ -64,22 +59,16 @@
 - [Sixteen real-world shapes](./case-studies/graph-suite.md)
 - [kube-rs and DataFusion](./case-studies/kube-datafusion.md)
 
-# Prior work and novelty
-
-- [What is new, and what is not](./novelty.md)
-
 # Contributing
 
 - [A tour of the repository](./contributing/index.md)
 - [Adding an effect rule](./contributing/effect-rule.md)
-- [Adding a hint](./contributing/hints.md)
 - [Adding a check](./contributing/check.md)
 - [Adding a test](./contributing/tests.md)
 
 # Reference
 
 - [Attributes and hints](./reference/attributes.md)
-- [Names psync knows](./reference/names.md)
 - [API reference (Rustdoc)](./reference/api.md)
 - [Environment variables and tools](./reference/tools.md)
 - [Glossary](./reference/glossary.md)

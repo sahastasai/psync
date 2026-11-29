@@ -98,7 +98,6 @@ by a rule above:
 Predict the edges, then check with `psync-expand FILE LINE`:
 
 ```rust,ignore
-#[psync::graph(effects(read(three)))]
 async fn f(&mut self, api: &Api) -> usize {
     let mut seen = Vec::new();
     let a = self.client.fetch(1).await;
@@ -129,11 +128,3 @@ async fn f(&mut self, api: &Api) -> usize {
    `n0->n3 || n1->n2 || n4`, then `n5 || n6`.
 
 </details>
-
-## Where to start reading
-
-- A. J. Bernstein, *Analysis of programs for parallel processing*, IEEE Transactions on Electronic Computers, 1966: read and write sets.
-- Lars Ole Andersen, *Program analysis and specialization for the C programming language*, PhD thesis, DIKU, 1994: points-to analysis by inclusion.
-- Bjarne Steensgaard, *Points-to analysis in almost linear time*, POPL 1996: points-to analysis by unification.
-
-Forward from Andersen and Steensgaard, the alias-analysis literature; psync's token analysis is the cheapest end of it. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

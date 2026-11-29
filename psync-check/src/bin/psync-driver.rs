@@ -3,7 +3,6 @@
 //! functions; in crates with `#[psync::graph]` rewrites, it also checks them.
 #![feature(rustc_private)]
 
-extern crate rustc_ast;
 extern crate rustc_driver;
 extern crate rustc_hir;
 extern crate rustc_interface;

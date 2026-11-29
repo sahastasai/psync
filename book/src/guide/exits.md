@@ -4,18 +4,6 @@ A `?` is a branch. You might expect it to stop psync from moving anything past i
 lets awaits run concurrently even when they contain `?`, `return`, `break` or `continue`, and still
 exits exactly where the sequential code would.
 
-## Definitions
-
-- An **exit** leaves a block before its end: `?` on an error, `return`, `break` or `continue`. A
-  **panic** is an exit nobody planned.
-- When a chain reaches an exit while running beside others, the exit is **recorded**: the chain
-  stops, and the exit is kept.
-- After the level, the recorded exits are **performed** in program order. Only the first one
-  happens, which is the one sequential code would have reached.
-- **Speculation** is work started before it is known that sequential code would reach it.
-- **Cancellation** is something done *to* the function: its caller drops the future before it
-  ends. An exit is something the function does.
-
 ## The rule
 
 Every exit inside a concurrent node is **recorded, not taken**. When the node's chain hits an exit,
@@ -23,7 +11,7 @@ the chain stops. After the join, psync goes through the recorded exits **in prog
 performs the first one. Here is the `first_error_wins` test:
 
 ```rust,ignore
-#[graph(effects(read(io)))]
+#[graph]
 async fn first_error_wins(fail: [bool; 3]) -> Result<u32, Error> {
     let x = io(T, if fail[0] { Err(Error("x")) } else { Ok(1) }).await?;
     let y = io(T, if fail[1] { Err(Error("y")) } else { Ok(2) }).await?;
@@ -86,7 +74,6 @@ recorded as an index, and a `match` re-performs it. Exits aimed at loops or labe
 ## `return` in the middle
 
 ```rust,ignore
-#[psync::graph(effects(read(one, two)))]
 async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
     let a = api.one().await;
     if stop {
@@ -99,11 +86,11 @@ async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
 
 ```text
   region 0:
-    n0: a = one() [await] {read `api` (one)}
+    n0: a = one() [await]
     n1: if stop { return Ok (0) ?
-    n2: b = two() [await] {read `api` (two)}
+    n2: b = two() [await]
     level 0: n0 || n1 || n2
-    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+  unclassified (assumed to read; `strict` treats them as writes): one, two
 ```
 
 All three run in one level. After the join:
@@ -126,9 +113,9 @@ later ordinary statement waits for it (`effect order`).
 
 For reads this is harmless. For writes it is not, so psync does not speculate the writes it
 recognizes: an awaited `delete`, `put`, `upload`, `create`, a file write or a process waits for
-every earlier statement that may exit. So does an awaited call psync could *not* classify: it is
-an ordered write to anything. What you still assert is what you declared: a call you declared a
-read (`effects(read(..))`, `calls = read`, a [spec](./specs.md)) may run speculatively.
+every earlier statement that may exit. What you still assert by adding `#[psync::graph]` is that
+the awaited calls psync could *not* classify tolerate running speculatively. `explain` lists them,
+and `#[psync::graph(strict)]` treats them as writes instead.
 
 These tools keep speculation away from code that must not speculate:
 
@@ -178,117 +165,6 @@ Some exits cannot be recorded, so the statement holding them becomes a barrier:
 Logging macros (`trace!`, `debug!`, `info!`, `warn!`, `error!`, `log!`) are an exception. They use
 `?x` and `%x` as field sigils, so a `?` in them is not an exit.
 
-## Panics
-
-A panic is an exit psync did not plan for, and it gets the same two rules.
-
-**Ends first.** A write never starts beside an earlier statement that may panic on purpose: one
-that calls `unwrap`, `expect`, `unwrap_err` or `expect_err`, uses `panic!`, `assert!` (and the
-`_eq`, `_ne` and `debug_` forms), `unreachable!`, `todo!` or `unimplemented!`, or calls a function
-`cargo psync check` says panics. Sequential code never performs a write after a panic, so psync
-does not either. Reads still run ahead: they change nothing.
-
-**Finish what began.** Statements that run beside each other do not stop when one of them
-panics. psync catches the panic, lets the rest of the level run to its end, and then resumes the
-panic at the statement that raised it, in program order among the exits. In
-
-```rust,ignore
-db.put_row(1).await;                         // a write
-let v = cache.get_value(2).await.unwrap();   // a read that may panic
-```
-
-the two run side by side. If the `unwrap` panics first, `put_row` still finishes before the panic
-goes on, as it had in sequential code. In
-
-```rust,ignore
-let a = db.get_row(1).await?;                // may return early
-let v = cache.get_value(2).await.unwrap();   // may panic
-```
-
-an `Err` from `get_row` wins over the panic, because sequential code returns before it reaches
-the `unwrap`. A prefetching loop does the same per item: after item 3's prefix panics, no new item
-starts, the items already started finish, and the panic is resumed at item 3's turn, after items
-1 and 2 have run their bodies.
-
-What psync cannot see is an **implicit** panic: indexing out of bounds, arithmetic overflow, or a
-callee's own `unwrap` when `cargo psync check` has not run. A write may run beside an earlier
-statement that panics that way. Panics are caught wherever they can unwind (`panic = "unwind"` on
-a target with an operating system); under `panic = "abort"` the process ends at the panic, with
-every chain. `tests/panics.rs` holds the four cases above.
-
-## Cancellation, timeouts and `select!`
-
-An exit is something the function does. **Cancellation** is something done *to* it: the caller
-drops the function's future before it finishes, for example when a `tokio::time::timeout` fires
-or another branch of a `select!` wins. The future simply stops at the await it was waiting on, and
-nothing after that runs. There are two cases to know about.
-
-**Your function is cancelled.** psync never cancels a chain on its own: within a level every chain
-runs to its end (or to its recorded exit), and only then are exits replayed. But when the
-caller drops the whole future, every chain in flight stops at once. Sequential code had at most
-one write in progress at that moment; psync may have several, each stopped halfway: a file half
-written, a request sent whose reply nobody reads. Reads lose nothing but the work. So if the
-function may be cancelled, ask whether two of its writes being interrupted together is worse
-than one. `cargo psync check` reports every function where it can happen, as a `cancellation`
-note ([Checking rewrites](../safety/check.md)). The fixes are the usual ones: `#[psync::seq]` on
-one of the writes keeps them apart, or make the writes safe to interrupt (write to a temporary
-file and rename, idempotent requests), or don't cancel the function (spawn it as a task and drop
-only the handle's result). Synchronous code ([Phase II](../phase2/using.md)) cannot be cancelled
-halfway, so the note does not apply to it.
-
-**Your function uses `select!` or `join!`.** These macros await the futures you give them, with no
-`.await` written anywhere, and psync cannot see the calls inside a macro. So a statement using
-`select!`, `select_biased!`, `join!` or `try_join!` is a **barrier**, and its effects count as
-unknown writes:
-
-```rust,ignore
-#[psync::graph(explain)]
-async fn put_with_timeout(store: &Store, key: &str) -> Result<Obj, Error> {
-    let done = tokio::select! {
-        r = store.put_object(key) => r,
-        _ = tokio::time::sleep(T) => Err(Timeout),
-    };
-    let obj = store.get_object(key).await?;
-    let other = store.get_other(key).await?;
-    Ok(obj)
-}
-```
-
-```text
-region 0:
-  n0: obj = get_object()? [await] {read `store` `key` (get_object; spec: psync s3)}
-  n1: other = get_other()? [await] {read `store` `key` (get_other)}
-  level 0: n0 || n1
-  relies on P11a for `store`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
-barrier: line 3: `let done = tokio :: select ! { r = store . put_object (key) `: `select!` awaits calls psync cannot see inside the macro
-```
-
-The two reads after it still overlap each other. (Before psync knew these macros, the `select!`
-looked like an ordinary statement with no effects and ran beside `get_object`, reading the key it
-was writing. The test `awaiting_macros_are_barriers` keeps it fixed.) The same mistake showed in
-real code: in the audit's reth finding (`debug_subscribe`, chain-29), a loop body acquires a
-trace permit with `let permit = tokio::select! { _ = sink.closed() => break, permit =
-this.acquire_trace_permit() => .. }` and then traces a block. psync used to start the trace
-beside the `select!`, before the permit was held, slipping past the limit the permits exist to
-enforce.
-Now the trace waits for the permit, and the function is still rewritten elsewhere. A `?` inside the macro's
-arms, as in `r = store.put_object(key) => r?`, makes it a barrier for that reason too. In a loop
-body, the unknown writes stop the loop from being prefetched; mark the loop
-`#[psync::independent]` if its iterations really are independent.
-
-`select!` itself is where cancellation happens: the branches that lose are dropped. If you put a
-`#[psync::graph]` function in a `select!` branch, the first case above applies to it.
-
-## Prior work and novelty
-
-Raising failures in the order the sequential program would have is an old idea:
-
-| Work | What it does | How psync differs |
-|---|---|---|
-| Haxl (ICFP 2014, §8.1) | When both sides of `<*>` may throw, the left exception wins, "otherwise the result would be non-determinism". | psync does the same for Rust `?`, `return`, `break` and `continue`, across chains on one task, and handles the values each exit carries. |
-| Safe Futures for Java (OOPSLA 2005) | An exception in a future is delivered at the point the sequential program would have raised it. | Safe Futures rolls back speculative work. psync cannot roll back I/O, so a write after a possible exit waits for it, unless you mark it `speculate`. |
-| ReSynchronizer (ECOOP 2021) | Never moves a statement across a `return` or an `if` test. | psync moves calls across `?` and re-raises in source order, which matters in Rust, where calls are usually followed by `?`. |
-
 ## Exercises
 
 Predict, then check by running the tests named (`cargo test --no-default-features --test graph`).
@@ -301,12 +177,6 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
    starts `four`. Does psync? Is that a problem here?
 4. Change `four` into a write, for example `store.put("c", 4).await?`. What does psync do with
    it now, and why? (Check with `psync-expand`.)
-
-5. A request handler is wrapped in `tokio::time::timeout(Duration::from_secs(2), handler(..))`.
-   psync runs two of its statements together: `cache.put_entry(k, v).await?` and
-   `audit.append(k).await?`. The timeout fires while both are in flight. What can be left behind
-   that the sequential handler could not leave, and what would `cargo psync check` say?
-6. Why is `futures::join!(a.fetch(), b.fetch())` a barrier, even though both calls only read?
 
 <details>
 <summary>Answers</summary>
@@ -321,28 +191,5 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
 4. It stays after `logged`: a write may not start before an earlier statement that may exit
    (``may exit before `put` runs``), because sequential code would not have written anything
    when `logged` fails. `#[psync::speculate]` on the statement would let it overlap again.
-5. Both writes may stop halfway: the cache entry may be written while the audit line is not, or
-   the reverse, or each half done. Sequentially, the timeout could interrupt only the one in
-   progress, and the other was either finished or not started. `cargo psync check` reports a
-   `cancellation` note on the function naming both chains.
-6. psync cannot see inside a macro's tokens, so it cannot tell that both calls only read. It
-   assumes the worst: the statement awaits something unknown that may write anything.
 
 </details>
-
-## What you can now decide yourself
-
-- Which error a function returns when several overlapped calls fail: the first in program order.
-- Whether a call may run speculatively: reads may, recognized writes may not, and declared reads
-  are your assertion.
-- What happens when an overlapped call panics: the level finishes, then the panic resumes at its
-  place in program order.
-- What a timeout around a psync function cancels, and what it leaves running.
-
-## Where to start reading
-
-- James Smith and Andrew Pleszkun, *Implementation of precise interrupts in pipelined processors*, ISCA 1985: exceptions in program order, in hardware.
-- Adam Welc, Suresh Jagannathan and Antony Hosking, *Safe futures for Java*, OOPSLA 2005: exceptions in program order for futures, with a proof.
-- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: the leftmost exception wins.
-
-Backward from Safe Futures to thread-level speculation; forward, citations of Smith and Pleszkun outside architecture lead to *precise exceptions* in languages. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

@@ -22,13 +22,10 @@ the dependency graph by hand, and rewrite the function into a shape that is hard
 practice this is often skipped. Even when someone does it, the result is usually not the best
 schedule.
 
-psync does that rewrite for you. Add one attribute, and say in it what the four calls do: they
-only read. psync does not guess that from names like `user`, because a name can lie, and a call
-that writes would then run out of order. (Calls psync knows, such as HTTP methods, SQL, Redis
-commands, S3 operations and `std::fs`, need no declaration; see [Resource specs](./guide/specs.md).)
+psync does that rewrite for you. Add one attribute:
 
 ```rust,ignore
-#[psync::graph(effects(read(user, posts, avatar, friends)))]
+#[psync::graph]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;
@@ -68,11 +65,6 @@ psync only reorders code in ways the Rust compiler can still check:
 - Ordinary statements keep their order. So do locks, permits, transactions, sleeps, clock reads,
   and order-sensitive calls such as `send`, `write` and `recv`. Everything else that is fixed in
   place is listed in [Basic concepts](./guide/concepts.md).
-- Other programs that use the same service can see the order of your calls, even of two reads.
-  psync says, in its report, every place it relies on nobody depending on that order. It can
-  keep the order (`consistency = strict`), or check it at one moment against the service's own
-  revisions (`snapshot(..)`). [The shared world](./safety/shared-world.md) explains why this is
-  needed and what each option costs.
 - One build switch, `PSYNC_GRAPH=off`, compiles every annotated function exactly as written. This
   makes it easy to compare the two builds and to back psync out.
 
@@ -92,7 +84,7 @@ process effects and keeps them from running speculatively.
 | **0 failures in 320 runs** | both builds printed the same output and sent the same API requests |
 | **7 and 11 lines** | the whole patch to kube-rs and to DataFusion: attributes, no rewrites |
 | **79 of 90** | confirmed real-world findings that psync rewrites from the code as written; 10 more need one hint line |
-| **2.66×** | geometric mean over the 16 real-world shapes in `graph_suite`, with no declarations (3.79× when their verb-less helpers were assumed to read) |
+| **3.79×** | geometric mean over the 16 real-world shapes in `graph_suite` |
 
 The "findings" are from **the audit** that motivated psync: a search of 35 popular async Rust
 repositories, at pinned commits, for awaits that ran one after another but did not need to. It found
@@ -122,8 +114,6 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
 
 ## How to read this book
 
-- [The literature, mapped](./literature.md) places psync among the lines of work it draws on, and
-  says how to follow each one. Every chapter ends with *Where to start reading*.
 - [Getting started](./getting-started.md) takes you from an empty project to your first concurrent
   function.
 - **Guide** explains what psync does with each kind of code, how to read its report, and how to
@@ -134,18 +124,8 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
   before **How psync works** if those words are new to you.
 - **How psync works** walks through the implementation: classification, the token-level read/write
   analysis, the graph, the schedule and the generated code.
-- **Safety** starts with [the shared world](./safety/shared-world.md): what other clients of a
-  service can see. Then it covers side effects (files, network, processes), the checker, and the
-  proofs.
+- **Safety** covers side effects: files, network, processes.
 - **Case studies** show psync on real projects.
 - **Contributing** is a tour of every crate, and recipes for adding an effect rule, a check or a
   test.
 - **Reference** lists every option.
-
-## Where to start reading
-
-- Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures: start now, use later.
-- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: overlapping data fetches from code that reads sequentially.
-- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: the closest earlier tool, for JavaScript.
-
-Every other chapter's reading list is a branch of the map in [The literature, mapped](literature.md); start there.
