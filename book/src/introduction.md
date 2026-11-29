@@ -43,6 +43,17 @@ At compile time, psync builds the function's dependency graph. It then runs `use
 returns the same error: if both `posts` and `friends` fail, you still get the error from `posts`,
 because that is the one the sequential code would have hit first.
 
+## Definitions
+
+- Two awaits are **independent** when neither needs the other's result, and running them in
+  either order changes nothing anyone can see.
+- A **chain** is a run of statements that must stay in order, such as `user → avatar`. psync
+  runs independent chains **concurrently**: started together, awaited together.
+- An **effect** is what a call does outside the function: a file written, a request sent. A
+  **declaration** such as `effects(read(..))` tells psync what a call's effects are.
+- A statement runs **speculatively** when psync starts it before it is known that sequential code
+  would reach it.
+
 ## What psync is
 
 psync has two parts:
@@ -83,6 +94,10 @@ work after that point. For reads this is harmless. For writes it may not be. The
 process effects and keeps them from running speculatively.
 
 ## In numbers
+
+The end-to-end rows and the audit's 79 of 90 were measured with psync of 2026-11-24 or earlier,
+before a call without a verb became an ordered write (2026-11-28); they have not been repeated
+since. The 2.66× is current.
 
 | Result | Where it comes from |
 |---|---|
@@ -141,6 +156,15 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
 - **Contributing** is a tour of every crate, and recipes for adding an effect rule, a check or a
   test.
 - **Reference** lists every option.
+
+## What you can now decide yourself
+
+- Whether psync fits your code: it helps where a function waits on several independent things
+  in turn, over a network, and does little else.
+- What you accept by trying it: reads may start speculatively, and you declare what calls do
+  where psync cannot know.
+- How to back it out: `PSYNC_GRAPH=off`, or remove the attribute.
+- Which part of the book to read next, from the list above.
 
 ## Where to start reading
 

@@ -201,6 +201,13 @@ is a door, not a destination. To go through it:
 
 That is how this book's novelty claims were checked, and the method is the same for any line.
 
+## What you can now decide yourself
+
+- Which line of work a question about psync belongs to: find its observer in the map.
+- Where to start reading on it: the papers under that line, then forward and backward by the
+  method above.
+- Whether a claim of novelty holds: check it against the line's own papers, not a survey.
+
 ## Where to start reading
 
 If you read only three papers before the rest of this book, read Ferrante, Ottenstein and Warren
