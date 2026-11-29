@@ -28,6 +28,7 @@ mod par;
 mod park;
 mod pool;
 pub mod profile;
+pub mod snapshot;
 mod task;
 
 pub use executor::Executor;
