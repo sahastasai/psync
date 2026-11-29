@@ -127,10 +127,13 @@ statement it runs there is reported as "untraceable here", its run is never comp
 script fails. For the runs the tests do not make, rustc's code generation is trusted (P16).
 
 Each certificate's comment names the plan that was validated and lists what it still takes on
-trust. Which nodes may end the function early, which may panic and which are `speculate` are read
-from the tokens (and the compiler's facts), not from the compiled code. The compiled code records
-an exit as data and replays it later, at a point that belongs to no one statement, so MIR cannot
-say which statement it came from. Inside a hoisted `if` or `match`, the order of the statements
+trust. Which chains can end the function early is checked. A chain's `?`, `return` or `break`
+is recorded as data, and the function replays it after the join. Each replay names the statement
+it belongs to (`exit_at`), so `cargo psync check` derives from the compiled code which chains can
+exit and at which statement first, and compares that with the plan. A `?` in a chain is not
+enough on its own: a hoisted `if` records its `?` and replays it at a later statement. Which nodes
+may panic, and which are `speculate`, are read from the tokens (and the compiler's facts), not
+from the compiled code. Inside a hoisted `if` or `match`, the order of the statements
 is the first occurrence of each one's marker. And plan = run is tested on the suites above, not
 proved.
 

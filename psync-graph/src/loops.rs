@@ -496,7 +496,7 @@ impl Rewriter<'_> {
         let loop_label = &f.label;
         let (chain, slot_idents, bindings) =
             (&code.body, code.slot_idents(), code.binding_pattern());
-        let reraise = code.slots.iter().map(|s| s.reraise(&krate));
+        let reraise = code.slots.iter().map(|s| s.reraise(&krate, None));
         let rest_stmts = &rest_block.stmts;
         let loop_id = proc_macro2::Literal::usize_unsuffixed(self.next());
         let (terminates, speculate, independent) =
@@ -703,7 +703,7 @@ impl Rewriter<'_> {
             #(#attrs)* #loop_label for (#(#pats,)*) in #items { #(#rest)* }
         };
         let (second, prefetched) = self.prefetch(&second).ok()?;
-        let reraise = slots.reraise(&krate);
+        let reraise = slots.reraise(&krate, None);
         let tokens = quote! {{
             #(let mut #slot_idents = ::core::option::Option::None;)*
             let #items = {
@@ -843,7 +843,7 @@ impl Rewriter<'_> {
             .map(|n| n.end_line)
             .fold(node.end_line, usize::max);
         let slot_idents = code.slot_idents();
-        let reraise = code.slots.iter().map(|s| s.reraise(&krate));
+        let reraise = code.slots.iter().map(|s| s.reraise(&krate, None));
         let bindings = code.binding_pattern();
         let mut unpack: Vec<Stmt> = syn::parse_quote! {
             let ::core::option::Option::Some((#(#slot_idents,)* #gout)) = #g else {
@@ -941,7 +941,7 @@ impl Rewriter<'_> {
             let #g = if #cond { ::core::option::Option::Some({ #body }) } else { ::core::option::Option::None };
         };
         let slot_idents = code.slot_idents();
-        let reraise = code.slots.iter().map(|s| s.reraise(&krate));
+        let reraise = code.slots.iter().map(|s| s.reraise(&krate, None));
         let bindings = code.binding_pattern();
         let else_branch = i.else_branch.as_ref().map(|(_, e)| quote!(else #e));
         let rewritten: Expr = syn::parse_quote! {

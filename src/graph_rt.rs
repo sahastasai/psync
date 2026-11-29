@@ -130,6 +130,12 @@ pub fn stmt_at<const REGION: usize, const POS: usize>(_site: &'static Site) {
     crate::trace::stmt(_site, POS);
 }
 
+/// Names the statement whose recorded exit the code after it replays: statement `POS` of region
+/// `REGION`. `cargo psync check` derives which jobs can exit from where these are (P5). It costs
+/// nothing.
+#[inline(always)]
+pub fn exit_at<const REGION: usize, const POS: usize>() {}
+
 /// A region of a rewritten function: its embedded plan, and the function's file, line and name.
 /// One `static` per region, so that the `trace` feature tells regions of different functions apart.
 pub struct Site(

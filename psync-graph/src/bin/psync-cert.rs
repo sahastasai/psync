@@ -323,9 +323,10 @@ fn premises(region: &psync_graph::RegionReport, cert: &[CertNode]) -> String {
         .collect();
     format!(
         "Validated (P5): `cargo psync check` found the compiled code running the plan `{}: its \
-         levels, chains, statement order and gates.\n\n\
+         levels, chains, statement order and gates; and for each chain run in a join, whether and \
+         where it can end the function early, from where the compiled code replays its exits. \
+         Nodes that may end the function early (`?`, `return`, `break`): {}.\n\n\
          Premises, taken from the tokens and the compiler's facts, not read from the compiled code:\n\
-         - nodes that may end the function early (`?`, `return`, `break`): {} (taken from marker);\n\
          - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): {};\n\
          - nodes whose writes may run ahead of earlier exits (`speculate`): {} (taken from marker);\n\
          - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each \
