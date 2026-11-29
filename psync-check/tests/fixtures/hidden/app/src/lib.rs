@@ -514,3 +514,6 @@ pub fn probed() -> u32 {
     let b = probe();
     a.max(b)
 }
+
+/// A helper that writes the path it is given, gated at run time with the facts.
+pub mod passed;

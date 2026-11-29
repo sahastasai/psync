@@ -495,6 +495,55 @@ fn fixture_copy(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, S
     (work, run)
 }
 
+/// `cargo psync check` takes a helper's write to the path a statement passes it as gated
+/// (`Effect::passed`). That rests on the macro: with the facts, it keys a run-time gate on the
+/// call's argument. Here the gate is run: `log_twice` calls `log`, which writes the path it is
+/// given, on one file under two names (a symlink, `a/../a/x`), and the two calls must run in
+/// order; on two files they overlap.
+#[cfg(unix)]
+#[test]
+fn passed_paths_are_gated_at_run_time() {
+    let (work, run) = fixture_copy("fixture-passed");
+    let (ok, stderr) = run(&["build", "-p", "app", "--example", "passed"]);
+    assert!(ok, "{stderr}");
+    // The macro's own account, with the facts: one pair compared at run time.
+    let explained: Vec<&str> = stderr
+        .split("psync::graph `")
+        .filter(|s| s.starts_with("log_twice`"))
+        .collect();
+    assert!(
+        explained
+            .iter()
+            .any(|s| s.contains("targets compared at run time: 1 pair(s)")),
+        "{stderr}"
+    );
+    let dir = work.join("run");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("run directory");
+    let output = Command::new(work.join("target/debug/examples/passed"))
+        .arg(&dir)
+        .output()
+        .expect("run the example");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let case = |name: &str| {
+        stdout
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("{name}: {stdout}"))
+            .to_string()
+    };
+    // Two files: the calls overlap, and each file gets its line.
+    assert_eq!(case("distinct"), "peak=2 text=1|2", "{stdout}");
+    // One file, two names: the second call waits, and neither line is lost.
+    assert_eq!(case("symlink"), "peak=1 text=12|", "{stdout}");
+    assert_eq!(case("dotdot"), "peak=1 text=12|", "{stdout}");
+}
+
 /// Two reads of one service, overlapped: a note, and under `consistency = "strict"` an error.
 #[test]
 fn strict_consistency_fails_check_on_unchecked_overlap() {

@@ -130,7 +130,12 @@ source can rule that out. So the check takes a path for what it names, not for h
 - **A run-time gate settles it.** Where the macro sees the paths (a direct `std::fs` call, or the
   path a statement passes to a helper, with the compiler's facts), it compares the two files at
   run time, by identity, and orders the chains when they are one file. Those pairs are not
-  reported. A path that a callee names out of sight (`walk` writes `walk.log`) has no gate.
+  reported. "The path a statement passes" means exactly the argument: a helper that writes
+  `p.join("x")` is not keyed on `p`, since comparing two `p`s decides `p/x` only for a relative
+  `x` without `..`. A path that a callee names out of sight (`walk` writes `walk.log`) has no
+  gate. `passed_paths_are_gated_at_run_time` runs the gate: a helper `log(p)` called on one
+  file through a symlink and through `a/../a/x` runs in order and loses no line, and on two
+  files overlaps. With the gate's comparison removed, it fails.
 - **`files = "distinct"` in `psync.toml` is the premise, stated.** It says that, in this project,
   differently spelled paths name different files. The check then accepts those pairs, and prints
   a note for each instead: "relies on: distinct paths name distinct files". Under `consistency =
