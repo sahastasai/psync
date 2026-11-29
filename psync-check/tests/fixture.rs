@@ -394,13 +394,13 @@ fn copy_dir(dir: &Path, to: &Path) {
     }
 }
 
-#[test]
-fn fix_inserts_seq_hints_until_clean() {
+/// A copy of the fixture in `name`, pointed at psync and the pinned toolchain, and a way to run
+/// `cargo psync COMMAND` in it: `(succeeded, stderr)`.
+fn fixture_copy(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, String)) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-fix");
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&work);
     copy_dir(&root.join("tests/fixtures/hidden"), &work);
-    // The copy is elsewhere: point it at psync, and at the pinned toolchain.
     let manifest = work.join("app/Cargo.toml");
     let text = std::fs::read_to_string(&manifest).expect("manifest");
     let psync = root.parent().expect("repository").display().to_string();
@@ -410,15 +410,63 @@ fn fix_inserts_seq_hints_until_clean() {
         work.join("rust-toolchain.toml"),
     )
     .expect("toolchain");
-    let run = |command: &str| {
+    let dir = work.clone();
+    let run = move |args: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
-            .args(["psync", command])
-            .current_dir(&work)
-            .env("CARGO_TARGET_DIR", work.join("target"))
+            .arg("psync")
+            .args(args)
+            .current_dir(&dir)
+            .env("CARGO_TARGET_DIR", dir.join("target"))
             .output()
             .expect("run cargo psync");
-        String::from_utf8_lossy(&output.stderr).to_string()
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        (output.status.success(), stderr)
     };
+    (work, run)
+}
+
+/// Two reads of one service, overlapped: a note, and under `consistency = "strict"` an error.
+#[test]
+fn strict_consistency_fails_check_on_unchecked_overlap() {
+    let (work, run) = fixture_copy("fixture-strict");
+    let lib = work.join("app/src/lib.rs");
+    let mut source = std::fs::read_to_string(&lib).expect("source");
+    source += r#"
+pub struct Remote;
+impl Remote {
+    pub async fn get(&self, _key: &str) -> u64 {
+        0
+    }
+}
+
+#[psync::graph]
+pub async fn two_reads(kv: &Remote) -> u64 {
+    let a = kv.get("a").await;
+    let b = kv.get("b").await;
+    a + b
+}
+"#;
+    std::fs::write(&lib, source).expect("source");
+    // Present from the start: cargo rebuilds when a `psync.toml` the macro saw changes.
+    let toml = work.join("app/psync.toml");
+    std::fs::write(&toml, "# consistency = \"strict\"\n").expect("toml");
+    let (ok, notes) = run(&["check", "--notes"]);
+    assert!(ok, "{notes}");
+    assert!(notes.contains("note: calls on `kv` run at once"), "{notes}");
+    std::fs::write(&toml, "consistency = \"strict\"\n").expect("toml");
+    let (ok, strict) = run(&["check"]);
+    assert!(!ok, "{strict}");
+    assert!(
+        strict.contains("error: calls on `kv` run at once"),
+        "{strict}"
+    );
+    assert!(strict.contains("two_reads"), "{strict}");
+}
+
+#[test]
+fn fix_inserts_seq_hints_until_clean() {
+    let (work, run) = fixture_copy("fixture-fix");
+    let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
         fixed.contains("inserted 10 `#[psync::seq]` hint(s)"),

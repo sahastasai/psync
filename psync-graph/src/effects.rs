@@ -76,7 +76,7 @@ impl Domain {
         }
     }
 
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         match self {
             Domain::Fs => "file".into(),
             Domain::Net => "network".into(),
@@ -324,6 +324,21 @@ pub(crate) struct Effect {
     pub origin: Option<String>,
     /// Two calls of the same method with this flag commute (`write(commutes)` in a spec).
     pub commutes: bool,
+    /// Whether another client could see this call's order relative to the function's others.
+    pub shared: Shared,
+}
+
+/// How psync treats other clients of an effect's resource (`verify/Shared.lean`: they can see the
+/// order of calls on different keys, even of two reads).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Shared {
+    /// No other client depends on the order (premise P11a): overlapped, and reported.
+    #[default]
+    Assumed,
+    /// Checked at the moment by `snapshot(..)` (`verify/Snapshot.lean`).
+    Checked,
+    /// `consistency = strict`: kept in order with every other strict effect.
+    Strict,
 }
 
 impl Effect {
@@ -432,6 +447,13 @@ fn short(s: &str) -> String {
 
 /// Why two effects conflict, if they do.
 pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
+    if a.shared == Shared::Strict && b.shared == Shared::Strict {
+        return Some(format!(
+            "{} vs {}: another client may see their order (consistency = strict)",
+            a.describe(),
+            b.describe()
+        ));
+    }
     if !(a.writes() || b.writes()) || !a.domain.may_alias(&b.domain) {
         return None;
     }
@@ -457,9 +479,39 @@ pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
     Some(format!("{} vs {}", w.describe(), o.describe()))
 }
 
+/// Other clients of a service or server can see the order of calls on it, even of two reads on
+/// different keys (`verify/Shared.lean`). Overlapping such calls with no check relies on premise
+/// P11a: no other client depends on that order.
+pub(crate) fn observable(e: &Effect) -> bool {
+    e.shared == Shared::Assumed && matches!(e.domain, Domain::Service(Some(_)) | Domain::Net)
+}
+
+/// Add to `out` the services on which calls in `a` and `b`, run at once, rely on P11a.
+pub(crate) fn relies(a: &[Effect], b: &[Effect], out: &mut Vec<String>) {
+    for x in a.iter().filter(|e| observable(e)) {
+        for y in b.iter().filter(|e| observable(e)) {
+            let name = x.domain.name();
+            if x.domain.may_alias(&y.domain) && !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+}
+
 /// The first conflict between two effect lists.
 pub(crate) fn conflicts(a: &[Effect], b: &[Effect]) -> Option<String> {
     a.iter().find_map(|x| b.iter().find_map(|y| conflict(x, y)))
+}
+
+impl Config {
+    /// How other clients of `domain` are treated (see [`Shared`]).
+    pub(crate) fn shared(&self, domain: &Domain) -> Shared {
+        match domain {
+            Domain::Service(Some(d)) if self.snapshot.as_ref() == Some(d) => Shared::Checked,
+            Domain::Service(_) | Domain::Net if self.consistency_strict => Shared::Strict,
+            _ => Shared::Assumed,
+        }
+    }
 }
 
 /// Function-wide settings from `#[psync::graph(..)]`.
@@ -467,6 +519,10 @@ pub(crate) fn conflicts(a: &[Effect], b: &[Effect]) -> Option<String> {
 pub struct Config {
     /// Unclassified awaited calls are writes to an unknown resource.
     pub strict: bool,
+    /// `consistency = strict`: effects other clients could observe keep their order.
+    pub consistency_strict: bool,
+    /// `snapshot(kv)`: `kv`'s calls are checked at the moment.
+    pub snapshot: Option<String>,
     /// Writes may run ahead of earlier exits everywhere in the function.
     pub speculate: bool,
     /// Extra verbs (whole names or first words) that read, from `effects(read(..))`.
@@ -1233,6 +1289,9 @@ pub(crate) fn of_stmt_in(stmt: &syn::Stmt, config: &Config, sync: bool) -> Found
         chained: Default::default(),
     };
     v.visit_stmt(stmt);
+    for e in &mut v.found.effects {
+        e.shared = config.shared(&e.domain);
+    }
     v.found
 }
 
@@ -1296,6 +1355,7 @@ impl Finder<'_> {
             source: None,
             origin: None,
             commutes: false,
+            shared: Shared::default(),
         });
     }
 
@@ -1322,6 +1382,7 @@ impl Finder<'_> {
             source: None,
             origin: Some(origin),
             commutes: a.commutes,
+            shared: Shared::default(),
         });
         self.sourced(arg);
     }

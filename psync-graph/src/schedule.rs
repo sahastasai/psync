@@ -156,7 +156,21 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     let levels: Vec<Vec<usize>> = (0..depth)
         .map(|l| (0..chains.len()).filter(|c| level[*c] == l).collect())
         .collect();
+    let mut relies = Vec::new();
+    for level in &levels {
+        for (i, a) in level.iter().enumerate() {
+            for b in &level[i + 1..] {
+                for (&x, &y) in chains[*a]
+                    .iter()
+                    .flat_map(|x| chains[*b].iter().map(move |y| (x, y)))
+                {
+                    crate::effects::relies(&nodes[x].effects, &nodes[y].effects, &mut relies);
+                }
+            }
+        }
+    }
     let report = RegionReport {
+        relies,
         nodes: nodes.iter().map(crate::NodeReport::from).collect(),
         unclassified: nodes
             .iter()

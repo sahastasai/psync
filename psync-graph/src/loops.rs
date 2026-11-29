@@ -372,6 +372,7 @@ impl Rewriter<'_> {
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
+                    relies: std::mem::take(&mut self.loop_relies),
                 });
                 Some(expr)
             }
@@ -417,6 +418,7 @@ impl Rewriter<'_> {
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
+                    relies: std::mem::take(&mut self.loop_relies),
                 });
                 Some(expr)
             }
@@ -535,6 +537,10 @@ impl Rewriter<'_> {
         };
         let prefetched = prefix.iter().map(|n| n.label.clone()).collect();
         self.loop_lines = prefix.iter().map(|n| (n.line, n.end_line)).collect();
+        // Iterations' prefetched calls run at once with each other's.
+        let effects: Vec<Effect> = prefix.iter().flat_map(|n| n.effects.clone()).collect();
+        self.loop_relies.clear();
+        effects::relies(&effects, &effects, &mut self.loop_relies);
         Ok((
             syn::parse2(tokens).expect("psync::graph generated an invalid loop"),
             prefetched,

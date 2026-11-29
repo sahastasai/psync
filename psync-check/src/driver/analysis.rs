@@ -11,7 +11,7 @@ use rustc_middle::ty::{self, GenericArgs, Instance, InstanceKind, Ty, TyCtxt, Ty
 use rustc_span::Span;
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The label of each value a switch compares against (`None`: its `otherwise` edge).
@@ -2296,6 +2296,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let tcx = self.analyzer.tcx;
         let owners: Vec<LocalDefId> = tcx.hir_body_owners().collect();
         for owner in owners {
+            self.check_shared(owner);
             let def_id = owner.to_def_id();
             if !self.analyzer.has_body(def_id) {
                 continue;
@@ -2319,6 +2320,51 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 self.check_prefix(def_id, &prefix);
             }
         }
+    }
+
+    /// `const __PSYNC_P11A: &str = "services"`: the macro overlapped calls on these services with
+    /// no check, which is correct only if no other client depends on their order. A note, or an
+    /// error under `consistency = "strict"` in the crate's `psync.toml`.
+    fn check_shared(&mut self, owner: LocalDefId) {
+        let tcx = self.analyzer.tcx;
+        if tcx.def_kind(owner) != DefKind::Const
+            || tcx
+                .opt_item_name(owner.to_def_id())
+                .is_none_or(|n| n.as_str() != "__PSYNC_P11A")
+        {
+            return;
+        }
+        let rustc_hir::ExprKind::Lit(lit) = tcx.hir_body_owned_by(owner).value.kind else {
+            return;
+        };
+        let rustc_ast::LitKind::Str(services, _) = lit.node else {
+            return;
+        };
+        let strict = std::env::var_os("CARGO_MANIFEST_DIR")
+            .and_then(|d| std::fs::read_to_string(Path::new(&d).join("psync.toml")).ok())
+            .is_some_and(|t| {
+                t.lines()
+                    .map(|l| l.split('#').next().unwrap_or("").replace(' ', ""))
+                    .take_while(|l| !l.starts_with('['))
+                    .any(|l| l == "consistency=\"strict\"")
+            });
+        let function = tcx.parent(owner.to_def_id());
+        self.report(
+            if strict {
+                Severity::Warning
+            } else {
+                Severity::Note
+            },
+            "shared-world",
+            function,
+            tcx.def_span(function),
+            format!(
+                "calls on {services} run at once: correct only if no other client depends on \
+                 their order (premise P11a); use `snapshot(..)` to check it, or \
+                 `consistency = strict` to keep it"
+            ),
+            None,
+        );
     }
 
     /// The tagged levels and loop prefixes in one body.
@@ -2638,7 +2684,10 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let tcx = self.analyzer.tcx;
         let dcx = tcx.dcx();
         let mut diag = match severity {
-            Severity::Warning if self.deny => dcx.struct_span_err(span, message.clone()),
+            // A shared-world warning exists only under `consistency = "strict"`: always an error.
+            Severity::Warning if self.deny || kind == "shared-world" => {
+                dcx.struct_span_err(span, message.clone())
+            }
             Severity::Warning => dcx.struct_span_warn(span, message.clone()),
             Severity::Note => dcx.struct_span_note(span, message.clone()),
         };
@@ -2651,7 +2700,9 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         ));
         diag.emit();
         let location = tcx.sess.source_map().span_to_diagnostic_string(span);
-        let fix = (severity == Severity::Warning)
+        // `#[psync::seq]` does not fix an overlap on a shared service: `snapshot(..)` or
+        // `consistency = strict` does.
+        let fix = (severity == Severity::Warning && kind != "shared-world")
             .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
             .flatten();
         self.findings.findings.push(Finding {
