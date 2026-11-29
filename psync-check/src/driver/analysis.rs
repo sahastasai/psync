@@ -1670,6 +1670,71 @@ impl<'tcx> Analyzer<'tcx> {
 
     /// Facts about every call in the annotated functions (and the closures and async blocks in
     /// them), keyed by the source location of the callee's name, for the macro's next expansion.
+    /// What one call does, in terms of the call's own arguments: an effect's `arg` is the index
+    /// of the argument that is its target.
+    #[allow(clippy::too_many_arguments)]
+    fn call_effects(
+        &mut self,
+        body: &mir::Body<'tcx>,
+        typing_env: TypingEnv<'tcx>,
+        callee: DefId,
+        gargs: GenericArgs<'tcx>,
+        args: &[&Operand<'tcx>],
+        fn_span: Span,
+    ) -> Summary {
+        let tcx = self.tcx;
+        let mut one = Summary::default();
+        // In terms of the call's own arguments: the macro reads them at the call site.
+        let srcs: Vec<Src> = (0..args.len()).map(Src::Param).collect();
+        // A static named in the call is that static; any other argument is the macro's.
+        let idents: Vec<Ident> = args
+            .iter()
+            .enumerate()
+            .map(|(j, a)| match a {
+                Operand::Constant(c) => self.static_of(c, 0).map_or(Ident::Param(j), |d| {
+                    Ident::Static(self.static_path(d), self.is_observed(d))
+                }),
+                _ => Ident::Param(j),
+            })
+            .collect();
+        let tys: Vec<Ty<'tcx>> = args.iter().map(|a| a.ty(body, tcx)).collect();
+        self.call(
+            &mut one, None, typing_env, callee, gargs, args, &srcs, None, fn_span, &tys, &idents,
+        );
+        one
+    }
+
+    /// Every call in a body, by block, with what it does in terms of its own arguments (as
+    /// [`Self::call_effects`]). `cargo psync check` uses it to find which values a job's effects
+    /// target (P5, gates).
+    pub fn body_call_effects(&mut self, def_id: DefId) -> Vec<(mir::BasicBlock, Vec<Effect>)> {
+        let tcx = self.tcx;
+        let body = tcx.optimized_mir(def_id);
+        let typing_env = TypingEnv::post_analysis(tcx, def_id);
+        let mut out = Vec::new();
+        for (bb, data) in body.basic_blocks.iter_enumerated() {
+            let TerminatorKind::Call {
+                func,
+                args,
+                fn_span,
+                ..
+            } = &data.terminator().kind
+            else {
+                continue;
+            };
+            let Some((callee, gargs)) = func.const_fn_def() else {
+                continue;
+            };
+            if tcx.crate_name(callee.krate).as_str() == "psync" {
+                continue;
+            }
+            let args: Vec<&Operand<'tcx>> = args.iter().map(|a| &a.node).collect();
+            let one = self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
+            out.push((bb, one.effects.into_iter().map(|l| l.effect).collect()));
+        }
+        out
+    }
+
     fn call_facts(&mut self) -> BTreeMap<String, CallFact> {
         let tcx = self.tcx;
         let mut out = BTreeMap::new();
@@ -1712,25 +1777,7 @@ impl<'tcx> Analyzer<'tcx> {
                     continue;
                 };
                 let args: Vec<&Operand<'tcx>> = args.iter().map(|a| &a.node).collect();
-                let mut one = Summary::default();
-                // In terms of the call's own arguments: the macro reads them at the call site.
-                let srcs: Vec<Src> = (0..args.len()).map(Src::Param).collect();
-                // A static named in the call is that static; any other argument is the macro's.
-                let idents: Vec<Ident> = args
-                    .iter()
-                    .enumerate()
-                    .map(|(j, a)| match a {
-                        Operand::Constant(c) => self.static_of(c, 0).map_or(Ident::Param(j), |d| {
-                            Ident::Static(self.static_path(d), self.is_observed(d))
-                        }),
-                        _ => Ident::Param(j),
-                    })
-                    .collect();
-                let tys: Vec<Ty<'tcx>> = args.iter().map(|a| a.ty(body, tcx)).collect();
-                self.call(
-                    &mut one, None, typing_env, callee, gargs, &args, &srcs, None, *fn_span, &tys,
-                    &idents,
-                );
+                let one = self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
                 let name = tcx
                     .opt_item_name(callee)
                     .map(|n| n.to_string())
@@ -3023,7 +3070,8 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         }
         // P5: the schedule the compiled code runs is the one the macro planned.
         let planned = validate::plans(tcx);
-        let (matched, mismatches) = validate::validate(tcx, &planned);
+        let (matched, mismatches) =
+            validate::validate(tcx, &planned, &mut |d| self.analyzer.body_call_effects(d));
         self.findings.validated_regions += matched.len();
         let with_facts = std::env::var_os(env::FACTS).is_some();
         for plan in matched {

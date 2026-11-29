@@ -115,6 +115,20 @@ certifies only a region with such a record. Any other region is listed as "not v
 certificate", and psync-cert exits with status 1. A certificate is therefore about the schedule
 the build compiles, not only about the one the planner printed.
 
+A gate's pairs are counted from the compiled code, and a pair counts only if each side is what
+that side's job actually targets. The driver's summaries say which argument of each call is an
+effect's target (a file, a URL, a key). A compared value must be one of those arguments in its
+own job, or be what the argument is built from (`format!("{dir}/one")` is built from `dir` and
+`"/one"`). A value the job captures but writes only as data does not count, nor does a constant
+in its body that no effect targets. For a Redis key the driver has no model of its own, so it uses
+the macro's rule on the compiled job: the key is the argument of the first `.arg(..)` called on what
+`redis::cmd(..)` returned. That rule is a premise (the macro's Redis table), not something the
+driver derives. Two mutants show the check works. One is a copy of `gated::read_then_write`
+whose waiter writes `tag` as data to `dst`, with the gate comparing `tag`. The other is
+`read_then_write` itself, with the gate comparing the literal `"new"` it writes. Each fails
+validation here, and each validates under the earlier rule, which counted any capture and any
+constant.
+
 That the compiled code runs the plan is tested, not proved. With psync's `trace` feature, each
 rewritten region records, as it runs, which statements ran, in which job and in which join. The
 job is the one the runtime was polling or running, and the join is the batch of jobs created

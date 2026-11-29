@@ -154,8 +154,9 @@ struct Calls<'tcx> {
     job_values: Vec<(DefId, Place<'tcx>)>,
     /// `Gate::new` / `SyncGate::new`: where the gate is put.
     gates: Vec<Place<'tcx>>,
-    /// `files_overlap`, `paths_overlap`, `urls_overlap`, `keys_overlap`: (result, arguments).
-    compares: Vec<(Place<'tcx>, Vec<Place<'tcx>>)>,
+    /// `files_overlap`, `paths_overlap`, `urls_overlap`, `keys_overlap`: (result, arguments,
+    /// what they compare).
+    compares: Vec<(Place<'tcx>, Vec<Place<'tcx>>, Kind)>,
     /// `opener()` / `wait()` on a gate: (opens, the gate argument).
     uses: Vec<(bool, Place<'tcx>)>,
     /// `gated_by::<ON, PAIRS>()`: the marker's claims, a cross-check only.
@@ -164,6 +165,131 @@ struct Calls<'tcx> {
     job_exits: Vec<(DefId, bool, usize)>,
     /// `exit_at::<REGION, POS>()`: here the code replays statement `POS`'s recorded exit.
     exit_marks: Vec<(usize, usize)>,
+}
+
+/// What a gate's comparison compares, and what an effect's target names: a file, or a service's
+/// resource (a URL, a key).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    File,
+    Service,
+}
+
+/// A value a job's effect targets exactly: one of the job's captures (its upvar), or a constant.
+#[derive(Clone, Debug, PartialEq)]
+enum Target {
+    Upvar(usize),
+    Text(String),
+}
+
+/// The values a body's effects target: for each call whose effect (from the driver's summaries,
+/// in terms of the call's own arguments) has its target passed as argument `arg`, the captures
+/// and constants that argument is built from, through calls (`format!("{dir}/one")` is built from
+/// `dir` and `"/one"`). So a gate may compare what a job's target is computed from, as the macro
+/// does when it evaluates the target's expression in the host. It may not compare a value that
+/// reaches no target.
+fn effect_targets<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &Body<'tcx>,
+    effects: &[(BasicBlock, Vec<psync_check::Effect>)],
+) -> Vec<(Kind, Target)> {
+    use psync_check::Domain;
+    let mut out = Vec::new();
+    for (bb, effects) in effects {
+        let TerminatorKind::Call { func, args, .. } = &body.basic_blocks[*bb].terminator().kind
+        else {
+            continue;
+        };
+        // Polling a future does what the call that made it does, with the whole future as its
+        // "argument": built from every argument of that call, not only the target. The call
+        // that made it names the target exactly, so its poll is skipped.
+        if let Some((callee, _)) = func.const_fn_def()
+            && matches!(tcx.item_name(callee).as_str(), "poll" | "into_future")
+            && tcx.trait_of_assoc(callee).is_some_and(|t| {
+                let path = tcx.def_path_str(t);
+                path.ends_with("future::Future") || path.ends_with("future::IntoFuture")
+            })
+        {
+            continue;
+        }
+        // `arg` is set only where the target is that argument's own value (`Effect::arg`).
+        for e in effects {
+            let kind = match e.domain {
+                Domain::Fs => Kind::File,
+                Domain::Service(_) => Kind::Service,
+                _ => continue,
+            };
+            let Some(arg) = e.arg.and_then(|j| args.get(j)) else {
+                continue;
+            };
+            match &arg.node {
+                Operand::Constant(c) => {
+                    out.extend(texts(tcx, c).into_iter().map(|t| (kind, Target::Text(t))))
+                }
+                Operand::Copy(p) | Operand::Move(p) => {
+                    for r in roots(tcx, body, *p, true) {
+                        if let Some(k) = upvar(&r) {
+                            out.push((kind, Target::Upvar(k)));
+                        }
+                    }
+                    let texts = literals(tcx, body, *p, true);
+                    out.extend(texts.into_iter().map(|t| (kind, Target::Text(t))));
+                }
+                _ => {}
+            }
+        }
+    }
+    // A Redis key: the driver has no model of Redis, the macro's spec does (`redis::cmd("SET")
+    // .arg(key)`: the first `.arg(..)` is the key). The same rule on the compiled job: the
+    // argument of the `arg` call made on the very value `redis::cmd(..)` returned.
+    let mut commands = Vec::new();
+    let mut args_calls = Vec::new();
+    for data in body.basic_blocks.iter() {
+        if let TerminatorKind::Call {
+            func,
+            args,
+            destination,
+            ..
+        } = &data.terminator().kind
+            && let Some((callee, _)) = func.const_fn_def()
+        {
+            let path = tcx.def_path_str(callee);
+            if path == "redis::cmd" || path.ends_with("::redis::cmd") {
+                commands.push(*destination);
+            } else if tcx.item_name(callee).as_str() == "arg" && args.len() == 2 {
+                args_calls.push(args);
+            }
+        }
+    }
+    for args in args_calls {
+        let (Operand::Copy(receiver) | Operand::Move(receiver)) = &args[0].node else {
+            continue;
+        };
+        if !roots(tcx, body, *receiver, false)
+            .iter()
+            .any(|r| commands.contains(r))
+        {
+            continue;
+        }
+        match &args[1].node {
+            Operand::Constant(c) => out.extend(
+                texts(tcx, c)
+                    .into_iter()
+                    .map(|t| (Kind::Service, Target::Text(t))),
+            ),
+            Operand::Copy(p) | Operand::Move(p) => {
+                for r in roots(tcx, body, *p, true) {
+                    if let Some(k) = upvar(&r) {
+                        out.push((Kind::Service, Target::Upvar(k)));
+                    }
+                }
+                let texts = literals(tcx, body, *p, true);
+                out.extend(texts.into_iter().map(|t| (Kind::Service, Target::Text(t))));
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
@@ -223,8 +349,11 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
                     out.exit_marks.push((r as usize, p as usize));
                 }
             }
-            ("psync", "files_overlap" | "paths_overlap" | "urls_overlap" | "keys_overlap") => {
-                out.compares.push((*destination, places()));
+            ("psync", "files_overlap" | "paths_overlap") => {
+                out.compares.push((*destination, places(), Kind::File));
+            }
+            ("psync", "urls_overlap" | "keys_overlap") => {
+                out.compares.push((*destination, places(), Kind::Service));
             }
             ("psync", "gated_by") => {
                 if let (Some(on), Some(pairs)) = (usize_at(0), usize_at(1)) {
@@ -546,8 +675,13 @@ fn upvar(place: &Place<'_>) -> Option<usize> {
 
 /// The constants a value is built from: what each root (through calls) was assigned, when that
 /// is a constant. A literal target (`"a.json"`) reaches the gate this way, not through a capture.
-fn literals<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, place: Place<'tcx>) -> Vec<String> {
-    let roots = roots(tcx, body, place, true);
+fn literals<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &Body<'tcx>,
+    place: Place<'tcx>,
+    through_calls: bool,
+) -> Vec<String> {
+    let roots = roots(tcx, body, place, through_calls);
     let mut out = Vec::new();
     for data in body.basic_blocks.iter() {
         for st in &data.statements {
@@ -650,9 +784,13 @@ pub struct Mismatch {
 
 /// Recover every planned region's schedule and compare it with its plan.
 /// Returns the plans the compiled code runs, and the regions where it does not.
+/// What each call in a body does, by block, in terms of the call's own arguments.
+pub type CallEffects = Vec<(BasicBlock, Vec<psync_check::Effect>)>;
+
 pub fn validate<'tcx, 'p>(
     tcx: TyCtxt<'tcx>,
     planned: &'p [Planned],
+    effects_of: &mut dyn FnMut(DefId) -> CallEffects,
 ) -> (Vec<&'p Planned>, Vec<Mismatch>) {
     let mut functions: Vec<DefId> = Vec::new();
     for p in planned {
@@ -674,6 +812,8 @@ pub fn validate<'tcx, 'p>(
             .iter()
             .map(|&d| (d, calls(tcx, tcx.optimized_mir(d))))
             .collect();
+        let effects: HashMap<DefId, CallEffects> =
+            bodies.iter().map(|&d| (d, effects_of(d))).collect();
         for plan in planned.iter().filter(|p| p.function == function) {
             let r = plan.region;
             let fail = |why: String| Mismatch {
@@ -687,7 +827,7 @@ pub fn validate<'tcx, 'p>(
             }
             let mut planned_gates = plan.gates.clone();
             planned_gates.sort();
-            match recover(tcx, r, &found) {
+            match recover(tcx, r, &found, &effects) {
                 Ok((steps, _)) if steps != plan.steps => mismatches.push(fail(format!(
                     "the compiled code runs {} but the plan is {}",
                     show(&steps),
@@ -735,6 +875,7 @@ fn recover<'tcx>(
     tcx: TyCtxt<'tcx>,
     r: usize,
     found: &HashMap<DefId, Calls<'tcx>>,
+    effects: &HashMap<DefId, CallEffects>,
 ) -> Result<(Vec<Step>, Vec<(usize, usize, usize)>), String> {
     // A job of the region: a job whose own body names the region's statements.
     let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
@@ -874,19 +1015,24 @@ fn recover<'tcx>(
     if seen.len() != n {
         return Err("a statement runs more than once".into());
     }
-    let gates = recover_gates(tcx, host, calls, &job_bodies, found, &job_stmts)?;
+    let gates = recover_gates(tcx, host, calls, &job_bodies, found, effects, &job_stmts)?;
     Ok((steps, gates))
 }
 
 /// The region's gates, from what the code compares: for each gate the host creates, the job that
 /// opens it and each job that waits on it, and the number of comparisons whose result the waiter
-/// reads and whose arguments come one from the opener's captures and one from the waiter's.
+/// reads and whose arguments are, one each, what the opener's and the waiter's effects target
+/// (an exact target of an effect of the comparison's kind: [`effect_targets`]). A value a job
+/// captures but never targets does not count, nor does a constant in its body that no effect
+/// targets.
+#[allow(clippy::too_many_arguments)]
 fn recover_gates<'tcx>(
     tcx: TyCtxt<'tcx>,
     host: DefId,
     calls: &Calls<'tcx>,
     job_bodies: &HashSet<DefId>,
     found: &HashMap<DefId, Calls<'tcx>>,
+    effects: &HashMap<DefId, CallEffects>,
     job_stmts: &dyn Fn(DefId) -> Result<Vec<usize>, String>,
 ) -> Result<Vec<(usize, usize, usize)>, String> {
     let body = tcx.optimized_mir(host);
@@ -894,7 +1040,7 @@ fn recover_gates<'tcx>(
     struct Job<'tcx> {
         id: DefId,
         captures: Vec<Vec<Place<'tcx>>>,
-        constants: HashSet<String>,
+        targets: Vec<(Kind, Target)>,
         opens: Vec<usize>,
         waits: Vec<usize>,
     }
@@ -918,7 +1064,7 @@ fn recover_gates<'tcx>(
             id: *id,
             opens: upvars(true),
             waits: upvars(false),
-            constants: constants(tcx, job_body),
+            targets: effect_targets(tcx, job_body, effects.get(id).map_or(&[][..], |e| &e[..])),
             captures,
         });
     }
@@ -954,16 +1100,20 @@ fn recover_gates<'tcx>(
             let pairs = calls
                 .compares
                 .iter()
-                .filter(|(result, args)| {
+                .filter(|(result, args, kind)| {
                     let read = flows(body, *result)
                         .iter()
                         .flat_map(|f| roots(tcx, body, *f, false))
                         .any(|f| captured(waiter, &f));
+                    // One side's argument: what that job's effects target.
                     let from = |job: &Job<'tcx>, a: &Place<'tcx>| {
-                        roots(tcx, body, *a, true).iter().any(|r| captured(job, r))
-                            || literals(tcx, body, *a)
-                                .iter()
-                                .any(|l| job.constants.contains(l))
+                        let targets = || job.targets.iter().filter(|(k, _)| k == kind);
+                        roots(tcx, body, *a, true).iter().any(|r| {
+                            targets()
+                                .any(|(_, t)| matches!(t, Target::Upvar(k) if holds(job, *k, r)))
+                        }) || literals(tcx, body, *a, true)
+                            .iter()
+                            .any(|l| targets().any(|(_, t)| matches!(t, Target::Text(x) if x == l)))
                     };
                     read && match &args[..] {
                         [a, b] => {
