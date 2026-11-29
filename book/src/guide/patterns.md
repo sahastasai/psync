@@ -3,6 +3,15 @@
 This chapter collects what running psync on real projects taught us: the shapes it handles well,
 the ones it deliberately leaves alone, and the ways overlap can hurt.
 
+## Definitions
+
+- A **pattern** is a shape of code that recurs in real projects, such as several independent
+  fetches, or a fetch per item of a loop.
+- A **bottleneck** is the resource that limits a run's speed. Overlapping waits moves it: from the
+  network, to the CPU or to the server.
+- **Backpressure** is a server's way of saying it is overloaded: refusing, slowing, or rate
+  limiting.
+
 ## Shapes psync handles well
 
 The audit of 35 popular Rust repositories sorted missed concurrency into patterns. psync covers the
@@ -67,6 +76,7 @@ conflict:
     n0 -> n2 (reads `conn`)
     level 0: n0
     level 1: n1 || n2
+    relies on P11a for `conn`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 The two queries go into two concurrent chains. Both chains now need `conn` mutably at once, and
@@ -113,6 +123,48 @@ Two fixes:
 
 In the audit, one finding could not be done at all, because it needs `&mut self` in both branches.
 
+## Other attribute macros: `#[async_trait]`, `#[instrument]`, `#[tokio::main]`
+
+Attribute macros run from the outside in: the attribute written first (highest) sees the
+function as you wrote it and rewrites it, then the next one sees that result. So the order
+matters, and the rule is short: **put `#[psync::graph]` above every other attribute on the
+function**, so it reads your code rather than another macro's output.
+
+```rust,ignore
+#[async_trait]
+impl Loader for L1 {
+    #[psync::graph]                 // on the method, inside the #[async_trait] impl
+    async fn load(&self, api: &Api) -> u32 {
+        let a = api.get_a().await;
+        let b = api.get_b().await;
+        a + b
+    }
+}
+
+#[psync::graph]                     // above #[instrument]
+#[tracing::instrument(skip(api))]
+async fn traced(api: &Api) -> u32 { /* ... */ }
+
+#[psync::graph]                     // above #[tokio::main]
+#[tokio::main]
+async fn main() { /* ... */ }
+```
+
+- **`#[async_trait]`** goes on the trait and the `impl`, which are outside the method, so it runs
+  first. It turns `async fn load` into a plain `fn` returning `Pin<Box<dyn Future>>`, with your body
+  in an `async move` block. `#[psync::graph]` on an ordinary `fn` rewrites the async blocks inside
+  it, so it still finds both awaits: `load` takes one 100 ms wait instead of two.
+- **`#[tracing::instrument]`** works on either side. Below `#[psync::graph]`, psync sees your body
+  and the report is clean. Above it, psync sees the body `tracing` generated, and still finds the
+  region, but the report gains a `barrier: line 0: the block's value` line for each wrapper
+  statement. Spans psync's chains run in are those of the function, so events inside a chain are
+  still recorded under the function's span.
+- **`#[tokio::main]`** turns `async fn main` into a plain `fn main` that blocks on a runtime, so
+  psync must run before it ([Comparing builds](comparing.md)).
+
+These three were checked on a small crate with `async-trait` 0.1, `tracing` 0.1 and `tokio` 1: each
+function took 100 ms with psync, where its two 100 ms waits take 200 ms in sequence.
+
 ## `Send` futures
 
 A function whose future must be `Send` (because it is `tokio::spawn`ed, say) stays `Send` after
@@ -132,13 +184,32 @@ concurrent requests to one storage node behind one TLS terminator. The node's th
 **0.76× per client** (0.54× fleet throughput). At 8 clients, by contrast, the DataFusion fleet
 still completed 1.7× more operations per second with psync.
 
-What to do today:
+What to do:
 
+- **set a process-wide budget** once at start-up:
+
+  ```rust,ignore
+  fn main() {
+      psync::set_in_flight_budget(32); // about what the server or the connection pool accepts
+      // ...
+  }
+  ```
+
+  Every prefetched loop item beyond the first one of its loop then needs a token from one budget
+  shared by the whole process. The first item of each loop is free, so every loop always makes
+  progress, and nested loops cannot deadlock, even with a budget of 0 (every loop then runs one
+  item at a time). The cap is therefore the budget plus one item per loop running at that moment:
+  with a budget of 3, the 4 × 4 nested loops of `tests/budget.rs` hold at most 4 requests, where
+  they hold 16 without it. A loop refused a token tries again when one of its own items finishes,
+  and a cancelled loop gives its tokens back. `psync::in_flight_beyond_first()` reports the tokens
+  in use. The default is unlimited, so nothing changes until you call it. Concurrent statements
+  outside loops are not counted: the code fixes how many there are.
 - give inner loops a smaller `bound`, or annotate only one level;
 - use a client that multiplexes (HTTP/2), so extra requests in flight do not each cost a new
   connection.
 
-A process-wide in-flight budget in psync would fix this properly. It has not been built yet.
+The budget has not yet been measured on the 32-client DataFusion run; the test shows the cap,
+not the speedup it buys.
 
 ## Overlap moves the bottleneck to the CPU
 
@@ -201,8 +272,25 @@ sequential with `#[psync::seq]`.
 3. Each loop has its own bound, and the function's `bound = 4` applies to both, so 4 × 4 = 16
    are already the cap. With the default of 16 it would be 256. To cap a nested pair at N, give
    the function a bound of about √N, or leave one loop sequential with `#[psync::seq]` and
-   give the other the full N. psync has no budget across loops yet.
+   give the other the full N. Or call `psync::set_in_flight_budget(15)`: the outer loop's first
+   item and each inner loop's first request are free, and every other request or row takes one of
+   the 15 tokens, so at most 16 requests are in flight. The budget also counts the loops of every
+   other function running at the same time.
 4. About 100,000 × 50 KB = 5 GB. `bound` limits the requests in flight, not the results: every
    result is kept until the rest of the body runs ([Memory](#memory)). Batch the keys.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a function is one of the shapes psync handles well.
+- What a speedup will cost elsewhere: CPU, connections, memory, and the server's patience.
+- Why a `&mut` shared between branches stops the rewrite, and what to do about it.
+
+## Where to start reading
+
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: what real concurrency bugs look like.
+- Tengfei Tu, Xiaoyu Liu, Linhai Song and Yiying Zhang, *Understanding real-world concurrency bugs in Go*, ASPLOS 2019: the same for message passing.
+- Peter Bailis, Alan Fekete, Michael Franklin, Ali Ghodsi, Joseph Hellerstein and Ion Stoica, *Feral concurrency control: an empirical investigation of modern application integrity*, SIGMOD 2015: code that assumes isolation without saying so.
+
+Forward from Lu et al., citations that study a single language or ecosystem; Rust's are recent. [The literature, mapped](../literature.md#concurrency-control-and-memory-models) places this line among the others.

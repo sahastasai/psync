@@ -54,6 +54,7 @@ did not speed up.
 Predict the nodes and levels, then check with `psync-expand FILE LINE`.
 
 1. ```rust,ignore
+   #[psync::graph(effects(read(one, size)))]
    async fn f(api: &Api, log: &mut Vec<u32>) -> u32 {
        let a = api.one().await;
        let total = combine(log.pop().unwrap(), api.size().await);
@@ -62,6 +63,7 @@ Predict the nodes and levels, then check with `psync-expand FILE LINE`.
    ```
    Why is `log.pop().unwrap()` hoisted, although it does not await?
 2. ```rust,ignore
+   #[psync::graph(effects(read(one, size, extra)))]
    async fn f(api: &Api) -> u32 {
        let a = api.one().await;
        let total = api.size().await + api.extra().await;
@@ -70,6 +72,7 @@ Predict the nodes and levels, then check with `psync-expand FILE LINE`.
    ```
    Which calls overlap? How would you make all three overlap?
 3. ```rust,ignore
+   #[psync::graph(effects(read(one, two)))]
    async fn h(api: &Api) -> u32 {
        let a = api.one().await;
        api.two().await
@@ -93,3 +96,10 @@ Predict the nodes and levels, then check with `psync-expand FILE LINE`.
    binding that can overlap `one`, and only the plain value `__psync_t1` stays last.
 
 </details>
+
+## Where to start reading
+
+- Etienne Morel and Claude Renvoise, *Global optimization by suppression of partial redundancies*, Communications of the ACM, 1979: moving computations to where they are needed.
+- Jens Knoop, Oliver Rüthing and Bernhard Steffen, *Lazy code motion*, PLDI 1992: the same, as late as possible.
+
+Forward from Knoop, Rüthing and Steffen, citations that mention *code motion* across calls.

@@ -7,3 +7,5 @@ publish = false
 [dependencies]
 psync = { path = "../../../../..", default-features = false, features = ["std"] }
 helpers = { path = "../helpers" }
+axum = { path = "../axum" }
+actix-web = { path = "../actix-web" }

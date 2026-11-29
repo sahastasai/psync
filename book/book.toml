@@ -6,4 +6,6 @@ src = "src"
 description = "How to use psync, and how its automatic concurrency works."
 
 [output.html]
+additional-js = ["theme/quiz.js"]
+additional-css = ["theme/quiz.css"]
 git-repository-url = "https://github.com/sahastasai/psync"

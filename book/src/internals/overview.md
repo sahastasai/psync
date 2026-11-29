@@ -5,7 +5,7 @@ crates:
 
 | Crate | Role |
 |---|---|
-| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`); `graph` calls `psync_graph::expand` |
+| `psync-macros` | the proc-macro entry points (`graph`, `seq`, `fresh`, `independent`, `speculate`, `par`); `graph` calls `psync_graph::expand` |
 | `psync-graph` | the analysis and code generation, an ordinary library (also used by `psync-expand`) |
 | `psync` (`src/graph_rt.rs`, exported as `psync::__private`) | the small runtime the generated code calls |
 
@@ -64,3 +64,40 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 | `rewrite.rs` | the walk that ties it together |
 
 The next chapters take them one at a time.
+
+## Exercises
+
+For each question, name the module (or step) where you would look first.
+
+1. The report shows ``n1 -> n3 (writes `cache`)`` for `cache.peek(k)` on `let mut cache`, and you
+   know `peek` only reads.
+2. `let n = api.count().await.len();` is one node, but you expected the `len()` to be split off.
+3. A loop's prefix was not prefetched, and the report names a write that every iteration performs.
+4. An error came back from the wrong statement when two statements failed together.
+5. You want to see what psync does with a function without building your crate.
+
+<details>
+<summary>Answers</summary>
+
+1. `access.rs`, which decides that a method on a `mut` binding writes unless it looks read-only.
+   `peek` is neither in the pure list nor has a read-only prefix (`get`, `is_`, `len`, ...), so
+   it counts as a write. Called through `let c = &cache;` it does not: a shared reference is not
+   a `mut` binding. (`c.peek(2)` is still an ordinary statement, so it keeps its order with other
+   ordinary statements.)
+2. `hoist.rs`. A binding whose value is itself awaited is already its own node, so there is
+   nothing to split: `len()` runs right after the await in the same chain, and costs nothing.
+3. `loops.rs`, which takes the prefix and checks what the rest of the body writes.
+4. `exits.rs`, which records exits and replays them in source order. A wrong order there would
+   break the guarantee that `replay_correct` in `verify/Schedule.lean` proves for the model.
+5. `psync-expand FILE LINE`, which runs `psync_graph::expand` outside the compiler. The proc macro
+   is a thin wrapper around the same function.
+
+</details>
+
+## Where to start reading
+
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: another whole pipeline for the same goal.
+- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: the same goal inside a compiler.
+- Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: the stages, in general.
+
+Compare each stage of psync's pipeline with ReSynchronizer's; their section on soundness is the contrast. [The literature, mapped](../literature.md#rewriting-client-code-for-io) places this line among the others.

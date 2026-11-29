@@ -2,9 +2,10 @@
 
 psync rewrites programs, but two questions it raises come from older work on measuring them. Which
 waits sit on the critical path of a request? Would making one part faster make the whole faster?
-This page lists the work psync's planned diagnosis features build on: the conditional critical
-path (board item #168) and a dependence graph of async code from MIR (#167). For each, it says
-what the work does and what psync takes from it.
+This page lists the work psync's diagnosis features build on: the conditional critical path
+([Predicting the speedup](../guide/predicting.md), built: per path, from traces of several runs) and a dependence graph of async
+code from MIR ([Dependence graphs](../internals/compiler.md#dependence-graphs-which-branch-decides-a-call), built). For each,
+it says what the work does and what psync takes from it.
 
 ## The program dependence graph (Ferrante, Ottenstein and Warren, 1987)
 
@@ -19,9 +20,9 @@ transformation that reorders code only needs to respect the edges, which is what
 does on its token-level graph ([Dependencies and dataflow](../foundations/dataflow.md)).
 
 **For psync.** The macro's graph has data and effect edges, and early exits stand in for control
-dependence: a write after a `?` waits, or needs `speculate`. A PDG built from MIR (#167) would
-give exact control dependences, including branches inside callees, and guards for statements that
-only run on one path.
+dependence: a write after a `?` waits, or needs `speculate`. The PDG built from MIR
+(`cargo psync pdg`) gives exact control dependences, including branches inside callees, and guards
+for statements that only run on one path.
 
 ## AppInsight (Ravindranath et al., OSDI 2012)
 
@@ -36,7 +37,7 @@ code.
 
 **For psync.** A function rewritten by psync is a small transaction: chains joined in levels. Its
 critical path is the slowest chain of each level, and only shortening that chain helps. Joining
-measured span latencies to psync's graph (#168) is AppInsight's idea applied to one function,
+measured span latencies to psync's graph ([Predicting a schedule](../guide/predicting.md)) is AppInsight's idea applied to one function,
 with the graph known statically instead of recovered from callbacks.
 
 ## Panappticon (Zhang et al., CODES+ISSS 2013)
@@ -80,15 +81,28 @@ a lot of time but is not on the critical path shows no effect.
 
 **For psync.** psync's question before a rewrite is the same: if these waits overlapped, how much
 faster would the function be? The schedule implies an answer: each level takes as long as its
-slowest chain. psync does not compute that number yet. Today [Comparing builds](../guide/comparing.md)
-measures the real answer. A what-if report that predicts from measured spans and is checked by a
-measurement (#168) would be a causal profile for one kind of change, reordering waits, with the
-graph saying which reorderings are allowed.
+slowest chain. `psync-predict` computes it from measured spans ([Predicting the speedup](../guide/predicting.md)),
+and [Comparing builds](../guide/comparing.md) measures the real answer to check it. That is a causal
+profile for one kind of change, reordering waits, with the graph saying which reorderings are
+allowed. WebProphet (Li et al., NSDI 2010) made the same kind of what-if prediction from a graph of
+a web page's fetches; [What is new, and what is not](../novelty.md) compares the two.
 
 ## Where psync differs
 
 All four diagnosis tools observe a program and tell a person where to look. psync changes the
 program. It proves from the graph which waits may overlap, and it checks the rewrite with the
-compiler ([Checking rewrites](../safety/check.md)). The planned diagnosis features would close the
-loop. They would measure which chains are on the critical path, predict the gain of a hint such as
-`speculate` or `independent`, and verify the prediction by building and measuring both versions.
+compiler ([Checking rewrites](../safety/check.md)). The diagnosis features close part of the loop.
+`psync-predict` measures which chains are on the critical path of each path through a function,
+with the share of runs that took it, and `graph_suite` checks the predictions against the measured
+rewrite, and `cargo psync pdg --entries` finds where requests enter (`main`, axum and actix-web
+handlers; [Entry points](../internals/compiler.md#entry-points-where-a-request-starts)). Still to
+come: predicting the gain of a hint such as `speculate` or `independent` before adding it, and UI
+events as entry points.
+
+## Where to start reading
+
+- Charlie Curtsinger and Emery Berger, *Coz: finding code that counts with causal profiling*, SOSP 2015: causal profiling.
+- Cui-Qing Yang and Barton Miller, *Critical path analysis for the execution of parallel and distributed programs*, ICDCS 1988: critical paths.
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: real concurrency bugs.
+
+This page is about diagnosis; [The literature, mapped](../literature.md) covers the lines psync's rewrite draws on.

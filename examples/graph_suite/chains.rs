@@ -132,7 +132,7 @@ pub struct SearchJobPlacer;
 impl Metastore {
     pub async fn list_delete_tasks(&self, opstamp: u64) -> Result<Vec<u64>, String> {
         sleep_ms(15).await;
-        Ok(if opstamp % 3 == 0 {
+        Ok(if opstamp.is_multiple_of(3) {
             Vec::new()
         } else {
             vec![opstamp + 1]
@@ -143,7 +143,7 @@ impl SearchJobPlacer {
     /// Ask a leaf whether the split has documents matching the delete queries.
     pub async fn leaf_search(&self, split: u64, _delete_tasks: &[u64]) -> Result<bool, String> {
         sleep_ms(35).await;
-        Ok(split % 2 == 0)
+        Ok(split.is_multiple_of(2))
     }
 }
 

@@ -1,15 +1,144 @@
 # Hints
 
 psync reads tokens, and some things you know cannot be seen in tokens. Four hint attributes tell
-psync what you know. Inside a `#[psync::graph]` function, psync reads them and removes them from
-its output. Outside one, they do nothing.
+psync what you know. (A fifth, `#[psync::par]`, marks a slow call worth a thread in
+[synchronous code](../phase2/using.md); this chapter is about async functions.) Inside a `#[psync::graph]` function, psync reads them and removes them from
+its output, which matters: stable Rust does not allow a custom attribute on a statement or an
+expression. Outside a `#[psync::graph]` function, a hint on a `let` or a `for` loop is a compile
+error:
+
+```text
+error[E0658]: custom attributes cannot be applied to statements
+```
+
+Inside one, the graph macro reads the hint and removes it before the compiler sees it.
 
 | Hint | Goes on | Means |
 |---|---|---|
 | `#[psync::seq]` | a statement | keep this statement exactly where it is |
-| `#[psync::fresh]` | a `let` | each concurrent branch evaluates the initializer again, instead of sharing the value |
+| `#[psync::fresh]` | a `let` | each concurrent chain evaluates the initializer again, instead of sharing the value |
 | `#[psync::independent]` | a `for` or `while` loop, or a statement | on a loop: iterations do not depend on each other, even where psync cannot prove it. On a statement: its outside effects commute with the others' |
 | `#[psync::speculate]` | a statement, a loop, or the function (`#[psync::graph(speculate)]`) | its writes may run before an earlier statement that might exit, because doing them anyway is harmless |
+
+## Definitions
+
+- A **hint** is an attribute on one statement or loop inside a `#[psync::graph]` function. It
+  tells psync a fact that tokens cannot show, and psync removes it from its output.
+- `seq` says: keep this statement in place.
+- `fresh` says: this value can be re-created cheaply, so give each branch its own.
+- `independent` says: this loop's carried state does not make its iterations depend on each other.
+- `speculate` says: this write may run before an earlier exit, because running it when sequential
+  code would not have is harmless.
+
+Each one is a claim you make. psync trusts it, and [What is checked, what is
+assumed](../internals/soundness.md) lists it among the assumptions.
+
+## Reading the report, in one box
+
+Every hint answer starts from the report that `#[psync::graph(explain)]` or `psync-expand FILE
+LINE` prints ([Reading the report](./explain.md) has the whole format):
+
+```text
+  region 0 (unchanged):                    a stretch of the function psync scheduled; "(unchanged)": it runs as written
+    n0: x = post_search()? [await] {..}    one statement (a node), with what it does to the outside world in {..}
+    n1: y = post_search()? [await] {..}
+    n0 -> n1 (reason)                      an edge: n1 must wait for n0, and why
+    level 0: n0->n1                        "->" joins nodes into one chain, run in order;
+                                           "||" separates chains that run at the same time
+```
+
+A **chain** is a run of nodes that must stay in order. A **level** is a set of chains that run
+concurrently. Levels run one after another. `level 0: n0 || n1` is what you want to see.
+
+### When two effects conflict
+
+The reason for an edge is often two effects on the outside world. Two effects conflict, and keep
+their order, when all three of these hold:
+
+1. **the same resource**: the same file system, or the same service handle (`es`, `self.client`);
+2. **at least one writes**: two reads never conflict;
+3. **the targets may be the same.** Two different string literals (`"index.html"` and
+   `"draft.html"`) are known to differ, so they do not conflict. A variable or an expression
+   (`a` and `b`, `KeyBackupContent { .. }`) could hold the same value, so psync assumes they
+   may.
+
+So `store.get("index.html")` and `store.delete("draft.html")` have no effect edge, but
+`es.post_search(a)` and `es.post_search(b)` do: `post_search` writes, by its name, and `a` may
+equal `b`. [Side effects](../safety/effects.md) has the full rules.
+
+One rule is about memory, not the outside world, and it explains many edges: a `&mut` handle
+passed to a call counts as a **memory write** of that handle, because the call may change what
+is behind it. The report shows it as ``writes `pool` ``, and no hint can remove it
+([Unique handles stay ordered](./concepts.md#unique-handles-stay-ordered)).
+
+## Which hint, if any?
+
+Read the report first (`#[psync::graph(explain)]` or `psync-expand`). Every edge has a reason,
+and the reason tells you which hint, if any, applies:
+
+<figure class="psync-figure psync-chart">
+<svg viewBox="0 0 660 330" role="img" aria-label="Decision diagram: find the edge's reason in the report, then pick the hint for that reason" style="max-width:660px;width:100%;font-size:13px">
+  <defs><marker id="dec-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <rect x="210" y="10" width="240" height="40" rx="20" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="330" y="35" text-anchor="middle" fill="currentColor">the edge's reason in the report</text>
+  <g stroke="currentColor" stroke-width="1.4" fill="none">
+    <path d="M250 50 L80 98" marker-end="url(#dec-ar)"/>
+    <path d="M300 50 L250 98" marker-end="url(#dec-ar)"/>
+    <path d="M360 50 L420 98" marker-end="url(#dec-ar)"/>
+    <path d="M410 50 L590 98" marker-end="url(#dec-ar)"/>
+  </g>
+  <g fill="currentColor">
+    <text x="80" y="118" text-anchor="middle" font-family="monospace" font-size="12">reads / writes `x`</text>
+    <text x="250" y="118" text-anchor="middle" font-family="monospace" font-size="12">write .. vs write ..</text>
+    <text x="420" y="118" text-anchor="middle" font-family="monospace" font-size="12">may exit before ..</text>
+    <text x="590" y="118" text-anchor="middle" font-family="monospace" font-size="12">no edge, but</text>
+    <text x="590" y="134" text-anchor="middle" font-family="monospace" font-size="12">order matters</text>
+  </g>
+  <g fill="currentColor" font-size="12.5">
+    <text x="80" y="160" text-anchor="middle">a real data dependency</text>
+    <text x="250" y="160" text-anchor="middle">same resource, both</text>
+    <text x="250" y="176" text-anchor="middle">touched: do they commute?</text>
+    <text x="420" y="160" text-anchor="middle">is doing the write anyway</text>
+    <text x="420" y="176" text-anchor="middle">harmless?</text>
+    <text x="590" y="160" text-anchor="middle">a rule psync</text>
+    <text x="590" y="176" text-anchor="middle">cannot see</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.4" fill="none">
+    <path d="M80 186 L80 226" marker-end="url(#dec-ar)"/>
+    <path d="M250 186 L250 226" marker-end="url(#dec-ar)"/>
+    <path d="M420 186 L420 226" marker-end="url(#dec-ar)"/>
+    <path d="M590 186 L590 226" marker-end="url(#dec-ar)"/>
+  </g>
+  <g font-weight="600">
+    <text x="80" y="246" text-anchor="middle" fill="currentColor">no hint</text>
+    <text x="250" y="246" text-anchor="middle" fill="var(--psync-series-2)">yes: independent</text>
+    <text x="420" y="246" text-anchor="middle" fill="var(--psync-series-2)">yes: speculate</text>
+    <text x="590" y="246" text-anchor="middle" fill="var(--psync-series-2)">seq</text>
+  </g>
+  <g fill="currentColor" opacity="0.75" font-size="12">
+    <text x="80" y="266" text-anchor="middle">restructure the code; a</text>
+    <text x="80" y="282" text-anchor="middle">cheap shared &amp;mut can be</text>
+    <text x="80" y="298" text-anchor="middle">un-shared with fresh</text>
+    <text x="250" y="266" text-anchor="middle">no: leave it</text>
+    <text x="420" y="266" text-anchor="middle">no (payments, deletes,</text>
+    <text x="420" y="282" text-anchor="middle">messages): leave it</text>
+    <text x="590" y="266" text-anchor="middle">rate limits, audit logs,</text>
+    <text x="590" y="282" text-anchor="middle">business order</text>
+  </g>
+</svg>
+<figcaption>Each hint answers one reason. When two reasons join the same two statements, the report shows the second only after you answer the first: it needs both hints.</figcaption>
+</figure>
+
+What each hint costs you:
+
+| Hint | What you promise | Who checks it |
+|---|---|---|
+| `seq` | nothing | nothing needs to: it only adds order |
+| `fresh` | evaluating the initializer again gives an equally good value | the borrow checker checks the copies; the rest is your promise |
+| `independent` | the statement's outside effects commute with the others' | nobody: the proof and `cargo psync check` take it as true |
+| `speculate` | performing the write when sequential code would have stopped first is harmless | nobody, as above |
+
+[Adding a hint](../contributing/hints.md) follows each hint through the code and the proof.
 
 ## `#[psync::seq]`
 
@@ -51,10 +180,15 @@ async fn fresh_pool(context: &Context) -> Result<u32, Error> {
     n0: a = read_row()? [await] {read service `pool` (read_row)}
     n1: b = read_row()? [await] {read service `pool` (read_row)}
     level 0: n0 || n1
+    relies on P11a for unnamed services (1 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Each chain begins with its own `let pool = &mut context.pool();`. Uses of `pool` do not count as
-conflicts. Without the hint, both reads would go through the same `&mut` and stay sequential. In the audit,
+conflicts: psync draws no edge for `pool` at all, because each chain will have its own. The
+`let pool` itself is a barrier, so it runs first and stays out of the region, which is why the
+report starts at `n0: a = ..`. The `{read service `pool`}` effect is `read_row`'s own: a read,
+by its name. Without the hint, the `let` would be node `n0`, the two reads `n1` and `n2`, and the
+shared `&mut` would add the memory edge ``writes `pool` ``. Without the hint, both reads would go through the same `&mut` and stay sequential. In the audit,
 this hint was needed once, for a Lemmy handler (`web-16`). Four other findings needed `independent` on a
 loop. Five more have needed a hint since psync started tracking side effects: `speculate` where a
 loop writes behind a `?`, or `independent` (or `effects(..)`) where two calls on one resource
@@ -112,7 +246,7 @@ early. `speculate` lifts that rule for one statement, one `for` loop, or (as
 
 ```rust,ignore
 let mut published = BTreeSet::new();
-#[psync::speculate] // content-addressed uploads are idempotent
+#[psync::speculate] // an upload sequential code would have skipped does no harm
 for upload in uploads {
     if published.insert(upload.clone()) {
         client.put_blob(upload).await?;
@@ -134,8 +268,8 @@ function that borrows `&mut self` in both branches. No reordering can make that 
 
 Check each answer with `psync-expand FILE LINE`.
 
-1. Remove `#[psync::fresh]` from `fresh_pool`. Which edges does the report show, and how many
-   levels? Why does reading through `pool` count as a write?
+1. Remove `#[psync::fresh]` from `fresh_pool`. Which edges does the report show, how many
+   chains, and does the region change? Why does reading through `pool` count as a write?
 2. Take the two `set_account_data` calls from the `independent` section, with no hints. Predict
    the edges. Then predict them with only `#[psync::independent]` on the second call, with only
    `#[psync::speculate]`, and with both.
@@ -148,7 +282,7 @@ Check each answer with `psync-expand FILE LINE`.
 <details>
 <summary>Answers</summary>
 
-1. Three edges: `n0 -> n1` and `n0 -> n2` (both read `pool`), and `n1 -> n2 (writes `pool`)`.
+1. Three edges: `n0 -> n1` and `n0 -> n2` (both read `pool`), and ``n1 -> n2 (writes `pool`)``.
    That is one chain, `n0->n1->n2`, so the region is `(unchanged)`. `pool` is a `&mut`, and
    passing a unique handle to a call may change what is behind it, so psync treats it as a write
    ([Unique handles stay ordered](./concepts.md#unique-handles-stay-ordered)).
@@ -169,3 +303,18 @@ Check each answer with `psync-expand FILE LINE`.
       mark the second one `#[psync::seq]`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a report's missing overlap is psync being careful or you knowing more: the edge reason
+  says which.
+- Which hint states your fact. A hint is about a statement; a fact about a method belongs in a
+  [spec](./specs.md).
+- When no hint is right, and the function should be `off`.
+
+## Where to start reading
+
+- Leonardo Dagum and Ramesh Menon, *OpenMP: an industry-standard API for shared-memory programming*, IEEE Computational Science and Engineering, 1998: annotations that tell a compiler what may run in parallel.
+- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: annotations that are checked, not trusted.
+
+Forward from DPJ, look for papers that infer its annotations: that is the line psync's inference belongs to. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

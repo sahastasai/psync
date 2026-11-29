@@ -103,7 +103,7 @@ Run all of these. Each takes from seconds to a couple of minutes.
 cargo test --no-default-features                                    # graph + scheduling tests
 cargo test --no-default-features --features std --test multi        # MultiExecutor
 cargo test -p psync-graph                                           # analysis unit tests, Foundations examples
-cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~3.8x
+cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
 (cd psync-check && cargo test)                                      # driver: check, --facts, fix
 lean verify/Schedule.lean && lean verify/Tutorial.lean              # proofs
 (cd book && mdbook build)                                           # the book
@@ -116,3 +116,31 @@ recipes for the most common changes:
 - [Adding an effect rule](./effect-rule.md): teach the macro or the driver what a call does.
 - [Adding a check](./check.md): a new warning in `cargo psync check`.
 - [Adding a test](./tests.md): which suite, and how.
+
+## Writing for the book
+
+- **Reports** you show after a Rust example (a `text` block starting with `region`, or with the
+  `psync::graph` header) are checked against what psync prints, by
+  `scripts/check-book-examples.py`. Paste real output.
+- **Quizzes** are plain fenced blocks, turned into widgets by `book/theme/quiz.js`. No
+  preprocessor is needed, and the block reads well as text:
+
+  ````text
+  ```quiz
+  ? The question. `code` works.
+  + A right answer (several `+` make it "pick all that apply").
+  - A wrong answer.
+  > Why, shown after the reader answers.
+  ```
+  ````
+
+- **Benchmark figures** are SVG drawn by `scripts/figures.py` into `book/src/figures/` and
+  included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
+  name of the chapter that measured them: change both together, then run the script.
+
+## Where to start reading
+
+- Benjamin Livshits et al., *In defense of soundiness: a manifesto*, Communications of the ACM, 2015: be exact about what a tool guarantees.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: what makes a checker usable.
+
+Before adding a feature, find its line in [The literature, mapped](../literature.md) and read one paper from it.

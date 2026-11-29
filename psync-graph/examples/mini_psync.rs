@@ -132,5 +132,5 @@ fn main() {
     let refused = mini_graph(quote! {
         async fn f(api: &Api) -> u32 { let a = api.one().await?; a }
     });
-    println!("refused: {}", refused.err().expect("an error"));
+    println!("refused: {}", refused.expect_err("an error"));
 }

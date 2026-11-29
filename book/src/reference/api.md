@@ -21,3 +21,10 @@ workspace and for `psync-check` (with its pinned nightly), and runs doc-gen4 on 
 
 In the proofs, every theorem's documentation begins with its statement in LaTeX, so the HTML shows
 the mathematics first and the Lean code second. New theorems follow the same convention.
+
+## Where to start reading
+
+- Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures.
+- Barbara Liskov and Liuba Shrira, *Promises: linguistic support for efficient asynchronous procedure calls in distributed systems*, PLDI 1988: asynchronous calls.
+
+This is a reference page; the literature behind the API is under Futures and async. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

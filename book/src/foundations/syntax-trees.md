@@ -172,3 +172,15 @@ get answered.
    order with the other ordinary statements.
 
 </details>
+
+## What you can now decide yourself
+
+- How `syn` will see a statement: its tree, and the visitor method that reaches each part.
+- What syntax still cannot tell you, and so which psync decisions need the compiler.
+
+## Where to start reading
+
+- Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: syntax trees and parsing, chapters 4 and 5.
+- Donald Knuth, *On the translation of languages from left to right*, Information and Control, 1965: LR parsing, the theory behind most parsers.
+
+Backward from the dragon book's notes; forward, citations of Knuth (1965) that mention *error recovery*.

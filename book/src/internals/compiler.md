@@ -286,7 +286,7 @@ async fn inspect_db() -> io::Result<usize> {
     Ok(std::fs::read("store.db")?.len())
 }
 
-#[graph]
+#[graph(calls = read)]
 pub async fn snapshot(store: &dyn Store) -> Result<usize, Error> {
     store.checkpoint().await?;
     let n = inspect_db().await?;
@@ -368,7 +368,7 @@ The whole loop:
 ## Dependence graphs: which branch decides a call
 
 A summary says what a function may do. It does not say when. To find a function's critical path
-under each condition (board item #168), psync also needs to know which branch decides whether
+under each condition ([Predicting a schedule](../guide/predicting.md)), psync also needs to know which branch decides whether
 each call runs. That is **control dependence**, the second half of the program dependence graph
 ([Related work](../reference/related.md#the-program-dependence-graph-ferrante-ottenstein-and-warren-1987)).
 After every `check`, the driver writes one for each `#[psync::graph]` function and local `async
@@ -465,13 +465,164 @@ Each chain is listed with its statements, by position in the rewritten block, an
 `may exit`, `speculate`, `independent`, and `thread` for a Phase II job. A prefetched loop is
 listed as `prefetch:`, the async closure that runs ahead for later items, tagged `the body may
 end the loop` when it can. Together, the joins and each chain's guards and data edges give the
-conditional critical path of #168 its graph. A path through a function is one chain per join,
+conditional critical path ([Predicting a schedule](../guide/predicting.md)) its graph. A path through a function is one chain per join,
 under the guards that hold.
 
-**Not yet.** Summaries of loops (how often a body runs), and `select!`-like structure in user
-code. psync generates no selects, and the graph shows one only as the branches of its
-`poll` results. Effects are written in terms of the body's own parameters. For a closure or
-async block, those are its captures.
+**Loops.** Each loop of a body is listed with how often it runs and what runs in it.
+`backup_each` in the fixture has a `for` loop whose body may end it, and a `while` loop around an
+await:
+
+```text
+backup_each::{closure#0}
+  loop b2 (line 272): runs once per item of `std::slice::Iter<'_, std::string::String>`: b5, b16; leaves at b3 = None, b7 = exits, b10 = true, b18 = exits
+  loop b23 (line 280): runs until a branch leaves it: b24, b30; leaves at b23 = false
+  b5   line 273  call std::fs::read_to_string  [read file]  if b3 (line 272, match on `Option`) = Some
+  b16  line 277  call std::fs::write  [write file]  uses b5  if b10 (line 274, if on b5) = false
+```
+
+A loop is found from its back edge: an edge to a block still on the depth-first search's stack.
+Its blocks are those that reach that edge without passing its header. Rust compiles to reducible
+control flow, where these are exactly the natural loops that dominators would find
+(`natural_loops` in `psync-check/src/pdg.rs`). A loop that calls `Iterator::next` is a `for`
+loop, and runs once per item of the iterator, whose type is printed. Any other loop runs until
+a branch leaves it. Its exits are the branch edges that leave its blocks: here the items running
+out (`b3 = None`), the two `?`s (`exits`) and the `break` (`b10 = true`). Edges to
+`unreachable` are left out. An await's poll loop is not a loop of the program, so it is not
+listed. A loop inside another one says so (`inside loop b2`).
+
+The trip count itself is a run-time quantity: the length of the slice, or how often the
+condition holds. The summary says what it depends on. The conditional critical path
+multiplies a loop body's cost by the trip count it measures.
+
+### `select!` and `join!` in your code
+
+psync generates no `select!`, but the code it reads often has one. Each such macro expands to the
+same shape: pin the futures, poll them all inside one `poll_fn`, await that, and run the winner's
+handler. In MIR, that is one await, and nothing more says which calls belonged to which side of
+it. The graph finds the macro again from the await's span, which records the macro that wrote it
+(`select`, `select_biased`, `join` or `try_join`, the names psync-graph also treats as
+[barriers](../reference/names.md)). It then sorts the calls you wrote inside the macro's call:
+
+- **futures**: calls that can run before the await, because some path from the start of the body
+  reaches them without passing it;
+- **handlers**: calls that every such path reaches only through the await.
+
+The driver fixture's `race::first_of` selects between two `fetch`es and keeps the winner:
+
+```rust,ignore
+select! {
+    x = fetch(a) => keep(&x),
+    y = fetch(b) => keep(&y),
+}
+```
+
+```text
+race::first_of::{closure#0}
+  select! b11 (line 364): futures b30, b2; handlers b15, b17; the first to finish wins, the others are dropped
+  b11  line 364  await
+  b15  line 365  call race::keep  [write file "winner.txt"]  uses b2, b30  if b12 (line 364, match on `Result` on b2, b30) = Ok
+  b30  line 365  call race::fetch  [read file (parameter 0)]
+  b2   line 366  call race::fetch  [read file (parameter 1)]
+  b17  line 366  call race::keep  [write file "winner.txt"]  uses b2, b30  if b12 (line 364, match on `Result` on b2, b30) = Err
+```
+
+The await is its whole poll loop, not just the block where it yields: a poll that is `Ready` the
+first time never yields, and the first version of this analysis, which cut only the yield,
+counted both handlers as futures. The loser of a `select!` is dropped where it stopped, which is
+why `cargo psync check` warns about cancellation ([Cancellation](../guide/exits.md#cancellation-timeouts-and-select)).
+For diagnosis, the time of a `select!` is its fastest future, and of a `join!` its slowest.
+
+The fixture's `select!` is a small one written like tokio's. The driver recognizes the macro by its
+name, so a macro called `select` that does something else would be misread.
+
+Effects in the graph are written in terms of the body's own parameters. For a closure or async
+block, those are its captures.
+
+### Entry points: where a request starts
+
+A dependence graph is per function. To diagnose a request, you need the function the request
+enters by, and then everything it calls. `cargo psync pdg --entries` lists the entry points the
+driver found:
+
+- `main`, from rustc's `entry_fn` query;
+- a function or closure of the crate passed to a web framework's registering call: axum's
+  `routing::get(h)`, `post(h)`, ... and `MethodRouter::post(h)`, ...; actix-web's `to(h)`, which
+  its `#[get("/x")]` macros also expand to.
+
+The driver reads every body of the crate for calls into the crates `axum` and `actix_web`. A
+handler is an argument whose type is a local function item (`ty::FnDef`) or a closure. The
+route comes from the string literal that names it. axum names it downstream: the `MethodRouter`
+that `get(h)` returns is moved into `.route("/users", ..)`, so the driver follows the call's
+result through moves and the framework's calls until a `route` with a literal. actix-web names it
+upstream: `Resource::new("/items").name("items").to(h)`, so the driver follows `to`'s receiver
+back to the call that made it (`new`, `resource` or `scope`, and not `name`, whose literal is
+not a path).
+
+The driver fixture registers four handlers, with stand-ins for both frameworks (same crate names
+and shapes, no server):
+
+```rust,ignore
+pub fn app() -> axum::Router {
+    axum::Router::new()
+        .route("/users", axum::routing::get(list_users).post(create_user))
+        .route("/health", axum::routing::get(|| async { "ok" }))
+}
+
+pub fn items() -> actix_web::Resource {
+    actix_web::Resource::new("/items").name("items").to(list_items)
+}
+```
+
+```text
+$ cargo psync pdg --entries
+app: axum post /users -> routes::create_user (line 384, registered at line 396)
+app: axum get /users -> routes::list_users (line 375, registered at line 396)
+app: axum get /health -> routes::app::{closure#0} (line 398, registered at line 398)
+app: actix_web to /items -> routes::list_items (line 388, registered at line 404)
+```
+
+In MIR, the literal usually reaches the call through a local (`_3 = const "/users"`, then
+`route(.., move _3, ..)`), so the driver records which locals hold which string literals. The
+first version read only constants passed directly, and found every handler but no route. A
+build script's `main` runs at build time, so it is not listed.
+
+`--from HANDLER` prints what one request runs: the handler's graph, then the graph of every
+function of the crate it calls, transitively. A trace of that request
+([Predicting the speedup](../guide/predicting.md)) is joined to these graphs.
+
+```text
+$ cargo psync pdg --from routes::list_users
+routes::list_users::{closure#0}
+  b7   line 376  await
+  b25  line 376  call ready
+  b9   line 377  call routes::load  [read file "users.json"]
+  b15  line 377  await
+routes::load::{closure#0}
+  b7   line 381  call std::fs::read_to_string  [read file "users.json"]
+```
+
+On a real project, rumqttd (the MQTT broker of `bytebeamio/rumqtt`, with axum 0.7), `--entries`
+lists the nine routes of its console, as written in `link/console.rs`, and the broker's `main`:
+
+```text
+rumqttd: axum get / -> link::console::root (line 62, registered at line 48)
+rumqttd: axum get /config -> link::console::config (line 66, registered at line 49)
+...
+rumqttd: axum get /device/:device_id -> link::console::device_with_id (line 86, registered at line 51)
+...
+rumqttd: axum post /logs -> link::console::logs (line 147, registered at line 56)
+rumqttd: main -> main (line 34)
+```
+
+`--from link::console::device_with_id` says the handler has nothing to overlap: it puts a
+message on a channel with a synchronous `send` and answers, with no await. The broker's work
+happens in its router thread, which the message reaches, not in the handler. Following a request
+across a channel is not built.
+
+Not found yet: routes built from a `const` or a `format!` (the entry is listed without a route),
+handlers wrapped in a service before registering, other frameworks, and UI event handlers
+(Dioxus's `onclick`, GPUI's actions), whose entry is a closure handed to the framework at render
+time.
 
 ## What is proved, and what is assumed
 
@@ -483,6 +634,18 @@ async block, those are its captures.
   do, which the borrow checker makes true for safe code; that opaque calls are reported, not
   missed; and the closed world of the link step.
 
+## Prior work and novelty
+
+| Work | What it does | How psync differs |
+|---|---|---|
+| Zhou, Sun, Criswell (arXiv 2023) | Summarizes every MIR function per crate, analyses the summaries together, and feeds the result back, after ThinLTO. | The same architecture. psync's summaries hold outside-world effects and their targets, for scheduling, instead of unsafe memory accesses. |
+| MirChecker (CCS 2021) | Abstract interpretation on MIR for crashes and memory bugs. Calls into dependency crates are skipped. | psync's summaries cross crates, and `dyn` calls are resolved at link time. |
+| Charon and Aeneas (2022–2025) | Extract MIR into a cleaner form (LLBC) and translate it to a prover. | psync uses Charon for its footprint proof (`verify/CharonDrain.lean`). |
+| Prusti (OOPSLA 2019) | Verifies Rust functions against specifications the user writes. | psync needs no specifications for its summaries; it proves schedules, not functional correctness. |
+
+Writing a rustc driver and hooking it into cargo is standard engineering. The contribution is
+what the summaries contain and how the macro uses them.
+
 ## Exercises
 
 1. Run `cargo psync build` on `psync-check/tests/fixtures/hidden` (with `CARGO_TARGET_DIR` set),
@@ -493,3 +656,12 @@ async block, those are its captures.
 3. Why can `app`'s compilation not simply call `tcx.optimized_mir` on `helpers::stamp`? (Hint:
    `tcx.is_mir_available`.) Which functions of `helpers` would have MIR in `app`'s compilation,
    and why does the driver still use their summaries?
+
+## Where to start reading
+
+- Micha Sharir and Amir Pnueli, *Two approaches to interprocedural data flow analysis*, in Program Flow Analysis: Theory and Applications, 1981: interprocedural summaries.
+- Thomas Reps, Susan Horwitz and Mooly Sagiv, *Precise interprocedural dataflow analysis via graph reachability*, POPL 1995: summaries as reachability.
+- Jeffrey Dean, David Grove and Craig Chambers, *Optimization of object-oriented programs using static class hierarchy analysis*, ECOOP 1995: resolving dynamic calls.
+- Zhuohua Li, Jincheng Wang, Mingshen Sun and John C. S. Lui, *MirChecker: detecting bugs in Rust programs via static analysis*, CCS 2021: static analysis over Rust's MIR.
+
+Backward from MirChecker to abstract interpretation; forward, its citations that compute *summaries*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.
