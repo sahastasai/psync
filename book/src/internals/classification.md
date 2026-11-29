@@ -4,6 +4,17 @@
 either a `Node`, which carries everything the scheduler needs, or a `Barrier` with an optional
 reason for the report.
 
+## Definitions
+
+- A **node** may move relative to other nodes, within what its edges allow. A **barrier** stays
+  where it is, and splits the block into regions.
+- An **ordinary statement**, or **effect** in this chapter, is a node that keeps its order with
+  every other ordinary statement. It is the default for code psync cannot see into.
+- An expression is **pure** when evaluating it changes nothing and observes nothing that could
+  change: it may be moved or repeated freely.
+- A statement is **shaped** when it is a `let`, an awaited expression statement or a logging
+  macro: the forms whose only effect may be the value they bind or the call they await.
+
 ## What a node records
 
 ```rust,ignore
@@ -127,6 +138,14 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
    block.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a statement can move at all, and why not: the six barrier rules, in order.
+- Whether a statement keeps its place among the ordinary ones: it does unless it is shaped and
+  awaits or binds a pure value.
+- Whether rewriting a statement (binding a value first, using a read-only method) will let it
+  move.
 
 ## Where to start reading
 

@@ -15,6 +15,21 @@ here uses only `core` and `alloc`.
 | `Branch`, `Rethrow`, `ResultResidual`, `OptionResidual` | record `?` and replay it through the caller's `?` |
 | `Vec` | re-exported so generated code can name `alloc::vec::Vec` |
 | `tick(&counter, every) -> bool`, `yield_now()` | `yield_every = N`: count a loop's iterations in a counter static to that loop, and yield to the executor on every Nth |
+| `Gate`, `SyncGate` and their openers | a [gate](./schedule.md#paths-compared-at-run-time): a chain waits for another of its level when their targets overlap. `SyncGate` blocks a thread and opens on drop, so a panic opens it too |
+| `gated_by::<ON, PAIRS>()` | in a gated chain: which chain it waits on, and how many pairs the condition compares (at least one), for `cargo psync check`; free at run time |
+| `files_overlap`, `FileId`, `urls_overlap`, `keys_overlap`, `Key`, `ItemTarget` | the comparisons a gate's condition and a loop's per-item check make: files by identity, URLs by path, keys by text |
+| `par_run`, `job_at`, `resume` | synchronous levels: run the jobs on threads, and replay a caught panic in program order |
+| `profile_start`, `profile_end` | `#[psync::graph(profile)]`: time each awaiting statement, for `psync-predict` |
+
+## `MaybeDone`
+
+## Definitions
+
+- A **join** is a future that is done when all of its branches are. **`MaybeDone`** holds one
+  branch: the future while it runs, then its output until the join takes it.
+- To **poll** a future is to ask it to make progress. It returns `Ready` with the output, or
+  `Pending` after arranging to be woken.
+- A **bound** caps how many of a loop's items run at once.
 
 ## `MaybeDone`
 
@@ -68,6 +83,14 @@ the loop body replays in order afterwards. Batches of two would take 4T: (3T, T)
 Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether generated code fits a `no_std` target: it does with `alloc`, unless the function uses
+  files, per-item file checks or synchronous `#[psync::par]` code.
+- What a run-time gate costs: an atomic flag and a waker, plus the comparisons of its pairs.
+- Why a prefetched loop runs every item to completion after an error: errors are values,
+  replayed in order.
 
 ## Where to start reading
 

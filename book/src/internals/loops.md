@@ -7,7 +7,20 @@
 2. Try **prefetch**.
 3. If prefetch is refused, try **fission**, then prefetch the second half.
 
-Either way it records a `LoopReport`.
+Either way it records a `LoopReport`. Loops are rewritten only in async code: a loop of
+synchronous code is left as written (Phase II does not prefetch loops yet).
+
+## Definitions
+
+- A loop's **prefix** is the awaited work at the front of its body that depends only on the
+  current item.
+- **Prefetching** starts the prefixes of later items while earlier items are still being
+  processed, up to `bound` at a time.
+- State is **carried** when one iteration writes what a later one reads: a counter, a `Vec`
+  being filled.
+- **Fission** splits one loop into two: a first loop over the cheap work before the first await,
+  and a second, prefetched loop over the rest.
+- **Flattening** turns a loop directly inside a loop into one loop over pairs.
 
 ## The loop scope
 
@@ -229,6 +242,14 @@ This applies only when the outer body is exactly the inner loop, neither loop is
 has no `break` (which would end only the inner loop), and the outer pattern is a plain identifier.
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
+
+## What you can now decide yourself
+
+- Whether a loop's prefix can run ahead: the five refusals, in order, say why not.
+- Whether marking a loop `#[psync::independent]` is enough: it skips the checks on carried
+  state, never the one on writes after the loop should have ended.
+- Whether fission or flattening applies to a loop, and what each costs (a collected `Vec`, a
+  `Copy` outer item).
 
 ## Where to start reading
 
