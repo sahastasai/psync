@@ -51,6 +51,7 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 There is one edge: `avatar` reads `user`. Everything else is free. The final `Ok(Page { .. })` is
@@ -123,6 +124,7 @@ async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
     level 0: n0 || n1 || n3
     level 1: n2
     level 2: n4
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 psync first moved both awaits into their own bindings (`__psync_h2`, `__psync_s3`). This step
@@ -170,6 +172,7 @@ async fn with_lock(state: &Mutex<State>, api: &Api) -> u32 {
     n3: c = three() [await] {read `api` (three)}
     n0 -> n1 (writes `guard.count`)
     level 0: n0->n1 || n2 || n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
   barrier: line 4: `let mut guard = state . lock () . await ;`: awaits `lock`, whose position is meaningful
 ```
 
@@ -241,6 +244,7 @@ async fn send_both(tx: &Sender<u32>, api: &Api) {
     n2 -> n3 (writes `tx`)
     level 0: n0->n2 || n1
     level 1: n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Both requests run together, and `a` is sent as soon as it arrives. `b` is still sent second. The

@@ -113,6 +113,7 @@ Some details:
       n1 -> n2 (write service (sqlx::query: DELETE) vs read service (sqlx::query: SELECT))
       level 0: n0 || n1
       level 1: n2
+      relies on P11a for unnamed services (1 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
   ```
 
   The two `SELECT`s run together, and the `DELETE` waits for both. (It would wait anyway, for
@@ -309,6 +310,7 @@ pub async fn two_queries(pool: &mut Pool) -> u32 {
     n0 -> n2 (reads `conn`)
     level 0: n0
     level 1: n1 || n2
+    relies on P11a for `conn`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 `query` is a read verb, so psync puts the two queries in one level, through one `&mut Conn`.

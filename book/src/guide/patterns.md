@@ -67,6 +67,7 @@ conflict:
     n0 -> n2 (reads `conn`)
     level 0: n0
     level 1: n1 || n2
+    relies on P11a for `conn`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 The two queries go into two concurrent chains. Both chains now need `conn` mutably at once, and

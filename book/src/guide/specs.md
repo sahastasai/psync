@@ -70,6 +70,7 @@ region 0:
   n0 -> n2 (write `es` `c` (post_search) vs read `es` (post_search; spec: remembered from first use, line 4))
   level 0: n0
   level 1: n1 || n2
+  relies on P11a for `es`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Read the report line by line:

@@ -196,11 +196,14 @@ with no check gets a line in its report:
     relies on P11a for `kv`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
-`cargo psync check --notes` shows the same thing as a note on the function. There are three ways
+Calls on unnamed services, such as free functions declared `calls = read`, count too. psync
+can't tell which service they reach, so it counts their pairs instead: "relies on P11a for
+unnamed services (3 pair(s))". `cargo psync check --notes` shows the same thing as a note on the
+function. There are three ways
 to stop relying on it:
 
 - `#[psync::graph(consistency = strict)]` keeps the order of every call on a service or server
-  in that function. Calls on files and local state still overlap. On the measured examples this
+  in that function, including calls declared `independent`. Calls on files and local state still overlap. On the measured examples this
   removes nearly all of psync's speedup, because nearly all of it is this kind of overlap.
 - `consistency = "strict"` at the top of the crate's `psync.toml` turns every remaining
   reliance into an error in `cargo psync check`, so the check fails until each function is

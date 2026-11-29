@@ -167,6 +167,7 @@ async fn fresh_pool(context: &Context) -> Result<u32, Error> {
     n0: a = read_row()? [await] {read service `pool` (read_row)}
     n1: b = read_row()? [await] {read service `pool` (read_row)}
     level 0: n0 || n1
+    relies on P11a for unnamed services (1 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Each chain begins with its own `let pool = &mut context.pool();`. Uses of `pool` do not count as

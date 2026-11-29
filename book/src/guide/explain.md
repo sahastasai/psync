@@ -193,6 +193,7 @@ finding's source lines.
        n3 -> n4 (reads `second`)
        level 0: n0 || n1 || n3
        level 1: n2 || n4
+       relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
      unclassified (ordered writes to anything): rank
    ```
 

@@ -483,19 +483,43 @@ pub(crate) fn conflict(a: &Effect, b: &Effect) -> Option<String> {
 /// different keys (`verify/Shared.lean`). Overlapping such calls with no check relies on premise
 /// P11a: no other client depends on that order.
 pub(crate) fn observable(e: &Effect) -> bool {
-    e.shared == Shared::Assumed && matches!(e.domain, Domain::Service(Some(_)) | Domain::Net)
+    e.shared == Shared::Assumed && matches!(e.domain, Domain::Service(_) | Domain::Net)
 }
 
-/// Add to `out` the services on which calls in `a` and `b`, run at once, rely on P11a.
+/// Add to `out` the services on which calls in `a` and `b`, run at once, rely on P11a: a named
+/// service once, and an unnamed one (`Service(None)`, a free function) once per pair.
 pub(crate) fn relies(a: &[Effect], b: &[Effect], out: &mut Vec<String>) {
     for x in a.iter().filter(|e| observable(e)) {
         for y in b.iter().filter(|e| observable(e)) {
             let name = x.domain.name();
-            if x.domain.may_alias(&y.domain) && !out.contains(&name) {
-                out.push(name);
+            let unnamed = matches!(x.domain, Domain::Service(None))
+                || matches!(y.domain, Domain::Service(None));
+            if x.domain.may_alias(&y.domain) && (unnamed || !out.contains(&name)) {
+                out.push(if unnamed { UNNAMED.into() } else { name });
             }
         }
     }
+}
+
+/// What [`relies`] records for a pair of calls on unnamed services.
+pub(crate) const UNNAMED: &str = "service";
+
+/// `relies` for reports: named services, then unnamed ones counted by pairs.
+pub(crate) fn relies_summary<'a>(relies: impl IntoIterator<Item = &'a String>) -> String {
+    let (mut named, mut pairs) = (Vec::<&str>::new(), 0);
+    for r in relies {
+        match r.as_str() {
+            UNNAMED => pairs += 1,
+            n if !named.contains(&n) => named.push(n),
+            _ => {}
+        }
+    }
+    named.sort();
+    let mut parts: Vec<String> = named.into_iter().map(String::from).collect();
+    if pairs > 0 {
+        parts.push(format!("unnamed services ({pairs} pair(s))"));
+    }
+    parts.join(", ")
 }
 
 /// The first conflict between two effect lists.

@@ -241,9 +241,17 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    // `sizes` reads two files, `walk_then_read` reads another file after a write: nothing to
-    // report.
-    assert!(!app.findings.iter().any(|f| f.function == "sizes"));
+    // `sizes` reads through two free functions declared `calls = read`: no effect conflicts,
+    // but they are unnamed services run at once, so a P11a note and nothing else.
+    // `walk_then_read` reads another file after a write: nothing to report.
+    let sizes: Vec<_> = app.findings.iter().filter(|f| f.function == "sizes").collect();
+    assert!(
+        sizes.len() == 1
+            && sizes[0].kind == "shared-world"
+            && sizes[0].severity == Severity::Note
+            && sizes[0].message.contains("calls on unnamed services (1 pair(s)) run at once"),
+        "{sizes:#?}"
+    );
     assert!(!app.findings.iter().any(|f| f.function == "walk_then_read"));
     // `stash` writes the file it is given: the same file twice conflicts, two files do not.
     assert!(
