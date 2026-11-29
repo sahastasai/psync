@@ -29,8 +29,10 @@ fixture=$root/psync-check/tests/fixtures/hidden
 # The log's files are relative to the crate that compiled them; make the fixture's relative to the
 # repository, as in verify/validated.tsv.
 sed -i 's#\tapp/src/#\tpsync-check/tests/fixtures/hidden/app/src/#' "$log"
-if grep -q '^differs' "$log"; then
-    grep '^differs' "$log" >&2
+# A run that differs, or a statement that ran after its task moved to another thread (not
+# comparable, so not a test), fails.
+if grep -qE '^(differs|untraceable here)' "$log"; then
+    grep -E '^(differs|untraceable here)' "$log" >&2
     exit 1
 fi
 # (file, function, plan), as verify/validated.tsv has them.
