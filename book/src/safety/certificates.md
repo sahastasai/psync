@@ -116,6 +116,14 @@ certificate", and psync-cert exits with status 1. A certificate is therefore abo
 the build compiles, not only about the one the planner printed. That the compiled code is what
 runs is not checked. It is a premise: rustc's code generation is trusted.
 
+Each certificate's comment names the plan that was validated and lists what it still takes on
+trust. Which nodes may end the function early, which may panic and which are `speculate` are read
+from the tokens (and the compiler's facts), not from the compiled code. The compiled code records
+an exit as data and replays it later, at a point that belongs to no one statement, so MIR cannot
+say which statement it came from. Inside a hoisted `if` or `match`, the order of the statements
+is the first occurrence of each one's marker. And rustc is trusted to compile that MIR to the
+code that runs.
+
 Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
 callees do out of sight. With it, every place the compiler found is added (next section).
 

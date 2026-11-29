@@ -5,7 +5,17 @@ import Cert
 namespace PsyncCerts
 open PsyncCert
 
-/-- tests/graph.rs: `graph_tree`, region 0 -/
+/-- tests/graph.rs: `graph_tree`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3;4|5;6` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3, 4, 5, 6;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c0 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -31,7 +41,17 @@ theorem c0_ok : check (c0.hiding c0_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c0_strict : check c0 = false := by decide
 
-/-- tests/graph.rs: `chains`, region 0 -/
+/-- tests/graph.rs: `chains`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1,3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c1 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 27], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -54,7 +74,17 @@ theorem c1_ok : check (c1.hiding c1_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c1_strict : check c1 = false := by decide
 
-/-- tests/graph.rs: `first_error_wins`, region 0 -/
+/-- tests/graph.rs: `first_error_wins`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c2 : Cert where
   nodes := [
     { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 34], [0, 2], [3, 31], [3, 32], [3, 33], [3, 1], [3, 34], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 13], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
@@ -76,7 +106,17 @@ theorem c2_ok : check (c2.hiding c2_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c2_strict : check c2 = false := by decide
 
-/-- tests/graph.rs: `exit_after_later_level`, region 0 -/
+/-- tests/graph.rs: `exit_after_later_level`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 2, 3 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c3 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -99,7 +139,17 @@ theorem c3_ok : check (c3.hiding c3_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c3_strict : check c3 = false := by decide
 
-/-- tests/graph.rs: `options`, region 0 -/
+/-- tests/graph.rs: `options`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c4 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 12], [0, 2], [3, 1], [3, 12], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
@@ -120,7 +170,17 @@ theorem c4_ok : check (c4.hiding c4_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c4_strict : check c4 = false := by decide
 
-/-- tests/graph.rs: `shadowing_and_mut`, region 0 -/
+/-- tests/graph.rs: `shadowing_and_mut`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2;3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c5 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 13], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -143,7 +203,17 @@ theorem c5_ok : check (c5.hiding c5_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c5_strict : check c5 = false := by decide
 
-/-- tests/graph.rs: `early_return`, region 0 -/
+/-- tests/graph.rs: `early_return`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 2;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c6 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -165,7 +235,17 @@ theorem c6_ok : check (c6.hiding c6_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c6_strict : check c6 = false := by decide
 
-/-- tests/graph.rs: `awaited_arguments`, region 0 -/
+/-- tests/graph.rs: `awaited_arguments`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 3;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c7 : Cert where
   nodes := [
     { reads := [[0, 43], [3, 43]], writes := [[0, 44]] },
@@ -189,7 +269,17 @@ theorem c7_ok : check (c7.hiding c7_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c7_strict : check c7 = false := by decide
 
-/-- tests/graph.rs: `effects_keep_order`, region 0 -/
+/-- tests/graph.rs: `effects_keep_order`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,1|2|4;3;5` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2, 4;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c8 : Cert where
   nodes := [
     { reads := [[0, 43], [3, 43]], writes := [[0, 36]] },
@@ -214,7 +304,17 @@ theorem c8_ok : check (c8.hiding c8_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c8_strict : check c8 = false := by decide
 
-/-- tests/graph.rs: `fresh_pool`, region 0 -/
+/-- tests/graph.rs: `fresh_pool`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `1|2` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c9 : Cert where
   nodes := [
     { reads := [[0, 48], [0, 49], [3, 49], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
@@ -235,7 +335,17 @@ theorem c9_ok : check (c9.hiding c9_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c9_strict : check c9 = false := by decide
 
-/-- tests/graph.rs: `run`, region 0 -/
+/-- tests/graph.rs: `run`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3,4;2;5` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 1, 5 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c10 : Cert where
   nodes := [
     { reads := [[0, 50], [3, 50, 51]], writes := [[3, 50, 51], [21]] },
@@ -260,7 +370,17 @@ theorem c10_ok : check (c10.hiding c10_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c10_strict : check c10 = false := by decide
 
-/-- tests/graph.rs: `reads_then_one_write`, region 0 -/
+/-- tests/graph.rs: `reads_then_one_write`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c11 : Cert where
   nodes := [
     { reads := [[0, 69], [3, 69], [4, 5, 69, 70, 12, 71], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 12], [13, 14], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
@@ -281,7 +401,17 @@ theorem c11_ok : check (c11.hiding c11_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c11_strict : check c11 = false := by decide
 
-/-- tests/graph.rs: `await_inside_a_binding`, region 0 -/
+/-- tests/graph.rs: `await_inside_a_binding`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,4|1|2|5;3|6;7` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 2, 4, 5;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c12 : Cert where
   nodes := [
     { reads := [[0, 43], [3, 43]], writes := [[0, 72]] },
@@ -308,7 +438,17 @@ theorem c12_ok : check (c12.hiding c12_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c12_strict : check c12 = false := by decide
 
-/-- tests/graph.rs: `crossing`, region 0 -/
+/-- tests/graph.rs: `crossing`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2|3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c13 : Cert where
   nodes := [
     { reads := [[0, 1], [0, 2], [3, 1], [3, 2], [4, 5, 6], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 27], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 14]] },
@@ -331,7 +471,17 @@ theorem c13_ok : check (c13.hiding c13_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c13_strict : check c13 = false := by decide
 
-/-- tests/graph.rs: `get_then_set`, region 0 -/
+/-- tests/graph.rs: `get_then_set`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c14 : Cert where
   nodes := [
     { reads := [[0, 12], [0, 79], [0, 69], [3, 12], [3, 79], [3, 69], [4, 5, 6, 70, 80, 12, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 71], [7, 38], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 88], [13, 14], [0, 69, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] },
@@ -352,7 +502,17 @@ theorem c14_ok : check (c14.hiding c14_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c14_strict : check c14 = false := by decide
 
-/-- tests/sync.rs: `three_downloads`, region 0 -/
+/-- tests/sync.rs: `three_downloads`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c15 : Cert where
   nodes := [
     { reads := [[0, 36], [0, 89], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [0, 36, 39], [13, 14]] },
@@ -373,7 +533,17 @@ theorem c15_ok : check (c15.hiding c15_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c15_strict : check c15 = false := by decide
 
-/-- tests/sync.rs: `first_error_wins`, region 0 -/
+/-- tests/sync.rs: `first_error_wins`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c16 : Cert where
   nodes := [
     { reads := [[0, 31], [0, 36], [0, 89], [3, 31], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [13, 14], [0, 36, 39]] },
@@ -393,7 +563,17 @@ theorem c16_ok : check (c16.hiding c16_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c16_strict : check c16 = false := by decide
 
-/-- tests/sync.rs: `panic_after_error`, region 0 -/
+/-- tests/sync.rs: `panic_after_error`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c17 : Cert where
   nodes := [
     { reads := [[0, 31], [0, 33], [0, 34], [0, 36], [0, 89], [3, 31], [3, 33], [3, 34], [3, 36], [3, 89], [7, 38]], writes := [[0, 12], [13, 14], [0, 36, 39]] },
@@ -413,7 +593,17 @@ theorem c17_ok : check (c17.hiding c17_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c17_strict : check c17 = false := by decide
 
-/-- tests/sync.rs: `returns_future`, region 0 -/
+/-- tests/sync.rs: `returns_future`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c18 : Cert where
   nodes := [
     { reads := [[0, 13], [3, 13]], writes := [[0, 12]] },
@@ -425,7 +615,17 @@ def c18 : Cert where
 The schedule psync generated for `returns_future` (tests/sync.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c18_ok : check c18 = true := by decide
 
-/-- tests/sync.rs: `speculative_writes`, region 0 -/
+/-- tests/sync.rs: `speculative_writes`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:8`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c19 : Cert where
   nodes := [
     { reads := [[0, 31], [0, 33], [0, 52], [0, 91], [0, 92], [0, 34], [0, 93], [0, 36], [0, 43], [0, 89], [0, 90], [0, 94], [3, 31], [3, 33], [3, 52], [3, 91], [3, 92], [3, 34], [3, 93], [3, 36], [3, 43], [3, 89], [3, 90], [3, 94], [4, 95, 70, 80, 96, 70, 19, 81, 97, 97, 81, 3, 12, 70, 7, 81, 97, 97, 81, 98, 12, 70, 7, 81, 97, 97, 81, 0, 21, 4, 81, 82, 99, 81, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 5, 6], [7, 38]], writes := [[4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [4, 95, 70, 80, 23, 83, 64, 84, 12, 70, 81, 100, 81, 82, 101, 102, 19, 86, 64, 103, 104, 83, 0, 21, 101, 87, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 14], [0, 36, 39]] },
@@ -446,7 +646,17 @@ theorem c19_ok : check (c19.hiding c19_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c19_strict : check c19 = false := by decide
 
-/-- tests/sync.rs: `read_then_write`, region 0 -/
+/-- tests/sync.rs: `read_then_write`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c20 : Cert where
   nodes := [
     { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14], [7, 107, 95, 108], [7, 107, 95, 10]] },
@@ -466,7 +676,17 @@ theorem c20_ok : check (c20.hiding c20_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c20_strict : check c20 = false := by decide
 
-/-- tests/sync.rs: `read_then_write_text`, region 0 -/
+/-- tests/sync.rs: `read_then_write_text`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c21 : Cert where
   nodes := [
     { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14], [7, 107, 95, 108], [7, 107, 95, 10]] },
@@ -486,7 +706,17 @@ theorem c21_ok : check (c21.hiding c21_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c21_strict : check c21 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `start`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c22 : Cert where
   nodes := [
     { reads := [[0, 110], [3, 110]], writes := [[13, 14], [4, 95]] },
@@ -509,7 +739,17 @@ def c22_files_distinct : Cert where
 
 theorem c22_files_distinct_rejected : check c22_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c23 : Cert where
   nodes := [
     { reads := [[0, 96], [3, 96], [4, 5, 96]], writes := [[13, 14]] },
@@ -530,7 +770,17 @@ def c23_files_distinct : Cert where
 
 theorem c23_files_distinct_rejected : check c23_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c24 : Cert where
   nodes := [
     { reads := [[0, 115], [3, 115], [4, 5, 6, 70, 12, 112, 70, 13, 70, 71], [4, 95]], writes := [[0, 12], [13, 14]] },
@@ -553,7 +803,17 @@ def c24_files_distinct : Cert where
 
 theorem c24_files_distinct_ok : check c24_files_distinct = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c25 : Cert where
   nodes := [
     { reads := [[0, 116], [0, 36], [3, 116], [3, 36], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
@@ -565,7 +825,17 @@ def c25 : Cert where
 The schedule psync generated for `shared` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/bump, n/log, p/bump, p/log, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c25_rejected : check c25 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `snapshot`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c26 : Cert where
   nodes := [
     { reads := [[0, 69], [3, 69]], writes := [[13, 14], [4, 95]] },
@@ -588,7 +858,17 @@ def c26_files_distinct : Cert where
 
 theorem c26_files_distinct_rejected : check c26_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c27 : Cert where
   nodes := [
     { reads := [[0, 118], [3, 118]], writes := [[13, 14], [4, 95]] },
@@ -611,7 +891,17 @@ def c27_files_distinct : Cert where
 
 theorem c27_files_distinct_ok : check c27_files_distinct = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c28 : Cert where
   nodes := [
     { reads := [[0, 121], [3, 121]], writes := [[13, 14], [4, 95]] },
@@ -634,7 +924,17 @@ def c28_files_distinct : Cert where
 
 theorem c28_files_distinct_rejected : check c28_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c29 : Cert where
   nodes := [
     { reads := [[0, 123], [3, 123], [4, 95]], writes := [[13, 14], [4, 95]] },
@@ -657,7 +957,17 @@ def c29_files_distinct : Cert where
 
 theorem c29_files_distinct_rejected : check c29_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c30 : Cert where
   nodes := [
     { reads := [[0, 125], [3, 125], [4, 95]], writes := [[0, 0], [13, 14]] },
@@ -678,7 +988,17 @@ def c30_files_distinct : Cert where
 
 theorem c30_files_distinct_rejected : check c30_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c31 : Cert where
   nodes := [
     { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
@@ -699,7 +1019,17 @@ def c31_files_distinct : Cert where
 
 theorem c31_files_distinct_ok : check c31_files_distinct = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c32 : Cert where
   nodes := [
     { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
@@ -720,7 +1050,17 @@ def c32_files_distinct : Cert where
 
 theorem c32_files_distinct_rejected : check c32_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c33 : Cert where
   nodes := [
     { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95]] },
@@ -741,7 +1081,17 @@ def c33_files_distinct : Cert where
 
 theorem c33_files_distinct_ok : check c33_files_distinct = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c34 : Cert where
   nodes := [
     { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95]] },
@@ -762,7 +1112,17 @@ def c34_files_distinct : Cert where
 
 theorem c34_files_distinct_rejected : check c34_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,2|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 2 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c35 : Cert where
   nodes := [
     { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
@@ -785,7 +1145,17 @@ def c35_files_distinct : Cert where
 
 theorem c35_files_distinct_ok : check c35_files_distinct = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1 gates 1<0:1`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c36 : Cert where
   nodes := [
     { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
@@ -797,7 +1167,17 @@ def c36 : Cert where
 The schedule psync generated for `read_then_write` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c36_ok : check c36 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_log`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2 gates 1<0:1`: its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c37 : Cert where
   nodes := [
     { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
@@ -820,7 +1200,17 @@ def c37_files_distinct : Cert where
 
 theorem c37_files_distinct_rejected : check c37_files_distinct = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c38 : Cert where
   nodes := [
     { reads := [[0, 132], [3, 132]], writes := [[0, 12], [7, 133, 134]] },
@@ -832,7 +1222,17 @@ def c38 : Cert where
 The schedule psync generated for `counted` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/HITS; reads n/hit, p/hit) and n1 (writes n/b, h/app/HITS; reads n/hit, p/hit). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c38_rejected : check c38 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c39 : Cert where
   nodes := [
     { reads := [[0, 131], [3, 131]], writes := [[0, 12], [7, 133, 135]] },
@@ -844,7 +1244,17 @@ def c39 : Cert where
 The schedule psync generated for `journaled` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/JOURNAL; reads n/note, p/note) and n1 (writes n/b, h/app/JOURNAL; reads n/note, p/note). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c39_rejected : check c39 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c40 : Cert where
   nodes := [
     { reads := [[0, 136], [3, 136]], writes := [[0, 12], [7, 133, 137]] },
@@ -856,7 +1266,17 @@ def c40 : Cert where
 The schedule psync generated for `nested` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/DEPTH; reads n/enter, p/enter) and n1 (writes n/b, h/app/DEPTH; reads n/enter, p/enter). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c40_rejected : check c40 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c41 : Cert where
   nodes := [
     { reads := [[0, 36], [0, 138], [3, 36], [3, 138], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
@@ -868,7 +1288,17 @@ def c41 : Cert where
 The schedule psync generated for `appended` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref) and n1 (writes n/b, n/log/\$state; reads n/log, n/tally, p/log, p/tally, h/\$ref). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c41_rejected : check c41 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c42 : Cert where
   nodes := [
     { reads := [[0, 132], [3, 132]], writes := [[0, 12], [7, 133, 134]] },
@@ -880,7 +1310,17 @@ def c42 : Cert where
 The schedule psync generated for `hit_and_miss` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c42_ok : check c42 = true := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0 -/
+/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): none (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c43 : Cert where
   nodes := [
     { reads := [[0, 141], [3, 141], [4, 5, 6]], writes := [[0, 12], [7, 133, 142]] },
@@ -901,7 +1341,17 @@ theorem c43_ok : check (c43.hiding c43_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c43_strict : check c43 = false := by decide
 
-/-- examples/graph_suite/chains.rs: `run`, region 0 -/
+/-- examples/graph_suite/chains.rs: `run`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|3;2;4;5` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 1, 2, 5 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c44 : Cert where
   nodes := [
     { reads := [[0, 143], [3, 143, 51]], writes := [[3, 143, 51], [21]] },
@@ -917,7 +1367,17 @@ def c44 : Cert where
 The schedule psync generated for `run` (examples/graph_suite/chains.rs, region 0): 6 statements in 4 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 6 statements in program order. -/
 theorem c44_ok : check c44 = true := by decide
 
-/-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0 -/
+/-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1;2,3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 2, 3 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c45 : Cert where
   nodes := [
     { reads := [[0, 174], [3, 174], [4, 5, 174, 70, 21, 13, 70, 21, 0, 96, 86, 83, 0, 96, 104, 71]], writes := [[0, 175], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
@@ -931,7 +1391,17 @@ def c45 : Cert where
 The schedule psync generated for `fetch_extensions_from_blob_store` (examples/graph_suite/late_start.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
 theorem c45_ok : check c45 = true := by decide
 
-/-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0 -/
+/-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1|2|3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c46 : Cert where
   nodes := [
     { reads := [[0, 181], [3, 181], [4, 5, 181]], writes := [[0, 182], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
@@ -953,7 +1423,17 @@ theorem c46_ok : check (c46.hiding c46_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c46_strict : check c46 = false := by decide
 
-/-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0 -/
+/-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|4|5|6|7|8|9;1|2,3` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 3, 4, 5, 6, 7, 8, 9 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2;
+- nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c47 : Cert where
   nodes := [
     { reads := [[0, 53], [3, 53], [4, 5, 53, 70, 84, 112, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 112, 19, 21, 23, 12, 85, 120, 70, 52, 114, 21, 35, 71]], writes := [[0, 186], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
@@ -982,7 +1462,17 @@ theorem c47_ok : check (c47.hiding c47_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c47_strict : check c47 = false := by decide
 
-/-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0 -/
+/-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `1|2|3|4|5|6` (no gates): its levels, chains, statement order and gates.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- nodes that may end the function early (`?`, `return`, `break`): 0, 1, 2, 3 (taken from marker);
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4, 5;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- trusted (P16): rustc compiles that MIR to the code that runs; MIR = run is not checked.
+-/
 def c48 : Cert where
   nodes := [
     { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
