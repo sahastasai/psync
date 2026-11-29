@@ -99,6 +99,7 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                         source: None,
                         origin: None,
                         commutes: false,
+                        shared: Default::default(),
                     },
                     arg,
                 ))

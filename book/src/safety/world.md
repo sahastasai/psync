@@ -185,6 +185,28 @@ their order. psync's speedups are nearly all of this kind. Of the functions whos
 a service, 11 of 11 in graph_suite and 38 of 40 in the audit overlap calls on one service
 (`ideas/p11-literature.md`).
 
+So psync says where it relies on this. A region or loop that runs calls on one service at once
+with no check gets a line in its report:
+
+```text
+  region 0:
+    n0: x = get()? [await] {read `kv` `a` (get)}
+    n1: y = get()? [await] {read `kv` `b` (get)}
+    level 0: n0 || n1
+    relies on P11a for `kv`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+```
+
+`cargo psync check --notes` shows the same thing as a note on the function. There are three ways
+to stop relying on it:
+
+- `#[psync::graph(consistency = strict)]` keeps the order of every call on a service or server
+  in that function. Calls on files and local state still overlap. On the measured examples this
+  removes nearly all of psync's speedup, because nearly all of it is this kind of overlap.
+- `consistency = "strict"` at the top of the crate's `psync.toml` turns every remaining
+  reliance into an error in `cargo psync check`, so the check fails until each function is
+  strict, uses a snapshot, or is changed.
+- `snapshot(kv)` keeps the overlap and checks it, described next.
+
 Where the service keeps versions, psync can check this instead of assuming it. Write the
 function against `psync::snapshot::Kv` and ask for a snapshot:
 

@@ -836,6 +836,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 source: None,
                 origin: None,
                 commutes: false,
+                shared: scope.effects.shared(&effects::Domain::Unknown),
             });
         }
         found.unclassified.push(op);

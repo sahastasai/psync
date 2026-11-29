@@ -38,6 +38,8 @@ pub(crate) struct Rewriter<'a> {
     pub loop_check: String,
     /// The source lines of the last prefetched loop's prefix, for its report.
     pub loop_lines: Vec<(usize, usize)>,
+    /// The prefetched statements' unchecked shared services, for the loop's report.
+    pub loop_relies: Vec<String>,
 }
 
 impl VisitMut for Rewriter<'_> {

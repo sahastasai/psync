@@ -152,8 +152,22 @@ impl Options {
             match &meta {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
                 syn::Meta::List(l) if l.path.is_ident("snapshot") => {
-                    options.snapshot = Some(l.parse_args()?)
+                    let kv: syn::Ident = l.parse_args()?;
+                    options.effects.snapshot = Some(kv.to_string());
+                    options.snapshot = Some(kv);
                 }
+                syn::Meta::NameValue(nv) if nv.path.is_ident("consistency") => match &nv.value {
+                    Expr::Path(p) if p.path.is_ident("strict") => {
+                        options.effects.consistency_strict = true
+                    }
+                    Expr::Path(p) if p.path.is_ident("assumed") => {}
+                    v => {
+                        return Err(syn::Error::new_spanned(
+                            v,
+                            "expected `consistency = strict` or `consistency = assumed`",
+                        ));
+                    }
+                },
                 syn::Meta::Path(p) if p.is_ident("off") => options.off = true,
                 syn::Meta::Path(p) if p.is_ident("profile") => options.profile = true,
                 syn::Meta::Path(p) if p.is_ident("owned_files") => options.owned_files = true,
@@ -323,6 +337,9 @@ pub struct RegionReport {
     /// Pairs of chains that run concurrently because their computed file paths differ when
     /// written, and that are ordered at run time if the paths turn out to overlap.
     pub runtime_checks: usize,
+    /// Services this region calls at once from two chains with no check: correct only if no
+    /// other client depends on the order of those calls (premise P11a, `verify/Shared.lean`).
+    pub relies: Vec<String>,
 }
 
 /// One node as a certificate describes it: the places it may read and write, each a path of
@@ -389,6 +406,9 @@ pub struct LoopReport {
     /// First and last source line of the loop (0 when spans carry no location).
     pub line: usize,
     pub end_line: usize,
+    /// Services the prefetched iterations call at once with no check (see
+    /// [`RegionReport::relies`]).
+    pub relies: Vec<String>,
 }
 
 /// Expand `#[psync::graph(attr)] item`.
@@ -513,6 +533,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         refusal: None,
         loop_check: String::new(),
         loop_lines: Vec::new(),
+        loop_relies: Vec::new(),
     };
     rewriter.visit_block_mut(&mut function.block);
     if let Some(every) = options.yield_every {
@@ -541,6 +562,25 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     }
     let mut report = rewriter.report;
     report.unclassified_writes = options.effects.unclassified_writes();
+    // Marks reliance on P11a for `cargo psync check`: a note, or an error when the project's
+    // `psync.toml` says `consistency = "strict"`.
+    let mut relies: Vec<&str> = (report.regions.iter().map(|r| &r.relies))
+        .chain(report.loops.iter().map(|l| &l.relies))
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    relies.sort();
+    relies.dedup();
+    if !relies.is_empty() {
+        let relies = relies.join(", ");
+        function.block.stmts.insert(
+            0,
+            syn::parse_quote! {
+                #[allow(dead_code)]
+                const __PSYNC_P11A: &str = #relies;
+            },
+        );
+    }
     report
 }
 
@@ -686,6 +726,15 @@ impl<'ast> Visit<'ast> for Declarations<'_> {
 }
 
 /// Human-readable summary of a report (what `explain` prints).
+/// The report line for an unchecked overlap on shared services.
+fn relies_line(services: &[String]) -> String {
+    format!(
+        "relies on P11a for {}: no other client may depend on the order of these calls \
+         (`snapshot(..)` checks it, `consistency = strict` keeps it)",
+        services.join(", ")
+    )
+}
+
 pub fn explain(report: &Report) -> String {
     let mut out = String::new();
     for (r, region) in report.regions.iter().enumerate() {
@@ -727,6 +776,9 @@ pub fn explain(report: &Report) -> String {
                 .collect();
             out += &format!("    level {l}: {}\n", chains.join(" || "));
         }
+        if !region.relies.is_empty() {
+            out += &format!("    {}\n", relies_line(&region.relies));
+        }
         if region.runtime_checks > 0 {
             out += &format!(
                 "    targets compared at run time: {} pair(s) of chains wait for each other if \
@@ -751,6 +803,9 @@ pub fn explain(report: &Report) -> String {
             l.reason.clone()
         };
         out += &format!("  loop `{}`: {what}\n", l.label);
+        if !l.relies.is_empty() {
+            out += &format!("    {}\n", relies_line(&l.relies));
+        }
     }
     let mut unclassified: Vec<String> = Vec::new();
     for region in &report.regions {
