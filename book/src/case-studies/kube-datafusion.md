@@ -1,8 +1,26 @@
 # kube-rs and DataFusion
 
 [Sixteen real-world shapes](./graph-suite.md) measures rewritten functions with simulated I/O.
-This chapter is about whole programs, against real servers. Two projects were annotated, and
-nothing else in them was changed:
+This chapter is about whole programs, against real servers.
+
+> **Measured with psync of 2026-11-24 or earlier.** These runs predate three changes: a call without a
+> verb is an ordered write (2026-11-28, before which it was taken to read), files are compared by
+> identity (2026-11-26), and the in-flight budget (2026-11-25). They have not been repeated
+> since. Where the annotated functions call helpers without a verb, psync now keeps those calls
+> in order unless a spec says what they do, as in
+> [Sixteen real-world shapes](./graph-suite.md).
+
+## Definitions
+
+- **End to end** is a program's time from `exec` to exit, not only the rewritten functions'.
+- **Amdahl's law** bounds the end-to-end speedup by the share of time the rewritten functions
+  take: speeding up a tenth of a run by any factor saves at most a tenth.
+- **Fleet throughput** is the work many clients finish together per second, against one server.
+- A **toxiproxy profile** adds a fixed network latency between client and server.
+
+## The projects
+
+Two projects were annotated, and nothing else in them was changed:
 
 - **kube-rs**, the Kubernetes client: `Discovery::run`, `Discovery::run_aggregated`,
   `ApiGroup::query_apis`, `ApiGroup::query_core`, and the `main` of the `dynamic_api` example. The
@@ -103,6 +121,15 @@ This run has not been repeated with it yet.
 - When they are a small part of it, nothing visible changes. There is no penalty either.
 - When the server is already saturated, overlap cannot help, and unbounded overlap can hurt.
 - In every run, the two builds produced the same output.
+
+## What you can now decide yourself
+
+- Whether annotating a project will be visible to its users: only if the rewritten functions are
+  a large share of the run, and wait on the network.
+- When overlap hurts: against a saturated server, or with nested loops whose bounds multiply.
+  `psync::set_in_flight_budget` caps the second.
+- Which of these numbers still describe psync: they measured psync of 2026-11-24 or earlier, as the
+  note above says.
 
 ## Where to start reading
 

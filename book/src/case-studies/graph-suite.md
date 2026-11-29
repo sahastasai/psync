@@ -10,6 +10,17 @@ by a timer with realistic latency. For each function, the suite:
 
 Both versions run on psync's executor.
 
+## Definitions
+
+- A **shape** is the dependency structure of a function, with its I/O replaced by timers: what
+  waits for what, and for how long.
+- The **patterns** P1 to P4 are the four shapes the audit found: independent awaits, an await in
+  a loop, per-item chains, and a late start.
+- The **speedup** is the original's time over the rewrite's. The **geometric mean** of the
+  speedups is the suite's one number.
+- **predicted** is psync's own forecast of the rewrite's time, from a profiled run of the
+  original.
+
 ```sh
 cargo run --example graph_suite --no-default-features             # everything
 cargo run --example graph_suite --no-default-features -- --brief  # timings only
@@ -18,7 +29,8 @@ cargo run --example graph_suite --no-default-features -- kube     # matching exa
 
 ## Results
 
-From one run (`--brief`):
+From one run (`--brief`). A run on 2026-11-29, on the code of this book, gave the same
+geometric mean (2.66×), and every speedup within 0.02×:
 
 ```text
 pattern                                           initial    rewrite  predicted  speedup  origin
@@ -137,6 +149,15 @@ An error on group 99 is still returned as the first failing group, in order.
    an error is harmless. That is what `speculate` says.
 
 </details>
+
+## What you can now decide yourself
+
+- What a shape of your own will gain: the pattern it matches, and its waits, give the speedup
+  before you annotate it.
+- Why a shape gains nothing: its helpers' names have no verb, so psync orders them, until a spec
+  or `effects(..)` says what they do.
+- Whether psync's prediction can be trusted for a shape: here it is within 1% of the measured
+  rewrite.
 
 ## Where to start reading
 

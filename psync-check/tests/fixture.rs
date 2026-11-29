@@ -28,6 +28,20 @@ fn finds_effects_hidden_in_callees() {
         .iter()
         .find(|c| c.crate_name == "app")
         .expect("app was checked");
+    // The book's "What the facts change" quotes this run's counts.
+    let chapter = facts_chapter();
+    let warned: Vec<(&str, &str)> = crates
+        .iter()
+        .flat_map(|c| c.findings.iter().map(move |f| (c, f)))
+        .filter(|(_, f)| f.severity == Severity::Warning)
+        .map(|(c, f)| (c.crate_name.as_str(), f.function.as_str()))
+        .collect();
+    let functions: std::collections::BTreeSet<_> = warned.iter().collect();
+    assert_eq!(
+        (chapter.warnings, chapter.functions),
+        (warned.len(), functions.len()),
+        "book/src/safety/facts.md: warnings and functions without facts"
+    );
     // The dependence graphs: which calls run only on some branch.
     let graphs: Vec<psync_check::pdg::CratePdg> =
         psync_check::read_all(&target.join("psync").join("pdg"));
@@ -391,7 +405,7 @@ fn finds_effects_hidden_in_callees() {
     );
     // `warm`/`load`, `check`/`get_token` and `checkpoint`/`inspect_db` now run in order; the
     // loop whose prefix writes is no longer prefetched.
-    for sequential in [
+    let in_order = [
         "start",
         "login",
         "snapshot",
@@ -406,7 +420,8 @@ fn finds_effects_hidden_in_callees() {
         "journaled",
         "nested",
         "appended",
-    ] {
+    ];
+    for sequential in in_order {
         assert!(
             !app.functions.contains_key(sequential),
             "{:?}",
@@ -443,6 +458,134 @@ fn finds_effects_hidden_in_callees() {
         );
     }
     assert!(stderr.contains("with compiler facts"));
+    // The book names the same functions, and as many as it says.
+    let sorted = |v: &[&str]| {
+        let mut v: Vec<String> = v.iter().map(|s| s.to_string()).collect();
+        v.sort();
+        v
+    };
+    let concurrent = ["views", "stash_both", "keep_both", "hit_and_miss", "probed"];
+    assert_eq!(
+        sorted(
+            &chapter
+                .in_order
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        ),
+        sorted(&in_order),
+        "book/src/safety/facts.md: kept in order"
+    );
+    assert_eq!(
+        sorted(
+            &chapter
+                .concurrent
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        ),
+        sorted(&concurrent),
+        "book/src/safety/facts.md: gain concurrency"
+    );
+}
+
+/// What `book/src/safety/facts.md` says the fixture gives: the paragraph that begins "The test
+/// fixture shows all of it". The warnings and functions without facts (`reports N warnings in M
+/// functions`), and, with facts, the functions "kept in order" and those that "gain concurrency":
+/// the names in backticks outside parentheses, after a colon, whose number the sentence's first
+/// word says (`Fourteen functions are kept in order: ..`).
+struct FactsChapter {
+    warnings: usize,
+    functions: usize,
+    in_order: Vec<String>,
+    concurrent: Vec<String>,
+}
+
+fn facts_chapter() -> FactsChapter {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../book/src/safety/facts.md");
+    let text = std::fs::read_to_string(&path).expect("book/src/safety/facts.md");
+    let start = text
+        .find("The test fixture shows all of it.")
+        .expect("the fixture paragraph");
+    let paragraph = text[start..].split("\n\n").next().unwrap_or_default();
+    let words: Vec<&str> = paragraph.split_whitespace().collect();
+    let flat = words.join(" ");
+    let number_after = |key: &str| -> usize {
+        let at = flat
+            .find(key)
+            .unwrap_or_else(|| panic!("`{key}` in: {flat}"))
+            + key.len();
+        flat[at..]
+            .split(' ')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("a number after `{key}`"))
+    };
+    let warnings = number_after("reports ");
+    let functions = number_after(" warnings in ");
+    // Names in backticks, outside parentheses.
+    let named = |part: &str| -> Vec<String> {
+        let (mut depth, mut out, mut cur, mut inside) = (0, Vec::new(), String::new(), false);
+        for ch in part.chars() {
+            match ch {
+                '(' if !inside => depth += 1,
+                ')' if !inside => depth -= 1,
+                '`' if depth == 0 => {
+                    if inside {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                    inside = !inside;
+                }
+                c if inside && depth == 0 => cur.push(c),
+                _ => {}
+            }
+        }
+        out
+    };
+    const NUMBERS: [&str; 21] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+        "twenty",
+    ];
+    let list = |key: &str| -> Vec<String> {
+        let sentence = flat
+            .split(". ")
+            .find(|s| s.contains(key))
+            .unwrap_or_else(|| panic!("a sentence with `{key}`"));
+        let (head, names) = sentence.split_once(':').expect("a colon");
+        let first = head.split(' ').next().unwrap_or_default().to_lowercase();
+        let said = NUMBERS
+            .iter()
+            .position(|n| *n == first)
+            .unwrap_or_else(|| panic!("a number word at the start of: {sentence}"));
+        let names = named(names);
+        assert_eq!(said, names.len(), "the count in: {sentence}");
+        names
+    };
+    FactsChapter {
+        warnings,
+        functions,
+        in_order: list("kept in order:"),
+        concurrent: list("gain concurrency:"),
+    }
 }
 
 /// Copies `dir` to `to`, without its `target` directory.

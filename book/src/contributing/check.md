@@ -5,6 +5,16 @@ A *check* is a warning (or a note) that `cargo psync check` prints when the code
 `Checker`, in `psync-check/src/driver/analysis.rs`. This chapter shows how a check gets its
 information, and walks through a real change: treating a callee that may panic as an exit.
 
+## Definitions
+
+- A **check** compares what the generated code does with what sequential code would do, and
+  reports where they may differ.
+- A **finding** is one report: a severity (warning or note), a kind (`conflict`,
+  `speculative-write`, ..), the function, a span and a message.
+- A **join** is one level as the driver reads it back: its chains, sorted by program order.
+- A **gate** (`gated_by`) records that a chain waits, at run time, for an earlier chain whose
+  targets turn out to overlap. The check exempts the pairs it covers.
+
 ## How a check sees the macro's work
 
 The driver does not re-run psync's analysis. It reads what the macro *did*, from the generated
@@ -13,11 +23,13 @@ code's MIR, and compares that with what the compiled callees *do*.
 1. **Markers.** The macro wraps each concurrent chain in
    `psync::__private::maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>(async { .. })` (in
    synchronous code, each job in `job_at::<..>(|| ..)`), and each
-   prefetched loop prefix in `over_at::<LOOP, TERMINATES, SPEC, INDEP, ..>`. `Checker::markers`
-   finds these calls in a function's MIR, reads the const generic arguments, and finds the body of
-   the `async` block from the last type argument (`coroutine_of`). The result is a list of joins,
-   each a list of `Chain { body, order, exits, spec, indep, span }` sorted by program order, and a
-   list of `Prefix { body, terminates, spec }`.
+   prefetched loop prefix in `over_at::<LOOP, TERMINATES, SPEC, INDEP, ..>`. A chain that waits
+   on a gate calls `gated_by::<ON, PAIRS>()` in its body. `Checker::markers` finds these calls
+   in a function's MIR, reads the const generic arguments, and finds the body of the `async`
+   block from the last type argument (`coroutine_of`). The result is a list of joins, each a list
+   of `Chain { body, order, last, exits, exit_at, spec, indep, sync, span, gated_by }` sorted by
+   program order, and a list of `Prefix { body, terminates, spec }`. `gated_by_of` reads a gate
+   only if it compares at least one pair (`PAIRS > 0`).
 2. **Summaries.** `self.analyzer.summarize(chain.body)` gives everything a chain may do:
    effects with their spans and call chains, `panics`, `opaque` callees.
 3. **Comparison.** `check_level` looks at every pair of chains in a join, earlier and later in
@@ -75,7 +87,8 @@ assert!(
 
 Also raise the total number of findings, add `boot` to the functions that facts make sequential,
 and raise the number of hints `cargo psync fix` inserts. The fixture test pins all of these, so a
-change in behaviour you did not intend shows up as a failure.
+change in behaviour you did not intend shows up as a failure. It also reads the counts in
+[Scheduling with compiler facts](../safety/facts.md), so update that paragraph too.
 
 **The change.** In `check_level`, the condition becomes "the earlier chain exits *or panics*",
 with a message that says which:
@@ -116,6 +129,15 @@ rarely, and only where the fix is warranted.
   loop for a loop finding.
 - Fixture test, real-code run, and the book: [Checking rewrites](../safety/check.md) lists every
   kind of finding.
+
+## What you can now decide yourself
+
+- Whether a problem can be a check: the markers say what the macro assumed, and the summaries
+  say what the callees do. If neither shows it, the marker needs a new parameter first.
+- Whether it is a warning or a note: does behaviour differ from sequential code, or is it only
+  worth knowing?
+- Whether a new kind string is needed, or an existing kind (and so `fix` and `--deny`) already
+  fits.
 
 ## Where to start reading
 

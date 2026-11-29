@@ -5,6 +5,18 @@ This part is for people who want to change psync. It assumes the
 lives, how a change travels through the code, how to set up a development environment, and how
 to check a change before you send it.
 
+## Definitions
+
+- The **workspace** is the Cargo workspace at the root: every crate built with stable Rust.
+  `psync-check` is outside it.
+- The **pinned nightly** is the Rust toolchain `psync-check/rust-toolchain.toml` names
+  (`nightly-2026-11-20`, with `rustc-dev`). The driver links rustc's internal crates, which change
+  between nightlies.
+- The **generated code** is what `#[psync::graph]` writes in place of a function. The **runtime**
+  (`psync::__private`) is what that code calls.
+- A **fixture** is a small crate that a test checks psync against, such as
+  `psync-check/tests/fixtures/hidden`.
+
 ## The crates
 
 | Path | What it is | Built with |
@@ -13,7 +25,7 @@ to check a change before you send it.
 | `psync-graph/` | the analysis and code generation behind `#[graph]`, as an ordinary library; the `psync-expand` tool; the Foundations examples | stable |
 | `src/` (crate `psync`) | what users depend on: re-exports the macros, the runtime the generated code calls (`graph_rt.rs`, as `psync::__private`), and the executors | stable, `no_std` |
 | `psync-check/` | `cargo psync` and `psync-driver`, the compiler-level checks and facts | the pinned nightly |
-| `verify/` | the Lean proofs and the Lean tutorial | Lean 4.22 |
+| `verify/` | the Lean proofs and the Lean tutorial (`PsyncVerify`), and the certificates `psync-cert` generates (`GeneratedCerts`) | Lean 4.22 |
 | `tests/` | behaviour tests of the macro and the executors | stable |
 | `examples/graph_suite/` | sixteen real-world shapes, each run sequentially and with psync | stable |
 | `book/` | this book (mdBook) | `mdbook` |
@@ -41,8 +53,9 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    generates each level's join, with `exits.rs` providing the code that records exits and replays
    them.
 7. **`src/graph_rt.rs`** is what the generated code calls at run time: `maybe_done_at` (a chain),
-   `over_at` and `join_all_bounded` (a prefetched loop), and `Branch` and `Rethrow` (the `?`
-   plumbing).
+   `over_at` and `join_all_bounded` (a prefetched loop), `Branch` and `Rethrow` (the `?`
+   plumbing), and the markers `job_at` and `gated_by`. In a synchronous function, `par_run`
+   (`src/par.rs`, with the `std` feature) runs a level's chains on psync's thread pool.
 
 `#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `lib.rs`), and
 `psync-expand` prints it as JSON with the generated code.
@@ -90,8 +103,8 @@ rust-analyzer needs `rustc_private` support to understand the driver. `psync-che
 sets `[package.metadata.rust-analyzer] rustc_private = true`. Open `psync-check/` as its own
 project so the pinned toolchain is used.
 
-Lean: install `elan`. `lean verify/Schedule.lean` fetches nothing, because the proofs use only
-Lean's core library.
+Lean: install `elan`, which reads `verify/lean-toolchain` (Lean 4.22.0). `cd verify && lake build
+PsyncVerify GeneratedCerts` fetches nothing, because the proofs use only Lean's core library.
 
 The book: `cd book && mdbook build`, then open `book/book/index.html`. Links between pages are
 relative (never `/...`), so the book works offline and under any base path;
@@ -107,9 +120,10 @@ cargo test --no-default-features --features std --test multi        # MultiExecu
 cargo test -p psync-graph                                           # analysis unit tests, Foundations examples
 cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
 (cd psync-check && cargo test)                                      # driver: check, --facts, fix
-lean verify/Schedule.lean && lean verify/Tutorial.lean              # proofs
+(cd verify && lake build PsyncVerify GeneratedCerts)                # proofs and certificates
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
+./scripts/check-book-examples.py                                    # every report in it is psync's
 ```
 
 If your change alters what psync does, it changes the book too. Update the chapter that
@@ -140,6 +154,14 @@ recipes for the most common changes:
 - **Benchmark figures** are SVG drawn by `scripts/figures.py` into `book/src/figures/` and
   included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
   name of the chapter that measured them: change both together, then run the script.
+
+## What you can now decide yourself
+
+- Which crate a change belongs in, and which toolchain builds it.
+- Where in the life of a function, or of `cargo psync build`, a behaviour comes from, and so
+  which file to read first.
+- Whether a change is ready to send: every command above passes, and the chapter that describes
+  the behaviour says what it now does.
 
 ## Where to start reading
 
