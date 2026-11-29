@@ -11,7 +11,7 @@ use std::process::Command;
 #[test]
 fn finds_effects_hidden_in_callees() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/hidden");
-    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/fixture-hidden");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-hidden");
     // Re-check from scratch: cargo does not re-run the driver on unchanged crates.
     let _ = std::fs::remove_dir_all(target.join("psync"));
     let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
@@ -397,7 +397,7 @@ fn copy_dir(dir: &Path, to: &Path) {
 #[test]
 fn fix_inserts_seq_hints_until_clean() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = root.join("target/fixture-fix");
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-fix");
     let _ = std::fs::remove_dir_all(&work);
     copy_dir(&root.join("tests/fixtures/hidden"), &work);
     // The copy is elsewhere: point it at psync, and at the pinned toolchain.
