@@ -7,7 +7,7 @@
 use psync::snapshot::{Kv, Snapshot, Versioned};
 use serde_json::{Value, json};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     future::Future,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -64,9 +64,11 @@ fn unb64(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// A throwaway etcd on free ports, killed on drop. `.2`: another client's write, made right after
-/// the next read of its key.
-struct Etcd(Child, u16, RefCell<Option<(String, u64)>>);
+/// A throwaway etcd on free ports, killed on drop. `.2`: another client's writes, made right after
+/// the next read of one of the trigger keys. `.3`: commits refused so far.
+struct Etcd(Child, u16, Hook, Cell<u32>);
+
+type Hook = RefCell<Option<(Vec<String>, Vec<(String, u64)>)>>;
 
 impl Etcd {
     fn start() -> Option<Self> {
@@ -91,7 +93,7 @@ impl Etcd {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let etcd = Etcd(child, client, RefCell::new(None));
+        let etcd = Etcd(child, client, RefCell::new(None), Cell::new(0));
         let start = Instant::now();
         while etcd
             .post("/v3/kv/range", json!({ "key": b64(b"-") }))
@@ -147,10 +149,15 @@ impl Versioned for Etcd {
 
     async fn read(&self, key: &String) -> std::io::Result<(Option<u64>, u64)> {
         let r = self.post("/v3/kv/range", json!({ "key": b64(key.as_bytes()) }))?;
-        let other = self.2.borrow().clone();
-        if let Some((k, v)) = other.filter(|(k, _)| k == key) {
-            self.2.take();
-            self.set(&k, v);
+        if self
+            .2
+            .borrow()
+            .as_ref()
+            .is_some_and(|(on, _)| on.contains(key))
+        {
+            for (k, v) in self.2.take().unwrap().1 {
+                self.set(&k, v);
+            }
         }
         let kv = &r["kvs"][0];
         let value = kv["value"]
@@ -176,7 +183,9 @@ impl Versioned for Etcd {
             "/v3/kv/txn",
             json!({ "compare": compare, "success": success }),
         )?;
-        Ok(r["succeeded"].as_bool().unwrap_or(false))
+        let ok = r["succeeded"].as_bool().unwrap_or(false);
+        self.3.set(self.3.get() + !ok as u32);
+        Ok(ok)
     }
 }
 
@@ -270,7 +279,7 @@ fn generated_region_replays_when_another_client_writes() {
     let Some(etcd) = etcd() else { return };
     let key: String = "generated".into();
     etcd.set(&key, 0);
-    *etcd.2.borrow_mut() = Some((key.clone(), 5));
+    *etcd.2.borrow_mut() = Some((vec![key.clone()], vec![(key.clone(), 5)]));
     assert_eq!(
         block_on(increment(&etcd, &key)).unwrap(),
         6,
@@ -287,4 +296,39 @@ fn generated_reads_overlap() {
     etcd.set("x", 2);
     etcd.set("y", 3);
     assert_eq!(block_on(sum(&etcd, &"x".into(), &"y".into())).unwrap(), 5);
+}
+
+/// Read-only: two reads the macro overlaps (message passing's reader).
+#[psync::graph(snapshot(kv))]
+async fn pair(kv: &Etcd, a: &String, b: &String) -> std::io::Result<(u64, u64)> {
+    let x = kv.get(a).await?.unwrap_or(0);
+    let y = kv.get(b).await?.unwrap_or(0);
+    Ok((x, y))
+}
+
+#[test]
+fn read_only_region_is_validated() {
+    let Some(etcd) = etcd() else { return };
+    let (a, b): (String, String) = ("mp-a".into(), "mp-b".into());
+    etcd.set(&a, 0);
+    etcd.set(&b, 0);
+    // The writer (`put B; put A`) runs right after the region's first read, whichever it is.
+    *etcd.2.borrow_mut() = Some((
+        vec![a.clone(), b.clone()],
+        vec![(b.clone(), 1), (a.clone(), 1)],
+    ));
+    let seen = block_on(pair(&etcd, &a, &b)).unwrap();
+    assert_eq!(
+        etcd.3.get(),
+        1,
+        "the commit ran with no writes, and was refused"
+    );
+    assert_eq!(
+        seen,
+        (1, 1),
+        "the replay saw both writes, never A new with B old"
+    );
+    // Undisturbed, the read-only region commits first time.
+    assert_eq!(block_on(pair(&etcd, &a, &b)).unwrap(), (1, 1));
+    assert_eq!(etcd.3.get(), 1);
 }

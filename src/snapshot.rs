@@ -125,6 +125,8 @@ impl<'a, S: Versioned> Snapshot<'a, S> {
     }
 
     /// The moment: write the buffer if no key the region read has changed since it was read.
+    /// Also with no writes: a read-only region is validated too, or overlapped reads could see
+    /// one key new and another old (`read_only_region_is_validated`).
     pub async fn commit(self) -> Result<bool, S::Error> {
         let (read, writes) = self.log.into_inner();
         self.store.commit_if(&read, &writes).await
