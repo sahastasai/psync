@@ -134,6 +134,11 @@ Three ideas come back in every chapter.
    checked by Lean. What is left unchecked is listed in
    [What is checked, what is assumed](../internals/soundness.md).
 
+## What you can now decide yourself
+
+- Which form of a program answers a question: tokens, syntax, HIR, THIR or MIR.
+- Which chapter of this part to read before a chapter of *How psync works*.
+
 ## Where to start reading
 
 - Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: the standard text on compilers.

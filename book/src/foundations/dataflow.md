@@ -226,6 +226,12 @@ together.
 
 </details>
 
+## What you can now decide yourself
+
+- Whether two statements must keep their order, and which of the three dependences keeps it.
+- Whether a dependence crosses iterations, and so stops a loop from running ahead.
+- When a question about a program with loops needs a dataflow analysis, and whether it ends.
+
 ## Where to start reading
 
 - Gary Kildall, *A unified approach to global program optimization*, POPL 1973: the dataflow framework.

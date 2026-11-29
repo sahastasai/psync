@@ -173,6 +173,11 @@ get answered.
 
 </details>
 
+## What you can now decide yourself
+
+- How `syn` will see a statement: its tree, and the visitor method that reaches each part.
+- What syntax still cannot tell you, and so which psync decisions need the compiler.
+
 ## Where to start reading
 
 - Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: syntax trees and parsing, chapters 4 and 5.

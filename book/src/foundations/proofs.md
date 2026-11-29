@@ -269,6 +269,12 @@ Each has a solution at the end of `verify/Tutorial.lean`.
 
 </details>
 
+## What you can now decide yourself
+
+- What a Lean theorem guarantees, and what it assumes.
+- How to read `Schedule.lean`, check it, and add a lemma.
+- Whether a claim in this book is proved, tested or assumed.
+
 ## Where to start reading
 
 - C. A. R. Hoare, *An axiomatic basis for computer programming*, Communications of the ACM, 1969: proofs about programs.

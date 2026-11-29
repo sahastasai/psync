@@ -246,6 +246,12 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
 
 </details>
 
+## What you can now decide yourself
+
+- Whether two calls with no variables in common can still interfere: through their effects.
+- What a function's summary must include: its callees' summaries.
+- What a sound analysis gives up for precision, and where `psync-driver` draws that line.
+
 ## Where to start reading
 
 - John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects as part of types.

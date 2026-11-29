@@ -240,6 +240,12 @@ things matter here:
 
 </details>
 
+## What you can now decide yourself
+
+- Whether a transformation belongs in a procedural macro: it must work from the tokens of one item.
+- When a macro should refuse, with a compile error, rather than guess.
+- How to see what a macro produced, and debug it.
+
 ## Where to start reading
 
 - Eugene Kohlbecker, Daniel Friedman, Matthias Felleisen and Bruce Duba, *Hygienic macro expansion*, LISP and Functional Programming, 1986: macros that do not capture names.

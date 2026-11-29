@@ -26,6 +26,18 @@ pub fn save(data: &str) -> std::io::Result<()> {
 }
 ```
 
+## Definitions
+
+- **Expansion** replaces every macro call with the code it produces. **Resolution** decides which
+  item each name refers to.
+- The **HIR** (high-level intermediate representation) is the program after both, with sugar
+  such as `for`, `?` and `.await` rewritten into simpler forms.
+- The **THIR** (typed HIR) gives every expression its type, and makes implicit steps explicit:
+  auto-references, dereferences, method calls as plain calls.
+- The **MIR** (mid-level IR) is a **control-flow graph**. Its nodes are **basic blocks**, runs of
+  simple statements with one way in and one way out, and its edges are the jumps between them.
+  Each statement assigns to a **place**: a local variable, or a path through one (`(*x).field`).
+
 ## Between the AST and the HIR: expansion and resolution
 
 After parsing, rustc first **expands macros**. It repeatedly finds a macro call or attribute,
@@ -416,6 +428,12 @@ four exactly, and the borrow checker answers row five on the code psync generate
    `a` must be stored in the coroutine because it is alive across the second await.
 
 </details>
+
+## What you can now decide yourself
+
+- Which form to read for a question: HIR for the program's shape, THIR for types, MIR for what
+  runs and in what order.
+- How a `?` or an `.await` looks once desugared, and so what `psync-driver` sees of it.
 
 ## Where to start reading
 

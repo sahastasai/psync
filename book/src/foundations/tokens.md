@@ -140,6 +140,11 @@ climb the pipeline until each of these questions has an answer.
 
 </details>
 
+## What you can now decide yourself
+
+- What a macro can know from tokens alone, and what it cannot: types, names' meanings, callees.
+- Where an error in generated code will point: at the span the tokens carry.
+
 ## Where to start reading
 
 - Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: lexical analysis, chapter 3.
