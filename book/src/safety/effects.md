@@ -41,7 +41,7 @@ and a write never runs before an earlier statement that might leave.
 | | |
 |---|---|
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
-| **5** | of them need a one-line hint to rewrite at all (now 79 of 90 automatic and 10 with hints; 1 is still impossible) |
+| **5** | of them need a one-line hint to rewrite at all (79 of 90 automatic and 10 with hints as of 2026-11-24, before verb-less calls were ordered; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
 | **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 

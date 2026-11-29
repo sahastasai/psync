@@ -9,7 +9,7 @@ program three ways:
 
 You will need no compiler knowledge. By the end you will know what psync generates, why it is
 safe, and how to read the graph it prints. The whole program is
-[`examples/by_hand.rs`](https://github.com/sahastasai/psync/blob/claude/psync-book-effects/examples/by_hand.rs)
+[`examples/by_hand.rs`](https://github.com/sahastasai/psync/blob/main/examples/by_hand.rs)
 in the repository. Run it as you read:
 
 ```sh
@@ -335,6 +335,14 @@ Same pages, half the time, and the third version is the code you started with.
    waits for, and a sleeping thread waits exactly as long as a queued deadline.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether two awaits may overlap: draw the graph, and look for a path between them.
+- What psync's generated code does: it is version 2, written for you, with exits replayed in
+  program order.
+- When a hand-written `join!` is still the better choice: when you know something about the
+  calls that the code does not show, and do not want to declare it.
 
 ## Where to start reading
 

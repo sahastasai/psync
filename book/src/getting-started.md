@@ -3,6 +3,14 @@
 This chapter takes you from an empty project to a function that psync runs concurrently. Then it
 shows how to see what psync did, and how to turn it off.
 
+## Definitions
+
+- An **annotated function** is one with `#[psync::graph]` on it. psync rewrites only those.
+- The **report** is what `#[psync::graph(explain)]` prints at compile time: the statements, the
+  edges between them, and the levels psync runs together.
+- An **executor** runs futures. psync's generated code works on any executor, and psync has its
+  own.
+
 ## Requirements
 
 - Rust 1.88 or newer. The analysis crate is written in edition 2024 with `let` chains, and the
@@ -12,7 +20,8 @@ shows how to see what psync did, and how to turn it off.
 
 ## Add the dependency
 
-psync is not on crates.io yet. Depend on a checkout of the repository:
+psync is not on crates.io yet. Depend on the repository's `main` branch, or on a checkout of
+it:
 
 ```toml
 [dependencies]
@@ -20,12 +29,11 @@ psync = { path = "../psync", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 ```
 
-> **Which version.** This book describes the development branch, which is not published yet.
-> The branch `claude/initial_psync_graph` on GitHub
-> (`psync = { git = "https://github.com/sahastasai/psync", branch = "claude/initial_psync_graph" }`)
-> has an earlier `#[psync::graph]`, with the scheduling of the Guide but without side effects,
-> `#[psync::speculate]`, `strict`, `effects(..)`, the `MultiExecutor` or `cargo psync`. Everything
-> in [Safety](./safety/effects.md) needs the development branch.
+> **Which version.** This book describes `main` on GitHub:
+> `psync = { git = "https://github.com/sahastasai/psync", branch = "main", default-features = false }`.
+> The older branch `claude/initial_psync_graph` has an earlier `#[psync::graph]`, with the
+> scheduling of the Guide but without side effects, `#[psync::speculate]`, `effects(..)`, the
+> `MultiExecutor` or `cargo psync`. Do not use it with this book.
 
 On a desktop or server, use `default-features = false`. The default feature, `rp235x`, adds the
 RP2350 heap and hardware support, and you only want that for firmware.
@@ -196,6 +204,14 @@ cargo run --example graph_suite --no-default-features    # 16 real-world shapes,
    function runs exactly as written.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether your toolchain and runtime are enough: Rust 1.88 or newer, and any executor.
+- Whether psync did what you expected: read the report with `explain`, or the generated code
+  with `psync-expand`.
+- How to compare with and without psync, and how to turn it off: `PSYNC_GRAPH=off`, or
+  `#[psync::graph(off)]` on one function.
 
 ## Where to start reading
 
