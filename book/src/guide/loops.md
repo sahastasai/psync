@@ -13,6 +13,22 @@ for key in keys {
 psync rewrites `for` loops so that the awaited work at the front of each iteration runs *ahead*,
 up to `bound` iterations at a time. The rest of each body still runs in order.
 
+## Definitions
+
+- An **iteration** is one run of the loop body, for one **item** of what the loop iterates over.
+  Rust runs iterations one after another: the next starts when the last has ended.
+- **Loop-carried state** is anything one iteration writes and a later one reads: a running total,
+  a set of keys already seen.
+- The **prefix** is the body's leading awaited statements. psync may **prefetch** it: run it for
+  later items while earlier items are still being handled, at most `bound` at a time.
+- A **guard** is an `if` around awaited work in the body. That work runs ahead only for the items
+  that pass it.
+- **Fission** splits one loop into two over the same items: first the statements that update
+  loop-carried state, then the rest, which can then be prefetched.
+
+The promise is the one from [Basic concepts](./concepts.md): each item's body sees the values it
+would have seen, and the statements after the prefix run in item order.
+
 ## Prefetching
 
 ```rust,ignore
@@ -364,6 +380,13 @@ the function.
    keep the loop sequential with `#[psync::seq]`, or split the keys into batches.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a loop will be prefetched: its prefix may touch only the item and what the body binds.
+- Why a loop stayed sequential: the report names the loop-carried read or the write that keeps it.
+- Whether fission can help: the state the awaited part depends on must be the current item's share.
+- How far ahead it runs (`bound`), and whether a guard limits the work to the items that need it.
 
 ## Where to start reading
 

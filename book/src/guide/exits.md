@@ -4,6 +4,18 @@ A `?` is a branch. You might expect it to stop psync from moving anything past i
 lets awaits run concurrently even when they contain `?`, `return`, `break` or `continue`, and still
 exits exactly where the sequential code would.
 
+## Definitions
+
+- An **exit** leaves a block before its end: `?` on an error, `return`, `break` or `continue`. A
+  **panic** is an exit nobody planned.
+- When a chain reaches an exit while running beside others, the exit is **recorded**: the chain
+  stops, and the exit is kept.
+- After the level, the recorded exits are **performed** in program order. Only the first one
+  happens, which is the one sequential code would have reached.
+- **Speculation** is work started before it is known that sequential code would reach it.
+- **Cancellation** is something done *to* the function: its caller drops the future before it
+  ends. An exit is something the function does.
+
 ## The rule
 
 Every exit inside a concurrent node is **recorded, not taken**. When the node's chain hits an exit,
@@ -317,6 +329,15 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
    assumes the worst: the statement awaits something unknown that may write anything.
 
 </details>
+
+## What you can now decide yourself
+
+- Which error a function returns when several overlapped calls fail: the first in program order.
+- Whether a call may run speculatively: reads may, recognized writes may not, and declared reads
+  are your assertion.
+- What happens when an overlapped call panics: the level finishes, then the panic resumes at its
+  place in program order.
+- What a timeout around a psync function cancels, and what it leaves running.
 
 ## Where to start reading
 

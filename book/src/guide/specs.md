@@ -9,6 +9,16 @@ A spec is a fact about an **API**, not about one call. So you write it once, and
 that method is used. That is the difference from [hints](./hints.md) like `independent` and
 `speculate`, which are facts about two particular statements.
 
+## Definitions
+
+- A **resource** is something outside the function that calls act on: a file, a service, a
+  database, a queue.
+- A **method** is one operation of a resource's API, such as `Search::query`.
+- A call **reads** when it changes nothing, **writes** when it may change the resource, and is
+  **ordered** when, besides changing it, the order of such calls is observable even on different
+  targets: `send`, `append`.
+- A call's **target** is the part of the resource it touches: a key, a path, an index.
+
 ## The form
 
 ```text
@@ -154,6 +164,12 @@ method, and the report names it at every call it decides.
    might not have reached. That is what `#[psync::speculate]` is for, and it is a separate fact.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a method needs a spec: when its name says something its behaviour does not.
+- Where to put one: next to the call (first use), or in the crate's `psync.toml`.
+- Whether a spec is true for your service, which is the one thing about it psync cannot check.
 
 ## Where to start reading
 

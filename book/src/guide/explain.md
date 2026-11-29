@@ -3,6 +3,15 @@
 psync can show you its graph in two forms. `explain` prints text at compile time. `psync-expand`
 prints JSON, together with the generated code. Both come from the same `Report`.
 
+## Definitions
+
+- The **report** is what psync found for one function: its regions, their nodes, edges, chains
+  and levels, the loops it considered, the statements it kept in place, and where it relies on a
+  premise such as P11a.
+- `explain` prints the report as text when the function compiles. `psync-expand` prints it as
+  JSON, with the generated code.
+- A region marked **(unchanged)** has no level with two chains: psync left its order alone.
+
 ## `explain`
 
 ```rust,ignore
@@ -242,6 +251,12 @@ finding's source lines.
    requests overlap.
 
 </details>
+
+## What you can now decide yourself
+
+- From one report: what runs beside what, and the reason for every wait.
+- Whether an edge is real or false, and so whether a hint or a spec would remove it.
+- What the generated code does, by reading `psync-expand`'s output next to the report.
 
 ## Where to start reading
 

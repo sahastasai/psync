@@ -3,6 +3,15 @@
 This chapter collects what running psync on real projects taught us: the shapes it handles well,
 the ones it deliberately leaves alone, and the ways overlap can hurt.
 
+## Definitions
+
+- A **pattern** is a shape of code that recurs in real projects, such as several independent
+  fetches, or a fetch per item of a loop.
+- A **bottleneck** is the resource that limits a run's speed. Overlapping waits moves it: from the
+  network, to the CPU or to the server.
+- **Backpressure** is a server's way of saying it is overloaded: refusing, slowing, or rate
+  limiting.
+
 ## Shapes psync handles well
 
 The audit of 35 popular Rust repositories sorted missed concurrency into patterns. psync covers the
@@ -271,6 +280,12 @@ sequential with `#[psync::seq]`.
    result is kept until the rest of the body runs ([Memory](#memory)). Batch the keys.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a function is one of the shapes psync handles well.
+- What a speedup will cost elsewhere: CPU, connections, memory, and the server's patience.
+- Why a `&mut` shared between branches stops the rewrite, and what to do about it.
 
 ## Where to start reading
 

@@ -9,6 +9,15 @@ psync's schedule over those costs.
 cargo run -p psync-graph --features cli --bin psync-predict -- src/profile.rs 3 run.trace
 ```
 
+## Definitions
+
+- A **trace** is a record of one run of the code as written: the source line of each call, and how
+  long it took.
+- A **cost** is the time a call took in the trace.
+- A **path** is the branches one run took. A trace covers only its path.
+- The **critical path** is the longest chain of costs that must happen one after another.
+- A **prediction** replays psync's schedule over a trace's costs.
+
 ## An example
 
 Take `profile_page` from the introduction, and one measured run of it, in milliseconds:
@@ -259,6 +268,12 @@ the statements it took.
    would save the 60 ms outright.
 
 </details>
+
+## What you can now decide yourself
+
+- Before annotating, whether a function would gain, and roughly how much.
+- Which call bounds the gain: the one on the critical path.
+- How many traces a function needs: one per path that matters.
 
 ## Where to start reading
 

@@ -20,6 +20,19 @@ Inside one, the graph macro reads the hint and removes it before the compiler se
 | `#[psync::independent]` | a `for` or `while` loop, or a statement | on a loop: iterations do not depend on each other, even where psync cannot prove it. On a statement: its outside effects commute with the others' |
 | `#[psync::speculate]` | a statement, a loop, or the function (`#[psync::graph(speculate)]`) | its writes may run before an earlier statement that might exit, because doing them anyway is harmless |
 
+## Definitions
+
+- A **hint** is an attribute on one statement or loop inside a `#[psync::graph]` function. It
+  tells psync a fact that tokens cannot show, and psync removes it from its output.
+- `seq` says: keep this statement in place.
+- `fresh` says: this value can be re-created cheaply, so give each branch its own.
+- `independent` says: this loop's carried state does not make its iterations depend on each other.
+- `speculate` says: this write may run before an earlier exit, because running it when sequential
+  code would not have is harmless.
+
+Each one is a claim you make. psync trusts it, and [What is checked, what is
+assumed](../internals/soundness.md) lists it among the assumptions.
+
 ## Reading the report, in one box
 
 Every hint answer starts from the report that `#[psync::graph(explain)]` or `psync-expand FILE
@@ -290,6 +303,14 @@ Check each answer with `psync-expand FILE LINE`.
       mark the second one `#[psync::seq]`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a report's missing overlap is psync being careful or you knowing more: the edge reason
+  says which.
+- Which hint states your fact. A hint is about a statement; a fact about a method belongs in a
+  [spec](./specs.md).
+- When no hint is right, and the function should be `off`.
 
 ## Where to start reading
 

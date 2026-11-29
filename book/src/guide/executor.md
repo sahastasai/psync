@@ -4,6 +4,15 @@ psync's executor is a small, `no_std`, heap-backed, cooperative async executor. 
 RP2350's ARM cores, and it runs on any target with `alloc`. `#[psync::graph]` does not need it. It is
 here when you want priorities on a microcontroller.
 
+## Definitions
+
+- An **executor** runs futures. It **polls** each one: asks it to make progress until it would
+  have to wait.
+- A **task** is one future the executor runs, with its own priority.
+- The executor is **cooperative**: a task runs until it next waits. Nothing preempts it.
+- A **wake** tells the executor that a waiting task can make progress again.
+- **Fairness** is whether every ready task eventually runs, whatever its priority.
+
 ## The model
 
 ```rust,ignore
@@ -205,6 +214,12 @@ The answers to 1 and 2 are tests in `tests/scheduling.rs` (`book_*`).
    that the priority-9 task waits during that pick.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether you need psync's executor at all. `#[psync::graph]` runs on any executor.
+- Which task runs next: the highest priority that is ready, first come among equals.
+- When strict priorities starve a task, and how `with_fairness` bounds that.
 
 ## Where to start reading
 
