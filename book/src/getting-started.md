@@ -68,6 +68,7 @@ psync::graph `dashboard`:
     n1: orders = fetch()? [await] {read service "orders" (fetch)}
     n2: weather = fetch()? [await] {read service "weather" (fetch)}
     level 0: n0 || n1 || n2
+    relies on P11a for unnamed services (3 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Each statement is a node (`n0`, `n1`, `n2`). No edges are listed, so nothing waits for anything

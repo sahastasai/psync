@@ -91,6 +91,7 @@ async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
     n1: if stop { return Ok (0) ?
     n2: b = two() [await] {read `api` (two)}
     level 0: n0 || n1 || n2
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 All three run in one level. After the join:
@@ -208,6 +209,7 @@ region 0:
   n0: obj = get_object()? [await] {read `store` `key` (get_object; spec: psync s3)}
   n1: other = get_other()? [await] {read `store` `key` (get_other)}
   level 0: n0 || n1
+  relies on P11a for `store`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 barrier: line 3: `let done = tokio :: select ! { r = store . put_object (key) `: `select!` awaits calls psync cannot see inside the macro
 ```
 

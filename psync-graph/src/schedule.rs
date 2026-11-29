@@ -38,8 +38,15 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         return Some(format!("writes `{x}`"));
     }
     // ANCHOR: hint_edges
-    // Effects on the same file, service or other outside resource keep their order.
-    if !(a.independent || b.independent)
+    // Effects on the same file, service or other outside resource keep their order. Under
+    // `consistency = strict`, also those declared independent: the declaration is about the
+    // function, and another client may still see the order.
+    let strict = |n: &Node| {
+        n.effects
+            .iter()
+            .any(|e| e.shared == crate::effects::Shared::Strict)
+    };
+    if (!(a.independent || b.independent) || strict(a) && strict(b))
         && let Some(why) = crate::effects::conflicts(&a.effects, &b.effects)
     {
         return Some(why);

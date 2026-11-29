@@ -564,15 +564,12 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     report.unclassified_writes = options.effects.unclassified_writes();
     // Marks reliance on P11a for `cargo psync check`: a note, or an error when the project's
     // `psync.toml` says `consistency = "strict"`.
-    let mut relies: Vec<&str> = (report.regions.iter().map(|r| &r.relies))
-        .chain(report.loops.iter().map(|l| &l.relies))
-        .flatten()
-        .map(String::as_str)
-        .collect();
-    relies.sort();
-    relies.dedup();
+    let relies = effects::relies_summary(
+        (report.regions.iter().map(|r| &r.relies))
+            .chain(report.loops.iter().map(|l| &l.relies))
+            .flatten(),
+    );
     if !relies.is_empty() {
-        let relies = relies.join(", ");
         function.block.stmts.insert(
             0,
             syn::parse_quote! {
@@ -731,7 +728,7 @@ fn relies_line(services: &[String]) -> String {
     format!(
         "relies on P11a for {}: no other client may depend on the order of these calls \
          (`snapshot(..)` checks it, `consistency = strict` keeps it)",
-        services.join(", ")
+        effects::relies_summary(services)
     )
 }
 
@@ -1422,6 +1419,46 @@ mod tests {
             },
         );
         assert!(!r.loops[0].changed, "{:?}", r.loops[0]);
+    }
+
+    #[test]
+    fn unchecked_overlap_on_a_service_is_reported_and_strict_keeps_its_order() {
+        let body: ItemFn = syn::parse_quote! {
+            async fn f(kv: &Kv) -> u64 {
+                let a = kv.get("a").await;
+                let b = kv.get("b").await;
+                let c = helpers::inspect("c").await;
+                let d = helpers::inspect("d").await;
+                a + b + c + d
+            }
+        };
+        let run = |attr| report(Options::parse(attr).unwrap(), body.clone());
+        // Two reads of `kv`, and two free-function reads (unnamed services), all at once. An
+        // unnamed service may be `kv`: every pair with one in it counts.
+        let r = run(quote!(calls = read));
+        assert_eq!(r.regions[0].levels.len(), 1);
+        assert!(
+            explain(&r)
+                .contains("relies on P11a for `kv`, unnamed services (5 pair(s)): no other client"),
+            "{}",
+            explain(&r)
+        );
+        // `consistency = strict` keeps every service call in order, also those declared
+        // `independent`: nothing is left to rely on P11a.
+        for attr in [
+            quote!(calls = read, consistency = strict),
+            quote!(calls = independent, consistency = strict),
+        ] {
+            let r = run(attr);
+            assert_eq!(r.regions[0].levels.len(), 4, "{}", explain(&r));
+            assert!(r.regions[0].relies.is_empty());
+        }
+        // `snapshot(kv)` checks `kv`; the free functions still rely on it.
+        let r = run(quote!(calls = read, snapshot(kv)));
+        assert_eq!(
+            effects::relies_summary(&r.regions[0].relies),
+            "unnamed services (1 pair(s))"
+        );
     }
 
     #[test]

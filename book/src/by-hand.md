@@ -226,6 +226,7 @@ psync::graph `profile_page`:
     n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Read it against your drawing:

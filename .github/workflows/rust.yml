@@ -70,3 +70,22 @@ jobs:
       run: |
         docker exec "$(docker ps -qf ancestor=redis:8.8.1)" redis-cli --json COMMAND > command.json
         ./scripts/check-redis-table.py command.json
+
+  etcd:
+    # Snapshot regions (`#[psync::graph(snapshot(..))]`) against a real etcd: without the guard a
+    # concurrent write is lost, with it the commit is refused and the body replays. Pinned, like
+    # Redis: the tests rely on `mod_revision` and `Txn` compares.
+    runs-on: ubuntu-latest
+    env:
+      ETCD: v3.5.33
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install etcd
+      run: |
+        base="https://github.com/etcd-io/etcd/releases/download/$ETCD"
+        curl -sSfLO "$base/etcd-$ETCD-linux-amd64.tar.gz"
+        curl -sSfL "$base/SHA256SUMS" | grep "etcd-$ETCD-linux-amd64.tar.gz" | sha256sum -c -
+        tar xzf "etcd-$ETCD-linux-amd64.tar.gz"
+        echo "$PWD/etcd-$ETCD-linux-amd64" >> "$GITHUB_PATH"
+    - name: Snapshot regions against etcd
+      run: PSYNC_ETCD=required cargo test --verbose --no-default-features --test etcd
