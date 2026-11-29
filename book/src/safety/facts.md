@@ -14,6 +14,15 @@ This closes the loop that step 3 of Phase I ([Where psync is going](../introduct
 types and calls resolved) refines the graph the macro builds from tokens, and separately validates
 the schedule that comes out.
 
+## Definitions
+
+- A **fact** is what the compiler found one call site does: its effects and targets, whether it
+  may panic, and whether some callee was opaque.
+- A call is **opaque** when some callee could not be seen through: a function pointer, a `dyn`
+  method without an implementation in the build, foreign code.
+- **Class-hierarchy analysis** resolves a `dyn` call to every implementation of the trait in the
+  build, and takes the union of their effects.
+
 ## The loop
 
 ```text
@@ -49,12 +58,15 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   function pointer, or a trait with no implementation in the build. The macro then applies the
   compiler's effects *and* the name's guess.
 
-The test fixture shows all of it. Without facts, `cargo psync check` reports 7 warnings and a
-note. With facts, the macro produces a schedule with none. Seven functions are kept in order:
-`start`, `login`, `snapshot`, `tour` (whose `visit` writes a file through a mutual recursion),
-`release` (whose `fs::copy` writes its second path), `boot` (whose `parse_config` may panic before
-a write) and the `sync_dirs` loop. One gains concurrency: `views`, whose
-`create_view` only reads.
+The test fixture shows all of it. Without facts, `cargo psync check` reports 23 warnings in 19
+functions. With facts, the macro produces a schedule with none (`psync-check/tests/fixture.rs`
+checks both). Fourteen functions are kept in order: `start`, `login`, `snapshot`, `tour` (whose
+`visit` writes a file through a mutual recursion), `release` (whose `fs::copy` writes its second
+path), `boot` (whose `parse_config` may panic before a write), the `sync_dirs` loop, `stash_same`
+and `keep_same` (one file twice), and the five that share hidden state (`shared`, `counted`,
+`journaled`, `nested`, `appended`). Others gain concurrency: `views`, whose `create_view` only
+reads; `stash_both` and `keep_both`, whose helpers write the paths they are given, now compared at
+run time; `hit_and_miss` and `probed`, whose state is two statics or observed.
 
 ## On real code
 
@@ -172,6 +184,15 @@ The answers to 1 and 2 come from `cargo psync build` on a one-file crate.
    do (`effects(write(checkpoint))`), or keep such calls `#[psync::seq]`.
 
 </details>
+
+## What you can now decide yourself
+
+- What the macro would do differently with the compiler's help: run what only sounded like a
+  write, keep in order what only sounded like a read.
+- Whether a fact still applies after an edit: only where the call's name at that position still
+  matches.
+- When to use `cargo psync build` over `cargo build`: whenever helpers' names do not say what
+  their bodies do.
 
 ## Where to start reading
 

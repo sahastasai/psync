@@ -21,6 +21,18 @@ cargo psync pdg guarded      # its calls and awaits, and the branches that decid
 It does not change the rewrite. It tells you where the rewrite is wrong, so you can fix it with a
 hint (`#[psync::seq]`, `#[psync::speculate]`, `effects(..)`).
 
+## Definitions
+
+- A **compiler driver** is a program that runs rustc with extra passes: `psync-driver` adds one
+  that reads each function's MIR, as `cargo clippy` adds lints.
+- A **marker** is a call in the generated code that does nothing at run time and tells the
+  driver what the macro assumed: which chains run together, where each may exit, which chain a
+  gate waits on.
+- A **finding** is what the check reports on one function: a warning where the schedule may be
+  wrong, a note where it relies on a stated premise.
+- A **premise** is an assumption the check accepts only when it is declared, and then names in a
+  note: P11a for services, `files = "distinct"` for files.
+
 ## An example
 
 `tests/fixtures/hidden` in `psync-check` is a workspace whose rewrites look safe from their tokens:
@@ -235,6 +247,10 @@ generics record what the macro assumed:
 - whether it carries `#[psync::speculate]` or `#[psync::independent]`;
 - for loops, whether the body can end the loop.
 
+A synchronous level's jobs are wrapped the same way, in `job_at::<..>(|| ..)`. A chain behind a
+gate also calls `gated_by::<ON, PAIRS>()`: the chain it waits on, and how many pairs of targets
+the gate compares (at least one; the driver ignores a marker with none).
+
 The wrappers are `#[inline(always)]` calls to the old helpers, so they cost nothing at run time.
 
 ### 2. Effect summaries from MIR
@@ -331,9 +347,10 @@ warnings. The findings summary covers only crates recompiled in this run.
   ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The gated
   chain carries a `gated_by::<ON, PAIRS>()` marker (`PAIRS`, the pairs compared, at least one), so
   the driver knows the pair is gated and does not
-  report the file calls the gate compares: calls into an `fs` module made by the chain itself.
-  A file written *through another function* in either chain (a helper, `note(dst)`) is not
-  compared by the gate, and is still a conflict. The fixture has both cases: `gated::read_then_write`
+  report the file calls the gate compares: calls into an `fs` module made by the chain itself,
+  and, with the facts, a helper's write to the path the statement passes it. A file a function
+  names itself (`note(dst)` writes `dst.with_extension("log")`) is not compared by the gate, and
+  is still a conflict. The fixture has both cases: `gated::read_then_write`
   (no finding) and `gated::read_then_log` (a conflict through the helper).
 - **Loop items naming different objects.** The macro assumes that targets computed from the loop
   item differ between iterations. For files whose path it can evaluate ahead, the generated code
@@ -412,6 +429,15 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    opaque calls. Look there, and declare the effect with `effects(write(refresh))`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a rewrite you did not write by hand is right: the check compares it with what every
+  callee's body does.
+- Which hint fixes a finding: `seq` to keep an order, `speculate` for a write that may run
+  early, a declaration where a name misleads.
+- Whether a function relies on a premise, and which one: the notes say so, and
+  `consistency = "strict"` refuses them.
 
 ## Where to start reading
 
