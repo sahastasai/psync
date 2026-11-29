@@ -85,6 +85,20 @@ pub fn files_overlap(a: &dyn AsRef<Path>, b: &dyn AsRef<Path>) -> bool {
     FileId::of(a).overlaps(&FileId::of(b))
 }
 
+/// The gate's test under `path_text`: whether one path is the other or a directory that
+/// contains it, after lexical normalization (`.` dropped). A function, not code in the
+/// expansion, so that `cargo psync check` can name every comparison a gate makes.
+pub fn paths_overlap(a: &dyn AsRef<Path>, b: &dyn AsRef<Path>) -> bool {
+    let norm = |p: &dyn AsRef<Path>| -> PathBuf {
+        p.as_ref()
+            .components()
+            .filter(|c| !matches!(c, std::path::Component::CurDir))
+            .collect()
+    };
+    let (a, b) = (norm(a), norm(b));
+    a.starts_with(&b) || b.starts_with(&a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

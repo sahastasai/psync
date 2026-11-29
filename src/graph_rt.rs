@@ -420,7 +420,7 @@ pub fn profile_end(start: Option<u64>, line: u32) {
     }
 }
 #[cfg(feature = "std")]
-pub use crate::files::{FileId, files_overlap};
+pub use crate::files::{FileId, files_overlap, paths_overlap};
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
 

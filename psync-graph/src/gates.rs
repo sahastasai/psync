@@ -120,7 +120,7 @@ impl Compare<'_> {
         let (krate, ta, tb) = (self.krate, self.text(a), self.text(b));
         match how {
             How::Path if self.owned_files => quote!(#krate::__private::files_overlap(&(#a), &(#b))),
-            How::Path => quote!(__psync_overlap(&(#a), &(#b))),
+            How::Path => quote!(#krate::__private::paths_overlap(&(#a), &(#b))),
             How::Url => quote!(#krate::__private::urls_overlap(#ta, #tb)),
             How::Key => quote!(#krate::__private::keys_overlap(#ta, #tb)),
         }
@@ -327,7 +327,6 @@ pub(crate) fn relax(
     }
     let mut gates = Vec::new();
     let mut prelude: Vec<Stmt> = Vec::new();
-    let mut paths = false;
     let mut conds: Vec<_> = conds.into_iter().collect();
     conds.sort_by_key(|(k, _)| *k);
     for ((on, waits), pairs) in conds {
@@ -335,30 +334,9 @@ pub(crate) fn relax(
         let compared = Compared::new(pairs)?;
         *ids += 1;
         let cond = format_ident!("__psync_overlap{}", *ids);
-        paths |= !compare.owned_files && compared.iter().any(|(_, _, h)| *h == How::Path);
         let (gate, stmt) = Gate::new(on, waits, cond, &compared, compare);
         prelude.push(stmt);
         gates.push(gate);
     }
-    if !paths {
-        return Some((relaxed_plan, gates, prelude));
-    }
-    // Paths overlap when one is the other or a directory that contains it, after lexical
-    // normalization.
-    let helper: Stmt = syn::parse_quote! {
-        #[allow(unused)]
-        let __psync_overlap = |a: &dyn ::core::convert::AsRef<::std::path::Path>,
-                               b: &dyn ::core::convert::AsRef<::std::path::Path>| {
-            let norm = |p: &dyn ::core::convert::AsRef<::std::path::Path>| -> ::std::path::PathBuf {
-                p.as_ref()
-                    .components()
-                    .filter(|c| !::core::matches!(c, ::std::path::Component::CurDir))
-                    .collect()
-            };
-            let (a, b) = (norm(a), norm(b));
-            a.starts_with(&b) || b.starts_with(&a)
-        };
-    };
-    prelude.insert(0, helper);
     Some((relaxed_plan, gates, prelude))
 }

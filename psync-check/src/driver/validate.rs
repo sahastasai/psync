@@ -146,6 +146,16 @@ struct Calls<'tcx> {
     jobs: Vec<(BasicBlock, Place<'tcx>, DefId)>,
     /// `poll_fn` / `par_run`: (block, the places its arguments read).
     joins: Vec<(BasicBlock, Vec<Place<'tcx>>)>,
+    /// The value each job call is given (the closure or async block): (job body, place).
+    job_values: Vec<(DefId, Place<'tcx>)>,
+    /// `Gate::new` / `SyncGate::new`: where the gate is put.
+    gates: Vec<Place<'tcx>>,
+    /// `files_overlap`, `paths_overlap`, `urls_overlap`, `keys_overlap`: (result, arguments).
+    compares: Vec<(Place<'tcx>, Vec<Place<'tcx>>)>,
+    /// `opener()` / `wait()` on a gate: (opens, the gate argument).
+    uses: Vec<(bool, Place<'tcx>)>,
+    /// `gated_by::<ON, PAIRS>()`: the marker's claims, a cross-check only.
+    gated_by: Vec<(usize, usize)>,
 }
 
 fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
@@ -186,10 +196,38 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
             ("psync", "maybe_done_at" | "job_at") => {
                 if let Some(job) = super::coroutine_of(gargs.type_at(7)) {
                     out.jobs.push((bb, *destination, job));
+                    if let Some(value) = places().first() {
+                        out.job_values.push((job, *value));
+                    }
                 }
             }
             ("psync", "par_run") | ("core" | "std", "poll_fn") => {
                 out.joins.push((bb, places()));
+            }
+            ("psync", "files_overlap" | "paths_overlap" | "urls_overlap" | "keys_overlap") => {
+                out.compares.push((*destination, places()));
+            }
+            ("psync", "gated_by") => {
+                if let (Some(on), Some(pairs)) = (usize_at(0), usize_at(1)) {
+                    out.gated_by.push((on as usize, pairs as usize));
+                }
+            }
+            ("psync", "new" | "opener" | "wait") => {
+                let path = tcx.def_path_str(callee);
+                if !(path.ends_with("Gate::new")
+                    || path.ends_with("Gate::opener")
+                    || path.ends_with("Gate::wait"))
+                {
+                    continue;
+                }
+                match name.as_str() {
+                    "new" => out.gates.push(*destination),
+                    opens => {
+                        if let Some(gate) = places().first() {
+                            out.uses.push((opens == "opener", *gate));
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -300,7 +338,8 @@ fn within<'tcx>(tracked: &Place<'tcx>, read: &Place<'tcx>) -> bool {
         && read.projection[..tracked.projection.len()] == tracked.projection[..]
 }
 
-/// Everything `start` flows into within `body`, through statements (never calls).
+/// Everything `start` flows into within `body`, through statements (never calls), and through a
+/// branch on it into what the branch's targets assign.
 fn flows<'tcx>(body: &Body<'tcx>, start: Place<'tcx>) -> Vec<Place<'tcx>> {
     let mut tracked = vec![start];
     let mut changed = true;
@@ -333,9 +372,228 @@ fn flows<'tcx>(body: &Body<'tcx>, start: Place<'tcx>) -> Vec<Place<'tcx>> {
                     changed = true;
                 }
             }
+            // A branch on a tracked value flows into what its targets assign: `a || b` sets
+            // its result to `true` in the arm where `a` held, without reading `a` again.
+            if let TerminatorKind::SwitchInt {
+                discr: Operand::Copy(d) | Operand::Move(d),
+                targets,
+            } = &data.terminator().kind
+                && tracked.iter().any(|t| within(t, d))
+            {
+                for target in targets.all_targets() {
+                    for st in &body.basic_blocks[*target].statements {
+                        if let StatementKind::Assign(assign) = &st.kind
+                            && !tracked.contains(&assign.0)
+                        {
+                            tracked.push(assign.0);
+                            changed = true;
+                        }
+                    }
+                }
+            }
         }
     }
     tracked
+}
+
+/// Where a value comes from, within `body`: `place` with every local replaced by what was
+/// assigned to it (through copies, moves, borrows and casts; with `through_calls`, through a call
+/// by its arguments),
+/// until nothing more is known. Projections are kept across copies, and a borrow followed by a
+/// dereference cancels.
+fn roots<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &Body<'tcx>,
+    place: Place<'tcx>,
+    through_calls: bool,
+) -> Vec<Place<'tcx>> {
+    use rustc_middle::mir::ProjectionElem;
+    // Definitions: of a whole local, or of an exact place.
+    let mut defs: HashMap<Place<'tcx>, Vec<Place<'tcx>>> = HashMap::new();
+    let mut borrows: HashMap<Place<'tcx>, Place<'tcx>> = HashMap::new();
+    for data in body.basic_blocks.iter() {
+        for st in &data.statements {
+            let StatementKind::Assign(assign) = &st.kind else {
+                continue;
+            };
+            let (lhs, rvalue) = &**assign;
+            match rvalue {
+                Rvalue::CopyForDeref(q)
+                | Rvalue::Use(Operand::Copy(q) | Operand::Move(q), _)
+                | Rvalue::Cast(_, Operand::Copy(q) | Operand::Move(q), _) => {
+                    defs.entry(*lhs).or_default().push(*q)
+                }
+                Rvalue::Ref(_, _, q) | Rvalue::RawPtr(_, q) => {
+                    borrows.insert(*lhs, *q);
+                }
+                _ => {}
+            }
+        }
+        if through_calls
+            && let TerminatorKind::Call {
+                args, destination, ..
+            } = &data.terminator().kind
+        {
+            for a in args.iter() {
+                if let Operand::Copy(q) | Operand::Move(q) = &a.node {
+                    defs.entry(*destination).or_default().push(*q);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut todo = vec![place];
+    let mut seen: HashSet<Place<'tcx>> = HashSet::new();
+    while let Some(p) = todo.pop() {
+        if !seen.insert(p) || seen.len() > 10_000 {
+            continue;
+        }
+        if let Some(sources) = defs.get(&p) {
+            todo.extend(sources.iter().copied());
+            continue;
+        }
+        let base = Place::from(p.local);
+        let rest = &p.projection[..];
+        if let Some(q) = borrows.get(&base) {
+            match rest {
+                // `*(&q)` is `q`.
+                [ProjectionElem::Deref, tail @ ..] => {
+                    todo.push(q.project_deeper(tail, tcx));
+                    continue;
+                }
+                // A reference stands for what it borrows.
+                [] => {
+                    todo.push(*q);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        if !rest.is_empty()
+            && let Some(sources) = defs.get(&base)
+        {
+            todo.extend(sources.iter().map(|q| q.project_deeper(rest, tcx)));
+            continue;
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// The upvar a place in a closure's or async block's own body reads: the first field after a
+/// dereference of the body's first argument (`(*_1).k` in a closure, `(*(_1.0)).k` in a
+/// coroutine).
+fn upvar(place: &Place<'_>) -> Option<usize> {
+    use rustc_middle::mir::ProjectionElem;
+    if place.local.as_usize() != 1 {
+        return None;
+    }
+    let mut deref = false;
+    for elem in place.projection.iter() {
+        match elem {
+            ProjectionElem::Deref => deref = true,
+            ProjectionElem::Field(f, _) if deref => return Some(f.as_usize()),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The constants a value is built from: what each root (through calls) was assigned, when that
+/// is a constant. A literal target (`"a.json"`) reaches the gate this way, not through a capture.
+fn literals<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, place: Place<'tcx>) -> Vec<String> {
+    let roots = roots(tcx, body, place, true);
+    let mut out = Vec::new();
+    for data in body.basic_blocks.iter() {
+        for st in &data.statements {
+            if let StatementKind::Assign(assign) = &st.kind
+                && let (lhs, Rvalue::Use(Operand::Constant(c), _)) = &**assign
+                && roots.contains(lhs)
+            {
+                out.extend(texts(tcx, c));
+            }
+        }
+    }
+    out
+}
+
+/// A constant as text; a promoted constant (`&"a.json"`, lifted out of the body) as the
+/// constants its own body is built from.
+fn texts(tcx: TyCtxt<'_>, c: &rustc_middle::mir::ConstOperand<'_>) -> Vec<String> {
+    if let rustc_middle::mir::Const::Unevaluated(uv, _) = c.const_
+        && let Some(promoted) = uv.promoted
+    {
+        let body = &tcx.promoted_mir(uv.def)[promoted];
+        return constants(tcx, body).into_iter().collect();
+    }
+    vec![format!("{c:?}")]
+}
+
+/// Every constant a body uses, as text.
+fn constants(tcx: TyCtxt<'_>, body: &Body<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut add = |o: &Operand<'_>| {
+        if let Operand::Constant(c) = o {
+            out.extend(texts(tcx, c));
+        }
+    };
+    for data in body.basic_blocks.iter() {
+        for st in &data.statements {
+            if let StatementKind::Assign(assign) = &st.kind {
+                match &assign.1 {
+                    Rvalue::Use(o, _) | Rvalue::Cast(_, o, _) | Rvalue::Repeat(o, _) => add(o),
+                    Rvalue::Aggregate(_, ops) => ops.iter().for_each(&mut add),
+                    _ => {}
+                }
+            }
+        }
+        if let TerminatorKind::Call { args, .. } = &data.terminator().kind {
+            args.iter().for_each(|a| add(&a.node));
+        }
+    }
+    out
+}
+
+/// What a job's value captures, in the host: per upvar, where its value comes from.
+fn captures<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &Body<'tcx>,
+    value: Place<'tcx>,
+) -> Option<Vec<Vec<Place<'tcx>>>> {
+    // Follow moves back to the aggregate that built the value.
+    let mut at = value;
+    for _ in 0..64 {
+        let mut next = None;
+        for data in body.basic_blocks.iter() {
+            for st in &data.statements {
+                let StatementKind::Assign(assign) = &st.kind else {
+                    continue;
+                };
+                let (lhs, rvalue) = &**assign;
+                if *lhs != at {
+                    continue;
+                }
+                match rvalue {
+                    Rvalue::Aggregate(_, ops) => {
+                        return Some(
+                            ops.iter()
+                                .map(|o| match o {
+                                    Operand::Copy(q) | Operand::Move(q) => {
+                                        roots(tcx, body, *q, false)
+                                    }
+                                    _ => Vec::new(),
+                                })
+                                .collect(),
+                        );
+                    }
+                    Rvalue::Use(Operand::Copy(q) | Operand::Move(q), _) => next = Some(*q),
+                    _ => {}
+                }
+            }
+        }
+        at = next?;
+    }
+    None
 }
 
 /// A region whose compiled schedule is not its plan, or could not be recovered.
@@ -378,18 +636,37 @@ pub fn validate<'tcx>(tcx: TyCtxt<'tcx>, planned: &[Planned]) -> (usize, Vec<Mis
                 mismatches.push(fail("its embedded plan does not parse".into()));
                 continue;
             }
+            let mut planned_gates = plan.gates.clone();
+            planned_gates.sort();
             match recover(tcx, r, &found) {
-                Ok(steps) if steps == plan.steps => matched += 1,
-                Ok(steps) => mismatches.push(fail(format!(
+                Ok((steps, _)) if steps != plan.steps => mismatches.push(fail(format!(
                     "the compiled code runs {} but the plan is {}",
                     show(&steps),
                     show(&plan.steps)
                 ))),
+                Ok((_, gates)) if gates != planned_gates => mismatches.push(fail(format!(
+                    "the compiled code gates {} but the plan gates {}",
+                    show_gates(&gates),
+                    show_gates(&planned_gates)
+                ))),
+                Ok(_) => matched += 1,
                 Err(why) => mismatches.push(fail(why)),
             }
         }
     }
     (matched, mismatches)
+}
+
+/// Gates as the plan writes them: `waits<on:pairs`.
+fn show_gates(gates: &[(usize, usize, usize)]) -> String {
+    if gates.is_empty() {
+        return "nothing".into();
+    }
+    gates
+        .iter()
+        .map(|(w, o, n)| format!("{w}<{o}:{n}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The steps as the plan writes them.
@@ -409,7 +686,7 @@ fn recover<'tcx>(
     tcx: TyCtxt<'tcx>,
     r: usize,
     found: &HashMap<DefId, Calls<'tcx>>,
-) -> Result<Vec<Step>, String> {
+) -> Result<(Vec<Step>, Vec<(usize, usize, usize)>), String> {
     // A job of the region: a job whose own body names the region's statements.
     let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
         let calls = found
@@ -517,5 +794,117 @@ fn recover<'tcx>(
     if seen.len() != n {
         return Err("a statement runs more than once".into());
     }
-    Ok(steps)
+    let gates = recover_gates(tcx, host, calls, &job_bodies, found, &job_stmts)?;
+    Ok((steps, gates))
+}
+
+/// The region's gates, from what the code compares: for each gate the host creates, the job that
+/// opens it and each job that waits on it, and the number of comparisons whose result the waiter
+/// reads and whose arguments come one from the opener's captures and one from the waiter's.
+fn recover_gates<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    host: DefId,
+    calls: &Calls<'tcx>,
+    job_bodies: &HashSet<DefId>,
+    found: &HashMap<DefId, Calls<'tcx>>,
+    job_stmts: &dyn Fn(DefId) -> Result<Vec<usize>, String>,
+) -> Result<Vec<(usize, usize, usize)>, String> {
+    let body = tcx.optimized_mir(host);
+    // Per job of the region: what each upvar holds, and which upvars it opens or waits on.
+    struct Job<'tcx> {
+        id: DefId,
+        captures: Vec<Vec<Place<'tcx>>>,
+        constants: HashSet<String>,
+        opens: Vec<usize>,
+        waits: Vec<usize>,
+    }
+    let mut jobs: Vec<Job<'tcx>> = Vec::new();
+    for (id, value) in calls
+        .job_values
+        .iter()
+        .filter(|(j, _)| job_bodies.contains(j))
+    {
+        let captures = captures(tcx, body, *value).ok_or("a job's captures cannot be recovered")?;
+        let job_body = tcx.optimized_mir(*id);
+        let uses = &found[id].uses;
+        let upvars = |opens: bool| -> Vec<usize> {
+            uses.iter()
+                .filter(|(o, _)| *o == opens)
+                .flat_map(|(_, g)| roots(tcx, job_body, *g, false))
+                .filter_map(|p| upvar(&p))
+                .collect()
+        };
+        jobs.push(Job {
+            id: *id,
+            opens: upvars(true),
+            waits: upvars(false),
+            constants: constants(tcx, job_body),
+            captures,
+        });
+    }
+    let holds = |job: &Job<'tcx>, k: usize, place: &Place<'tcx>| {
+        job.captures
+            .get(k)
+            .is_some_and(|roots| roots.iter().any(|r| within(place, r) || within(r, place)))
+    };
+    let captured = |job: &Job<'tcx>, place: &Place<'tcx>| {
+        (0..job.captures.len()).any(|k| holds(job, k, place))
+    };
+    let mut out = Vec::new();
+    for gate in &calls.gates {
+        // The gate as captures name it.
+        let gate = &roots(tcx, body, *gate, false)[..];
+        let holds_gate = |j: &Job<'tcx>, k: usize| gate.iter().any(|g| holds(j, k, g));
+        let openers: Vec<&Job<'tcx>> = jobs
+            .iter()
+            .filter(|j| j.opens.iter().any(|&k| holds_gate(j, k)))
+            .collect();
+        let waiters: Vec<&Job<'tcx>> = jobs
+            .iter()
+            .filter(|j| j.waits.iter().any(|&k| holds_gate(j, k)))
+            .collect();
+        if waiters.is_empty() {
+            continue;
+        }
+        let [opener] = openers[..] else {
+            return Err(format!("a gate has {} openers, not one", openers.len()));
+        };
+        let on = job_stmts(opener.id)?[0];
+        for waiter in waiters {
+            let pairs = calls
+                .compares
+                .iter()
+                .filter(|(result, args)| {
+                    let read = flows(body, *result)
+                        .iter()
+                        .flat_map(|f| roots(tcx, body, *f, false))
+                        .any(|f| captured(waiter, &f));
+                    let from = |job: &Job<'tcx>, a: &Place<'tcx>| {
+                        roots(tcx, body, *a, true).iter().any(|r| captured(job, r))
+                            || literals(tcx, body, *a)
+                                .iter()
+                                .any(|l| job.constants.contains(l))
+                    };
+                    read && match &args[..] {
+                        [a, b] => {
+                            from(opener, a) && from(waiter, b) || from(waiter, a) && from(opener, b)
+                        }
+                        _ => false,
+                    }
+                })
+                .count();
+            let waits = job_stmts(waiter.id)?[0];
+            // The marker must say the same; it is a cross-check, never the source.
+            let marked = &found[&waiter.id].gated_by;
+            if !marked.contains(&(on, pairs)) {
+                return Err(format!(
+                    "the gate of statement {waits} on {on} compares {pairs} pair(s), but its marker \
+                     says {marked:?}"
+                ));
+            }
+            out.push((waits, on, pairs));
+        }
+    }
+    out.sort();
+    Ok(out)
 }
