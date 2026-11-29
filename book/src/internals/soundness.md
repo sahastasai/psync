@@ -57,10 +57,35 @@ When you add `#[psync::graph]`, you assert:
    time, and with a duplicate the loop runs as written ([Loop rewriting](./loops.md#checking-per-item-files)).
 5. **Hints are true.** `#[psync::independent]`, `#[psync::fresh]`, `#[psync::speculate]` and
    `calls = ..` turn checks off.
-6. **Calls that panic are not exits, without facts.** The macro cannot tell which calls may
-   panic, so a write may run beside an earlier `unwrap()` that panics, which sequential code
-   would have stopped at. `cargo psync check` reports such a write, and with
-   [compiler facts](../safety/facts.md) the macro keeps it behind explicit panics.
+6. **Implicit panics are not exits, without facts.** Explicit panics (`unwrap`, `expect`,
+   `panic!`, `assert!` and the like) count as exits, so no write runs beside an earlier one. A
+   panic the tokens do not show (an index out of bounds, an overflow, a callee that panics) is
+   not seen, so a write may run beside it. `cargo psync check` reports such a write, and with
+   [compiler facts](../safety/facts.md) the macro keeps it in place.
+7. **No other client depends on the order of your calls on a service** (premise P11a). Other
+   clients can see it, even for two reads ([The shared world](../safety/shared-world.md)). The
+   report says "relies on P11a" wherever this is assumed. `consistency = strict` keeps the order
+   instead, and `snapshot(..)` checks it.
+
+*A construal* (it organises this chapter; the reading is ours). The *Bhagavad Gītā* (18.14)
+names five causes of every action: *adhiṣṭhānaṃ tathā kartā karaṇaṃ ca pṛthag-vidham /
+vividhāś ca pṛthak ceṣṭā daivaṃ caivātra pañcamam*. They are the seat, the agent, the instruments
+of many kinds, the many separate efforts, and, fifth, *daiva*, often rendered as the unseen, or
+providence: what acts on the outcome but is not the agent's. (Śaṅkara reads it as the deities
+that preside over the senses. The table below uses the common rendering.) Verse 18.16 says that whoever takes himself alone for the doer does not see. Laid
+over psync, the five say where its assurance comes from, and where it stops:
+
+| cause | in psync | assured by |
+|---|---|---|
+| the agent | your function and its bindings | rustc: checked |
+| the instruments | the libraries it calls, through every callee | `cargo psync check`: checked, up to stated gaps |
+| the efforts | the calls, and the order psync gives them | psync's rules and certificates: proved |
+| the seat | the services the calls act on | resource specifications: assumed, tested against logs |
+| the fifth | other clients of those services | P11a: reported, kept in order, or checked under a snapshot |
+
+The first three rows are about the function. The last two are about the world, and no analysis of
+the function can settle them. The fifth row was missing from psync until it was proved
+observable.
 
 ## Machine-checked
 

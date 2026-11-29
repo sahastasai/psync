@@ -1,8 +1,25 @@
 # Basic concepts
 
-This chapter introduces the six words that the rest of the book uses: **node**, **edge**,
-**region**, **barrier**, **chain** and **level**. Every example comes with the report that psync
-really prints for it.
+This chapter defines the promise psync makes, and then the six words that the rest of the book
+uses to keep it: **node**, **edge**, **region**, **barrier**, **chain** and **level**. Every
+example comes with the report that psync really prints for it.
+
+## What "the same" means
+
+Before any mechanism, the promise. A rewritten function is correct when nobody can tell it from
+the one you wrote. Inside the program, that means that after the rewrite:
+
+- every binding has the value it would have had sequentially;
+- the function returns the same value, or exits at the same `?`, `return`, `break` or `continue`
+  with the same value (see [Early exits and errors](./exits.md));
+- ordinary statements run in the same relative order.
+
+What can differ is **work that the sequential code would have skipped after an exit**. That is the
+speculation you opt into with the attribute, and the next chapters come back to it.
+
+*Nobody* also includes the servers your function calls, and the other programs that use them. For
+servers, psync needs to know which calls commute ([Resource specs](./specs.md)). For other
+programs, see the last line of the report below, explained in [The shared world](../safety/shared-world.md).
 
 ## Nodes and edges
 
@@ -56,6 +73,10 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
 
 There is one edge: `avatar` reads `user`. Everything else is free. The final `Ok(Page { .. })` is
 the block's value, so it stays last.
+
+The last line says that the three chains call `api` at once, and that this is correct only if no
+other client of `api` depends on the order of those calls. That is premise P11a, and [The shared
+world](../safety/shared-world.md) shows when it fails, and how to check it instead.
 
 ## Chains and levels
 
@@ -250,18 +271,6 @@ async fn send_both(tx: &Sender<u32>, api: &Api) {
 Both requests run together, and `a` is sent as soon as it arrives. `b` is still sent second. The
 full list of these methods is in [Reads and writes from tokens](../internals/access.md).
 
-## What "the same" means
-
-After the rewrite:
-
-- every binding has the value it would have had sequentially;
-- the function returns the same value, or exits at the same `?`, `return`, `break` or `continue`
-  with the same value (see [Early exits and errors](./exits.md));
-- ordinary statements run in the same relative order.
-
-What can differ is **work that the sequential code would have skipped after an exit**. That is the
-speculation you opt into with the attribute, and the next chapters come back to it.
-
 ## Prior work and novelty
 
 Overlapping independent waits automatically is not new, and neither is grouping statements into
@@ -324,6 +333,14 @@ types need not exist: the macro reads tokens.
    ``{write `rx` `b` (send)}``, name the receiver each send writes to.
 
 </details>
+
+## What you can now decide yourself
+
+- From a report, which statements of a region wait for which, and why: each edge names its reason.
+- Whether a statement will move: only nodes move, and only within their region, between barriers.
+- Whether a speedup is possible at all: a region whose levels each hold one chain gains nothing.
+- Whether the rewrite still keeps the promise for your servers and other clients: that rests on
+  the commutativity of the calls, and on the "relies on P11a" line.
 
 ## Where to start reading
 
