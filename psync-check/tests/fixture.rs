@@ -226,18 +226,24 @@ fn finds_effects_hidden_in_callees() {
         );
     }
     assert!(
-        app.findings.iter().any(|f| f.function == "counted" && f.message.contains("state `app::HITS`")),
+        app.findings
+            .iter()
+            .any(|f| f.function == "counted" && f.message.contains("state `app::HITS`")),
         "{:#?}",
         app.findings
     );
     assert!(
-        app.findings.iter().any(|f| f.function == "nested" && f.message.contains("state `app::DEPTH`")),
+        app.findings
+            .iter()
+            .any(|f| f.function == "nested" && f.message.contains("state `app::DEPTH`")),
         "{:#?}",
         app.findings
     );
     for function in ["hit_and_miss", "probed"] {
         assert!(
-            !app.findings.iter().any(|f| f.function == function && f.severity == Severity::Warning),
+            !app.findings
+                .iter()
+                .any(|f| f.function == function && f.severity == Severity::Warning),
             "{function}: {:#?}",
             app.findings
         );
@@ -272,17 +278,34 @@ fn finds_effects_hidden_in_callees() {
     );
     // `sizes` reads through two free functions declared `calls = read`: no effect conflicts,
     // but they are unnamed services run at once, so a P11a note and nothing else.
-    // `walk_then_read` reads another file after a write: nothing to report.
-    let sizes: Vec<_> = app.findings.iter().filter(|f| f.function == "sizes").collect();
+    let sizes: Vec<_> = app
+        .findings
+        .iter()
+        .filter(|f| f.function == "sizes")
+        .collect();
     assert!(
         sizes.len() == 1
             && sizes[0].kind == "shared-world"
             && sizes[0].severity == Severity::Note
-            && sizes[0].message.contains("calls on unnamed services (1 pair(s)) run at once"),
+            && sizes[0]
+                .message
+                .contains("calls on unnamed services (1 pair(s)) run at once"),
         "{sizes:#?}"
     );
-    assert!(!app.findings.iter().any(|f| f.function == "walk_then_read"));
-    // `stash` writes the file it is given: the same file twice conflicts, two files do not.
+    // Differently spelled paths may name one file (a link, `..`), and no gate compares a callee's
+    // own file: `walk_then_read`, `stash_both`, `stash_tail` and `keep_both` conflict unless
+    // `psync.toml` declares `files = "distinct"` (`check_and_certificates_agree_on_files`).
+    let may_alias = |function: &str| {
+        app.findings.iter().any(|f| {
+            f.kind == "conflict"
+                && f.function == function
+                && f.message.contains("may name one file")
+        })
+    };
+    for function in ["walk_then_read", "stash_both", "stash_tail", "keep_both"] {
+        assert!(may_alias(function), "{function}: {:#?}", app.findings);
+    }
+    // `stash` writes the file it is given: the same file twice conflicts.
     assert!(
         app.findings
             .iter()
@@ -290,7 +313,6 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert!(!app.findings.iter().any(|f| f.function == "stash_both"));
     // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
     // it is not compared, and still is.
     assert!(
@@ -309,7 +331,9 @@ fn finds_effects_hidden_in_callees() {
     );
     // An exit after the other chain's write, in program order, is no speculation.
     assert!(
-        !app.findings.iter().any(|f| f.function == "stash_tail"),
+        !app.findings
+            .iter()
+            .any(|f| f.function == "stash_tail" && f.kind == "speculative-write"),
         "{:#?}",
         app.findings
     );
@@ -318,13 +342,6 @@ fn finds_effects_hidden_in_callees() {
         app.findings
             .iter()
             .any(|f| f.kind == "conflict" && f.function == "keep_same"),
-        "{:#?}",
-        app.findings
-    );
-    assert!(
-        !app.findings
-            .iter()
-            .any(|f| f.function == "keep_both" && f.severity == Severity::Warning),
         "{:#?}",
         app.findings
     );
@@ -522,15 +539,125 @@ fn fix_inserts_seq_hints_until_clean() {
     let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 15 `#[psync::seq]` hint(s)"),
+        fixed.contains("inserted 19 `#[psync::seq]` hint(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");
-    assert_eq!(source.matches("#[psync::seq]").count(), 15);
+    assert_eq!(source.matches("#[psync::seq]").count(), 19);
     assert!(
         source.contains("#[psync::seq]\n    for d in dirs"),
         "{source}"
     );
     let checked = run("check");
     assert!(checked.contains("0 warning(s)"), "{checked}");
+}
+
+/// `cargo psync check` and the certificates decide every certified fixture function alike: by
+/// default differently spelled paths may name one file, and under `files = "distinct"` they
+/// name two. A function is unsafe for the check when it gets a warning, and for `psync-cert`
+/// when its certificate is refuted (`cN_rejected`, or `cN_files_distinct_rejected`).
+#[test]
+fn check_and_certificates_agree_on_files() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("repository");
+    // The premise holds only where it is declared and `consistency = "strict"` does not refuse it.
+    let modes = [
+        ("fixture-alias", "# files = \"distinct\"\n", false),
+        ("fixture-distinct", "files = \"distinct\"\n", true),
+        (
+            "fixture-distinct-strict",
+            "consistency = \"strict\"\nfiles = \"distinct\"\n",
+            false,
+        ),
+    ];
+    for (name, toml, distinct) in modes {
+        let (work, run) = fixture_copy(name);
+        // Present from the start: cargo rebuilds when a `psync.toml` the macro saw changes.
+        std::fs::write(work.join("app/psync.toml"), toml).expect("toml");
+        let (_, out) = run(&["check", "--notes"]);
+        assert_eq!(
+            out.contains("relies on: distinct paths name distinct files"),
+            distinct,
+            "{toml}{out}"
+        );
+        let crates: Vec<CrateFindings> = psync_check::read_all(&work.join("target/psync/findings"));
+        let app = crates.iter().find(|c| c.crate_name == "app").expect("app");
+        let warned = |f: &str| {
+            app.findings.iter().any(|x| {
+                // Other clients (premise P11a) are not about files.
+                x.function.rsplit("::").next() == Some(f)
+                    && x.severity == Severity::Warning
+                    && x.kind != "shared-world"
+            })
+        };
+        if toml.starts_with("consistency") {
+            // The macro reads `psync.toml` too and orders more, so there is no certificate of
+            // this build to compare; the premise is refused: what relied on it is warned again.
+            for f in ["walk_then_read", "stash_both", "keep_both", "stash_tail"] {
+                assert!(warned(f), "{f}: {out}");
+            }
+            continue;
+        }
+        let lib = work.join("app/src/lib.rs");
+        let cert = Command::new(env!("CARGO"))
+            .args([
+                "run",
+                "-q",
+                "-p",
+                "psync-graph",
+                "--features",
+                "cli",
+                "--bin",
+                "psync-cert",
+                "--",
+            ])
+            .arg("--facts")
+            .arg(work.join("target/psync/facts.tsv"))
+            .arg("--expect-unsafe")
+            .arg(&work)
+            .arg(&lib)
+            .current_dir(root)
+            .env(
+                "CARGO_TARGET_DIR",
+                Path::new(env!("CARGO_TARGET_TMPDIR")).join("psync-cert"),
+            )
+            .output()
+            .expect("run psync-cert");
+        let lean = String::from_utf8_lossy(&cert.stdout);
+        assert!(
+            cert.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cert.stderr)
+        );
+        // Each certificate: its function, and whether the verdict that applies refutes it.
+        let mut differ = Vec::new();
+        let mut certified = 0;
+        for block in lean.split("\n/-- ").filter(|b| b.contains(" : Cert where")) {
+            let Some(name) = block.split('`').nth(1) else {
+                continue;
+            };
+            let Some(id) = block.split("def ").nth(1).and_then(|d| d.split(' ').next()) else {
+                continue;
+            };
+            if id.ends_with("_files_distinct") {
+                continue;
+            }
+            certified += 1;
+            let premise = format!("theorem {id}_files_distinct_");
+            let refuted = if distinct && lean.contains(&premise) {
+                lean.contains(&format!("theorem {id}_files_distinct_rejected "))
+            } else {
+                lean.contains(&format!("theorem {id}_rejected "))
+            };
+            if refuted != warned(name) {
+                differ.push(format!(
+                    "{name} ({id}): certificate refuted {refuted}, check warns {}",
+                    warned(name)
+                ));
+            }
+        }
+        assert!(certified > 20, "{lean}");
+        assert!(differ.is_empty(), "{toml}{}", differ.join("\n"));
+    }
 }

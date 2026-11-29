@@ -218,6 +218,62 @@ fn hide(n: &Ids, observed: &[Vec<usize>]) -> Ids {
     }
 }
 
+/// A place the macro compares at run time (a gate): its target is a run-time path or key.
+fn gated(p: &[String]) -> bool {
+    p.concat().contains(" (compared at run time)")
+}
+
+/// The facts pass's node with every file the build cannot compare cut back to `w/fs`, any
+/// file. Differently spelled paths may name one file (a link, `..`), and only a gate compares
+/// files at run time: the macro gates the file calls it sees in the statement (also in the
+/// build, from the tokens), not the files a callee names out of its sight. So a file place from
+/// the facts that is neither gated nor the tokens' own overlaps every file. Under the premise
+/// `files = "distinct"` it keeps its spelling (`union` without the cut).
+fn cut_files(tokens: &CertNode, facts: &CertNode) -> CertNode {
+    let has = |p: &Vec<String>| tokens.reads.contains(p) || tokens.writes.contains(p);
+    let cut = |ps: &[Vec<String>]| -> Vec<Vec<String>> {
+        ps.iter()
+            .map(|p| {
+                if p.len() > 2 && p[..2] == ["w", "fs"] && !gated(p) && !has(p) {
+                    p[..2].to_vec()
+                } else {
+                    p.clone()
+                }
+            })
+            .collect()
+    };
+    CertNode {
+        reads: cut(&facts.reads),
+        writes: cut(&facts.writes),
+        observed: facts.observed.clone(),
+    }
+}
+
+/// The facts pass's node under the premise `files = "distinct"`: each file place widened to any
+/// file (a callee's own path, which no gate can key) takes its spelling from the pass with
+/// `path_text` (`spelled`); gated and spelled places stay.
+fn premise(tokens: &CertNode, facts: &CertNode, spelled: &CertNode) -> CertNode {
+    let any = vec!["w".to_string(), "fs".to_string()];
+    let has = |p: &Vec<String>| tokens.reads.contains(p) || tokens.writes.contains(p);
+    let spell = |ps: &[Vec<String>], text: &[Vec<String>]| -> Vec<Vec<String>> {
+        if !ps.iter().any(|p| *p == any && !has(p)) {
+            return ps.to_vec();
+        }
+        let mut out: Vec<Vec<String>> = ps.iter().filter(|p| **p != any).cloned().collect();
+        for p in text {
+            if p.len() > 2 && p[..2] == any[..] && !gated(p) && !out.contains(p) {
+                out.push(p.clone());
+            }
+        }
+        out
+    };
+    CertNode {
+        reads: spell(&facts.reads, &spelled.reads),
+        writes: spell(&facts.writes, &spelled.writes),
+        observed: facts.observed.clone(),
+    }
+}
+
 /// Every place of `a`, and those of `b` it lacks.
 fn union(a: &CertNode, b: &CertNode) -> CertNode {
     let mut out = a.clone();
@@ -268,6 +324,8 @@ fn main() {
     let mut interner = Interner(HashMap::new(), Default::default());
     let (mut count, mut failed) = (0usize, false);
     let (mut proved, mut hidden, mut rejected) = (0usize, 0usize, 0usize);
+    // Certificates also written under the premise `files = "distinct"`.
+    let mut premised = 0usize;
     for file in &files {
         let source = std::fs::read_to_string(file).expect("read file");
         let parsed = syn::parse_file(&source).expect("parse file");
@@ -294,6 +352,15 @@ fn main() {
                 use_facts(None);
                 r
             });
+            // Paths as spellings, for the premise certificate's callee files.
+            let spelled_facts: Option<Report> = facts.map(|t| {
+                use_facts(Some((t, file.clone())));
+                let mut o = opts.clone();
+                o.owned_files = false;
+                let r = transform_fn(&mut function.clone(), &o);
+                use_facts(None);
+                r
+            });
             for (r, region) in report.regions.iter().enumerate() {
                 if !region.changed {
                     continue;
@@ -316,10 +383,33 @@ fn main() {
                         .cert
                         .iter()
                         .zip(&w.cert)
-                        .map(|(a, b)| union(a, b))
+                        .map(|(a, b)| union(a, &cut_files(a, b)))
                         .collect(),
                     None => region.cert.clone(),
                 };
+                // Under the premise, where it says more than the default.
+                let spelled = spelled_facts
+                    .as_ref()
+                    .and_then(|w| w.regions.get(r))
+                    .filter(|w| w.cert.len() == region.cert.len());
+                let distinct: Option<Vec<CertNode>> = factual
+                    .map(|w| {
+                        region
+                            .cert
+                            .iter()
+                            .zip(&w.cert)
+                            .enumerate()
+                            .map(|(k, (a, b))| match spelled {
+                                Some(t) => union(a, &premise(a, b, &t.cert[k])),
+                                None => union(a, b),
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|d| {
+                        d.iter()
+                            .zip(&cert)
+                            .any(|(x, y)| x.reads != y.reads || x.writes != y.writes)
+                    });
                 let nodes: Vec<String> = cert
                     .iter()
                     .map(|n| {
@@ -347,6 +437,26 @@ fn main() {
                 }
                 let observed_ids: Vec<Vec<usize>> =
                     observed.iter().map(|p| interner.ids(p)).collect();
+                let distinct_nodes: Option<(Vec<String>, Vec<Ids>)> = distinct.as_ref().map(|d| {
+                    let text = d
+                        .iter()
+                        .map(|n| {
+                            format!(
+                                "    {{ reads := {}, writes := {} }}",
+                                interner.places(&n.reads),
+                                interner.places(&n.writes)
+                            )
+                        })
+                        .collect();
+                    let ids = d
+                        .iter()
+                        .map(|n| Ids {
+                            reads: n.reads.iter().map(|p| interner.ids(p)).collect(),
+                            writes: n.writes.iter().map(|p| interner.ids(p)).collect(),
+                        })
+                        .collect();
+                    (text, ids)
+                });
                 let levels_ids: Vec<Vec<Vec<usize>>> = region
                     .levels
                     .iter()
@@ -466,6 +576,36 @@ fn main() {
                         );
                     }
                 }
+                if let Some((text, d_ids)) = &distinct_nodes {
+                    premised += 1;
+                    let d = format!("{id}_files_distinct");
+                    let _ = write!(
+                        out,
+                        "\n/-- `{id}` under the premise `files = \"distinct\"` (in `psync.toml`): differently \
+                         spelled paths name different files. The build does not check it: by default they may \
+                         name one file, and `{id}` cuts the files no gate compares back to `w/fs`. -/\n\
+                         def {d} : Cert where\n  nodes := [\n{}]\n  levels := [{}]{holes}\n",
+                        text.join(",\n"),
+                        levels.join(", ")
+                    );
+                    let hidden_d: Vec<Ids> = d_ids.iter().map(|n| hide(n, &observed_ids)).collect();
+                    let (theorem, claim) = if check(&interner.1, d_ids, &levels_ids).is_ok() {
+                        (format!("{d}_ok"), format!("check {d} = true"))
+                    } else if check(&interner.1, &hidden_d, &levels_ids).is_ok() {
+                        let _ = write!(
+                            out,
+                            "\ndef {d}_observed : List Place := {}\n",
+                            interner.places(&observed)
+                        );
+                        (
+                            format!("{d}_ok"),
+                            format!("check ({d}.hiding {d}_observed) = true"),
+                        )
+                    } else {
+                        (format!("{d}_rejected"), format!("check {d} = false"))
+                    };
+                    let _ = write!(out, "\ntheorem {theorem} : {claim} := by decide\n");
+                }
             }
         }
     }
@@ -476,7 +616,7 @@ fn main() {
         std::fs::write(&path, json + "\n").expect("write the index");
     }
     eprintln!(
-        "psync-cert: {count} certificate(s) from {} file(s): {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}",
+        "psync-cert: {count} certificate(s) from {} file(s): {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; {premised} also under `files = \"distinct\"`",
         files.len(),
         match facts {
             Some(t) => format!(" ({} call facts)", t.len()),

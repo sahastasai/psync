@@ -237,7 +237,8 @@ this marker, synchronous rewrites were not checked at all. Two differences:
 - with per-argument effects, a helper that writes the path it is given, such as
   `stash("a.json", ..)` next to `stash("b.json", ..)`, is checked per file.
 
-`psync-check/tests/fixtures/hidden` has both cases: `stash_both` (two files, accepted) and
+`psync-check/tests/fixtures/hidden` has both cases: `stash_both` (two names, accepted only if
+they are two files: [Two spellings, one file](../safety/check.md#two-spellings-one-file)) and
 `stash_same` (one file twice, a conflict that `cargo psync fix` resolves with `#[psync::seq]`).
 
 The checker knows where each chain may first exit and where it ends, so a chain that ends in

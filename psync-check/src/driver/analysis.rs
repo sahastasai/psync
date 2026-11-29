@@ -2,7 +2,7 @@
 
 use psync_check::{
     Access, CallFact, CrateFindings, CrateSummaries, Domain, Effect, Finding, FnSummary, Resolved,
-    Severity, conflict, env,
+    Severity, conflict, env, files_may_alias,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
@@ -117,6 +117,7 @@ pub enum Ident {
 /// caller owns), or any state. `None`: the effect does not reach the caller.
 fn at_call(effect: &Effect, srcs: Option<&[Src]>, idents: Option<&[Ident]>) -> Option<Effect> {
     let mut e = effect.clone();
+    e.passed = false;
     if matches!(&e.domain, Domain::State(s) if s.is_empty()) {
         if let Some(j) = e.arg.take() {
             match idents.and_then(|i| i.get(j)) {
@@ -141,8 +142,14 @@ fn at_call(effect: &Effect, srcs: Option<&[Src]>, idents: Option<&[Ident]>) -> O
     }
     if let Some(j) = e.arg.take() {
         match srcs.and_then(|s| s.get(j)) {
-            Some(Src::Param(k)) => e.arg = Some(*k),
-            Some(Src::Const(c)) => e.target = Some(c.clone()),
+            Some(Src::Param(k)) => {
+                e.arg = Some(*k);
+                e.passed = true;
+            }
+            Some(Src::Const(c)) => {
+                e.target = Some(c.clone());
+                e.passed = true;
+            }
             _ => {}
         }
     }
@@ -594,8 +601,19 @@ fn deep_freeze<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, ty: Ty<'tcx>, dept
             let name = last_segment(&tcx.def_path_str(def.did()));
             if matches!(
                 name.as_str(),
-                "Vec" | "String" | "Box" | "Option" | "Result" | "HashMap" | "HashSet"
-                    | "BTreeMap" | "BTreeSet" | "VecDeque" | "PathBuf" | "OsString" | "Arc"
+                "Vec"
+                    | "String"
+                    | "Box"
+                    | "Option"
+                    | "Result"
+                    | "HashMap"
+                    | "HashSet"
+                    | "BTreeMap"
+                    | "BTreeSet"
+                    | "VecDeque"
+                    | "PathBuf"
+                    | "OsString"
+                    | "Arc"
                     | "Global"
             ) {
                 return args.types().all(|t| deep_freeze(tcx, env, t, depth + 1));
@@ -614,9 +632,8 @@ fn constants<'a, 'tcx>(body: &'a mir::Body<'tcx>) -> Vec<&'a mir::ConstOperand<'
         for stmt in &data.statements {
             if let StatementKind::Assign(a) = &stmt.kind {
                 match &a.1 {
-                    Rvalue::Use(Operand::Constant(c), _) | Rvalue::Cast(_, Operand::Constant(c), _) => {
-                        out.push(&**c)
-                    }
+                    Rvalue::Use(Operand::Constant(c), _)
+                    | Rvalue::Cast(_, Operand::Constant(c), _) => out.push(&**c),
                     Rvalue::Aggregate(_, ops) => out.extend(ops.iter().filter_map(|o| match o {
                         Operand::Constant(c) => Some(&**c),
                         _ => None,
@@ -785,7 +802,12 @@ impl<'tcx> Origins<'tcx> {
                             .unwrap_or_default();
                         let fresh = matches!(
                             name.as_str(),
-                            "new" | "default" | "from" | "with_capacity" | "new_in" | "pin"
+                            "new"
+                                | "default"
+                                | "from"
+                                | "with_capacity"
+                                | "new_in"
+                                | "pin"
                                 | "new_cyclic"
                         );
                         Def::Std(args.first().map(|a| a.node.clone()), fresh)
@@ -1121,6 +1143,7 @@ impl<'tcx> Analyzer<'tcx> {
                 target: None,
                 arg,
                 via: vec![path.to_string()],
+                passed: false,
             });
         }
         out
@@ -1271,6 +1294,7 @@ impl<'tcx> Analyzer<'tcx> {
                             target: None,
                             arg: None,
                             via: vec![path],
+                            passed: false,
                         },
                         c.span,
                     );
@@ -1442,6 +1466,7 @@ impl<'tcx> Analyzer<'tcx> {
                     target,
                     via: vec![path.clone()],
                     arg,
+                    passed: false,
                 },
                 span,
             )
@@ -1591,6 +1616,7 @@ impl<'tcx> Analyzer<'tcx> {
                 target,
                 via: vec![path.to_string()],
                 arg: None,
+                passed: false,
             },
             span,
         );
@@ -1699,8 +1725,8 @@ impl<'tcx> Analyzer<'tcx> {
                     .collect();
                 let tys: Vec<Ty<'tcx>> = args.iter().map(|a| a.ty(body, tcx)).collect();
                 self.call(
-                    &mut one, None, typing_env, callee, gargs, &args, &srcs, None, *fn_span,
-                    &tys, &idents,
+                    &mut one, None, typing_env, callee, gargs, &args, &srcs, None, *fn_span, &tys,
+                    &idents,
                 );
                 let name = tcx
                     .opt_item_name(callee)
@@ -2199,8 +2225,17 @@ impl<'tcx> Analyzer<'tcx> {
                     .map(|a| held.of(a, |c| self.string_constant(c)))
                     .collect();
                 self.call(
-                    &mut one, None, typing_env, callee, gargs, &args, &srcs, None, *fn_span,
-                    &[], &[],
+                    &mut one,
+                    None,
+                    typing_env,
+                    callee,
+                    gargs,
+                    &args,
+                    &srcs,
+                    None,
+                    *fn_span,
+                    &[],
+                    &[],
                 );
                 if one.effects.is_empty() && !callee.is_local() {
                     continue;
@@ -2907,6 +2942,24 @@ pub struct Checker<'a, 'tcx> {
     pub findings: CrateFindings,
     notes: bool,
     deny: bool,
+    /// `consistency = "strict"` in the crate's `psync.toml`.
+    strict: bool,
+    /// `files = "distinct"` (refused under `strict`): differently spelled paths name different
+    /// files. Without it they may name one file, and a pair with a write conflicts.
+    files_distinct: bool,
+}
+
+/// A top-level `key = "value"` of the crate's `psync.toml`.
+fn psync_toml(key: &str) -> Option<String> {
+    let text = std::env::var_os("CARGO_MANIFEST_DIR")
+        .and_then(|d| std::fs::read_to_string(Path::new(&d).join("psync.toml")).ok())?;
+    text.lines()
+        .map(|l| l.split('#').next().unwrap_or("").replace(' ', ""))
+        .take_while(|l| !l.starts_with('['))
+        .find_map(|l| {
+            let v = l.strip_prefix(key)?.strip_prefix('=')?;
+            Some(v.trim_matches('"').to_string())
+        })
 }
 
 impl<'a, 'tcx> Checker<'a, 'tcx> {
@@ -2920,6 +2973,8 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
             },
             notes: std::env::var(env::NOTES).is_ok_and(|v| v == "1"),
             deny: std::env::var(env::DENY).is_ok_and(|v| v == "1"),
+            strict: psync_toml("consistency").as_deref() == Some("strict"),
+            files_distinct: psync_toml("files").as_deref() == Some("distinct"),
         }
     }
 
@@ -2972,14 +3027,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         let rustc_ast::LitKind::Str(services, _) = lit.node else {
             return;
         };
-        let strict = std::env::var_os("CARGO_MANIFEST_DIR")
-            .and_then(|d| std::fs::read_to_string(Path::new(&d).join("psync.toml")).ok())
-            .is_some_and(|t| {
-                t.lines()
-                    .map(|l| l.split('#').next().unwrap_or("").replace(' ', ""))
-                    .take_while(|l| !l.starts_with('['))
-                    .any(|l| l == "consistency=\"strict\"")
-            });
+        let strict = self.strict;
         let function = tcx.parent(owner.to_def_id());
         self.report(
             if strict {
@@ -3113,19 +3161,53 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 {
                     let gated = later.gated_by.contains(&earlier.order)
                         || earlier.gated_by.contains(&later.order);
-                    let pair = summaries[i].effects.iter().find_map(|a| {
-                        summaries[j]
-                            .effects
-                            .iter()
-                            .find(|b| {
-                                let state = is_state(&a.effect) || is_state(&b.effect);
-                                (state || !(earlier.indep || later.indep))
-                                    && self.chains_conflict(function, earlier, later, &a.effect, &b.effect)
-                                    && !(gated && direct_fs(&a.effect) && direct_fs(&b.effect))
-                            })
-                            .map(|b| (a, b))
-                    });
+                    // Differently spelled paths may name one file: a conflict, unless the
+                    // project declares them distinct (`files = "distinct"`, refused under
+                    // `consistency = "strict"`); then the pair relies on that premise.
+                    let distinct = self.files_distinct && !self.strict;
+                    let find = |alias: bool| {
+                        summaries[i].effects.iter().find_map(|a| {
+                            summaries[j]
+                                .effects
+                                .iter()
+                                .find(|b| {
+                                    let (x, y) = (&a.effect, &b.effect);
+                                    let state = is_state(x) || is_state(y);
+                                    (state || !(earlier.indep || later.indep))
+                                        && (self.chains_conflict(function, earlier, later, x, y)
+                                            || alias
+                                                && files_may_alias(x, y)
+                                                && !self.observed_effect(function, earlier, x)
+                                                && !self.observed_effect(function, later, y))
+                                        && !(gated && keyed(x) && keyed(y))
+                                })
+                                .map(|b| (a, b))
+                        })
+                    };
+                    let pair = find(!distinct);
+                    if pair.is_none()
+                        && distinct
+                        && let Some((a, b)) = find(true)
+                    {
+                        self.report(
+                            Severity::Note,
+                            "distinct-files",
+                            function,
+                            b.span,
+                            format!(
+                                "relies on: distinct paths name distinct files (`files = \"distinct\"` \
+                                 in psync.toml): this does `{}` (via {}), the other does `{}` (via {})",
+                                b.effect.describe(),
+                                b.effect.path(),
+                                a.effect.describe(),
+                                a.effect.path()
+                            ),
+                            Some((a.span, "the other path".to_string())),
+                        );
+                    }
                     if let Some((a, b)) = pair {
+                        let alias = !conflict(&a.effect, &b.effect)
+                            && files_may_alias(&a.effect, &b.effect);
                         let output = a.effect.domain == Domain::Output;
                         let state = is_state(&a.effect);
                         self.report(
@@ -3151,7 +3233,12 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                                 b.effect.path(),
                                 a.effect.describe(),
                                 a.effect.path()
-                            ),
+                            ) + if alias {
+                                "; the paths differ, but may name one file (a link, `..`): order \
+                                 them, or declare `files = \"distinct\"` in psync.toml"
+                            } else {
+                                ""
+                            },
                             Some((a.span, "the conflicting effect".to_string())),
                         );
                     }
@@ -3249,10 +3336,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
     fn observed_var(&self, function: DefId, var: rustc_hir::HirId) -> bool {
         let tcx = self.analyzer.tcx;
         let name = tcx.hir_name(var).to_string();
-        self.analyzer
-            .statics
-            .observed
-            .contains(&(function, name))
+        self.analyzer.statics.observed.contains(&(function, name))
     }
 
     /// The state behind chain capture `arg` is measured on purpose.
@@ -3305,8 +3389,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
             l.effect.writes()
                 && l.effect.domain != Domain::Output
                 && !matches!(l.effect.domain, Domain::Observed(_))
-        })
-        {
+        }) {
             let tcx = self.analyzer.tcx;
             let primary = if w.span.from_expansion() {
                 user_span(tcx, prefix.body).unwrap_or(w.span)
@@ -3475,6 +3558,12 @@ fn gated_by_of(tcx: TyCtxt<'_>, body: DefId) -> Vec<u64> {
 /// A file effect made by a call into a `fs` module from the chain itself (`fs::write(dst, ..)`,
 /// `tokio::fs::read(src)`): what the macro saw in the tokens and compares at run time for a gate.
 /// An effect reached through another function (a helper writing some other file) is not.
+/// A file effect the macro's run-time gate compares: a direct `std::fs` call, or a callee's
+/// write to the path the statement passes it (the gate keys on the call's argument).
+fn keyed(effect: &Effect) -> bool {
+    direct_fs(effect) || effect.domain == Domain::Fs && effect.passed
+}
+
 fn direct_fs(effect: &Effect) -> bool {
     effect.domain == Domain::Fs
         && effect

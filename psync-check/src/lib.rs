@@ -73,6 +73,11 @@ pub struct Effect {
     pub arg: Option<usize>,
     /// The call chain from the summarized function to the operation, outermost first.
     pub via: Vec<String>,
+    /// The target is what the outermost call passes (a constant or a parameter), not a path the
+    /// callee names itself: the macro's run-time gate compares such a path, which it keys on the
+    /// call's argument. Set where a call substitutes its argument, cleared at every call above.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub passed: bool,
 }
 
 impl Effect {
@@ -144,6 +149,16 @@ pub fn conflict(a: &Effect, b: &Effect) -> bool {
         (Some(x), Some(y)) => x == y,
         _ => true,
     }
+}
+
+/// Two file effects, one writing, whose paths differ as spellings: they may still name one file
+/// (a hard link, a symlink, `..`, a bind mount), which no static check can rule out. A conflict
+/// unless the project declares `files = "distinct"` in `psync.toml`.
+pub fn files_may_alias(a: &Effect, b: &Effect) -> bool {
+    (a.writes() || b.writes())
+        && a.domain == Domain::Fs
+        && b.domain == Domain::Fs
+        && matches!((&a.target, &b.target), (Some(x), Some(y)) if !paths_overlap(x, y))
 }
 
 /// Equal paths, or one is a directory containing the other.
@@ -467,6 +482,7 @@ mod tests {
             target: target.map(Into::into),
             via: vec![],
             arg: None,
+            passed: false,
         }
     }
 

@@ -499,6 +499,16 @@ def c22 : Cert where
 The schedule psync generated for `start` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/warm, p/warm) and n1 (writes n/s, x/1; reads n/load, p/load, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c22_rejected : check c22 = false := by decide
 
+/-- `c22` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c22` cuts the files no gate compares back to `w/fs`. -/
+def c22_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 110], [3, 110]], writes := [[13, 14], [4, 95, 70, 17, 12, 17, 7, 21, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 111], [3, 111], [4, 5, 6], [4, 95, 70, 17, 12, 17, 7, 21, 112, 113, 96, 83, 0, 104]], writes := [[0, 96], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c22_files_distinct_rejected : check c22_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `login`, region 0 -/
 def c23 : Cert where
   nodes := [
@@ -511,11 +521,20 @@ def c23 : Cert where
 The schedule psync generated for `login` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0; reads n/s, p/s, w/svc/s) and n1 (writes n/t, w/fs; reads n/s, p/s, w/svc/s, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c23_rejected : check c23 = false := by decide
 
+/-- `c23` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c23` cuts the files no gate compares back to `w/fs`. -/
+def c23_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 96], [3, 96], [4, 5, 96]], writes := [[13, 14]] },
+    { reads := [[0, 96], [3, 96], [4, 5, 96], [13, 14]], writes := [[0, 70], [4, 95, 70, 70, 83, 114, 21, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c23_files_distinct_rejected : check c23_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `sizes`, region 0 -/
 def c24 : Cert where
   nodes := [
-    { reads := [[0, 112], [3, 112], [4, 5, 6, 70, 12, 113, 70, 13, 70, 71], [4, 95]], writes := [[0, 12], [13, 14]] },
-    { reads := [[0, 112], [3, 112], [4, 5, 6, 70, 15, 113, 70, 13, 70, 71], [4, 95]], writes := [[0, 15], [13, 16]] }]
+    { reads := [[0, 115], [3, 115], [4, 5, 6, 70, 12, 112, 70, 13, 70, 71], [4, 95]], writes := [[0, 12], [13, 14]] },
+    { reads := [[0, 115], [3, 115], [4, 5, 6, 70, 15, 112, 70, 13, 70, 71], [4, 95]], writes := [[0, 15], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
@@ -524,11 +543,21 @@ def c24 : Cert where
 The schedule psync generated for `sizes` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c24_ok : check c24 = true := by decide
 
+/-- `c24` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c24` cuts the files no gate compares back to `w/fs`. -/
+def c24_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 115], [3, 115], [4, 5, 6, 70, 12, 112, 70, 13, 70, 71], [4, 95, 70, 12, 112, 70, 13, 70, 104]], writes := [[0, 12], [13, 14]] },
+    { reads := [[0, 115], [3, 115], [4, 5, 6, 70, 15, 112, 70, 13, 70, 71], [4, 95, 70, 15, 112, 70, 13, 70, 104]], writes := [[0, 15], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c24_files_distinct_ok : check c24_files_distinct = true := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `shared`, region 0 -/
 def c25 : Cert where
   nodes := [
-    { reads := [[0, 114], [0, 36], [3, 114], [3, 36], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
-    { reads := [[0, 114], [0, 36], [3, 114], [3, 36], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
+    { reads := [[0, 116], [0, 36], [3, 116], [3, 36], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
+    { reads := [[0, 116], [0, 36], [3, 116], [3, 36], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c25}) = \mathsf{false}$$
@@ -540,7 +569,7 @@ theorem c25_rejected : check c25 = false := by decide
 def c26 : Cert where
   nodes := [
     { reads := [[0, 69], [3, 69]], writes := [[13, 14], [4, 95]] },
-    { reads := [[0, 115], [3, 115], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
+    { reads := [[0, 117], [3, 117], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
@@ -549,11 +578,21 @@ def c26 : Cert where
 The schedule psync generated for `snapshot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/store, p/store) and n1 (writes n/n, x/1; reads n/inspect_db, p/inspect_db, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c26_rejected : check c26 = false := by decide
 
+/-- `c26` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c26` cuts the files no gate compares back to `w/fs`. -/
+def c26_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 69], [3, 69]], writes := [[13, 14], [4, 95, 70, 96, 70, 83, 64, 21, 112, 19, 15, 104]] },
+    { reads := [[0, 117], [3, 117], [4, 5, 6], [4, 95, 70, 96, 70, 83, 64, 21, 112, 19, 15, 104]], writes := [[0, 0], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c26_files_distinct_rejected : check c26_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `walk_then_read`, region 0 -/
 def c27 : Cert where
   nodes := [
-    { reads := [[0, 116], [3, 116]], writes := [[13, 14], [4, 95]] },
-    { reads := [[0, 117], [3, 117], [4, 5, 6], [4, 95]], writes := [[0, 12], [13, 16]] }]
+    { reads := [[0, 118], [3, 118]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 119], [3, 119], [4, 5, 6], [4, 95]], writes := [[0, 12], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
@@ -562,11 +601,21 @@ def c27 : Cert where
 The schedule psync generated for `walk_then_read` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/walk, p/walk) and n1 (writes n/a, x/1; reads n/read_notes, p/read_notes, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c27_rejected : check c27 = false := by decide
 
+/-- `c27` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c27` cuts the files no gate compares back to `w/fs`. -/
+def c27_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 118], [3, 118]], writes := [[13, 14], [4, 95, 70, 4, 12, 120, 114, 112, 120, 83, 55, 104]] },
+    { reads := [[0, 119], [3, 119], [4, 5, 6], [4, 95, 70, 0, 83, 70, 21, 96, 112, 70, 13, 70, 104]], writes := [[0, 12], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c27_files_distinct_ok : check c27_files_distinct = true := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `tour`, region 0 -/
 def c28 : Cert where
   nodes := [
-    { reads := [[0, 118], [3, 118]], writes := [[13, 14], [4, 95]] },
-    { reads := [[0, 119], [3, 119], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
+    { reads := [[0, 121], [3, 121]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 122], [3, 122], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
@@ -575,11 +624,21 @@ def c28 : Cert where
 The schedule psync generated for `tour` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/visit, p/visit) and n1 (writes n/n, x/1; reads n/read_log, p/read_log, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c28_rejected : check c28 = false := by decide
 
+/-- `c28` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c28` cuts the files no gate compares back to `w/fs`. -/
+def c28_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 121], [3, 121]], writes := [[13, 14], [4, 95, 70, 4, 12, 120, 114, 112, 120, 83, 55, 104]] },
+    { reads := [[0, 122], [3, 122], [4, 5, 6], [4, 95, 70, 4, 12, 120, 114, 112, 120, 83, 55, 104]], writes := [[0, 0], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c28_files_distinct_rejected : check c28_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `release`, region 0 -/
 def c29 : Cert where
   nodes := [
-    { reads := [[0, 120], [3, 120], [4, 95]], writes := [[13, 14], [4, 95]] },
-    { reads := [[0, 121], [3, 121], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
+    { reads := [[0, 123], [3, 123], [4, 95]], writes := [[13, 14], [4, 95]] },
+    { reads := [[0, 124], [3, 124], [4, 5, 6], [4, 95]], writes := [[0, 0], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
@@ -588,11 +647,21 @@ def c29 : Cert where
 The schedule psync generated for `release` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes x/0, w/fs; reads n/promote, p/promote, w/fs) and n1 (writes n/n, x/1; reads n/read_site, p/read_site, w/svc/\$hole:receiver, w/fs). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c29_rejected : check c29 = false := by decide
 
+/-- `c29` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c29` cuts the files no gate compares back to `w/fs`. -/
+def c29_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 123], [3, 123], [4, 95, 70, 19, 64, 12, 23, 70, 112, 7, 70, 84, 120, 104]], writes := [[13, 14], [4, 95, 70, 96, 86, 70, 21, 112, 7, 70, 84, 120, 104]] },
+    { reads := [[0, 124], [3, 124], [4, 5, 6], [4, 95, 70, 96, 86, 70, 21, 112, 7, 70, 84, 120, 104]], writes := [[0, 0], [13, 16]] }]
+  levels := [[[0], [1]]]
+  holes := [6]
+
+theorem c29_files_distinct_rejected : check c29_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `boot`, region 0 -/
 def c30 : Cert where
   nodes := [
-    { reads := [[0, 122], [3, 122], [4, 95]], writes := [[0, 0], [13, 14]] },
-    { reads := [[0, 123], [3, 123], [13, 14]], writes := [[13, 16], [4, 95]] }]
+    { reads := [[0, 125], [3, 125], [4, 95]], writes := [[0, 0], [13, 14]] },
+    { reads := [[0, 126], [3, 126], [13, 14]], writes := [[13, 16], [4, 95]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c30}) = \mathsf{false}$$
@@ -600,23 +669,41 @@ def c30 : Cert where
 The schedule psync generated for `boot` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/n, x/0; reads n/parse_config, p/parse_config, w/fs) and n1 (writes x/1, w/fs; reads n/stamp_run, p/stamp_run, x/0). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c30_rejected : check c30 = false := by decide
 
+/-- `c30` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c30` cuts the files no gate compares back to `w/fs`. -/
+def c30_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 125], [3, 125], [4, 95, 70, 12, 3, 3, 112, 70, 83, 84, 120, 104]], writes := [[0, 0], [13, 14]] },
+    { reads := [[0, 126], [3, 126], [13, 14]], writes := [[13, 16], [4, 95, 70, 64, 85, 0, 112, 96, 70, 12, 84, 3, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c30_files_distinct_rejected : check c30_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_both`, region 0 -/
 def c31 : Cert where
   nodes := [
-    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95, 70, 12, 113, 126, 96, 83, 0, 104]] },
-    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95, 70, 15, 113, 126, 96, 83, 0, 104]] }]
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c31}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c31}) = \mathsf{false}$$
 
-The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c31_ok : check c31 = true := by decide
+The schedule psync generated for `stash_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/r1, w/fs; reads n/stash, p/stash) and n1 (writes n/r2, w/fs; reads n/stash, p/stash). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c31_rejected : check c31 = false := by decide
+
+/-- `c31` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c31` cuts the files no gate compares back to `w/fs`. -/
+def c31_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95, 70, 12, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95, 70, 15, 112, 113, 96, 83, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c31_files_distinct_ok : check c31_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_same`, region 0 -/
 def c32 : Cert where
   nodes := [
-    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95]] },
-    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95]] }]
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c32}) = \mathsf{false}$$
@@ -624,23 +711,41 @@ def c32 : Cert where
 The schedule psync generated for `stash_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/r1, w/fs; reads n/stash, p/stash) and n1 (writes n/r2, w/fs; reads n/stash, p/stash). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c32_rejected : check c32 = false := by decide
 
+/-- `c32` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c32` cuts the files no gate compares back to `w/fs`. -/
+def c32_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95, 70, 12, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95, 70, 12, 112, 113, 96, 83, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c32_files_distinct_rejected : check c32_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_both`, region 0 -/
 def c33 : Cert where
   nodes := [
-    { reads := [[0, 128], [3, 128]], writes := [[0, 12], [4, 95, 70, 13, 113, 126, 96, 83, 0, 104]] },
-    { reads := [[0, 128], [3, 128]], writes := [[0, 15], [4, 95, 70, 35, 113, 126, 96, 83, 0, 104]] }]
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95]] },
+    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [4, 95]] }]
   levels := [[[0], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c33}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c33}) = \mathsf{false}$$
 
-The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c33_ok : check c33 = true := by decide
+The schedule psync generated for `keep_both` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/fs; reads n/keep, p/keep) and n1 (writes n/b, w/fs; reads n/keep, p/keep). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c33_rejected : check c33 = false := by decide
+
+/-- `c33` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c33` cuts the files no gate compares back to `w/fs`. -/
+def c33_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95, 70, 13, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [4, 95, 70, 35, 112, 113, 96, 83, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c33_files_distinct_ok : check c33_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `keep_same`, region 0 -/
 def c34 : Cert where
   nodes := [
-    { reads := [[0, 128], [3, 128]], writes := [[0, 12], [4, 95]] },
-    { reads := [[0, 128], [3, 128]], writes := [[0, 15], [4, 95]] }]
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95]] },
+    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [4, 95]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c34}) = \mathsf{false}$$
@@ -648,18 +753,37 @@ def c34 : Cert where
 The schedule psync generated for `keep_same` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/fs; reads n/keep, p/keep) and n1 (writes n/b, w/fs; reads n/keep, p/keep). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c34_rejected : check c34 = false := by decide
 
+/-- `c34` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c34` cuts the files no gate compares back to `w/fs`. -/
+def c34_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [4, 95, 70, 13, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [4, 95, 70, 13, 112, 113, 96, 83, 0, 104]] }]
+  levels := [[[0], [1]]]
+
+theorem c34_files_distinct_rejected : check c34_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `stash_tail`, region 0 -/
 def c35 : Cert where
   nodes := [
-    { reads := [[0, 124], [3, 124]], writes := [[0, 125], [4, 95, 70, 17, 113, 126, 96, 83, 0, 104]] },
-    { reads := [[0, 124], [3, 124]], writes := [[0, 127], [4, 95, 70, 19, 113, 126, 96, 83, 0, 104]] },
-    { reads := [[0, 125], [3, 125]], writes := [[13, 18], [21]] }]
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95]] },
+    { reads := [[0, 128], [3, 128]], writes := [[13, 18], [21]] }]
   levels := [[[0, 2], [1]]]
 
-/-- $$\operatorname{check}(\mathtt{c35}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c35}) = \mathsf{false}$$
 
-The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0): 3 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 3 statements in program order. -/
-theorem c35_ok : check c35 = true := by decide
+The schedule psync generated for `stash_tail` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/r1, w/fs; reads n/stash, p/stash) and n1 (writes n/r2, w/fs; reads n/stash, p/stash). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c35_rejected : check c35 = false := by decide
+
+/-- `c35` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c35` cuts the files no gate compares back to `w/fs`. -/
+def c35_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 127], [3, 127]], writes := [[0, 128], [4, 95, 70, 17, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 127], [3, 127]], writes := [[0, 129], [4, 95, 70, 19, 112, 113, 96, 83, 0, 104]] },
+    { reads := [[0, 128], [3, 128]], writes := [[13, 18], [21]] }]
+  levels := [[[0, 2], [1]]]
+
+theorem c35_files_distinct_ok : check c35_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `read_then_write`, region 0 -/
 def c36 : Cert where
@@ -678,7 +802,7 @@ def c37 : Cert where
   nodes := [
     { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
     { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16]] },
-    { reads := [[0, 109], [0, 129], [3, 109], [3, 129], [13, 14], [13, 16]], writes := [[13, 18], [4, 95]] }]
+    { reads := [[0, 109], [0, 131], [3, 109], [3, 131], [13, 14], [13, 16]], writes := [[13, 18], [4, 95]] }]
   levels := [[[0], [1], [2]]]
 
 /-- $$\operatorname{check}(\mathtt{c37}) = \mathsf{false}$$
@@ -686,11 +810,21 @@ def c37 : Cert where
 The schedule psync generated for `read_then_log` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/old, x/0; reads n/read_to_string, n/src, p/read_to_string, p/src, w/fs/t/`/s/r/c/`/ /(/c/o/m/p/a/r/e/d/ /a/t/ /r/u/n/ /t/i/m/e/)//) and n2 (writes x/2, w/fs; reads n/dst, n/note, p/dst, p/note, x/0, x/1). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c37_rejected : check c37 = false := by decide
 
+/-- `c37` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c37` cuts the files no gate compares back to `w/fs`. -/
+def c37_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 105], [0, 106], [3, 105], [3, 106], [4, 95, 70, 80, 96, 64, 17, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104]], writes := [[0, 88], [13, 14]] },
+    { reads := [[0, 109], [0, 94], [3, 109], [3, 94]], writes := [[4, 95, 70, 80, 19, 96, 70, 80, 81, 82, 17, 83, 84, 3, 12, 64, 21, 19, 81, 12, 70, 81, 64, 85, 0, 81, 70, 86, 84, 21, 87, 104], [13, 16]] },
+    { reads := [[0, 109], [0, 131], [3, 109], [3, 131], [13, 14], [13, 16]], writes := [[13, 18]] }]
+  levels := [[[0], [1], [2]]]
+
+theorem c37_files_distinct_rejected : check c37_files_distinct = false := by decide
+
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `counted`, region 0 -/
 def c38 : Cert where
   nodes := [
-    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [7, 131, 132]] },
-    { reads := [[0, 130], [3, 130]], writes := [[0, 15], [7, 131, 132]] }]
+    { reads := [[0, 132], [3, 132]], writes := [[0, 12], [7, 133, 134]] },
+    { reads := [[0, 132], [3, 132]], writes := [[0, 15], [7, 133, 134]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c38}) = \mathsf{false}$$
@@ -701,8 +835,8 @@ theorem c38_rejected : check c38 = false := by decide
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `journaled`, region 0 -/
 def c39 : Cert where
   nodes := [
-    { reads := [[0, 129], [3, 129]], writes := [[0, 12], [7, 131, 133]] },
-    { reads := [[0, 129], [3, 129]], writes := [[0, 15], [7, 131, 133]] }]
+    { reads := [[0, 131], [3, 131]], writes := [[0, 12], [7, 133, 135]] },
+    { reads := [[0, 131], [3, 131]], writes := [[0, 15], [7, 133, 135]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c39}) = \mathsf{false}$$
@@ -713,8 +847,8 @@ theorem c39_rejected : check c39 = false := by decide
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0 -/
 def c40 : Cert where
   nodes := [
-    { reads := [[0, 134], [3, 134]], writes := [[0, 12], [7, 131, 135]] },
-    { reads := [[0, 134], [3, 134]], writes := [[0, 15], [7, 131, 135]] }]
+    { reads := [[0, 136], [3, 136]], writes := [[0, 12], [7, 133, 137]] },
+    { reads := [[0, 136], [3, 136]], writes := [[0, 15], [7, 133, 137]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c40}) = \mathsf{false}$$
@@ -725,8 +859,8 @@ theorem c40_rejected : check c40 = false := by decide
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0 -/
 def c41 : Cert where
   nodes := [
-    { reads := [[0, 36], [0, 136], [3, 36], [3, 136], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
-    { reads := [[0, 36], [0, 136], [3, 36], [3, 136], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
+    { reads := [[0, 36], [0, 138], [3, 36], [3, 138], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
+    { reads := [[0, 36], [0, 138], [3, 36], [3, 138], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c41}) = \mathsf{false}$$
@@ -737,8 +871,8 @@ theorem c41_rejected : check c41 = false := by decide
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `hit_and_miss`, region 0 -/
 def c42 : Cert where
   nodes := [
-    { reads := [[0, 130], [3, 130]], writes := [[0, 12], [7, 131, 132]] },
-    { reads := [[0, 137], [3, 137]], writes := [[0, 15], [7, 131, 138]] }]
+    { reads := [[0, 132], [3, 132]], writes := [[0, 12], [7, 133, 134]] },
+    { reads := [[0, 139], [3, 139]], writes := [[0, 15], [7, 133, 140]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{true}$$
@@ -749,13 +883,13 @@ theorem c42_ok : check c42 = true := by decide
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `probed`, region 0 -/
 def c43 : Cert where
   nodes := [
-    { reads := [[0, 139], [3, 139], [4, 5, 6]], writes := [[0, 12], [7, 131, 140]] },
-    { reads := [[0, 139], [3, 139], [4, 5, 6]], writes := [[0, 15], [7, 131, 140]] }]
+    { reads := [[0, 141], [3, 141], [4, 5, 6]], writes := [[0, 12], [7, 133, 142]] },
+    { reads := [[0, 141], [3, 141], [4, 5, 6]], writes := [[0, 15], [7, 133, 142]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
 /-- The places of `c43` that hold state measured on purpose: h/app/PROBES. -/
-def c43_observed : List Place := [[7, 131, 140]]
+def c43_observed : List Place := [[7, 133, 142]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c43})) = \mathsf{true}$$
 
@@ -770,12 +904,12 @@ theorem c43_strict : check c43 = false := by decide
 /-- examples/graph_suite/chains.rs: `run`, region 0 -/
 def c44 : Cert where
   nodes := [
-    { reads := [[0, 141], [3, 141, 51]], writes := [[3, 141, 51], [21]] },
-    { reads := [[0, 141], [3, 141, 53], [4, 5, 141, 53]], writes := [[0, 142], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 148], [0, 52], [0, 149], [0, 150], [0, 151], [0, 152], [0, 153], [0, 154], [0, 155], [0, 156], [0, 60], [0, 142], [0, 157], [0, 61], [0, 141], [0, 55], [0, 158], [0, 159], [0, 160], [0, 3], [0, 64], [0, 161], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 148], [3, 52], [3, 149], [3, 150], [3, 151], [3, 152], [3, 153], [3, 154], [3, 155], [3, 156], [3, 60], [3, 142], [3, 157], [3, 61], [3, 141, 53], [3, 141, 51], [3, 141, 162], [3, 55], [3, 158], [3, 159], [3, 160], [3, 3], [3, 64], [3, 161], [3, 68], [3, 41], [4, 5, 141, 53], [13, 16]], writes := [[3, 141, 51], [4], [13, 18], [21], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 163], [3, 163]], writes := [[0, 164]] },
-    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 165], [0, 60], [0, 61], [0, 166], [0, 164], [0, 141], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 165], [3, 60], [3, 61], [3, 166], [3, 164], [3, 141, 53], [3, 141, 162], [3, 64], [3, 41], [4, 5, 141, 53], [0, 167], [3, 167]], writes := [[0, 168], [0, 169], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 22]] },
-    { reads := [[0, 58], [0, 165], [0, 168], [0, 170], [0, 166], [0, 164], [0, 141], [0, 64], [0, 68], [3, 58], [3, 165], [3, 168], [3, 170], [3, 166], [3, 164], [3, 141, 51], [3, 64], [3, 68], [0, 167], [0, 169], [0, 171], [3, 167], [3, 169], [3, 171]], writes := [[3, 141, 51], [13, 24], [21]] }]
+    { reads := [[0, 143], [3, 143, 51]], writes := [[3, 143, 51], [21]] },
+    { reads := [[0, 143], [3, 143, 53], [4, 5, 143, 53]], writes := [[0, 144], [13, 16], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 150], [0, 52], [0, 151], [0, 152], [0, 153], [0, 154], [0, 155], [0, 156], [0, 157], [0, 158], [0, 60], [0, 144], [0, 159], [0, 61], [0, 143], [0, 55], [0, 160], [0, 161], [0, 162], [0, 3], [0, 64], [0, 163], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 150], [3, 52], [3, 151], [3, 152], [3, 153], [3, 154], [3, 155], [3, 156], [3, 157], [3, 158], [3, 60], [3, 144], [3, 159], [3, 61], [3, 143, 53], [3, 143, 51], [3, 143, 164], [3, 55], [3, 160], [3, 161], [3, 162], [3, 3], [3, 64], [3, 163], [3, 68], [3, 41], [4, 5, 143, 53], [13, 16]], writes := [[3, 143, 51], [4], [13, 18], [21], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 165], [3, 165]], writes := [[0, 166]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 167], [0, 60], [0, 61], [0, 168], [0, 166], [0, 143], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 167], [3, 60], [3, 61], [3, 168], [3, 166], [3, 143, 53], [3, 143, 164], [3, 64], [3, 41], [4, 5, 143, 53], [0, 169], [3, 169]], writes := [[0, 170], [0, 171], [7, 145, 146, 147, 148], [7, 145, 146, 149], [13, 22]] },
+    { reads := [[0, 58], [0, 167], [0, 170], [0, 172], [0, 168], [0, 166], [0, 143], [0, 64], [0, 68], [3, 58], [3, 167], [3, 170], [3, 172], [3, 168], [3, 166], [3, 143, 51], [3, 64], [3, 68], [0, 169], [0, 171], [0, 173], [3, 169], [3, 171], [3, 173]], writes := [[3, 143, 51], [13, 24], [21]] }]
   levels := [[[0], [1], [3]], [[2]], [[4]], [[5]]]
 
 /-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{true}$$
@@ -786,10 +920,10 @@ theorem c44_ok : check c44 = true := by decide
 /-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0 -/
 def c45 : Cert where
   nodes := [
-    { reads := [[0, 172], [3, 172], [4, 5, 172, 70, 21, 13, 70, 21, 0, 96, 86, 83, 0, 96, 104, 71]], writes := [[0, 173], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 43], [3, 43]], writes := [[0, 174]] },
-    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 148], [0, 52], [0, 175], [0, 150], [0, 151], [0, 154], [0, 155], [0, 156], [0, 60], [0, 172], [0, 61], [0, 158], [0, 159], [0, 160], [0, 173], [0, 176], [0, 174], [0, 3], [0, 64], [0, 161], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 148], [3, 52], [3, 175], [3, 150], [3, 151], [3, 154], [3, 155], [3, 156], [3, 60], [3, 172], [3, 61], [3, 158], [3, 159], [3, 160], [3, 173], [3, 176], [3, 174], [3, 3], [3, 64], [3, 161], [3, 68], [3, 41], [4, 5, 172], [13, 14]], writes := [[3, 174], [4], [13, 18], [21], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 177], [3, 177], [4, 5, 177]], writes := [[0, 178], [13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+    { reads := [[0, 174], [3, 174], [4, 5, 174, 70, 21, 13, 70, 21, 0, 96, 86, 83, 0, 96, 104, 71]], writes := [[0, 175], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 43], [3, 43]], writes := [[0, 176]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 150], [0, 52], [0, 177], [0, 152], [0, 153], [0, 156], [0, 157], [0, 158], [0, 60], [0, 174], [0, 61], [0, 160], [0, 161], [0, 162], [0, 175], [0, 178], [0, 176], [0, 3], [0, 64], [0, 163], [0, 68], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 150], [3, 52], [3, 177], [3, 152], [3, 153], [3, 156], [3, 157], [3, 158], [3, 60], [3, 174], [3, 61], [3, 160], [3, 161], [3, 162], [3, 175], [3, 178], [3, 176], [3, 3], [3, 64], [3, 163], [3, 68], [3, 41], [4, 5, 174], [13, 14]], writes := [[3, 176], [4], [13, 18], [21], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 180], [13, 20], [7, 145, 146, 147, 148], [7, 145, 146, 149]] }]
   levels := [[[0], [1]], [[2, 3]]]
 
 /-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{true}$$
@@ -800,14 +934,14 @@ theorem c45_ok : check c45 = true := by decide
 /-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0 -/
 def c46 : Cert where
   nodes := [
-    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 180], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 181], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 182], [13, 18], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 179], [3, 179], [4, 5, 179]], writes := [[0, 183], [13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+    { reads := [[0, 181], [3, 181], [4, 5, 181]], writes := [[0, 182], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 181], [3, 181], [4, 5, 181]], writes := [[0, 183], [13, 16], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 181], [3, 181], [4, 5, 181]], writes := [[0, 184], [13, 18], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 181], [3, 181], [4, 5, 181]], writes := [[0, 185], [13, 20], [7, 145, 146, 147, 148], [7, 145, 146, 149]] }]
   levels := [[[0], [1], [2], [3]]]
 
 /-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c46_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
+def c46_observed : List Place := [[7, 145, 146, 147, 148], [7, 145, 146, 149]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
 
@@ -822,21 +956,21 @@ theorem c46_strict : check c46 = false := by decide
 /-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0 -/
 def c47 : Cert where
   nodes := [
-    { reads := [[0, 53], [3, 53], [4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 19, 21, 23, 12, 85, 184, 70, 52, 185, 21, 35, 71]], writes := [[0, 186], [13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 19, 21, 23, 12, 85, 184, 70, 52, 185, 21, 35, 71], [13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 175], [0, 60], [0, 61], [0, 53], [0, 186], [0, 93], [0, 187], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 175], [3, 60], [3, 61], [3, 53], [3, 186], [3, 93], [3, 187], [3, 64], [3, 41]], writes := [[0, 188], [4, 5, 53, 70, 84, 113, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 113, 185, 21, 35, 113, 189, 71], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 18]] },
-    { reads := [[0, 58], [0, 175], [0, 188], [0, 190], [0, 64], [0, 68], [3, 58], [3, 175], [3, 188], [3, 190], [3, 64], [3, 68]], writes := [[13, 20], [21]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 84, 21, 55, 83, 184, 84, 52, 15, 12, 17, 185, 85, 3, 113, 41, 16, 71], [13, 22], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 83, 64, 55, 113, 84, 12, 70, 64, 86, 13, 113, 17, 85, 96, 70, 83, 84, 113, 15, 12, 17, 185, 85, 3, 52, 19, 86, 96, 12, 15, 184, 21, 19, 71], [13, 24], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 84, 12, 96, 70, 21, 64, 71], [13, 26], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 96, 21, 184, 23, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 191], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 113, 85, 96, 21, 64, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 192], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 113, 84, 21, 55, 83, 184, 84, 52, 15, 12, 17, 185, 85, 3, 113, 41, 16, 113, 185, 21, 35, 71], [13, 193], [7, 143, 144, 145, 146], [7, 143, 144, 147]] }]
+    { reads := [[0, 53], [3, 53], [4, 5, 53, 70, 84, 112, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 112, 19, 21, 23, 12, 85, 120, 70, 52, 114, 21, 35, 71]], writes := [[0, 186], [13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 112, 19, 21, 23, 12, 85, 120, 70, 52, 114, 21, 35, 71], [13, 16], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 31], [0, 57], [0, 33], [0, 58], [0, 177], [0, 60], [0, 61], [0, 53], [0, 186], [0, 93], [0, 187], [0, 64], [0, 41], [3, 31], [3, 57], [3, 33], [3, 58], [3, 177], [3, 60], [3, 61], [3, 53], [3, 186], [3, 93], [3, 187], [3, 64], [3, 41]], writes := [[0, 188], [4, 5, 53, 70, 84, 112, 96, 21, 17, 64, 21, 70, 52, 96, 70, 83, 64, 12, 55, 21, 112, 114, 21, 35, 112, 189, 71], [7, 145, 146, 147, 148], [7, 145, 146, 149], [13, 18]] },
+    { reads := [[0, 58], [0, 177], [0, 188], [0, 190], [0, 64], [0, 68], [3, 58], [3, 177], [3, 188], [3, 190], [3, 64], [3, 68]], writes := [[13, 20], [21]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 84, 21, 55, 83, 120, 84, 52, 15, 12, 17, 114, 85, 3, 112, 41, 16, 71], [13, 22], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 83, 64, 55, 112, 84, 12, 70, 64, 86, 13, 112, 17, 85, 96, 70, 83, 84, 112, 15, 12, 17, 114, 85, 3, 52, 19, 86, 96, 12, 15, 120, 21, 19, 71], [13, 24], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 112, 84, 12, 96, 70, 21, 64, 71], [13, 26], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 112, 96, 21, 120, 23, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 191], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 17, 64, 83, 96, 96, 52, 96, 86, 55, 0, 86, 0, 55, 112, 85, 96, 21, 64, 52, 96, 86, 55, 0, 86, 0, 55, 71], [13, 192], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 53], [3, 53]], writes := [[4, 5, 53, 70, 84, 112, 84, 21, 55, 83, 120, 84, 52, 15, 12, 17, 114, 85, 3, 112, 41, 16, 112, 114, 21, 35, 71], [13, 193], [7, 145, 146, 147, 148], [7, 145, 146, 149]] }]
   levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
   holes := [189]
 
 /-- The places of `c47` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c47_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
+def c47_observed : List Place := [[7, 145, 146, 147, 148], [7, 145, 146, 149]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c47})) = \mathsf{true}$$
 
@@ -851,17 +985,17 @@ theorem c47_strict : check c47 = false := by decide
 /-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0 -/
 def c48 : Cert where
   nodes := [
-    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 14], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 16], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 18], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 20], [7, 143, 144, 145, 146], [7, 143, 144, 147]] },
-    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 198], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 22]] },
-    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 199], [7, 143, 144, 145, 146], [7, 143, 144, 147], [13, 24]] }]
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 14], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 16], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 18], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 194], [0, 48], [0, 195], [0, 196], [3, 194], [3, 195], [3, 196], [4, 5, 6]], writes := [[13, 20], [7, 145, 146, 147, 148], [7, 145, 146, 149]] },
+    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 198], [7, 145, 146, 147, 148], [7, 145, 146, 149], [13, 22]] },
+    { reads := [[0, 194], [0, 48], [0, 197], [0, 196], [3, 194], [3, 197], [3, 196], [4, 5, 6]], writes := [[0, 199], [7, 145, 146, 147, 148], [7, 145, 146, 149], [13, 24]] }]
   levels := [[[0], [1], [2], [3], [4], [5]]]
   holes := [6]
 
 /-- The places of `c48` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c48_observed : List Place := [[7, 143, 144, 145, 146], [7, 143, 144, 147]]
+def c48_observed : List Place := [[7, 145, 146, 147, 148], [7, 145, 146, 149]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c48})) = \mathsf{true}$$
 

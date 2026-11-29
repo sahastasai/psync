@@ -38,8 +38,12 @@ python3 scripts/charon/fixture2lean.py scripts/charon/fixture/fixture.llbc index
     verify/Certs.lean certs-tokens.lean c31 c32 c35 > verify/CharonFixture.lean
 ```
 
-(`FILES` as in `scripts/certify.sh`.) Lean then decides `hindB` for each certificate as written:
-`c31_sound` and `c35_sound` are `cert_schedule_sound` for the compiled code. For `c32` the
+(`FILES` as in `scripts/certify.sh`.) Lean then decides `hindB` for each certificate as written.
+A string constant as its own place is, for paths, the premise `files = "distinct"`; where
+`psync-cert` refutes a certificate as built and proves its premise certificate, the script uses
+the latter and says so: `c31_sound_if_files_distinct` and `c35_sound_if_files_distinct` are
+`cert_schedule_sound` for the compiled code under the premise (`c31_rejected` and `c35_rejected`
+without it). For `c32` the
 certificate psync writes with the facts names `a.json` in both nodes, so `hindB` holds and `check`
 refutes the schedule (`c32_rejected` in `Certs.lean`); the certificate from the tokens alone is
 refuted by `hindB` (`c32_tokens_refuted`), since both compiled calls write `a.json`.

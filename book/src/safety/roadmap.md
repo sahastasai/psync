@@ -223,10 +223,12 @@ is proved for a fragment of MIR with cross-function summaries (`verify/Footprint
 `hindB` decides it for a generated certificate against compiled statements, though none of the 49
 generated certificates is tied to compiled code yet ([the route](./certificates.md#the-route)).
 The certificates' places include what the driver finds the callees do, hidden state included
-(statics, thread-locals, cells and locks behind references): 34 are proved, 25 of them with state
-marked observed hidden, and the 15 in the driver fixture are refuted
+(statics, thread-locals, cells and locks behind references): 31 are proved, 25 of them with state
+marked observed hidden, and the 18 in the driver fixture are refuted (four of them only because
+two spellings may name one file; they are proved under `files = "distinct"`)
 ([Hidden state](./certificates.md#hidden-state-statics-thread-locals-and-cells)). Three are tied to
-compiled code through Charon: c31 and c35 proved, c32's tokens-only certificate refuted.
+compiled code through Charon: c31 and c35 proved under `files = "distinct"`, c32's tokens-only
+certificate refuted.
 Specifications for HTTP, the Kubernetes API and S3 are proved
 ([What psync guarantees about the outside world](./world.md#specifications-for-http-s3-and-kubernetes)),
 and `scripts/spec-check` checks recorded request logs against them. Other clients are covered by
@@ -282,7 +284,7 @@ tokio) is open.
 | 7. processes and cwd | over-conservative processes; cwd hazard | small |
 | 5. staged writes, 6. cancellation | wasted work, writes waiting on exits | medium to large |
 | 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges, the macro's joins and loop summaries per async body (`cargo psync pdg`); hidden state (statics, thread-locals, cells behind references) in summaries and facts, `shared-state` findings; reliance on other clients reported (`shared-world`); next: paths computed by `join` in MIR; async closures |
-| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (34 of 49 proved, 25 of them but for observed state; 15 in the fixture refuted), and c31 and c35 proved against compiled code through Charon (c32's tokens-only certificate refuted) |
+| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (31 of 49 proved, 25 of them but for observed state; 18 in the fixture refuted, 4 of them proved under `files = "distinct"`), and c31 and c35 proved against compiled code through Charon under that premise (c32's tokens-only certificate refuted) |
 
 ## Where to start reading
 
