@@ -1210,7 +1210,9 @@ fn receiver_path(e: &Expr) -> Option<String> {
 pub(crate) struct Found {
     pub effects: Vec<Effect>,
     pub unclassified: Vec<String>,
-    /// The compiler says a call here panics on purpose (only with facts, see [`crate::facts`]).
+    /// It may panic on purpose: an explicit `unwrap`, `expect`, `panic!`, `assert!`, ... in the
+    /// statement, or a callee the compiler says panics (with facts, see [`crate::facts`]).
+    /// Implicit panics (indexing, overflow, a callee's own `unwrap` without facts) are not seen.
     pub panics: bool,
 }
 
@@ -1603,6 +1605,24 @@ impl Finder<'_> {
     }
 }
 
+/// Methods that panic on purpose when their value is missing. A statement calling one may panic,
+/// and sequential code performs no later write after a panic ("ends first").
+const PANICKING_METHODS: &[&str] = &["unwrap", "expect", "unwrap_err", "expect_err"];
+
+/// Macros that panic on purpose.
+const PANICKING_MACROS: &[&str] = &[
+    "panic",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "unreachable",
+    "todo",
+    "unimplemented",
+];
+
 impl<'ast> Visit<'ast> for Finder<'_> {
     fn visit_expr_await(&mut self, e: &'ast syn::ExprAwait) {
         self.awaited += 1;
@@ -1645,6 +1665,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
     }
 
     fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
+        if PANICKING_METHODS.contains(&m.method.to_string().as_str()) {
+            self.found.panics = true;
+        }
         if self.sync && self.awaited == 0 {
             // The outermost call of a chain classifies the whole chain, as an await would.
             if self.chained.insert(m as *const _ as usize) {
@@ -1695,6 +1718,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
 
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
         let name = crate::classify::macro_name(m);
+        if PANICKING_MACROS.contains(&name.as_str()) {
+            self.found.panics = true;
+        }
         // `select!`, `join!`: the futures they await are hidden in the tokens, so their effects
         // may be anything.
         if crate::classify::AWAITING_MACROS.contains(&name.as_str()) {

@@ -165,6 +165,44 @@ Some exits cannot be recorded, so the statement holding them becomes a barrier:
 Logging macros (`trace!`, `debug!`, `info!`, `warn!`, `error!`, `log!`) are an exception. They use
 `?x` and `%x` as field sigils, so a `?` in them is not an exit.
 
+## Panics
+
+A panic is an exit psync did not plan for, and it gets the same two rules.
+
+**Ends first.** A write never starts beside an earlier statement that may panic on purpose: one
+that calls `unwrap`, `expect`, `unwrap_err` or `expect_err`, uses `panic!`, `assert!` (and the
+`_eq`, `_ne` and `debug_` forms), `unreachable!`, `todo!` or `unimplemented!`, or calls a function
+`cargo psync check` says panics. Sequential code never performs a write after a panic, so psync
+does not either. Reads still run ahead: they change nothing.
+
+**Finish what began.** Statements that run beside each other do not stop when one of them
+panics. psync catches the panic, lets the rest of the level run to its end, and then resumes the
+panic at the statement that raised it, in program order among the exits. In
+
+```rust,ignore
+db.put_row(1).await;                         // a write
+let v = cache.get_value(2).await.unwrap();   // a read that may panic
+```
+
+the two run side by side. If the `unwrap` panics first, `put_row` still finishes before the panic
+goes on, as it had in sequential code. In
+
+```rust,ignore
+let a = db.get_row(1).await?;                // may return early
+let v = cache.get_value(2).await.unwrap();   // may panic
+```
+
+an `Err` from `get_row` wins over the panic, because sequential code returns before it reaches
+the `unwrap`. A prefetching loop does the same per item: after item 3's prefix panics, no new item
+starts, the items already started finish, and the panic is resumed at item 3's turn, after items
+1 and 2 have run their bodies.
+
+What psync cannot see is an **implicit** panic: indexing out of bounds, arithmetic overflow, or a
+callee's own `unwrap` when `cargo psync check` has not run. A write may run beside an earlier
+statement that panics that way. Panics are caught wherever they can unwind (`panic = "unwind"` on
+a target with an operating system); under `panic = "abort"` the process ends at the panic, with
+every chain. `tests/panics.rs` holds the four cases above.
+
 ## Cancellation, timeouts and `select!`
 
 An exit is something the function does. **Cancellation** is something done *to* it: the caller
