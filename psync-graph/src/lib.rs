@@ -107,6 +107,9 @@ pub struct Options {
     pub owned_files: bool,
     /// `baseline = resync`: schedule the way an earlier tool would, for comparisons only.
     pub baseline: Option<Baseline>,
+    /// `snapshot(kv)`: run the body against a `psync::snapshot::Snapshot` of `kv`, commit at the
+    /// end if nothing it read has changed, and run it again in program order if something has.
+    pub snapshot: Option<syn::Ident>,
 }
 
 /// Earlier tools' rules, applied to the same code so their speedups can be measured against
@@ -132,6 +135,7 @@ impl Default for Options {
             profile: false,
             owned_files: true,
             baseline: None,
+            snapshot: None,
         }
     }
 }
@@ -147,6 +151,9 @@ impl Options {
         for meta in metas {
             match &meta {
                 syn::Meta::Path(p) if p.is_ident("explain") => options.explain = true,
+                syn::Meta::List(l) if l.path.is_ident("snapshot") => {
+                    options.snapshot = Some(l.parse_args()?)
+                }
                 syn::Meta::Path(p) if p.is_ident("off") => options.off = true,
                 syn::Meta::Path(p) if p.is_ident("profile") => options.profile = true,
                 syn::Meta::Path(p) if p.is_ident("owned_files") => options.owned_files = true,
@@ -495,6 +502,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         }
     }
     Declarations(&mut scope).visit_block(&function.block);
+    let original = options.snapshot.is_some().then(|| function.block.clone());
     let mut rewriter = rewrite::Rewriter {
         options,
         scope,
@@ -527,9 +535,55 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     );
     function.attrs.retain(|a| !is_psync_attr(a, "graph"));
     schedule::StripHints.visit_block_mut(&mut function.block);
+    if let (Some(kv), Some(mut original)) = (&options.snapshot, original) {
+        schedule::StripHints.visit_block_mut(&mut original);
+        snapshot_region(function, kv, *original, options);
+    }
     let mut report = rewriter.report;
     report.unclassified_writes = options.effects.unclassified_writes();
     report
+}
+
+/// `snapshot(kv)`: the body runs against a snapshot of `kv`, with its usual rewrite; at the end
+/// the snapshot commits if no key it read has changed (`verify/Snapshot.lean`, `guarded_refines`),
+/// and otherwise the body runs again as written. So it may have no effect but `kv`'s: the replay
+/// would repeat it.
+fn snapshot_region(
+    function: &mut ItemFn,
+    kv: &syn::Ident,
+    original: syn::Block,
+    options: &Options,
+) {
+    let name = kv.to_string();
+    let other: Vec<String> = original
+        .stmts
+        .iter()
+        .flat_map(|s| effects::of_stmt(s, &options.effects).effects)
+        .filter(|e| !matches!(&e.domain, effects::Domain::Service(Some(d)) if *d == name))
+        .map(|e| e.describe())
+        .collect();
+    if !other.is_empty() {
+        let msg = format!(
+            "psync::graph(snapshot({name})): a failed commit runs the body again, so it may only \
+             call `{name}`, but it would {}",
+            other.join(", ")
+        );
+        function.block = syn::parse_quote!({ ::core::compile_error!(#msg) });
+        return;
+    }
+    let (krate, rewritten) = (&options.krate, &function.block);
+    let out = match &function.sig.output {
+        syn::ReturnType::Default => quote!(()),
+        syn::ReturnType::Type(_, t) => quote!(#t),
+    };
+    function.block = syn::parse_quote!({
+        let __psync_snapshot = #krate::snapshot::Snapshot::new(#kv);
+        let __psync_out: #out = {
+            let #kv = &__psync_snapshot;
+            async #rewritten.await
+        };
+        if __psync_snapshot.commit().await? { __psync_out } else #original
+    });
 }
 
 /// `yield_every = N`: at the start of every loop body in async code, yield to the executor on

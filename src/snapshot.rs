@@ -1,8 +1,8 @@
 //! A region of calls on a versioned store, run against one snapshot and committed at one moment.
 //!
-//! Reads are served at the snapshot's revision; the region's writes are buffered, and its later
-//! reads see them (read your own writes). [`Snapshot::commit`] then writes the buffer only if
-//! every key read still has the revision it was read at, atomically with the check (a multi-key
+//! Each read records its key's revision; the region's writes are buffered, and its later reads
+//! see them (read your own writes). [`Snapshot::commit`] then writes the buffer only if every key
+//! read still has the revision it was read at, atomically with the check (a multi-key
 //! condition, such as an etcd `Txn`). If the check fails nothing was written, and the caller
 //! runs the region again in program order.
 //!
@@ -11,6 +11,10 @@
 //! one interleaving of the sequential program with every other client. `unguarded_loses_update`
 //! shows why the check is needed.
 use alloc::vec::Vec;
+use core::{
+    cell::UnsafeCell,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 /// A store whose keys carry a revision that changes on every write to them.
 #[allow(async_fn_in_trait)]
@@ -18,13 +22,8 @@ pub trait Versioned {
     type Key: PartialEq + Clone;
     type Value: Clone;
     type Error;
-    /// The value at `rev` (the latest if `None`), the key's revision (`mod_revision`), and the
-    /// store's revision, which pins the snapshot.
-    async fn read(
-        &self,
-        key: &Self::Key,
-        rev: Option<u64>,
-    ) -> Result<(Option<Self::Value>, u64, u64), Self::Error>;
+    /// The value and the key's revision (`mod_revision`; 0 for a missing key).
+    async fn read(&self, key: &Self::Key) -> Result<(Option<Self::Value>, u64), Self::Error>;
     /// Atomically: if every `(key, revision)` still holds, apply `writes` in order and return
     /// true; otherwise change nothing and return false.
     async fn commit_if(
@@ -34,42 +33,100 @@ pub trait Versioned {
     ) -> Result<bool, Self::Error>;
 }
 
-/// One region's view of a [`Versioned`] store.
+/// The calls a region makes. A [`Versioned`] store answers them directly; a [`Snapshot`] of it
+/// answers them for `#[psync::graph(snapshot(..))]`, so the same body runs against either.
+#[allow(async_fn_in_trait)]
+pub trait Kv {
+    type Key;
+    type Value;
+    type Error;
+    async fn get(&self, key: &Self::Key) -> Result<Option<Self::Value>, Self::Error>;
+    async fn put(&self, key: Self::Key, value: Self::Value) -> Result<(), Self::Error>;
+}
+
+impl<S: Versioned> Kv for S {
+    type Key = S::Key;
+    type Value = S::Value;
+    type Error = S::Error;
+    async fn get(&self, key: &S::Key) -> Result<Option<S::Value>, S::Error> {
+        Ok(self.read(key).await?.0)
+    }
+    async fn put(&self, key: S::Key, value: S::Value) -> Result<(), S::Error> {
+        self.commit_if(&[], &[(key, value)]).await.map(drop)
+    }
+}
+
+/// What a region read (key and revision) and what it wrote, in order.
+type Log<S> = (
+    Vec<(<S as Versioned>::Key, u64)>,
+    Vec<(<S as Versioned>::Key, <S as Versioned>::Value)>,
+);
+
+/// One region's view of a [`Versioned`] store. Its chains share it, so it takes `&self`; the
+/// lock is never held across an await.
 pub struct Snapshot<'a, S: Versioned> {
     store: &'a S,
-    at: Option<u64>,
-    read: Vec<(S::Key, u64)>,
-    buffer: Vec<(S::Key, S::Value)>,
+    lock: AtomicBool,
+    log: UnsafeCell<Log<S>>,
+}
+
+// SAFETY: `log` is only touched while `lock` is held.
+unsafe impl<S: Versioned + Sync> Sync for Snapshot<'_, S>
+where
+    S::Key: Send,
+    S::Value: Send,
+{
 }
 
 impl<'a, S: Versioned> Snapshot<'a, S> {
     pub fn new(store: &'a S) -> Self {
         Self {
             store,
-            at: None,
-            read: Vec::new(),
-            buffer: Vec::new(),
+            lock: AtomicBool::new(false),
+            log: UnsafeCell::new((Vec::new(), Vec::new())),
         }
     }
 
-    /// The region's own latest write to `key`, else the value at the snapshot.
-    pub async fn get(&mut self, key: &S::Key) -> Result<Option<S::Value>, S::Error> {
-        if let Some((_, v)) = self.buffer.iter().rev().find(|(k, _)| k == key) {
-            return Ok(Some(v.clone()));
+    fn with<R>(&self, f: impl FnOnce(&mut Log<S>) -> R) -> R {
+        while self
+            .lock
+            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            core::hint::spin_loop();
         }
-        let (value, key_rev, store_rev) = self.store.read(key, self.at).await?;
-        self.at.get_or_insert(store_rev);
-        self.read.push((key.clone(), key_rev));
+        // SAFETY: the lock is held.
+        let r = f(unsafe { &mut *self.log.get() });
+        self.lock.store(false, Ordering::Release);
+        r
+    }
+
+    /// The region's own latest write to `key`, else the store's value (its revision is checked
+    /// at the moment).
+    pub async fn get(&self, key: &S::Key) -> Result<Option<S::Value>, S::Error> {
+        let own = self.with(|(_, w)| {
+            w.iter()
+                .rev()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.clone())
+        });
+        if own.is_some() {
+            return Ok(own);
+        }
+        let (value, rev) = self.store.read(key).await?;
+        self.with(|(r, _)| r.push((key.clone(), rev)));
         Ok(value)
     }
 
     /// Buffered until [`Snapshot::commit`].
-    pub fn put(&mut self, key: S::Key, value: S::Value) {
-        self.buffer.push((key, value));
+    pub async fn put(&self, key: S::Key, value: S::Value) -> Result<(), S::Error> {
+        self.with(|(_, w)| w.push((key, value)));
+        Ok(())
     }
 
-    /// The moment: write the buffer if nothing the region read has changed.
+    /// The moment: write the buffer if no key the region read has changed since it was read.
     pub async fn commit(self) -> Result<bool, S::Error> {
-        self.store.commit_if(&self.read, &self.buffer).await
+        let (read, writes) = self.log.into_inner();
+        self.store.commit_if(&read, &writes).await
     }
 }

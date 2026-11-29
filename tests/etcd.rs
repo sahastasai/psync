@@ -4,9 +4,10 @@
 //!
 //! Needs `etcd` on PATH (pinned: `nix-shell -p etcd_3_5`, 3.5.33). Skipped without it, unless
 //! `PSYNC_ETCD=required`.
-use psync::snapshot::{Snapshot, Versioned};
+use psync::snapshot::{Kv, Snapshot, Versioned};
 use serde_json::{Value, json};
 use std::{
+    cell::RefCell,
     future::Future,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -63,8 +64,9 @@ fn unb64(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// A throwaway etcd on free ports, killed on drop.
-struct Etcd(Child, u16);
+/// A throwaway etcd on free ports, killed on drop. `.2`: another client's write, made right after
+/// the next read of its key.
+struct Etcd(Child, u16, RefCell<Option<(String, u64)>>);
 
 impl Etcd {
     fn start() -> Option<Self> {
@@ -89,7 +91,7 @@ impl Etcd {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let etcd = Etcd(child, client);
+        let etcd = Etcd(child, client, RefCell::new(None));
         let start = Instant::now();
         while etcd
             .post("/v3/kv/range", json!({ "key": b64(b"-") }))
@@ -118,7 +120,7 @@ impl Etcd {
         serde_json::from_str(json).map_err(std::io::Error::other)
     }
 
-    fn put(&self, key: &str, value: u64) {
+    fn set(&self, key: &str, value: u64) {
         self.post(
             "/v3/kv/put",
             json!({ "key": b64(key.as_bytes()), "value": b64(value.to_string().as_bytes()) }),
@@ -143,25 +145,18 @@ impl Versioned for Etcd {
     type Value = u64;
     type Error = std::io::Error;
 
-    async fn read(
-        &self,
-        key: &String,
-        rev: Option<u64>,
-    ) -> std::io::Result<(Option<u64>, u64, u64)> {
-        let mut req = json!({ "key": b64(key.as_bytes()) });
-        if let Some(r) = rev {
-            req["revision"] = json!(r.to_string());
+    async fn read(&self, key: &String) -> std::io::Result<(Option<u64>, u64)> {
+        let r = self.post("/v3/kv/range", json!({ "key": b64(key.as_bytes()) }))?;
+        let other = self.2.borrow().clone();
+        if let Some((k, v)) = other.filter(|(k, _)| k == key) {
+            self.2.take();
+            self.set(&k, v);
         }
-        let r = self.post("/v3/kv/range", req)?;
         let kv = &r["kvs"][0];
         let value = kv["value"]
             .as_str()
             .map(|v| String::from_utf8(unb64(v)).unwrap().parse().unwrap());
-        Ok((
-            value,
-            num(&kv["mod_revision"]),
-            num(&r["header"]["revision"]),
-        ))
+        Ok((value, num(&kv["mod_revision"])))
     }
 
     async fn commit_if(
@@ -189,12 +184,12 @@ impl Versioned for Etcd {
 /// read and the moment. `guarded: false` commits without the check.
 fn increment_with_interference(etcd: &Etcd, guarded: bool) -> bool {
     let key = format!("counter-{guarded}");
-    etcd.put(&key, 0);
+    etcd.set(&key, 0);
     block_on(async {
-        let mut region = Snapshot::new(etcd);
+        let region = Snapshot::new(etcd);
         let n = region.get(&key).await.unwrap().unwrap();
-        etcd.put(&key, 5); // another client
-        region.put(key.clone(), n + 1);
+        etcd.set(&key, 5); // another client
+        region.put(key.clone(), n + 1).await.unwrap();
         if guarded {
             region.commit().await.unwrap()
         } else {
@@ -215,7 +210,7 @@ fn etcd() -> Option<Etcd> {
 fn unguarded_loses_the_other_write() {
     let Some(etcd) = etcd() else { return };
     assert!(increment_with_interference(&etcd, false));
-    let (v, _, _) = block_on(etcd.read(&"counter-false".into(), None)).unwrap();
+    let (v, _) = block_on(etcd.read(&"counter-false".into())).unwrap();
     assert_eq!(v, Some(1), "the other client's 5 is lost");
 }
 
@@ -228,28 +223,68 @@ fn guarded_refuses_and_replay_counts_it() {
     );
     let key: String = "counter-true".into();
     assert_eq!(
-        block_on(etcd.read(&key, None)).unwrap().0,
+        block_on(etcd.read(&key)).unwrap().0,
         Some(5),
         "nothing was written"
     );
     // The replay, in program order.
     block_on(async {
-        let mut region = Snapshot::new(&etcd);
+        let region = Snapshot::new(&etcd);
         let n = region.get(&key).await.unwrap().unwrap();
-        region.put(key.clone(), n + 1);
+        region.put(key.clone(), n + 1).await.unwrap();
         assert!(region.commit().await.unwrap());
     });
-    assert_eq!(block_on(etcd.read(&key, None)).unwrap().0, Some(6));
+    assert_eq!(block_on(etcd.read(&key)).unwrap().0, Some(6));
 }
 
 #[test]
 fn reads_see_the_regions_own_writes() {
     let Some(etcd) = etcd() else { return };
-    etcd.put("own", 1);
+    etcd.set("own", 1);
     block_on(async {
-        let mut region = Snapshot::new(&etcd);
-        region.put("own".into(), 2);
+        let region = Snapshot::new(&etcd);
+        region.put("own".into(), 2).await.unwrap();
         assert_eq!(region.get(&"own".into()).await.unwrap(), Some(2));
         assert!(region.commit().await.unwrap());
     });
+}
+
+/// The increment as an application writes it, against any `Kv`; psync runs it on a snapshot.
+#[psync::graph(snapshot(kv))]
+async fn increment(kv: &Etcd, key: &String) -> std::io::Result<u64> {
+    let n = kv.get(key).await?.unwrap_or(0);
+    kv.put(key.clone(), n + 1).await?;
+    Ok(n + 1)
+}
+
+/// Two independent reads, which psync overlaps on the snapshot.
+#[psync::graph(snapshot(kv))]
+async fn sum(kv: &Etcd, a: &String, b: &String) -> std::io::Result<u64> {
+    let x = kv.get(a).await?.unwrap_or(0);
+    let y = kv.get(b).await?.unwrap_or(0);
+    Ok(x + y)
+}
+
+#[test]
+fn generated_region_replays_when_another_client_writes() {
+    let Some(etcd) = etcd() else { return };
+    let key: String = "generated".into();
+    etcd.set(&key, 0);
+    *etcd.2.borrow_mut() = Some((key.clone(), 5));
+    assert_eq!(
+        block_on(increment(&etcd, &key)).unwrap(),
+        6,
+        "the replay saw the other write"
+    );
+    assert_eq!(block_on(etcd.read(&key)).unwrap().0, Some(6));
+    // Without interference the first attempt commits.
+    assert_eq!(block_on(increment(&etcd, &key)).unwrap(), 7);
+}
+
+#[test]
+fn generated_reads_overlap() {
+    let Some(etcd) = etcd() else { return };
+    etcd.set("x", 2);
+    etcd.set("y", 3);
+    assert_eq!(block_on(sum(&etcd, &"x".into(), &"y".into())).unwrap(), 5);
 }
