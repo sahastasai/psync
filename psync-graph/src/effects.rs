@@ -2358,6 +2358,12 @@ mod tests {
         // A command psync cannot read may be anything.
         let any = effects(parse_quote!(redis::cmd(name).arg("a").query_async(&mut con).await?;));
         assert_eq!(any[0].kind, Kind::Write);
+        // A command no table names is a write, also a module's (`scripts/check-redis-table.py`
+        // relies on this fallback), even when it only reads, as `TS.GET` does.
+        for c in ["TS.ADD", "BF.ADD", "JSON.SET", "FT.CREATE", "TS.GET"] {
+            let e = effects(parse_quote!(redis::cmd(#c).arg("a").query_async(&mut con).await?;));
+            assert_eq!(e[0].kind, Kind::Write, "{c}");
+        }
         assert!(conflicts(&any, &get).is_some());
     }
 

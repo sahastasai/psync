@@ -468,6 +468,8 @@ fn fixture_copy(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, S
             .args(args)
             .current_dir(&dir)
             .env("CARGO_TARGET_DIR", dir.join("target"))
+            // CI sets `CARGO_TERM_COLOR=always`, which puts escape codes inside `note: ..`.
+            .env("CARGO_TERM_COLOR", "never")
             .output()
             .expect("run cargo psync");
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
