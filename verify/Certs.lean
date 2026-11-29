@@ -1448,4 +1448,40 @@ theorem c48_ok : check (c48.hiding c48_observed) = true := by decide
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
 theorem c48_strict : check c48 = false := by decide
 
+/-- psync-check/tests/fixtures/hidden/app/src/exit_at.rs: `peek_both`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0,1|2;3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1, 3.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c49 : Cert where
+  nodes := [
+    { reads := [[0, 200], [3, 200], [4, 5, 6, 70, 17, 112, 113, 96, 83, 0, 71], [4, 95]], writes := [[0, 128]] },
+    { reads := [[0, 128], [3, 128]], writes := [[13, 16], [21]] },
+    { reads := [[0, 200], [3, 200], [4, 5, 6, 70, 19, 112, 113, 96, 83, 0, 71], [4, 95]], writes := [[0, 129]] },
+    { reads := [[0, 129], [3, 129]], writes := [[13, 20], [21]] }]
+  levels := [[[0, 1], [2]], [[3]]]
+  holes := [6]
+
+/-- $$\operatorname{check}(\mathtt{c49}) = \mathsf{true}$$
+
+The schedule psync generated for `peek_both` (psync-check/tests/fixtures/hidden/app/src/exit_at.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
+theorem c49_ok : check c49 = true := by decide
+
+/-- `c49` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c49` cuts the files no gate compares back to `w/fs`. -/
+def c49_files_distinct : Cert where
+  nodes := [
+    { reads := [[0, 200], [3, 200], [4, 5, 6, 70, 17, 112, 113, 96, 83, 0, 71], [4, 95, 70, 17, 112, 113, 96, 83, 0, 104]], writes := [[0, 128]] },
+    { reads := [[0, 128], [3, 128]], writes := [[13, 16], [21]] },
+    { reads := [[0, 200], [3, 200], [4, 5, 6, 70, 19, 112, 113, 96, 83, 0, 71], [4, 95, 70, 19, 112, 113, 96, 83, 0, 104]], writes := [[0, 129]] },
+    { reads := [[0, 129], [3, 129]], writes := [[13, 20], [21]] }]
+  levels := [[[0, 1], [2]], [[3]]]
+  holes := [6]
+
+theorem c49_files_distinct_ok : check c49_files_distinct = true := by decide
+
 end PsyncCerts

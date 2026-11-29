@@ -3,6 +3,7 @@ examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	0|1;2,3 gate
 examples/graph_suite/sequential_awaits.rs	check_notifications_allowed	1|2|3|4|5|6 gates 	tokens
 examples/graph_suite/sequential_awaits.rs	disable	0|4|5|6|7|8|9;1|2,3 gates 	tokens
 examples/graph_suite/sequential_awaits.rs	process_show_validators	0|1|2|3 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/exit_at.rs	peek_both	0,1|2;3 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	appended	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	boot	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	counted	0|1 gates 	tokens
