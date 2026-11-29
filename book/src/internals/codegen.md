@@ -146,3 +146,10 @@ error type and conversion are unchanged.
    `?` applies `From<HttpError> for AppError`, just as the original `?` would have.
 
 </details>
+
+## Where to start reading
+
+- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: generating joins from bindings.
+- Adam Welc, Suresh Jagannathan and Antony Hosking, *Safe futures for Java*, OOPSLA 2005: futures with sequential semantics.
+
+Forward from Marlow et al. (2016), papers on *applicative* or *selective* functors. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

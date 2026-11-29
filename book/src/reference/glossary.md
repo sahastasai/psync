@@ -107,3 +107,11 @@ exit. It is allowed for awaited operations, and limited by the side-effects anal
 **Summary.** Every effect a call to a function may have, through every function it calls.
 
 **Token tree.** What a procedural macro receives: identifiers, punctuation, literals, and bracketed groups of further trees. See [Tokens](../foundations/tokens.md).
+
+## Where to start reading
+
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: dependence.
+- Leslie Lamport, *How to make a multiprocessor computer that correctly executes multiprocess programs*, IEEE Transactions on Computers, 1979: what other observers may see.
+- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects.
+
+Every term here is defined in the chapter that uses it first; [The literature, mapped](../literature.md) gives each a line of work.

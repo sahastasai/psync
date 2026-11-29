@@ -183,3 +183,12 @@ ReSynchronizer's authors might show a smaller gap.
 Not read, so not relied on: Kremlin (PLDI 2011), which reportedly predicts parallel speedup and
 must be checked before psync claims its predictor is new; Hollingsworth and Miller's *slack*; the
 Asynchronizer tools for Android and C#; Rudra's paper.
+
+## Where to start reading
+
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: the closest tool.
+- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: the closest compiler feature.
+- Adam Welc, Suresh Jagannathan and Antony Hosking, *Safe futures for Java*, OOPSLA 2005: the closest proof.
+- H. T. Kung and John T. Robinson, *On optimistic methods for concurrency control*, ACM TODS, 1981: the closest concurrency control.
+
+The method in [The literature, mapped](literature.md) (backward from related work, forward through citation indexes) is how each claim here was checked. [The literature, mapped](literature.md#rewriting-client-code-for-io) places this line among the others.

@@ -237,3 +237,12 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
    and `p/self/groups` first differ at the third segment, so they are apart.
 
 </details>
+
+## Where to start reading
+
+- George Necula, *Proof-carrying code*, POPL 1997: proofs shipped with code.
+- Amir Pnueli, Michael Siegel and Eli Singerman, *Translation validation*, TACAS 1998: translation validation.
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: validation for an optimizing compiler.
+- Antoni Mazurkiewicz, *Trace theory*, Advances in Petri Nets, LNCS 255, 1987: the equivalence the checker proves.
+
+Backward from Necula (2000) to Pnueli et al.; forward, citations that mention *certificate* and *scheduling*. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

@@ -196,3 +196,10 @@ cargo run --example graph_suite --no-default-features    # 16 real-world shapes,
    function runs exactly as written.
 
 </details>
+
+## Where to start reading
+
+- Barbara Liskov and Liuba Shrira, *Promises: linguistic support for efficient asynchronous procedure calls in distributed systems*, PLDI 1988: futures for remote calls, the ancestor of `async fn`.
+- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: why overlapping fetches is worth an abstraction.
+
+Backward from Haxl to Multilisp's `future`; forward, look for papers citing Haxl that mention *batching*. [The literature, mapped](literature.md#futures-and-async) places this line among the others.

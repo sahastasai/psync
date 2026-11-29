@@ -137,3 +137,10 @@ recipes for the most common changes:
 - **Benchmark figures** are SVG drawn by `scripts/figures.py` into `book/src/figures/` and
   included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
   name of the chapter that measured them: change both together, then run the script.
+
+## Where to start reading
+
+- Benjamin Livshits et al., *In defense of soundiness: a manifesto*, Communications of the ACM, 2015: be exact about what a tool guarantees.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: what makes a checker usable.
+
+Before adding a feature, find its line in [The literature, mapped](../literature.md) and read one paper from it.

@@ -115,3 +115,11 @@ That is exactly how kube-rs's `dynamic_api` example was annotated for the end-to
    `inner(api).await` and `blk.await` run one after the other, as written.
 
 </details>
+
+## Where to start reading
+
+- Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter Sweeney, *Producing wrong data without doing anything obviously wrong!*, ASPLOS 2009: how measurement setup alone changes results.
+- Andy Georges, Dries Buytaert and Lieven Eeckhout, *Statistically rigorous Java performance evaluation*, OOPSLA 2007: confidence intervals instead of single numbers.
+- Tomas Kalibera and Richard Jones, *Rigorous benchmarking in reasonable time*, ISMM 2013: how many runs are enough.
+
+Forward from Mytkowicz et al., papers that mention *measurement bias* are the methods literature psync's comparisons follow.

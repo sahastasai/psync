@@ -416,3 +416,11 @@ four exactly, and the borrow checker answers row five on the code psync generate
    `a` must be stored in the coroutine because it is alive across the second await.
 
 </details>
+
+## Where to start reading
+
+- Nicholas Matsakis and Felix Klock, *The Rust language*, HILT 2014: the language's design, by its designers.
+- Ralf Jung, Jacques-Henri Jourdan, Robbert Krebbers and Derek Dreyer, *RustBelt: securing the foundations of the Rust programming language*, POPL 2018: what ownership guarantees, proved.
+- Vytautas Astrauskas, Peter Müller, Federico Poli and Alexander Summers, *Leveraging Rust types for modular specification and verification*, OOPSLA 2019: what a verifier can do with Rust's MIR and types.
+
+Forward from RustBelt, papers that mention *MIR* are the analyses closest to `cargo psync check`.

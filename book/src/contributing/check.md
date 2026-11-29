@@ -116,3 +116,10 @@ rarely, and only where the fix is warranted.
   loop for a loop finding.
 - Fixture test, real-code run, and the book: [Checking rewrites](../safety/check.md) lists every
   kind of finding.
+
+## Where to start reading
+
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking outputs.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: deploying a checker.
+
+Forward from Bessey et al., papers on *triage* of static-analysis warnings. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

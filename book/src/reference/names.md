@@ -203,3 +203,10 @@ The attribute names psync reads on statements, as `#[psync::NAME]` (only `graph`
 3. The first (a clock call) and the second (a lock guard bound with `let`). `to_string` is pure.
 
 </details>
+
+## Where to start reading
+
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: a table of known calls.
+- Roy Fielding, Mark Nottingham and Julian Reschke (eds.), *HTTP Semantics*, RFC 9110, 2022: HTTP's own classification of methods.
+
+For a name psync does not know, read the library's documentation of what the call promises. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

@@ -127,3 +127,10 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
    block.
 
 </details>
+
+## Where to start reading
+
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: which statements must stay ordered.
+- James Smith and Andrew Pleszkun, *Implementation of precise interrupts in pipelined processors*, ISCA 1985: why exits stay in program order.
+
+Forward from Ferrante et al., papers on *control dependence* in the presence of exceptions. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

@@ -159,3 +159,11 @@ flow to the call.
    single one would be right only for the programs that happen to pass that type.
 
 </details>
+
+## Where to start reading
+
+- Jeffrey Dean, David Grove and Craig Chambers, *Optimization of object-oriented programs using static class hierarchy analysis*, ECOOP 1995: class hierarchy analysis.
+- David Bacon and Peter Sweeney, *Fast static analysis of C++ virtual function calls*, OOPSLA 1996: rapid type analysis.
+- Vijay Sundaresan et al., *Practical virtual method call resolution for Java*, OOPSLA 2000: variable type analysis.
+
+Forward from Dean, Grove and Chambers, papers that mention *trait objects* or *closed world*.

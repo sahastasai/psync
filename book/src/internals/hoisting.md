@@ -96,3 +96,10 @@ Predict the nodes and levels, then check with `psync-expand FILE LINE`.
    binding that can overlap `one`, and only the plain value `__psync_t1` stays last.
 
 </details>
+
+## Where to start reading
+
+- Etienne Morel and Claude Renvoise, *Global optimization by suppression of partial redundancies*, Communications of the ACM, 1979: moving computations to where they are needed.
+- Jens Knoop, Oliver Rüthing and Bernhard Steffen, *Lazy code motion*, PLDI 1992: the same, as late as possible.
+
+Forward from Knoop, Rüthing and Steffen, citations that mention *code motion* across calls.

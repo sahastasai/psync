@@ -239,3 +239,10 @@ things matter here:
    `#![no_implicit_prelude]` crate. A full path from the crate root `::core` cannot be shadowed.
 
 </details>
+
+## Where to start reading
+
+- Eugene Kohlbecker, Daniel Friedman, Matthias Felleisen and Bruce Duba, *Hygienic macro expansion*, LISP and Functional Programming, 1986: macros that do not capture names.
+- Matthew Flatt, *Binding as sets of scopes*, POPL 2016: the model of names Rust's macros approximate.
+
+Forward from Flatt (2016), look for *procedural macros* or *staged* metaprogramming.

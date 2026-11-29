@@ -335,3 +335,11 @@ Same pages, half the time, and the third version is the code you started with.
    waits for, and a sleeping thread waits exactly as long as a queued deadline.
 
 </details>
+
+## Where to start reading
+
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: the graph you drew, as a compiler builds it.
+- R. L. Graham, *Bounds for certain multiprocessing anomalies*, Bell System Technical Journal, 1966: list scheduling, and why a greedy schedule is within a factor of the best.
+- Cui-Qing Yang and Barton Miller, *Critical path analysis for the execution of parallel and distributed programs*, ICDCS 1988: the critical path that bounds your speedup.
+
+Backward from the PDG paper to Kuck's dependence tests; forward, citations of Yang and Miller that mention *what-if* lead to performance prediction. [The literature, mapped](literature.md#dependence-and-traces) places this line among the others.

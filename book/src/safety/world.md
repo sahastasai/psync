@@ -219,3 +219,12 @@ ETags.
 5. "A listing and a `PUT` under its prefix", one of the four in `scripts/spec-check/selftest.sh`.
 
 </details>
+
+## Where to start reading
+
+- Austin Clements, M. Frans Kaashoek, Nickolai Zeldovich, Robert Morris and Eddie Kohler, *The scalable commutativity rule*, SOSP 2013: commutativity through an interface.
+- Maurice Herlihy and Jeannette Wing, *Linearizability: a correctness condition for concurrent objects*, ACM TOPLAS, 1990: each operation at one instant.
+- Xavier Leroy, *Formal verification of a realistic compiler*, Communications of the ACM, 2009: I/O as a trace that must not change.
+- Roy Fielding, Mark Nottingham and Julian Reschke (eds.), *HTTP Semantics*, RFC 9110, 2022: what HTTP promises.
+
+Backward from the scalable commutativity rule to Weihl; forward, papers citing it that mention *client* or *reordering*. [The literature, mapped](../literature.md#commutativity) places this line among the others.

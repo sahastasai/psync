@@ -324,3 +324,12 @@ types need not exist: the macro reads tokens.
    ``{write `rx` `b` (send)}``, name the receiver each send writes to.
 
 </details>
+
+## Where to start reading
+
+- A. J. Bernstein, *Analysis of programs for parallel processing*, IEEE Transactions on Electronic Computers, 1966: when two blocks may run in parallel.
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: dependence graphs.
+- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: joining independent segments of sequential-looking code.
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: automatic await overlap, with an effect table.
+
+Backward from ApplicativeDo to Haxl; forward, papers citing ReSynchronizer that mention *async* or *promises*. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

@@ -190,3 +190,10 @@ and where it finds something, other sequential work in the same command dilutes 
 largest gains sit where a command is a few independent requests and little else, as in tauri's
 `prepare_tools`: 2.0× to 2.7× on the real code once latency matters. With `cargo psync build`, it
 takes one hint, `speculate`, which states intent. The effects come from the compiler.
+
+## Where to start reading
+
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: a study of real code, the method this audit follows.
+- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: which loops are parallel at run time.
+
+Forward from Lu et al., empirical studies of a single ecosystem.

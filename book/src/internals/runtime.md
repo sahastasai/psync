@@ -68,3 +68,10 @@ the loop body replays in order afterwards. Batches of two would take 4T: (3T, T)
 Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
 
 </details>
+
+## Where to start reading
+
+- Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures.
+- Adam Dunkels, Oliver Schmidt, Thiemo Voigt and Muneeb Ali, *Protothreads: simplifying event-driven programming of memory-constrained embedded systems*, SenSys 2006: cooperative tasks without threads.
+
+Forward from Dunkels et al., papers on *stackless coroutines*. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

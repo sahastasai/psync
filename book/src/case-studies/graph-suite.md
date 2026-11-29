@@ -137,3 +137,11 @@ An error on group 99 is still returned as the first failing group, in order.
    an error is harmless. That is what `speculate` says.
 
 </details>
+
+## Where to start reading
+
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: the baseline these shapes are scheduled against.
+- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: the same shapes, in Haskell.
+- Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter Sweeney, *Producing wrong data without doing anything obviously wrong!*, ASPLOS 2009: why the measurement setup is written down.
+
+Forward from ReSynchronizer, any later tool should be measured on the same 16 shapes. [The literature, mapped](../literature.md#rewriting-client-code-for-io) places this line among the others.

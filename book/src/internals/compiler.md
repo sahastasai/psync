@@ -656,3 +656,12 @@ what the summaries contain and how the macro uses them.
 3. Why can `app`'s compilation not simply call `tcx.optimized_mir` on `helpers::stamp`? (Hint:
    `tcx.is_mir_available`.) Which functions of `helpers` would have MIR in `app`'s compilation,
    and why does the driver still use their summaries?
+
+## Where to start reading
+
+- Micha Sharir and Amir Pnueli, *Two approaches to interprocedural data flow analysis*, in Program Flow Analysis: Theory and Applications, 1981: interprocedural summaries.
+- Thomas Reps, Susan Horwitz and Mooly Sagiv, *Precise interprocedural dataflow analysis via graph reachability*, POPL 1995: summaries as reachability.
+- Jeffrey Dean, David Grove and Craig Chambers, *Optimization of object-oriented programs using static class hierarchy analysis*, ECOOP 1995: resolving dynamic calls.
+- Zhuohua Li, Jincheng Wang, Mingshen Sun and John C. S. Lui, *MirChecker: detecting bugs in Rust programs via static analysis*, CCS 2021: static analysis over Rust's MIR.
+
+Backward from MirChecker to abstract interpretation; forward, its citations that compute *summaries*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

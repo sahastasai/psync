@@ -98,3 +98,11 @@ rewrite, and `cargo psync pdg --entries` finds where requests enter (`main`, axu
 handlers; [Entry points](../internals/compiler.md#entry-points-where-a-request-starts)). Still to
 come: predicting the gain of a hint such as `speculate` or `independent` before adding it, and UI
 events as entry points.
+
+## Where to start reading
+
+- Charlie Curtsinger and Emery Berger, *Coz: finding code that counts with causal profiling*, SOSP 2015: causal profiling.
+- Cui-Qing Yang and Barton Miller, *Critical path analysis for the execution of parallel and distributed programs*, ICDCS 1988: critical paths.
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: real concurrency bugs.
+
+This page is about diagnosis; [The literature, mapped](../literature.md) covers the lines psync's rewrite draws on.

@@ -168,3 +168,12 @@ of this work.
 | SpecHint (Chang and Gibson, OSDI 1999) | Pre-executes an unmodified program speculatively to issue prefetch hints for its future reads. | Reads only, as hints. psync performs the real reads, and writes in order. |
 | AutoFutures (KIT, 2012) | Turns independent Java calls into futures on threads. | The closest precursor, without an effect model. |
 | Rayon | Data parallelism you write by hand (`par_iter`, `join`), free of data races by Rust's types. | Rayon does not order I/O; that is left to you. psync chooses what to run in parallel and orders effects. |
+
+## Where to start reading
+
+- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: speculative threads.
+- Fay Chang and Garth Gibson, *Automatic I/O hint generation through speculative execution*, OSDI 1999: running ahead to issue I/O hints.
+- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: run-time checks of loop independence.
+- Matteo Frigo, Charles Leiserson and Keith Randall, *The implementation of the Cilk-5 multithreaded language*, PLDI 1998: fork-join on workers.
+
+Backward from Chang and Gibson to TIP prefetching; forward, citations of Steffan and Mowry that mention *system calls*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

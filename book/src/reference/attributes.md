@@ -47,3 +47,10 @@ attribute macro there, and only `#[psync::graph]` removes hints before the compi
 Every list of names psync reads (verbs, pure and ordered methods, guards, delays, clock calls,
 blocking calls, SQL words, logging and pure macros) is on [Names psync knows](names.md), included
 from the source.
+
+## Where to start reading
+
+- Leonardo Dagum and Ramesh Menon, *OpenMP: an industry-standard API for shared-memory programming*, IEEE Computational Science and Engineering, 1998: the shape of attribute-driven parallelism.
+- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: checked annotations.
+
+This is a reference page; the papers behind each attribute are in the chapter that introduces it.

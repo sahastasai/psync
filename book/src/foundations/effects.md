@@ -245,3 +245,12 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
    overlap, which is the opposite of what the driver is for.
 
 </details>
+
+## Where to start reading
+
+- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects as part of types.
+- Jean-Pierre Talpin and Pierre Jouvelot, *Polymorphic type, region and effect inference*, Journal of Functional Programming, 1992: inferring them.
+- Micha Sharir and Amir Pnueli, *Two approaches to interprocedural data flow analysis*, in Program Flow Analysis: Theory and Applications, 1981: summaries across procedures.
+- Thomas Reps, Susan Horwitz and Mooly Sagiv, *Precise interprocedural dataflow analysis via graph reachability*, POPL 1995: summaries as graph reachability.
+
+Backward from Talpin and Jouvelot to Lucassen and Gifford; forward, citations of Reps et al. that mention *Rust* or *MIR*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

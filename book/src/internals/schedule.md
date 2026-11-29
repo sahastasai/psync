@@ -444,3 +444,11 @@ file itself. We chose not to, for now:
    built with `format!` or held as `String` have text and are compared.
 
 </details>
+
+## Where to start reading
+
+- R. L. Graham, *Bounds for certain multiprocessing anomalies*, Bell System Technical Journal, 1966: list scheduling.
+- E. G. Coffman and R. L. Graham, *Optimal scheduling for two-processor systems*, Acta Informatica, 1972: optimal schedules, when they can be found.
+- Antoni Mazurkiewicz, *Trace theory*, Advances in Petri Nets, LNCS 255, 1987: why any linear extension of the graph is correct.
+
+Backward from Coffman and Graham to Hu's scheduling of trees; forward, citations of Graham (1966) that mention *precedence constraints*. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

@@ -290,3 +290,10 @@ Check each answer with `psync-expand FILE LINE`.
       mark the second one `#[psync::seq]`.
 
 </details>
+
+## Where to start reading
+
+- Leonardo Dagum and Ramesh Menon, *OpenMP: an industry-standard API for shared-memory programming*, IEEE Computational Science and Engineering, 1998: annotations that tell a compiler what may run in parallel.
+- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: annotations that are checked, not trusted.
+
+Forward from DPJ, look for papers that infer its annotations: that is the line psync's inference belongs to. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

@@ -103,3 +103,11 @@ This run has not been repeated with it yet.
 - When they are a small part of it, nothing visible changes. There is no penalty either.
 - When the server is already saturated, overlap cannot help, and unbounded overlap can hurt.
 - In every run, the two builds produced the same output.
+
+## Where to start reading
+
+- Brendan Burns, Brian Grant, David Oppenheimer, Eric Brewer and John Wilkes, *Borg, Omega, and Kubernetes*, ACM Queue, 2016: why Kubernetes clients make many small calls.
+- Andrew Lamb et al., *Apache Arrow DataFusion: a fast, embeddable, modular analytic query engine*, SIGMOD 2024: the query engine measured here.
+- Jeffrey Dean and Luiz André Barroso, *The tail at scale*, Communications of the ACM, 2013: why the slowest call decides the latency.
+
+Forward from Dean and Barroso, papers on *request fan-out*.

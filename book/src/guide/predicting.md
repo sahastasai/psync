@@ -259,3 +259,12 @@ the statements it took.
    would save the 60 ms outright.
 
 </details>
+
+## Where to start reading
+
+- R. L. Graham, *Bounds for certain multiprocessing anomalies*, Bell System Technical Journal, 1966: bounds for list schedules.
+- Cui-Qing Yang and Barton Miller, *Critical path analysis for the execution of parallel and distributed programs*, ICDCS 1988: critical paths in distributed programs.
+- Charlie Curtsinger and Emery Berger, *Coz: finding code that counts with causal profiling*, SOSP 2015: virtual speedups.
+- Zhichun Li et al., *WebProphet: automating performance prediction for web services*, NSDI 2010: what-if latency from a dependency graph.
+
+Backward from Coz to critical-path profiling; forward, papers citing WebProphet that mention *prediction*.

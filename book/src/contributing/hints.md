@@ -454,3 +454,10 @@ A hint is not finished until a user can find it:
 - `speculate`
 > `seq` only adds order. A schedule that respects more edges still respects all the needed ones.
 ```
+
+## Where to start reading
+
+- Leonardo Dagum and Ramesh Menon, *OpenMP: an industry-standard API for shared-memory programming*, IEEE Computational Science and Engineering, 1998: hints as pragmas.
+- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: hints that are checked.
+
+Forward from DPJ, papers that infer annotations. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

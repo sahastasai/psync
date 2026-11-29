@@ -205,3 +205,12 @@ The answers to 1 and 2 are tests in `tests/scheduling.rs` (`book_*`).
    that the priority-9 task waits during that pick.
 
 </details>
+
+## Where to start reading
+
+- Matt Welsh, David Culler and Eric Brewer, *SEDA: an architecture for well-conditioned, scalable Internet services*, SOSP 2001: event-driven servers.
+- Rob von Behren, Jeremy Condit and Eric Brewer, *Why events are a bad idea (for high-concurrency servers)*, HotOS 2003: the case for threads, and the costs of events.
+- Adam Dunkels, Oliver Schmidt, Thiemo Voigt and Muneeb Ali, *Protothreads: simplifying event-driven programming of memory-constrained embedded systems*, SenSys 2006: cooperative tasks on small devices.
+- Robert Blumofe and Charles Leiserson, *Scheduling multithreaded computations by work stealing*, Journal of the ACM, 1999: the scheduler behind multicore executors.
+
+Backward from Protothreads to coroutines; forward, citations of Blumofe and Leiserson that mention *async* or *I/O*. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

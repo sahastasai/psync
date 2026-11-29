@@ -141,3 +141,11 @@ decisions need a hint from you. [What is checked, what is assumed](./internals/s
 - **Contributing** is a tour of every crate, and recipes for adding an effect rule, a check or a
   test.
 - **Reference** lists every option.
+
+## Where to start reading
+
+- Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures: start now, use later.
+- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: overlapping data fetches from code that reads sequentially.
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: the closest earlier tool, for JavaScript.
+
+Every other chapter's reading list is a branch of the map in [The literature, mapped](literature.md); start there.

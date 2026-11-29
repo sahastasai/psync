@@ -229,3 +229,11 @@ This applies only when the outer body is exactly the inner loop, neither loop is
 has no `break` (which would end only the inner loop), and the outer pattern is a plain identifier.
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
+
+## Where to start reading
+
+- Randy Allen and Ken Kennedy, *Optimizing compilers for modern architectures: a dependence-based approach*, 2001: loop distribution and its legality.
+- Todd Mowry, Angela Demke and Orran Krieger, *Automatic compiler-inserted I/O prefetching for out-of-core applications*, OSDI 1996: prefetching ahead of a loop.
+- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: checking at run time that iterations are independent.
+
+Backward from the LRPD test to dependence tests; forward, citations of Rauchwerger and Padua that mention *speculative*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

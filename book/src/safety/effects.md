@@ -524,3 +524,12 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    (Check with `psync-expand`.)
 
 </details>
+
+## Where to start reading
+
+- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects as types.
+- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: effects on regions, checked.
+- Armand Navabi, Xiangyu Zhang and Suresh Jagannathan, *Quasi-static scheduling for safe futures*, PPoPP 2008: barriers from alias analysis, for futures.
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: an effect table for file and network calls.
+
+Backward from DPJ to Lucassen and Gifford; forward, papers citing ReSynchronizer that mention *side effects*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

@@ -271,3 +271,11 @@ sequential with `#[psync::seq]`.
    result is kept until the rest of the body runs ([Memory](#memory)). Batch the keys.
 
 </details>
+
+## Where to start reading
+
+- Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan Zhou, *Learning from mistakes: a comprehensive study on real world concurrency bug characteristics*, ASPLOS 2008: what real concurrency bugs look like.
+- Tengfei Tu, Xiaoyu Liu, Linhai Song and Yiying Zhang, *Understanding real-world concurrency bugs in Go*, ASPLOS 2019: the same for message passing.
+- Peter Bailis, Alan Fekete, Michael Franklin, Ali Ghodsi, Joseph Hellerstein and Ion Stoica, *Feral concurrency control: an empirical investigation of modern application integrity*, SIGMOD 2015: code that assumes isolation without saying so.
+
+Forward from Lu et al., citations that study a single language or ecosystem; Rust's are recent. [The literature, mapped](../literature.md#concurrency-control-and-memory-models) places this line among the others.

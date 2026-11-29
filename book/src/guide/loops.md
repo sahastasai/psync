@@ -364,3 +364,11 @@ the function.
    keep the loop sequential with `#[psync::seq]`, or split the keys into batches.
 
 </details>
+
+## Where to start reading
+
+- Todd Mowry, Angela Demke and Orran Krieger, *Automatic compiler-inserted I/O prefetching for out-of-core applications*, OSDI 1996: compiler-inserted I/O prefetching.
+- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: running later iterations of a sequential loop early.
+- Randy Allen and Ken Kennedy, *Optimizing compilers for modern architectures: a dependence-based approach*, 2001: loop distribution (fission) and the dependence tests behind it.
+
+Backward from Mowry et al. to the cache-prefetching work it extends; forward, citations of Steffan and Mowry that mention *I/O* or *prefetch*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

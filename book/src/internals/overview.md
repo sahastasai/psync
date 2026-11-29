@@ -93,3 +93,11 @@ For each question, name the module (or step) where you would look first.
    is a thin wrapper around the same function.
 
 </details>
+
+## Where to start reading
+
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: another whole pipeline for the same goal.
+- Simon Marlow, Simon Peyton Jones, Edward Kmett and Andrey Mokhov, *Desugaring Haskell's do-notation into applicative operations*, Haskell Symposium 2016: the same goal inside a compiler.
+- Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: the stages, in general.
+
+Compare each stage of psync's pipeline with ReSynchronizer's; their section on soundness is the contrast. [The literature, mapped](../literature.md#rewriting-client-code-for-io) places this line among the others.

@@ -154,3 +154,11 @@ method, and the report names it at every call it decides.
    might not have reached. That is what `#[psync::speculate]` is for, and it is a separate fact.
 
 </details>
+
+## Where to start reading
+
+- William Weihl, *Commutativity-based concurrency control for abstract data types*, IEEE Transactions on Computers, 1988: commutativity as the basis for concurrency.
+- Austin Clements, M. Frans Kaashoek, Nickolai Zeldovich, Robert Morris and Eddie Kohler, *The scalable commutativity rule*, SOSP 2013: commutativity as seen through an interface.
+- Roy Fielding, Mark Nottingham and Julian Reschke (eds.), *HTTP Semantics*, RFC 9110, 2022: what HTTP methods promise: safe, idempotent.
+
+Backward from the scalable commutativity rule to Weihl; forward, papers citing it that mention *specification* or *API*. [The literature, mapped](../literature.md#commutativity) places this line among the others.

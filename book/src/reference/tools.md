@@ -207,3 +207,10 @@ cargo test -p psync-graph                            # analysis unit tests
 |---|---|---|
 | `psync` | `rp235x` (default) | RP2350 heap (`init_heap`), `WFE`/`SEV` parking and HAL dependencies, on `thumbv8m.main-none-eabihf` only |
 | `psync-graph` | `cli` | the `psync-expand`, `psync-scan`, `psync-cert` and `psync-predict` binaries, line numbers, JSON reports |
+
+## Where to start reading
+
+- Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter Sweeney, *Producing wrong data without doing anything obviously wrong!*, ASPLOS 2009: comparing builds without fooling yourself.
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking what a tool produced.
+
+This is a reference page; each tool's chapter has its own reading.

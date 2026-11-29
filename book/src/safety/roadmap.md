@@ -274,3 +274,11 @@ tokio) is open.
 | 5. staged writes, 6. cancellation | wasted work, writes waiting on exits | medium to large |
 | 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges, the macro's joins and loop summaries per async body (`cargo psync pdg`); next: paths computed by `join` in MIR; async closures |
 | 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built |
+
+## Where to start reading
+
+- Ralf Jung, Jacques-Henri Jourdan, Robbert Krebbers and Derek Dreyer, *RustBelt: securing the foundations of the Rust programming language*, POPL 2018: what Rust's types guarantee.
+- Vytautas Astrauskas, Peter Müller, Federico Poli and Alexander Summers, *Leveraging Rust types for modular specification and verification*, OOPSLA 2019: verifying Rust through its types.
+- H. T. Kung and John T. Robinson, *On optimistic methods for concurrency control*, ACM TODS, 1981: the concurrency control behind snapshot regions.
+
+Forward from Prusti, Rust verifiers that work on MIR; forward from Kung and Robinson, Block-STM.

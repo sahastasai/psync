@@ -369,3 +369,11 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    opaque calls. Look there, and declare the effect with `effects(write(refresh))`.
 
 </details>
+
+## Where to start reading
+
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking what a compiler produced.
+- Zhuohua Li, Jincheng Wang, Mingshen Sun and John C. S. Lui, *MirChecker: detecting bugs in Rust programs via static analysis*, CCS 2021: checking Rust's MIR.
+- Al Bessey et al., *A few billion lines of code later: using static analysis to find bugs in the real world*, Communications of the ACM, 2010: what a checker must do to be used.
+
+Forward from Bessey et al., papers on *false positives* in deployed checkers. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

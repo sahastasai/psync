@@ -139,3 +139,11 @@ checks results, peak in-flight counts and poll counts against the sequential sch
 - locks (kept and scoped), clock reads;
 - `seq`, `fresh`, `independent`;
 - `Send` over trait objects.
+
+## Where to start reading
+
+- Benjamin Livshits et al., *In defense of soundiness: a manifesto*, Communications of the ACM, 2015: what tools mean by sound, honestly.
+- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: an unsound tool that says so.
+- George Necula, *Translation validation for an optimizing compiler*, PLDI 2000: checking each output instead.
+
+Forward from the soundiness manifesto, papers that measure what an analysis misses. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

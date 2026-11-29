@@ -294,3 +294,11 @@ before the exit too (`stash_tail` in the fixture).
    itself keeps the two updates from overlapping.
 
 </details>
+
+## Where to start reading
+
+- Matteo Frigo, Charles Leiserson and Keith Randall, *The implementation of the Cilk-5 multithreaded language*, PLDI 1998: fork-join parallelism in a C-like language.
+- Robert Blumofe and Charles Leiserson, *Scheduling multithreaded computations by work stealing*, Journal of the ACM, 1999: the scheduler behind it.
+- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: parallelising sequential code that was not written for it.
+
+Forward from Cilk-5, papers that mention *Rust* or *Rayon*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

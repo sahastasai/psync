@@ -242,3 +242,10 @@ finding's source lines.
    requests overlap.
 
 </details>
+
+## Where to start reading
+
+- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: the graph a report prints.
+- Cui-Qing Yang and Barton Miller, *Critical path analysis for the execution of parallel and distributed programs*, ICDCS 1988: which chain bounds the region.
+
+Forward from Ferrante, Ottenstein and Warren, look for papers that *visualise* or *explain* dependence graphs to programmers. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

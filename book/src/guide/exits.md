@@ -317,3 +317,11 @@ Predict, then check by running the tests named (`cargo test --no-default-feature
    assumes the worst: the statement awaits something unknown that may write anything.
 
 </details>
+
+## Where to start reading
+
+- James Smith and Andrew Pleszkun, *Implementation of precise interrupts in pipelined processors*, ISCA 1985: exceptions in program order, in hardware.
+- Adam Welc, Suresh Jagannathan and Antony Hosking, *Safe futures for Java*, OOPSLA 2005: exceptions in program order for futures, with a proof.
+- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: the leftmost exception wins.
+
+Backward from Safe Futures to thread-level speculation; forward, citations of Smith and Pleszkun outside architecture lead to *precise exceptions* in languages. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.
