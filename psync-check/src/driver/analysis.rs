@@ -2607,6 +2607,17 @@ impl<'tcx> Analyzer<'tcx> {
     }
 }
 
+/// The absolute path of the file `span` is in, when it is a file on disk.
+fn source_file(tcx: TyCtxt<'_>, span: Span) -> Option<String> {
+    let pos = tcx.sess.source_map().lookup_byte_offset(span.lo());
+    let rustc_span::FileName::Real(real) = &pos.sf.name else {
+        return None;
+    };
+    let path = real.local_path()?;
+    let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    Some(file.display().to_string())
+}
+
 /// Insert `#[psync::seq]` before the statement containing `span` (or, for a loop prefix, before
 /// the `for` loop around it), on its own line with the statement's indentation.
 fn seq_fix(tcx: TyCtxt<'_>, span: Span, enclosing_loop: bool) -> Option<psync_check::Fix> {
@@ -3013,7 +3024,22 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         // P5: the schedule the compiled code runs is the one the macro planned.
         let planned = validate::plans(tcx);
         let (matched, mismatches) = validate::validate(tcx, &planned);
-        self.findings.validated_regions += matched;
+        self.findings.validated_regions += matched.len();
+        let with_facts = std::env::var_os(env::FACTS).is_some();
+        for plan in matched {
+            // Where the function is written: for one a `macro_rules!` builds (`example!`), the
+            // call, not the macro.
+            let span = tcx.def_span(plan.function).source_callsite();
+            let Some(file) = source_file(tcx, span) else {
+                continue;
+            };
+            self.findings.validated.push(psync_check::Validated {
+                file,
+                function: tcx.item_name(plan.function).to_string(),
+                plan: plan.text.clone(),
+                facts: with_facts,
+            });
+        }
         for m in mismatches {
             self.report(
                 Severity::Warning,

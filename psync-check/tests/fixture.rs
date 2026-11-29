@@ -841,6 +841,8 @@ fn check_and_certificates_agree_on_files() {
                 "psync-cert",
                 "--",
             ])
+            .arg("--validated")
+            .arg(work.join("target/psync/validated.tsv"))
             .arg("--facts")
             .arg(work.join("target/psync/facts.tsv"))
             .arg("--expect-unsafe")

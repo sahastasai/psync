@@ -189,6 +189,8 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
         changed: levels.iter().any(|l| l.len() > 1),
         cert: cert_nodes(nodes),
         runtime_checks: 0,
+        // Set once the gates are known (`plan_text`).
+        plan: String::new(),
     };
     Plan {
         chains,
@@ -435,6 +437,17 @@ fn plan_const(
     positions: &[usize],
     gates: &[crate::gates::Gate],
 ) -> Stmt {
+    let text = plan_text(plan, positions, gates);
+    let name = format_ident!("__PSYNC_PLAN_{}", region);
+    syn::parse_quote! {
+        #[allow(dead_code, non_upper_case_globals)]
+        const #name: &str = #text;
+    }
+}
+
+/// The plan as the build carries it: levels `;`, chains `|`, statement positions `,`, then
+/// ` gates ` and `waits<on:pairs` per gate, each chain named by its first statement.
+pub(crate) fn plan_text(plan: &Plan, positions: &[usize], gates: &[crate::gates::Gate]) -> String {
     let chain = |c: usize| {
         plan.chains[c]
             .iter()
@@ -458,12 +471,7 @@ fn plan_const(
         })
         .collect::<Vec<_>>()
         .join(",");
-    let text = format!("{levels} gates {gates}");
-    let name = format_ident!("__PSYNC_PLAN_{}", region);
-    syn::parse_quote! {
-        #[allow(dead_code, non_upper_case_globals)]
-        const #name: &str = #text;
-    }
+    format!("{levels} gates {gates}")
 }
 
 /// Generate a region's statements from its plan. `positions` are the nodes' statement indices

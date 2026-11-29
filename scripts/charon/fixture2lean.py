@@ -6,8 +6,8 @@ translated into the MIR fragment of verify/Footprint.lean, one statement per cer
     cd scripts/charon/fixture && charon cargo --preset=aeneas \\
         --start-from fixture::app::stash_both --start-from fixture::app::stash_same \\
         --start-from fixture::app::stash_tail                       # writes fixture.llbc
-    psync-cert --facts verify/facts.tsv --index index.json FILE... > verify/Certs.lean
-    psync-cert --index index-tokens.json FILE... > certs-tokens.lean   # without the facts
+    psync-cert --validated verify/validated.tsv --facts verify/facts.tsv --index index.json FILE... > verify/Certs.lean
+    psync-cert --validated verify/validated.tsv --index index-tokens.json FILE... > certs-tokens.lean   # without the facts
     fixture2lean.py fixture.llbc index.json verify/Certs.lean certs-tokens.lean c31 c32 c35 \
         > verify/CharonFixture.lean
 

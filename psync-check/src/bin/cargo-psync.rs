@@ -207,6 +207,11 @@ fn link(dir: &Path) -> bool {
 /// Print the findings of the last pass; returns the number of warnings.
 fn report(dir: &Path, label: &str) -> usize {
     let crates: Vec<CrateFindings> = psync_check::read_all(&dir.join("findings"));
+    // The regions validated in this pass (P5), for `psync-cert --validated`.
+    let _ = std::fs::write(
+        dir.join("validated.tsv"),
+        psync_check::validated_text(&crates),
+    );
     let (levels, loops): (usize, usize) = crates.iter().fold((0, 0), |(l, p), c| {
         (l + c.checked_levels, p + c.checked_loops)
     });

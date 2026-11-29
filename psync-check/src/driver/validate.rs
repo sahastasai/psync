@@ -92,6 +92,8 @@ pub struct Planned {
     pub region: usize,
     pub steps: Vec<Step>,
     pub gates: Vec<(usize, usize, usize)>,
+    /// The constant's text, as the macro wrote it.
+    pub text: String,
 }
 
 /// Every `__PSYNC_PLAN_<region>` constant of the crate.
@@ -125,12 +127,14 @@ pub fn plans(tcx: TyCtxt<'_>) -> Vec<Planned> {
                 region,
                 steps,
                 gates,
+                text: text.to_string(),
             }),
             None => out.push(Planned {
                 function,
                 region,
                 steps: Vec::new(),
                 gates: Vec::new(),
+                text: text.to_string(),
             }),
         }
     }
@@ -630,14 +634,18 @@ pub struct Mismatch {
 }
 
 /// Recover every planned region's schedule and compare it with its plan.
-pub fn validate<'tcx>(tcx: TyCtxt<'tcx>, planned: &[Planned]) -> (usize, Vec<Mismatch>) {
+/// Returns the plans the compiled code runs, and the regions where it does not.
+pub fn validate<'tcx, 'p>(
+    tcx: TyCtxt<'tcx>,
+    planned: &'p [Planned],
+) -> (Vec<&'p Planned>, Vec<Mismatch>) {
     let mut functions: Vec<DefId> = Vec::new();
     for p in planned {
         if !functions.contains(&p.function) {
             functions.push(p.function);
         }
     }
-    let mut matched = 0;
+    let mut matched = Vec::new();
     let mut mismatches = Vec::new();
     for function in functions {
         // The function and every closure and async block in it.
@@ -675,7 +683,7 @@ pub fn validate<'tcx>(tcx: TyCtxt<'tcx>, planned: &[Planned]) -> (usize, Vec<Mis
                     show_gates(&gates),
                     show_gates(&planned_gates)
                 ))),
-                Ok(_) => matched += 1,
+                Ok(_) => matched.push(plan),
                 Err(why) => mismatches.push(fail(why)),
             }
         }
