@@ -133,16 +133,3 @@ Three ideas come back in every chapter.
    generated code is checked by the type and borrow checkers, and the scheduling argument is
    checked by Lean. What is left unchecked is listed in
    [What is checked, what is assumed](../internals/soundness.md).
-
-## What you can now decide yourself
-
-- Which form of a program answers a question: tokens, syntax, HIR, THIR or MIR.
-- Which chapter of this part to read before a chapter of *How psync works*.
-
-## Where to start reading
-
-- Alfred Aho, Monica Lam, Ravi Sethi and Jeffrey Ullman, *Compilers: principles, techniques, and tools*, 2nd edition, 2006: the standard text on compilers.
-- Randy Allen and Ken Kennedy, *Optimizing compilers for modern architectures: a dependence-based approach*, 2001: dependence, from the start.
-- Flemming Nielson, Hanne Riis Nielson and Chris Hankin, *Principles of program analysis*, 1999: program analysis, from the start.
-
-Each chapter of Foundations points into one of these books; their bibliographies are the backward path.

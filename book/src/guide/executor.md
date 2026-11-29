@@ -4,15 +4,6 @@ psync's executor is a small, `no_std`, heap-backed, cooperative async executor. 
 RP2350's ARM cores, and it runs on any target with `alloc`. `#[psync::graph]` does not need it. It is
 here when you want priorities on a microcontroller.
 
-## Definitions
-
-- An **executor** runs futures. It **polls** each one: asks it to make progress until it would
-  have to wait.
-- A **task** is one future the executor runs, with its own priority.
-- The executor is **cooperative**: a task runs until it next waits. Nothing preempts it.
-- A **wake** tells the executor that a waiting task can make progress again.
-- **Fairness** is whether every ready task eventually runs, whatever its priority.
-
 ## The model
 
 ```rust,ignore
@@ -214,18 +205,3 @@ The answers to 1 and 2 are tests in `tests/scheduling.rs` (`book_*`).
    that the priority-9 task waits during that pick.
 
 </details>
-
-## What you can now decide yourself
-
-- Whether you need psync's executor at all. `#[psync::graph]` runs on any executor.
-- Which task runs next: the highest priority that is ready, first come among equals.
-- When strict priorities starve a task, and how `with_fairness` bounds that.
-
-## Where to start reading
-
-- Matt Welsh, David Culler and Eric Brewer, *SEDA: an architecture for well-conditioned, scalable Internet services*, SOSP 2001: event-driven servers.
-- Rob von Behren, Jeremy Condit and Eric Brewer, *Why events are a bad idea (for high-concurrency servers)*, HotOS 2003: the case for threads, and the costs of events.
-- Adam Dunkels, Oliver Schmidt, Thiemo Voigt and Muneeb Ali, *Protothreads: simplifying event-driven programming of memory-constrained embedded systems*, SenSys 2006: cooperative tasks on small devices.
-- Robert Blumofe and Charles Leiserson, *Scheduling multithreaded computations by work stealing*, Journal of the ACM, 1999: the scheduler behind multicore executors.
-
-Backward from Protothreads to coroutines; forward, citations of Blumofe and Leiserson that mention *async* or *I/O*. [The literature, mapped](../literature.md#futures-and-async) places this line among the others.

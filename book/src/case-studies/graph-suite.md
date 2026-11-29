@@ -21,43 +21,32 @@ cargo run --example graph_suite --no-default-features -- kube     # matching exa
 From one run (`--brief`):
 
 ```text
-pattern                                           initial    rewrite  predicted  speedup  origin
-P1 independent awaits                            205.6 ms    60.1 ms    60.2 ms    3.42x  anza-xyz/agave
-P1 independent awaits                            271.3 ms    60.3 ms    60.3 ms    4.50x  matrix-org/matrix-rust-sdk
-P1 independent awaits                             55.3 ms    55.3 ms    55.3 ms    1.00x  loco-rs/loco
-P1 independent awaits                             48.9 ms     8.2 ms     8.2 ms    5.97x  LemmyNet/lemmy
-P2 await in a loop                               241.7 ms    40.4 ms    40.3 ms    5.98x  delta-io/delta-rs
-P2 await in a loop                               302.1 ms    50.5 ms    50.4 ms    5.99x  apache/datafusion
-P2 await in a loop                               226.0 ms   225.9 ms   225.8 ms    1.00x  LemmyNet/lemmy
-P2 await in a loop (fission)                     210.9 ms    60.4 ms    60.3 ms    3.49x  jdx/mise
-P2 await in a loop (while-loop fission, hinted)   270.7 ms    45.2 ms    45.5 ms    5.99x  launchbadge/sqlx
-P2 await in a loop (fission)                     160.7 ms    40.2 ms    40.1 ms    4.00x  apache/iggy
-P3 per-item chains                               266.8 ms    65.5 ms    65.5 ms    4.07x  kube-rs/kube
-P3 per-item chains                               603.7 ms   191.2 ms   191.3 ms    3.16x  neondatabase/neon
-P3 per-item chains                               347.0 ms   347.2 ms   347.1 ms    1.00x  quickwit-oss/quickwit
-P4 late start                                    110.6 ms   110.4 ms   110.4 ms    1.00x  GreptimeTeam/greptimedb
-P4 late start                                    200.7 ms   200.6 ms   200.6 ms    1.00x  sigp/lighthouse
-P4 late start                                    176.0 ms   100.5 ms   100.5 ms    1.75x  zed-industries/zed
-geometric mean speedup over 16 examples: 2.66x
+pattern                                           initial    rewrite  speedup  origin
+P1 independent awaits                            205.9 ms    60.2 ms    3.42x  anza-xyz/agave
+P1 independent awaits                            271.6 ms    60.4 ms    4.50x  matrix-org/matrix-rust-sdk
+P1 independent awaits                             55.6 ms    35.5 ms    1.57x  loco-rs/loco
+P1 independent awaits                             48.7 ms     8.2 ms    5.94x  LemmyNet/lemmy
+P2 await in a loop                               242.0 ms    40.5 ms    5.98x  delta-io/delta-rs
+P2 await in a loop                               301.9 ms    50.3 ms    6.01x  apache/datafusion
+P2 await in a loop                               225.7 ms    45.2 ms    5.00x  LemmyNet/lemmy
+P2 await in a loop (fission)                     211.4 ms    60.3 ms    3.50x  jdx/mise
+P2 await in a loop (while-loop fission, hinted)   270.7 ms    45.1 ms    6.00x  launchbadge/sqlx
+P2 await in a loop (fission)                     161.0 ms    40.5 ms    3.97x  apache/iggy
+P3 per-item chains                               266.7 ms    45.3 ms    5.88x  kube-rs/kube
+P3 per-item chains                               605.0 ms   191.9 ms    3.15x  neondatabase/neon
+P3 per-item chains                               347.3 ms    50.5 ms    6.88x  quickwit-oss/quickwit
+P4 late start                                    110.3 ms    70.3 ms    1.57x  GreptimeTeam/greptimedb
+P4 late start                                    200.5 ms   120.5 ms    1.66x  sigp/lighthouse
+P4 late start                                    175.8 ms    70.4 ms    2.50x  zed-industries/zed
+geometric mean speedup over 16 examples: 3.79x
 ```
-
-Since 2026-11-28 a call with no verb in its name is an ordered write, not a read, so the five
-functions whose helpers have such names (loco, lemmy's mentions, quickwit, greptimedb, lighthouse)
-now run as written, and kube and zed overlap less. Before, the geometric mean was 3.79×, with
-those helpers assumed to read. Declaring what the helpers do (a [resource spec](../guide/specs.md)
-or `effects(read(..))`) brings the speedups back, and is the next step for the suite.
-
-{{#include ../figures/graph-suite.svg}}
-
-`predicted` is the rewrite's time as psync predicts it from a third, profiled run of the
-original, before the rewrite runs ([Predicting the speedup](../guide/predicting.md)).
 
 Four examples carry `speculate` hints since the [effect analysis](../safety/effects.md) landed:
 matrix-rust-sdk's eight account-data PUTs, mise's content-addressed uploads, iggy's per-table
 writes, and GreptimeDB's SST uploads. Without them, psync keeps those writes behind the `?`s before
-them, and the four run at about 1.0×. GreptimeDB had dropped from 1.83× to 1.57× then (its two
-uploads for the same `file_id` keep their order, because tokens cannot show that they write
-different files), and is at 1.00× now that its verb-less helpers are ordered too.
+them, and the four run at about 1.0×. GreptimeDB also dropped from 1.83× to 1.57×. Its two uploads
+for the same `file_id` now keep their order, because tokens cannot show that they write different
+files.
 
 Timings come from simulated latency, so they show the schedule psync builds, not network
 behaviour. For real networks, see [kube-rs and DataFusion](./kube-datafusion.md).
@@ -137,11 +126,3 @@ An error on group 99 is still returned as the first failing group, in order.
    an error is harmless. That is what `speculate` says.
 
 </details>
-
-## Where to start reading
-
-- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: the baseline these shapes are scheduled against.
-- Simon Marlow, Louis Brandy, Jonathan Coens and Jon Purdy, *There is no fork: an abstraction for efficient, concurrent, and concise data access*, ICFP 2014: the same shapes, in Haskell.
-- Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter Sweeney, *Producing wrong data without doing anything obviously wrong!*, ASPLOS 2009: why the measurement setup is written down.
-
-Forward from ReSynchronizer, any later tool should be measured on the same 16 shapes. [The literature, mapped](../literature.md#rewriting-client-code-for-io) places this line among the others.

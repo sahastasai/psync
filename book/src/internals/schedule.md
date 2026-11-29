@@ -69,7 +69,7 @@ different kind of join. psync does not do this yet.
 ### Exercise: when levels cost time
 
 ```rust,ignore
-#[graph(effects(read(io)))]
+#[graph]
 async fn crossing() -> (u32, u32) {
     let a1 = io(T, 1).await;
     let a2 = io(3 * T, 2).await;
@@ -138,8 +138,8 @@ Details that matter:
 ## Paths compared at run time
 
 `fs::read_to_string(src)` and `fs::write(dst, ..)` conflict on tokens, because `src` and `dst`
-may name one file. When both paths can be evaluated at the start of the region, the macro
-schedules them as if differently written paths named different files, and keeps
+may name one file. In asynchronous code, when both paths can be evaluated at the start of the
+region, the macro schedules them as if differently written paths named different files, and keeps
 the order at run time instead (`psync-graph/src/gates.rs`).
 
 A path qualifies under the rules the [loop check](./loops.md#checking-per-item-files) uses:
@@ -174,7 +174,6 @@ let (__psync_taken0, __psync_taken1) = {
         __psync_r
     });
     let mut __psync_f1 = maybe_done_at::<..>(async {
-        ::psync::__private::gated_by::<0>();   // for `cargo psync check`: waits on the chain at statement 0
         if __psync_overlap1 { __psync_gate2_0.wait().await; }
         let __psync_r = { /* chain 1: the write */ };
         __psync_r
@@ -192,211 +191,20 @@ The relaxed plan is not used when:
 - a gate would wait for a chain that starts later in program order. That rule makes gates
   acyclic, so they cannot deadlock.
 
-`gated_by::<ON>()` does nothing at run time. It is a marker, like `maybe_done_at`: it tells
-[`cargo psync check`](../safety/check.md) which chain the gated one waits for (by its first
-statement), so the checker does not report the file effects the gate compares as a conflict.
-
 `Gate` is an atomic flag and one waker. Every chain of a join is polled by one task, so that waker
 is the join's. It is `Sync`, so the function's future stays `Send`.
 
-### URLs and Redis keys
-
-Two other targets are compared the same way: an HTTP request's URL
-(`client.request(Method::PUT, url)`, see [HTTP](../safety/effects.md)) and a Redis command's key
-(`redis::cmd("SET").arg(key)`). Each kind has its own test, and a pair of different kinds (a path
-against a URL) is never relaxed:
-
-| Target | Overlap when | Function |
-|---|---|---|
-| file path | one is the other or a directory containing it | `__psync_overlap` (in the prelude) |
-| URL | the same, on the path after the host, without `?query` or `#fragment` | `__private::urls_overlap` |
-| Redis key | equal | `__private::keys_overlap` |
-
-A file path always has `AsRef<Path>`, because `fs` asks for it. A URL or a key can be any type
-the client accepts, and some (a byte string, a type of your own) have no text. The generated code
-asks for the text without requiring it:
-
-```rust,ignore
-let __psync_overlap1: bool = false
-    || ::psync::__private::keys_overlap(
-        { use ::psync::__private::{KeyText as _, NoKeyText as _}; (&::psync::__private::Key(&(a))).text() },
-        { use ::psync::__private::{KeyText as _, NoKeyText as _}; (&::psync::__private::Key(&(b))).text() },
-    );
-```
-
-`KeyText` is implemented for `Key<T>` when `T: Display`, and `NoKeyText` for `&Key<T>` for every
-`T`. Method lookup tries the receiver `&Key<T>` (which `KeyText::text(&self)` takes) before
-`&&Key<T>` (which `NoKeyText::text(&self)` takes), so a key with `Display` gives `Some(text)`, and
-any other gives `None`, which overlaps everything: the statements stay in order. The trick is
-known as *autoref specialization*. It decides on the concrete type at the call, so inside a generic
-function whose `T` has no `Display` bound it picks `None`.
-
-A POST, and a Redis command psync does not know, have no target at all (they may change
-anything), so they are never relaxed. Two commands through one `&mut con` are ordered by the
-borrow, whatever their keys. Only one connection per command (`&mut pool.get()`) leaves the keys
-to decide. Test `redis_keys_are_compared_at_run_time` in `tests/graph.rs` runs a GET and a SET
-through a stand-in client: with two keys they overlap, and with one key the SET waits and the GET
-still returns the old value.
-
-### On threads
-
-In synchronous code ([Phase II](../phase2/design.md)) the chains of a level are jobs on threads,
-and a job that must wait blocks. The gate there is `SyncGate`, a flag behind a mutex with a
-condition variable:
-
-```rust,ignore
-let __psync_gate3_0 = ::psync::__private::SyncGate::new();
-let mut __psync_f0 = Some(job_at::<..>(|| {
-    let __psync_opener = __psync_gate3_0.opener();   // opens the gate when dropped
-    /* chain 0: the read */
-}));
-let mut __psync_f1 = Some(job_at::<..>(|| {
-    ::psync::__private::gated_by::<0>();
-    if __psync_overlap1 { __psync_gate3_0.wait(); }    // blocks this thread
-    /* chain 1: the write */
-}));
-```
-
-Two things differ from the asynchronous gate.
-
-- **The gate opens on drop.** psync catches a job's panic and replays it later, in program order
-  ([Using Phase II](../phase2/using.md)). If the earlier job panicked before opening the gate,
-  the later one would wait forever, and so would `par_run`, which returns only when every job
-  has. The opener is a guard, so the gate opens as the panic unwinds. In the asynchronous version,
-  a panic unwinds the whole join, and the waiting chain is never polled again.
-- **Blocking must not deadlock.** `par_run` runs the first job on the calling thread, and gives
-  every other job a worker of its own, up to 256 workers. Past that, jobs run on the calling
-  thread, in order, after the first. A waiting job is always later in the level than the job it
-  waits for, which `relax` checks: in program order and in the level's job order. So the job it
-  waits for has a thread of its own, or ran on the calling thread before the waiting job started
-  there.
-
-Test `computed_paths_are_compared_at_run_time_on_threads` in `tests/sync.rs` runs a blocking read
-and write of two computed paths: they overlap when the files differ, the write waits when they are
-one file (written `dir/./a` and `dir/a`), and when the read panics, the write is released and the
-panic reaches the caller.
-
 Limits:
-- a URL is compared as text: two spellings of one resource (`/users/1` and `/users/01`, or two
-  hosts behind one service) count as different, the same assumption psync makes for two
-  literals;
+- only file paths, and only asynchronous code. Phase II's threads would need a different gate;
 - symbolic links, hard links and case-folding file systems can make two different paths one file,
-  but only under `path_text`: by default psync compares
-  [files, not spellings](#owned-files-files-not-spellings);
+  the same assumption psync makes for two different literals;
 - the region's certificate describes the relaxed plan, in which each qualifying path is its own
   place, so it holds only together with the gate;
-- `cargo psync check` knows the gate from `gated_by`, but exempts only the pair's direct `fs`
-  calls. For a gated URL or key pair it still reports what MIR shows of the client (a conflict on
-  the network), a false alarm.
+- `cargo psync check` does not see the gate in MIR and may report the pair as a conflict.
 
 `tests/targets.rs` runs a read of `src` and a write of `dst`. With two files they overlap. With
 one file, written as `dir/./a` and `dir/a`, the write waits. Without the gate, the read returns the
 new contents.
-
-## Owned files: files, not spellings
-
-Everything above compares paths as **text**. After lexical normalization (`.` and repeated
-separators are dropped), different text is taken to mean different files. That is wrong in three
-ordinary ways:
-
-| Two spellings | One file because |
-|---|---|
-| `current.json` and `data/v2.json` | `current.json` is a symlink to `data/v2.json` |
-| `a` and `backup/a` | a hard link: two directory entries, one inode |
-| `Readme.md` and `README.md` | a case-insensitive file system (macOS, Windows defaults) |
-
-Comparing text, psync would run a read of one beside a write of the other, and the read could see
-the write. So by default psync takes the file's identity from the operating system instead of the
-path's text. `#[psync::graph(path_text)]` goes back to comparing text (the behaviour before
-2026-11-26), for a function whose paths you know are plain files with one name each.
-
-### What the standard library offers
-
-These are the `#[stable(since)]` versions in the Rust source psync builds with:
-
-| API | Stable since | What it settles |
-|---|---|---|
-| `std::fs::canonicalize` | 1.5 | follows symlinks and resolves `..`, but only for paths that exist |
-| `std::os::unix::fs::MetadataExt::{dev, ino}` | 1.1 | device and inode: the file itself, which hard links share |
-| `std::os::fd::{OwnedFd, AsFd}` | 1.63 | an open file as an owned value, closed on drop (`OwnedHandle` on Windows) |
-| `File::create_new` | 1.77 | create, failing if the file exists, in one system call |
-| `std::path::absolute` | 1.79 | an absolute path without touching the disk: lexical only, symlinks are not followed |
-| `std::fs::exists` | 1.81 | whether a path exists, with errors reported instead of swallowed |
-| `File::lock` | 1.89 | an advisory lock on an open file |
-
-None of these resolves paths by itself. `path::absolute` (1.79) is the one that sounds like it
-does, but it only prefixes the working directory. `canonicalize` needs the file to exist, and the
-inode needs it too. So psync combines them.
-
-### Identity
-
-`psync::__private::FileId` (`src/files.rs`) resolves a path once:
-- **inode**: `(dev, ino)` from `metadata`, when the file exists (Unix);
-- **resolved path**: `canonicalize(p)` when it exists; for a file about to be created, the
-  canonical parent joined with the name; as a last resort, `path::absolute(p)`.
-
-Two identities overlap when their inodes are equal, or when one resolved path is the other or a
-directory containing it. A symlink and its target have one inode and one canonical path. A hard
-link has one inode. A new file written through `sub/../new.txt` resolves to the same place as
-`new.txt`.
-
-### What identity changes
-
-1. **Literal paths are compared at run time too.** Under `path_text`, `"current.json"` and
-   `"data/v2.json"` are different files while compiling, and run side by side with no check.
-   By identity, the *strict* graph (what must stay ordered) widens every file target to "any
-   file" (`gates::widen_files`), while the *relaxed* graph keeps the text. A pair whose text
-   already overlaps (`"out"` and `"out/a.txt"`) stays an edge, with no gate that would always
-   wait. A pair whose text differs is put side by side behind the
-   [run-time gate](#paths-compared-at-run-time), guarded by `files_overlap(&a, &b)`.
-2. **Loop items are compared by identity.** The [per-item check](./loops.md#checking-per-item-files)
-   builds `ItemTarget::file(&path)` instead of `ItemTarget::path(&path)`.
-
-```rust,ignore
-#[psync::graph(speculate)]      // identity is the default
-fn read_then_write(src: &Path, dst: &Path) -> io::Result<String> {
-    #[psync::par]
-    let old = fs::read_to_string(src)?;   // src = dir/link, a symlink to dir/a
-    #[psync::par]
-    fs::write(dst, "new")?;               // dst = dir/a
-    Ok(old)
-}
-```
-
-`tests/sync.rs` (`owned_files_compare_files_not_spellings`) runs this on threads. Under
-`path_text` the read returns `"new"`: it ran beside the write. By identity it returns `"old"`,
-and two really different files still run side by side (under 180 ms for two 100 ms calls).
-`psync-graph`'s `owned_files_compares_even_literal_paths_at_run_time` checks the plan: two
-literal paths give two chains and no check under `path_text`, and two chains with one check by
-identity; `out` against `out/a.txt` is an edge.
-
-### Why not open the files ahead (owned file objects)
-
-The owner's question was whether psync should go further: open every file once, hold an
-`OwnedFd`, and let the statements read and write through it. Then identity would be the open
-file itself. We chose not to, for now:
-- **It changes the program.** `fs::write(p, ..)` truncates, creates, or replaces by rename; doing
-  it through a descriptor opened earlier differs when a file is created or replaced in between
-  (a rename gives a new inode; the old descriptor still names the old file).
-- **It holds resources.** A loop over 10,000 items would hold 10,000 descriptors, past the usual
-  limit of 1,024.
-- **Identity is enough.** The scheduler only needs to know whether two operations may touch one
-  file. `FileId` answers that with two system calls (`metadata` and `canonicalize`) per path, and
-  the program still does its own opening.
-
-### Costs and limits
-
-- **Time**: each compared path costs a `stat` and a `realpath` at the start of the region, about
-  2–5 µs on a local disk. That is nothing beside a 100 µs read, but it adds up for many tiny files.
-- **A race (TOCTOU)**: identity is taken when the region starts. A symlink created or retargeted
-  by another process after that is not seen, the same as any check-then-act. Within the function,
-  a statement that creates a symlink is a file write, so it is already ordered against the others.
-- **Case folding**: two names that differ only in case resolve the same only where the file
-  exists (`canonicalize` returns the stored name). Two files not yet created on a case-insensitive
-  system are still compared as text.
-- **Outside Unix** there is no inode in `FileId`; the resolved path decides.
-- **On by default** (the owner's call, 2026-11-26): correctness first. A function with many
-  literal paths gets more gates; `path_text` removes them where you know the paths are plain.
 
 ## Exercises
 
@@ -404,7 +212,7 @@ file itself. We chose not to, for now:
    and returns `v`:
 
    ```rust,ignore
-   #[graph(effects(read(io)))]
+   #[graph]
    async fn crossing() -> (u32, u32) {
        let a1 = io(T, 1).await;
        let a2 = io(3 * T, 2).await;
@@ -418,9 +226,6 @@ file itself. We chose not to, for now:
 2. Change `b2` to `io(T, a2 + 1)`. What changes, and how long does it take now?
 3. In the `key` / `resp` / `cache.insert` example, `key` has two successors. Which condition lets
    it fuse anyway, and why would that fail if `key` were `let key = store.next_id().await;`?
-4. A function reads `redis::cmd("GET").arg(&a)` and then writes `redis::cmd("SET").arg(&b)`,
-   where `a: &[u8]` and `b: &[u8]`, each on its own connection. Does it get a gate? What does the
-   gate do when the function runs with two different keys?
 
 <details>
 <summary>Answers</summary>
@@ -437,18 +242,5 @@ file itself. We chose not to, for now:
    waits for `resp` anyway. With `next_id().await`, `key` awaits, so only the single-successor
    case could apply, and it has two. `key` ends its chain, `resp` gets level 1, and `insert`,
    whose predecessors are now in two chains, level 2.
-4. Yes: `&a` and `&b` are total, and neither is bound in the region or `mut`, so the two
-   commands are planned as concurrent with a gate between them. But `[u8]` has no `Display`, so
-   `(&Key(&(&a))).text()` finds `NoKeyText` and gives `None`, and `keys_overlap` returns true:
-   the SET always waits for the GET. The function behaves as written and gains nothing. Keys
-   built with `format!` or held as `String` have text and are compared.
 
 </details>
-
-## Where to start reading
-
-- R. L. Graham, *Bounds for certain multiprocessing anomalies*, Bell System Technical Journal, 1966: list scheduling.
-- E. G. Coffman and R. L. Graham, *Optimal scheduling for two-processor systems*, Acta Informatica, 1972: optimal schedules, when they can be found.
-- Antoni Mazurkiewicz, *Trace theory*, Advances in Petri Nets, LNCS 255, 1987: why any linear extension of the graph is correct.
-
-Backward from Coffman and Graham to Hu's scheduling of trees; forward, citations of Graham (1966) that mention *precedence constraints*. [The literature, mapped](../literature.md#dependence-and-traces) places this line among the others.

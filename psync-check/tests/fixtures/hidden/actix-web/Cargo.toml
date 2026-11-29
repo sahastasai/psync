@@ -1,7 +1,0 @@
-# A stand-in for actix-web: `Resource::new("/x").name(..).to(h)`, the shape its `#[get("/x")]`
-# macros expand to.
-[package]
-name = "actix-web"
-version = "0.0.0"
-edition = "2024"
-publish = false

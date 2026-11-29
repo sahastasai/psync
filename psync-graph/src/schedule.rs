@@ -37,16 +37,8 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
     {
         return Some(format!("writes `{x}`"));
     }
-    // ANCHOR: hint_edges
-    // Effects on the same file, service or other outside resource keep their order. Under
-    // `consistency = strict`, also those declared independent: the declaration is about the
-    // function, and another client may still see the order.
-    let strict = |n: &Node| {
-        n.effects
-            .iter()
-            .any(|e| e.shared == crate::effects::Shared::Strict)
-    };
-    if (!(a.independent || b.independent) || strict(a) && strict(b))
+    // Effects on the same file, service or other outside resource keep their order.
+    if !(a.independent || b.independent)
         && let Some(why) = crate::effects::conflicts(&a.effects, &b.effects)
     {
         return Some(why);
@@ -61,7 +53,6 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         let op = w.op.strip_suffix(", per the compiler").unwrap_or(&w.op);
         return Some(format!("may exit before `{op}` runs"));
     }
-    // ANCHOR_END: hint_edges
     // Ordinary statements keep their order relative to each other. A binding or await may still
     // run ahead of one that might leave the block: that is the speculation the attribute allows,
     // and the exit is still performed in program order.
@@ -163,21 +154,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     let levels: Vec<Vec<usize>> = (0..depth)
         .map(|l| (0..chains.len()).filter(|c| level[*c] == l).collect())
         .collect();
-    let mut relies = Vec::new();
-    for level in &levels {
-        for (i, a) in level.iter().enumerate() {
-            for b in &level[i + 1..] {
-                for (&x, &y) in chains[*a]
-                    .iter()
-                    .flat_map(|x| chains[*b].iter().map(move |y| (x, y)))
-                {
-                    crate::effects::relies(&nodes[x].effects, &nodes[y].effects, &mut relies);
-                }
-            }
-        }
-    }
     let report = RegionReport {
-        relies,
         nodes: nodes.iter().map(crate::NodeReport::from).collect(),
         unclassified: nodes
             .iter()
@@ -231,14 +208,10 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
             for p in &n.acc.wpaths {
                 c.writes.push(path(p));
             }
-            // ANCHOR: hint_footprint
             for e in &n.effects {
-                // `independent` statements commute on the outside world, unless strict
-                // (as in `depends`); hidden state is listed either way.
-                if n.independent
-                    && !matches!(e.domain, crate::effects::Domain::State(_))
-                    && e.shared != crate::effects::Shared::Strict
-                {
+                // `independent` statements commute on the outside world; hidden state is
+                // listed either way.
+                if n.independent && !matches!(e.domain, crate::effects::Domain::State(_)) {
                     continue;
                 }
                 if e.writes() {
@@ -261,7 +234,6 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
                     }
                 }
             }
-            // ANCHOR_END: hint_footprint
             if n.effect {
                 c.writes.push(one("e", &[]));
             }
@@ -323,7 +295,7 @@ pub(crate) fn chain_code(
 }
 
 /// [`chain_code`], optionally storing the index of the member about to run in the atomic
-/// `progress` (a caught panic is replayed at the member that raised it).
+/// `progress` (synchronous code: a panic is replayed at the member that raised it).
 pub(crate) fn chain_code_with(
     krate: &TokenStream,
     fresh: &std::collections::BTreeMap<String, (Ident, TokenStream)>,
@@ -475,11 +447,7 @@ pub(crate) fn emit(
         for &c in level {
             if gates.iter().any(|g| g.on == c) {
                 let g = gate_of(c);
-                if sync {
-                    futures.push(quote!(let #g = #krate::__private::SyncGate::new();));
-                } else {
-                    futures.push(quote!(let #g = #krate::__private::Gate::new();));
-                }
+                futures.push(quote!(let #g = #krate::__private::Gate::new();));
             }
         }
         for (k, &c) in level.iter().enumerate() {
@@ -501,7 +469,7 @@ pub(crate) fn emit(
                 &needed,
                 chain_no,
                 &[],
-                Some(&progress),
+                sync.then_some(&progress),
             );
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
@@ -528,42 +496,11 @@ pub(crate) fn emit(
             let indep = members.iter().any(|n| n.independent);
             let slot_idents = code.slot_idents();
             let taken = format_ident!("__psync_taken{}", k);
-            // Gated: wait for an earlier chain whose targets turned out to overlap this one's,
-            // and let later chains waiting for this one go when it ends. `gated_by::<ORDER>()`
-            // names the chain waited on (by its first statement) for `cargo psync check`, which
-            // then knows the pair's targets are compared.
-            let waits: Vec<TokenStream> = gates
-                .iter()
-                .filter(|g| g.waits == c)
-                .map(|g| {
-                    let (gate, cond) = (gate_of(g.on), &g.cond);
-                    let on =
-                        proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
-                    let wait = if sync {
-                        quote!(#gate.wait();)
-                    } else {
-                        quote!(#gate.wait().await;)
-                    };
-                    quote! {
-                        #krate::__private::gated_by::<#on>();
-                        if #cond { #wait }
-                    }
-                })
-                .collect();
-            let opens = gates.iter().any(|g| g.on == c);
             if sync {
                 // A job: the chain as a closure, run once, its panic caught with the member
-                // that raised it. A gate it opens is opened by a guard, so a panic opens it too.
-                let opener = opens.then(|| {
-                    let gate = gate_of(c);
-                    quote!(let __psync_opener = #gate.opener();)
-                });
+                // that raised it.
                 futures.push(quote!(let mut #f = ::core::option::Option::Some(
-                    #krate::__private::job_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(|| {
-                        #(#waits)*
-                        #opener
-                        #body
-                    })
+                    #krate::__private::job_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(|| { #body })
                 );));
                 let nones = slot_idents
                     .iter()
@@ -579,39 +516,31 @@ pub(crate) fn emit(
                     };
                 });
             } else {
-                // A gate is opened by a guard, so a chain that panics (caught by the join) opens
-                // it too.
-                let opener = opens.then(|| {
+                // Gated: wait for an earlier chain whose files turned out to overlap this one's,
+                // and let later chains waiting for this one go when it ends.
+                let waits = gates.iter().filter(|g| g.waits == c).map(|g| {
+                    let (gate, cond) = (gate_of(g.on), &g.cond);
+                    quote!(if #cond { #gate.wait().await; })
+                });
+                let opens = gates.iter().any(|g| g.on == c).then(|| {
                     let gate = gate_of(c);
-                    quote!(let __psync_opener = #gate.opener();)
+                    quote!(#gate.open();)
                 });
                 let body = quote! {
                     #(#waits)*
-                    #opener
-                    #body
+                    let __psync_r = { #body };
+                    #opens
+                    __psync_r
                 };
                 futures.push(quote!(let mut #f = #krate::__private::maybe_done_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(async { #body });));
-                let nones = slot_idents
-                    .iter()
-                    .map(|_| quote!(::core::option::Option::None));
-                takes.push(quote! {
-                    let mut #panic = ::core::option::Option::None;
-                    let (#(#slot_idents,)* #out_k) = match #taken {
-                        (::core::result::Result::Ok(v), _) => v,
-                        #[allow(unreachable_patterns)]
-                        (::core::result::Result::Err(p), at) => {
-                            #panic = ::core::option::Option::Some((at, p));
-                            (#(#nones,)* ::core::option::Option::None)
-                        }
-                    };
-                });
+                takes.push(quote!(let (#(#slot_idents,)* #out_k) = #taken;));
             }
-            // A panic is replayed like an exit, at the member that raised it.
+            // In synchronous code a panic is replayed like an exit, at the member that raised it.
             let panic_at = |m: usize| {
                 let m = proc_macro2::Literal::usize_unsuffixed(m);
                 quote! {
                     if ::core::matches!(&#panic, ::core::option::Option::Some((#m, _))) {
-                        #krate::__private::resume(#panic.take().unwrap().1);
+                        ::std::panic::resume_unwind(#panic.take().unwrap().1);
                     }
                 }
             };
@@ -619,7 +548,9 @@ pub(crate) fn emit(
             let bind = quote!(#[allow(unused_mut)] let #pattern = #out_k.unwrap(););
             for (m, (slots, pos)) in code.slots.iter().zip(chain_positions).enumerate() {
                 let mut r = TokenStream::new();
-                r.extend(panic_at(m));
+                if sync {
+                    r.extend(panic_at(m));
+                }
                 r.extend(slots.reraise(krate));
                 if at == l {
                     reraises.push((pos, r));
@@ -676,19 +607,14 @@ pub(crate) fn emit(
         } else {
             // The futures live in an inner block: they (and whatever they borrow) are dropped as
             // soon as their outputs are taken, so later statements may move what they borrowed.
-            // Each chain's output, or its caught panic with the member it reached.
             quote! {{
                 let (#(#taken,)*) = {
-                    #(let #progress = ::core::sync::atomic::AtomicUsize::new(0);)*
                     #(#futures)*
                     ::core::future::poll_fn(|__psync_cx| {
                         #(let #done = #fs.poll_step(__psync_cx);)*
                         if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
                     }).await;
-                    (#((
-                        #fs.take_caught(),
-                        #progress.load(::core::sync::atomic::Ordering::Relaxed),
-                    ),)*)
+                    (#(#fs.take(),)*)
                 };
                 #(#takes)*
                 #(#reraises)*

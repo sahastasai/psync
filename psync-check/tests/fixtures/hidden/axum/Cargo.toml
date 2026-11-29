@@ -1,7 +1,0 @@
-# A stand-in for axum: the registering calls `cargo psync pdg --entries` recognizes, with their
-# shapes and nothing else, so the fixture needs no network crates.
-[package]
-name = "axum"
-version = "0.0.0"
-edition = "2024"
-publish = false

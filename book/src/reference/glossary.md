@@ -6,23 +6,19 @@ tracked per path. Two paths overlap when one is a prefix of the other.
 **AST.** Abstract syntax tree: the program as a tree that follows Rust's grammar. Macros see it through `syn`. See [Syntax trees](../foundations/syntax-trees.md).
 
 **Barrier.** A statement that stays exactly in place and splits its block into regions. Examples are
-a held lock, a sleep, a clock read, `#[psync::seq]`, an exit hidden in a macro, a `select!` or
-`join!`, and the block's value.
+a held lock, a sleep, a clock read, `#[psync::seq]`, an exit hidden in a macro, and the block's
+value.
 
 **Basic block.** A run of MIR statements with one entry and one exit, ended by a *terminator* (`goto`, `switchInt`, `Call`, `return`, ...). See [Inside rustc](../foundations/rustc.md).
 
 **Bound.** The maximum number of a loop's prefixes in flight at once (`bound = N`, default 16).
 Nested loops multiply their bounds.
 
-**Cancellation.** Dropping a future before it finishes (a timeout, the losing branch of a `select!`).
-It stops every chain in flight at once. See [Cancellation](../guide/exits.md#cancellation-timeouts-and-select).
-
 **Certificate.** What psync claims about one region: each statement's places and the levels of chains it chose. A Lean checker, proven sound, accepts or rejects it. See [Certified schedules](../safety/certificates.md).
 
-**Chain.** Nodes fused into one sequential future, where keeping them apart would let nothing
-start sooner (usually: each waits only for the one before it, and nothing else waits for that
-one). A chain starts its next node as soon as its previous one finishes, whatever the other chains
-are doing. The exact rule is in [Chain fusion](../internals/schedule.md#chain-fusion).
+**Chain.** Nodes fused into one sequential future, because each one waits only for the one before
+it. A chain starts its next node as soon as its previous one finishes, whatever the other chains
+are doing.
 
 **Class-hierarchy analysis (CHA).** Resolving a call through `dyn` or a generic to every implementation of the trait method in the program. psync does it at link time, over the whole build. See [Dynamic dispatch](../foundations/dispatch.md).
 
@@ -46,10 +42,6 @@ the word for file-system, network and process operations.)
 **Exit slot.** A variable in which a chain records a `?` residual, a `return` value, or which
 `break`/`continue` it took. The slot is replayed after the join, in program order.
 
-**Fact.** What the compiler knows about a call psync's tokens cannot classify, written by
-`cargo psync build` for the macro to read on the next build: the call's effects, and whether it
-may panic ([Compiler facts](../safety/facts.md)).
-
 **Fission.** Splitting a loop into a plain first loop, which updates carried state for every item,
 and a prefetched second loop.
 
@@ -57,10 +49,6 @@ and a prefetched second loop.
 
 **Fresh binding.** A `#[psync::fresh]` `let` whose initializer every concurrent chain evaluates
 again.
-
-**Gate.** A comparison of two file paths when the function runs: two chains whose paths may
-name one file run concurrently if the paths differ, and in order if they are the same
-([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
 
 **Guard.** An `if` around awaited work in a loop or block. Its work runs ahead only when the
 condition holds. An *inverted* guard is an early `continue`/`break`/`return` whose negation guards
@@ -73,15 +61,7 @@ tail) into its own binding, while keeping evaluation order.
 
 **Labelled transition system.** A model of a server: each request (the label) takes its state to a new state and a response. Reads that change state are ordinary transitions.
 
-**Join.** The point where a level's chains are polled together until all have finished
-(`poll_fn` over each chain's `MaybeDone`); their bindings are handed back after it
-([Generated code](../internals/codegen.md#the-join)).
-
 **Level.** A set of chains joined together. Each level waits for the one before it.
-
-**Marker.** The `maybe_done_at::<..>`, `job_at::<..>` and `over_at::<..>` calls in generated
-code, whose const parameters record what the macro assumed (level, order, exits, `speculate`,
-`independent`), so that `cargo psync check` can read them from MIR. They cost nothing at run time.
 
 **Node.** A statement psync may move: a binding, an awaited statement, or an effect.
 
@@ -93,10 +73,6 @@ before running the rest of each body in order.
 **Prefix.** The leading statements of a loop body that touch only per-iteration data and may run
 ahead.
 
-**Release level.** The level after which a chain's exits are replayed and its bindings handed
-back. It is the chain's own level, or later, if an earlier statement in program order runs in a
-later level ([Levels](../internals/schedule.md#levels)).
-
 **Region.** A run of nodes between barriers. Each region gets its own graph and schedule.
 
 **Speculation.** Work that runs although sequential code would have skipped it after an earlier
@@ -107,11 +83,3 @@ exit. It is allowed for awaited operations, and limited by the side-effects anal
 **Summary.** Every effect a call to a function may have, through every function it calls.
 
 **Token tree.** What a procedural macro receives: identifiers, punctuation, literals, and bracketed groups of further trees. See [Tokens](../foundations/tokens.md).
-
-## Where to start reading
-
-- Jeanne Ferrante, Karl Ottenstein and Joe Warren, *The program dependence graph and its use in optimization*, ACM TOPLAS, 1987: dependence.
-- Leslie Lamport, *How to make a multiprocessor computer that correctly executes multiprocess programs*, IEEE Transactions on Computers, 1979: what other observers may see.
-- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects.
-
-Every term here is defined in the chapter that uses it first; [The literature, mapped](../literature.md) gives each a line of work.

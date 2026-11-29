@@ -9,9 +9,6 @@ use proc_macro::TokenStream;
 /// - `explain` prints the graph at compile time;
 /// - `off` compiles the function as written (for comparisons; `PSYNC_GRAPH=off` does it for all);
 /// - `strict` treats awaited calls psync cannot classify as writes to an unknown resource;
-/// - `calls = read | write | write_independent | independent` marks the whole function: how
-///   unclassified awaited calls are taken (overriding `strict`), and, for the `independent` forms,
-///   that every statement's effects commute with the others';
 /// - `speculate` lets writes run before earlier exits everywhere in the function;
 /// - `effects(read(a, ..), write(b, ..), ordered(c, ..))` names more verbs for the effect analysis;
 /// - `observe(x, ..)`: the hidden state behind the binding `x` (a `Mutex` log, a counter) is
@@ -42,9 +39,7 @@ pub fn graph(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Hint: keep this statement in its original position inside a `#[psync::graph]` function.
-/// Outside one, stable Rust rejects a custom
-/// attribute on a statement or expression (E0658): the graph macro removes it before the compiler
-/// sees it.
+/// Outside one it does nothing.
 #[proc_macro_attribute]
 pub fn seq(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
@@ -52,10 +47,7 @@ pub fn seq(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Hint on a `let`: each concurrent branch that uses this binding evaluates its initializer
 /// again instead of sharing the value, e.g. `#[psync::fresh] let pool = &mut context.pool();`
-/// gives every branch its own pooled connection.
-/// Outside `#[psync::graph]`, stable Rust rejects a custom
-/// attribute on a statement or expression (E0658): the graph macro removes it before the compiler
-/// sees it.
+/// gives every branch its own pooled connection. Outside `#[psync::graph]` it does nothing.
 #[proc_macro_attribute]
 pub fn fresh(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
@@ -65,43 +57,25 @@ pub fn fresh(_attr: TokenStream, item: TokenStream) -> TokenStream {
 /// on what earlier iterations wrote, so psync may run it ahead even where it cannot prove that.
 /// On a statement: its effects on outside resources commute with those of the statements around
 /// it (two writes to different objects through one client), so they need not keep their order.
-///
-/// Outside `#[psync::graph]`, stable Rust rejects a custom
-/// attribute on a statement or expression (E0658): the graph macro removes it before the compiler
-/// sees it.
+/// Outside `#[psync::graph]` it does nothing.
 #[proc_macro_attribute]
 pub fn independent(_attr: TokenStream, item: TokenStream) -> TokenStream {
-    item
-}
-
-/// Hint on a statement of a synchronous `#[psync::graph]` function: it is worth a thread (a
-/// slow call psync cannot recognize by its path, such as a helper that downloads a file). psync
-/// may then run it on another thread beside independent statements. Outside a synchronous
-/// `#[psync::graph]` function it has no effect, and on a statement it does not compile (E0658).
-#[proc_macro_attribute]
-pub fn par(_attr: TokenStream, item: TokenStream) -> TokenStream {
-    item
-}
-
-/// A resource spec at its first use: what a method of a resource does, declared instead of
-/// guessed, e.g. `#[psync::spec(read)] let hits = es.post_search(q).await?;` (a search sent as
-/// `POST` only reads). `#[psync::spec(post_search = read)]` names the method when the statement
-/// calls several. The spec is remembered for later calls of the same method on receivers of the
-/// same written type (or the same receiver, if its type is not written) in this function. The
-/// same form goes in the crate's `psync.toml` under `[spec]`. Outside `#[psync::graph]`, stable
-/// Rust rejects a custom attribute on a statement (E0658).
-#[proc_macro_attribute]
-pub fn spec(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 
 /// Hint on a statement or `for` loop: its writes (to files, services, the network) may run ahead
 /// of an earlier `?`, `return` or `break`, or for later loop items before an earlier item ends the
 /// loop. The programmer asserts that performing them when sequential code would not have is
-/// harmless (idempotent uploads, cache fills).
-/// Outside `#[psync::graph]`, stable Rust rejects a custom
-/// attribute on a statement or expression (E0658): the graph macro removes it before the compiler
-/// sees it.
+/// harmless (idempotent uploads, cache fills). Outside `#[psync::graph]` it does nothing.
+/// Hint on a statement of a synchronous `#[psync::graph]` function: it is worth a thread (a
+/// slow call psync cannot recognize by its path, such as a helper that downloads a file). psync
+/// may then run it on another thread beside independent statements. Outside a synchronous
+/// `#[psync::graph]` function it does nothing.
+#[proc_macro_attribute]
+pub fn par(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
+}
+
 #[proc_macro_attribute]
 pub fn speculate(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item

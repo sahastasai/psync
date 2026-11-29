@@ -22,8 +22,6 @@ jobs:
       run: cargo test --verbose
     - name: Run the threaded tests (MultiExecutor, Phase II)
       run: cargo test --verbose --no-default-features --features std --test multi --test sync --test targets --lib
-    - name: psync-graph tests with source locations (resource specs remembered at first use)
-      run: cargo test -p psync-graph --features cli --lib
     - name: Certificates are up to date with the macro
       run: |
         cargo run -q -p psync-graph --features cli --bin psync-cert -- --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs > verify/Certs.lean
@@ -58,38 +56,3 @@ jobs:
       run: lake build PsyncVerify GeneratedCerts
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
-
-  redis-table:
-    # psync's shipped Redis spec against the server's own command flags. Pinned: a new Redis
-    # adds commands, and bumping this version is how we learn of them.
-    runs-on: ubuntu-latest
-    services:
-      redis:
-        image: redis:8.8.1
-        ports:
-        - 6379:6379
-    steps:
-    - uses: actions/checkout@v4
-    - name: Every Redis write is a write in psync's table
-      run: |
-        docker exec "$(docker ps -qf ancestor=redis:8.8.1)" redis-cli --json COMMAND > command.json
-        ./scripts/check-redis-table.py command.json
-
-  etcd:
-    # Snapshot regions (`#[psync::graph(snapshot(..))]`) against a real etcd: without the guard a
-    # concurrent write is lost, with it the commit is refused and the body replays. Pinned, like
-    # Redis: the tests rely on `mod_revision` and `Txn` compares.
-    runs-on: ubuntu-latest
-    env:
-      ETCD: v3.5.33
-    steps:
-    - uses: actions/checkout@v4
-    - name: Install etcd
-      run: |
-        base="https://github.com/etcd-io/etcd/releases/download/$ETCD"
-        curl -sSfLO "$base/etcd-$ETCD-linux-amd64.tar.gz"
-        curl -sSfL "$base/SHA256SUMS" | grep "etcd-$ETCD-linux-amd64.tar.gz" | sha256sum -c -
-        tar xzf "etcd-$ETCD-linux-amd64.tar.gz"
-        echo "$PWD/etcd-$ETCD-linux-amd64" >> "$GITHUB_PATH"
-    - name: Snapshot regions against etcd
-      run: PSYNC_ETCD=required cargo test --verbose --no-default-features --test etcd

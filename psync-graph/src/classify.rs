@@ -73,7 +73,6 @@ pub(crate) enum Class {
     Barrier(Option<String>),
 }
 
-// ANCHOR: guard-awaits
 /// Awaited operations that acquire something held afterwards (a lock, permit or transaction).
 /// A statement that keeps the guard is a barrier; one that drops it inside a nested block (its own
 /// critical section) may still move, since the lock itself keeps mutual exclusion.
@@ -88,25 +87,13 @@ const GUARD_AWAITS: &[&str] = &[
     "begin",
     "transaction",
 ];
-// ANCHOR_END: guard-awaits
 
-// ANCHOR: delay-awaits
 /// Deliberate delays: their position is the point. Statements awaiting these are barriers.
 const DELAY_AWAITS: &[&str] = &["sleep", "sleep_until", "tick", "yield_now", "delay_for"];
-// ANCHOR_END: delay-awaits
 
-// ANCHOR: awaiting-macros
-/// Macros that await the futures they are given, with no `.await` in their tokens
-/// (`tokio::select!`, `futures::join!`). psync cannot see the calls inside them, so a statement
-/// using one is a barrier, and its effects are unknown writes.
-pub(crate) const AWAITING_MACROS: &[&str] = &["select", "select_biased", "join", "try_join"];
-// ANCHOR_END: awaiting-macros
-
-// ANCHOR: clock-calls
 /// Clock reads (`Instant::now()`, `started.elapsed()`): when they run relative to the waits
 /// around them is what they measure, so statements making them are barriers.
 const CLOCK_CALLS: &[&str] = &["now", "elapsed", "duration_since"];
-// ANCHOR_END: clock-calls
 
 /// Whether `tokens` call a clock function outside closures and async blocks (`f(..)`, `x.f(..)`).
 fn reads_clock(tokens: TokenStream) -> bool {
@@ -128,15 +115,12 @@ fn reads_clock(tokens: TokenStream) -> bool {
     })
 }
 
-// ANCHOR: net-paths
 /// Synchronous calls that wait on the network or a process (Phase II): in a synchronous function,
 /// a statement making one plays the part of an await. A statement blocks when it names one of
 /// these paths *and* calls one of the methods that wait: `Command::new("git")` builds a command,
 /// `.output()` runs it, and `Command::Reply` or clap's `Command::parse_from` are no process at all.
 /// `reqwest` counts only through `reqwest::blocking`.
 const NET_PATHS: &[&str] = &["ureq", "TcpStream", "UdpSocket"];
-// ANCHOR_END: net-paths
-// ANCHOR: net-waits
 const NET_WAITS: &[&str] = &[
     "connect",
     "call",
@@ -148,16 +132,11 @@ const NET_WAITS: &[&str] = &[
     "read_to_string",
     "read_exact",
 ];
-// ANCHOR_END: net-waits
-// ANCHOR: process-waits
 const PROCESS_WAITS: &[&str] = &["output", "status", "wait", "wait_with_output"];
-// ANCHOR_END: process-waits
 
-// ANCHOR: guard-methods
 /// Methods whose result, bound by a `let`, is a guard held afterwards (synchronous locks and
 /// `RefCell` borrows; `read` and `write` only without arguments, as on `RwLock`).
 const GUARD_METHODS: &[&str] = &["lock", "try_lock", "borrow", "borrow_mut", "read", "write"];
-// ANCHOR_END: guard-methods
 
 /// Scans tokens outside closures and async blocks, which decide for themselves when they run,
 /// and outside macro arguments, whose effects psync cannot see (`assert!(cmd.status()?..)` must
@@ -223,15 +202,11 @@ fn takes_guard(tokens: TokenStream) -> bool {
     })
 }
 
-// ANCHOR: log-macros
 /// Logging statements: treated as pure so they do not split regions.
 const LOG_MACROS: &[&str] = &["trace", "debug", "info", "warn", "error", "log"];
-// ANCHOR_END: log-macros
 
-// ANCHOR: pure-macros
 /// Macros that build values without side effects.
 const PURE_MACROS: &[&str] = &["format", "vec", "concat", "stringify"];
-// ANCHOR_END: pure-macros
 
 /// Finds awaits and early exits in an expression, without entering closures, async blocks or
 /// nested items (their awaits and exits belong to them).
@@ -373,13 +348,6 @@ impl<'ast> Visit<'ast> for Exits {
         let (mut awaits, mut exits) = (false, false);
         walk(m.tokens.clone(), &mut awaits, &mut exits);
         self.awaits |= awaits;
-        // `select!` and `join!` await what they are given; their calls are hidden in the tokens.
-        if AWAITING_MACROS.contains(&name.as_str()) {
-            self.awaits = true;
-            self.blocker.get_or_insert_with(|| {
-                format!("`{name}!` awaits calls psync cannot see inside the macro")
-            });
-        }
         // Logging macros use `?x` and `%x` as field sigils, not as operators.
         let exits = exits && !LOG_MACROS.contains(&name.as_str());
         if exits
@@ -534,10 +502,8 @@ pub(crate) fn pat_has_ref(pat: &Pat) -> bool {
     v.0
 }
 
-// ANCHOR: hints
 /// The hint attributes psync reads and removes from its output.
-pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par", "spec"];
-// ANCHOR_END: hints
+pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par"];
 
 /// The attributes of an expression statement (`#[psync::speculate] api.delete(x).await?;`).
 pub(crate) fn expr_attrs(e: &Expr) -> &[Attribute] {
@@ -724,18 +690,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         return Class::Barrier(describe(why));
     }
     if reads_clock(stmt.to_token_stream()) {
-        // Reported even without an await: it splits the awaits around it into two regions,
-        // which is worth knowing when they do not overlap.
-        let text: String = stmt
-            .to_token_stream()
-            .to_string()
-            .chars()
-            .take(60)
-            .collect();
-        return Class::Barrier(Some(format!(
-            "line {}: `{text}`: reads the clock, whose position is meaningful",
-            line_of(stmt.span())
-        )));
+        return Class::Barrier(describe("reads the clock, whose position is meaningful"));
     }
     if pat.is_some_and(pat_has_ref) {
         return Class::Barrier(describe("`ref` binding"));
@@ -826,7 +781,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
             };
         }
         let op = v.map_or_else(|| "statement".to_string(), callee);
-        if scope.effects.unclassified_writes() {
+        if scope.effects.strict {
             found.effects.push(effects::Effect {
                 domain: effects::Domain::Unknown,
                 kind: effects::Kind::Write,
@@ -834,9 +789,6 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 op: op.clone(),
                 ordered: true,
                 source: None,
-                origin: None,
-                commutes: false,
-                shared: scope.effects.shared(&effects::Domain::Unknown),
             });
         }
         found.unclassified.push(op);
@@ -854,16 +806,13 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
             *r = format!("{r}@{:x}", h.finish() & 0xffff_ffff);
         }
     }
-    // ANCHOR: hint_flags
     let speculate = scope.effects.speculate || attrs.iter().any(|a| is_psync_attr(a, "speculate"));
     Class::Node(Box::new(Node {
         effects: found.effects,
         unclassified: found.unclassified,
         panics: found.panics,
         speculate,
-        independent: scope.effects.independent()
-            || attrs.iter().any(|a| is_psync_attr(a, "independent")),
-        // ANCHOR_END: hint_flags
+        independent: attrs.iter().any(|a| is_psync_attr(a, "independent")),
         stmt: stmt.clone(),
         label: label_for(&defs, stmt, &x),
         defs,

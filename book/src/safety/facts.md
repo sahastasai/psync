@@ -172,11 +172,3 @@ The answers to 1 and 2 come from `cargo psync build` on a one-file crate.
    do (`effects(write(checkpoint))`), or keep such calls `#[psync::seq]`.
 
 </details>
-
-## Where to start reading
-
-- Thomas Reps, Susan Horwitz and Mooly Sagiv, *Precise interprocedural dataflow analysis via graph reachability*, POPL 1995: facts as summaries.
-- Jeffrey Dean, David Grove and Craig Chambers, *Optimization of object-oriented programs using static class hierarchy analysis*, ECOOP 1995: facts about dynamic calls.
-- George Necula, *Proof-carrying code*, POPL 1997: facts shipped with code, and checked.
-
-Forward from Necula (1997), papers that mention *certifying compilers*. [The literature, mapped](../literature.md#translation-validation) places this line among the others.

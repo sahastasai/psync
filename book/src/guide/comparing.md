@@ -3,13 +3,6 @@
 The best evidence that psync helps your program is the same program built both ways. psync makes
 this a one-variable change.
 
-## Definitions
-
-- The **two builds** are the same program compiled with psync's rewrite and as written.
-- A **switch** chooses between them: one function (`off`), or the whole build (`PSYNC_GRAPH=off`).
-- The **speedup** is the build-as-written's time divided by the rewritten build's time, on the same
-  machine, input and network.
-
 ## Two switches
 
 | Switch | Scope | Effect |
@@ -122,17 +115,3 @@ That is exactly how kube-rs's `dynamic_api` example was annotated for the end-to
    `inner(api).await` and `blk.await` run one after the other, as written.
 
 </details>
-
-## What you can now decide yourself
-
-- How to measure psync's effect without changing anything else.
-- Whether a change in time is psync's: only if the two builds differ in nothing but the switch.
-- Where an attribute pays: on the functions that wait on several independent calls.
-
-## Where to start reading
-
-- Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter Sweeney, *Producing wrong data without doing anything obviously wrong!*, ASPLOS 2009: how measurement setup alone changes results.
-- Andy Georges, Dries Buytaert and Lieven Eeckhout, *Statistically rigorous Java performance evaluation*, OOPSLA 2007: confidence intervals instead of single numbers.
-- Tomas Kalibera and Richard Jones, *Rigorous benchmarking in reasonable time*, ISMM 2013: how many runs are enough.
-
-Forward from Mytkowicz et al., papers that mention *measurement bias* are the methods literature psync's comparisons follow.

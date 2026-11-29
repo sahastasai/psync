@@ -56,8 +56,7 @@ the file would be written even when `check` fails. That is a **speculative write
 before knowing it was needed, which cannot be undone. Running a read speculatively is harmless,
 because a read changes nothing. So psync adds one more rule: a write never starts before an earlier
 statement that may exit, unless you mark it `#[psync::speculate]`. A call that may *panic*
-would count as an exit too, but the macro cannot see which calls panic: only the compiler can,
-so this part needs [compiler facts](../safety/facts.md) (see the end of this chapter). The theorem `speculation_harmless` in the [proofs chapter](./proofs.md) is
+counts as an exit too. The theorem `speculation_harmless` in the [proofs chapter](./proofs.md) is
 half of the reason reads are safe to run past an exit: extra reads change no state. The other
 half, `replay_correct`, says that recording every statement's outcome and replaying the first exit
 in program order then gives the sequential state and the sequential exit.
@@ -232,11 +231,9 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
 2. The function where the depth-first walk *enters* the cycle is finished last, after every other
    member has been absorbed into it, so it alone sees the whole cycle. The other members were
    memoized while it was still incomplete.
-3. They overlap, behind a *runtime* check. Neither has a constant target, so either may be any
-   file, and one of them writes. psync compares the two paths when the function runs: the
-   concurrent schedule if they differ, the sequential one if they are the same file. The report
-   says `level 0: n0 || n1` and `targets compared at run time: 1 pair(s) of chains wait for each
-   other if their files, URLs or keys overlap` ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
+3. Yes, they stay in order. Neither has a constant target, so either may be any file, and one of
+   them writes. Overlapping them safely needs a *runtime* check: compare the two paths, run the
+   concurrent schedule if they differ and the sequential one if they are equal.
 4. Domain `Process`, access `Write`, no target. It conflicts with every other effect except a read
    of the environment, because the child can do anything to files, the network or services.
    (Recognizing `ls` as read-only is item 7 of the roadmap.)
@@ -245,18 +242,3 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
    overlap, which is the opposite of what the driver is for.
 
 </details>
-
-## What you can now decide yourself
-
-- Whether two calls with no variables in common can still interfere: through their effects.
-- What a function's summary must include: its callees' summaries.
-- What a sound analysis gives up for precision, and where `psync-driver` draws that line.
-
-## Where to start reading
-
-- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects as part of types.
-- Jean-Pierre Talpin and Pierre Jouvelot, *Polymorphic type, region and effect inference*, Journal of Functional Programming, 1992: inferring them.
-- Micha Sharir and Amir Pnueli, *Two approaches to interprocedural data flow analysis*, in Program Flow Analysis: Theory and Applications, 1981: summaries across procedures.
-- Thomas Reps, Susan Horwitz and Mooly Sagiv, *Precise interprocedural dataflow analysis via graph reachability*, POPL 1995: summaries as graph reachability.
-
-Backward from Talpin and Jouvelot to Lucassen and Gifford; forward, citations of Reps et al. that mention *Rust* or *MIR*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

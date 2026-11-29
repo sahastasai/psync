@@ -5,10 +5,6 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Blocks for `ms` milliseconds, then returns `value`, logging when it ran.
-/// The tests measure wall-clock overlap, so they run one at a time: run side by side, they share
-/// the worker pool and slow each other down.
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn slow<T>(log: &Mutex<Vec<&'static str>>, name: &'static str, ms: u64, value: T) -> T {
     std::thread::sleep(Duration::from_millis(ms));
     log.lock().unwrap().push(name);
@@ -16,8 +12,7 @@ fn slow<T>(log: &Mutex<Vec<&'static str>>, name: &'static str, ms: u64, value: T
 }
 
 // `log` records when each call ran: the test reads the schedule from it, so it is observed state.
-// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
-#[psync::graph(observe(log), calls = read)]
+#[psync::graph(observe(log))]
 fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
     #[psync::par]
     let a = slow(log, "a", 100, 1);
@@ -30,7 +25,6 @@ fn three_downloads(log: &Mutex<Vec<&'static str>>) -> (u32, u32, u32) {
 
 #[test]
 fn independent_blocking_statements_overlap() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let log = Mutex::new(Vec::new());
     let start = Instant::now();
     assert_eq!(three_downloads(&log), (1, 2, 11));
@@ -44,8 +38,7 @@ fn independent_blocking_statements_overlap() {
 }
 
 // `log` records when each call ran: the test reads the schedule from it, so it is observed state.
-// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
-#[psync::graph(observe(log), calls = read)]
+#[psync::graph(observe(log))]
 fn first_error_wins(log: &Mutex<Vec<&'static str>>) -> Result<u32, &'static str> {
     #[psync::par]
     let a: u32 = slow(log, "a", 100, Err("first"))?;
@@ -56,15 +49,13 @@ fn first_error_wins(log: &Mutex<Vec<&'static str>>) -> Result<u32, &'static str>
 
 #[test]
 fn errors_are_replayed_in_program_order() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let log = Mutex::new(Vec::new());
     // `b` fails first in time, but sequential code would have stopped at `a`.
     assert_eq!(first_error_wins(&log), Err("first"));
 }
 
 // `log` records when each call ran: the test reads the schedule from it, so it is observed state.
-// `slow` has no verb: `calls = read` takes it for a read, as the test means it.
-#[psync::graph(observe(log), calls = read)]
+#[psync::graph(observe(log))]
 fn panic_after_error(log: &Mutex<Vec<&'static str>>, fail: bool) -> Result<u32, &'static str> {
     #[psync::par]
     let a: u32 = slow(log, "a", 50, if fail { Err("early") } else { Ok(1) })?;
@@ -75,14 +66,12 @@ fn panic_after_error(log: &Mutex<Vec<&'static str>>, fail: bool) -> Result<u32, 
 
 #[test]
 fn an_earlier_error_wins_over_a_later_panic() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let log = Mutex::new(Vec::new());
     assert_eq!(panic_after_error(&log, true), Err("early"));
 }
 
 #[test]
 fn a_panic_keeps_its_payload() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let log = Mutex::new(Vec::new());
     let r = std::panic::catch_unwind(|| panic_after_error(&log, false));
     let payload = r.unwrap_err();
@@ -108,7 +97,6 @@ fn guard_keeps_its_place(m: &Mutex<u32>, log: &Mutex<Vec<&'static str>>) -> u32 
 
 #[test]
 fn a_held_lock_is_a_barrier() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let (m, log) = (Mutex::new(0), Mutex::new(Vec::new()));
     assert_eq!(guard_keeps_its_place(&m, &log), 3);
     assert_eq!(*m.lock().unwrap(), 1);
@@ -127,7 +115,6 @@ fn returns_future(x: u32) -> impl std::future::Future<Output = u32> {
 
 #[test]
 fn async_blocks_in_sync_functions_still_use_awaits() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut ex = psync::MultiExecutor::new(1);
     let _ = &mut ex;
     let v = std::thread::scope(|_| {
@@ -185,7 +172,6 @@ fn speculative_writes(
 
 #[test]
 fn a_failed_download_stops_later_writes() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("psync-sync-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap();
@@ -200,7 +186,6 @@ fn a_failed_download_stops_later_writes() {
 
 #[test]
 fn speculative_writes_overlap_and_keep_the_error() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("psync-spec-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let d = dir.to_str().unwrap();
@@ -216,134 +201,4 @@ fn speculative_writes_overlap_and_keep_the_error() {
         start.elapsed()
     );
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// A blocking file system for the gate tests: a read returns what the file held at the end of
-/// 100 ms, a write lands at once and then takes 100 ms. Reading a file named `panic` panics.
-mod fs {
-    use std::path::Path;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
-
-    /// Calls in flight now, and the most at once since [`reset`]: 2 means a read and a write
-    /// overlapped, whatever the machine's load does to wall-clock time.
-    #[psync::observed]
-    static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
-    #[psync::observed]
-    static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-    /// Forget the peak.
-    pub fn reset() {
-        PEAK.store(0, Ordering::SeqCst);
-    }
-
-    /// The most calls in flight at once since [`reset`].
-    pub fn peak() -> usize {
-        PEAK.load(Ordering::SeqCst)
-    }
-
-    /// Whether `run` was seen overlapping its calls in one of five tries. Overlap is the speed
-    /// property, and a loaded machine may start a worker thread too late once; ordering is the
-    /// safety property, and is asserted on every run instead.
-    pub fn overlaps_once(mut run: impl FnMut()) -> bool {
-        (0..5).any(|_| {
-            reset();
-            run();
-            peak() == 2
-        })
-    }
-
-    /// Count the call as in flight while it sleeps 100 ms.
-    fn busy() {
-        let now = IN_FLIGHT.fetch_add(1, Ordering::SeqCst) + 1;
-        PEAK.fetch_max(now, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(100));
-        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
-    }
-
-    pub fn read_to_string(p: &Path) -> std::io::Result<String> {
-        busy();
-        assert!(
-            p.file_name().is_none_or(|n| n != "panic"),
-            "read of `panic`"
-        );
-        std::fs::read_to_string(p)
-    }
-
-    pub fn write(p: &Path, s: &str) -> std::io::Result<()> {
-        std::fs::write(p, s)?;
-        busy();
-        Ok(())
-    }
-}
-
-#[psync::graph(speculate)]
-fn read_then_write(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<String> {
-    #[psync::par]
-    let old = fs::read_to_string(src)?;
-    #[psync::par]
-    fs::write(dst, "new")?;
-    Ok(old)
-}
-
-#[test]
-fn computed_paths_are_compared_at_run_time_on_threads() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("sync-gates");
-    std::fs::create_dir_all(&dir).unwrap();
-    let (a, b) = (dir.join("a"), dir.join("b"));
-    std::fs::write(&a, "old").unwrap();
-    std::fs::write(&b, "old").unwrap();
-    // Two files: the read and the write run side by side.
-    assert!(fs::overlaps_once(|| {
-        std::fs::write(&a, "old").unwrap();
-        assert_eq!(read_then_write(&a, &b).unwrap(), "old");
-    }));
-    // One file, written two ways: the write waits for the read, which still sees the old text.
-    std::fs::write(&a, "old").unwrap();
-    fs::reset();
-    assert_eq!(
-        read_then_write(&a, &dir.join(".").join("a")).unwrap(),
-        "old"
-    );
-    assert_eq!(fs::peak(), 1, "the write waits for the read");
-    // The read panics while the write waits for it: the gate opens as the panic unwinds, and the
-    // panic reaches the caller instead of the program hanging.
-    let p = dir.join("panic");
-    std::fs::write(&p, "old").unwrap();
-    let caught = std::panic::catch_unwind(|| read_then_write(&p, &dir.join(".").join("panic")));
-    assert!(caught.is_err());
-}
-
-#[psync::graph(speculate, path_text)]
-fn read_then_write_text(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<String> {
-    #[psync::par]
-    let old = fs::read_to_string(src)?;
-    #[psync::par]
-    fs::write(dst, "new")?;
-    Ok(old)
-}
-
-#[cfg(unix)]
-#[test]
-fn owned_files_compare_files_not_spellings() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("owned-files");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let (a, b, link) = (dir.join("a"), dir.join("b"), dir.join("link"));
-    std::fs::write(&a, "old").unwrap();
-    std::fs::write(&b, "old").unwrap();
-    std::os::unix::fs::symlink(&a, &link).unwrap();
-    // With `path_text`, `link` and `a` differ: the write runs beside the read, which sees "new".
-    assert_eq!(read_then_write_text(&link, &a).unwrap(), "new");
-    // By identity (the default) they are one file: the write waits, and the read sees "old".
-    std::fs::write(&a, "old").unwrap();
-    assert_eq!(read_then_write(&link, &a).unwrap(), "old");
-    // Two different files still run side by side.
-    std::fs::write(&a, "old").unwrap();
-    assert!(fs::overlaps_once(|| {
-        std::fs::write(&a, "old").unwrap();
-        assert_eq!(read_then_write(&a, &b).unwrap(), "old");
-    }));
 }

@@ -153,27 +153,9 @@ of this work.
 2. **The ten P6 findings**, reconstructed as `graph_suite` shapes with blocking timers, and then
    the real code where it builds: rustic against a local and a remote (rclone) repository, and
    tauri's bundler with a cold cache.
-3. **The audit.** Run the analysis over the 35 repositories' synchronous functions, and
+3. **The audit (#166).** Run the analysis over the 35 repositories' synchronous functions, and
    report for each candidate: the class, whether facts were needed, the measured gain, and why
    there was none. Thread overhead, contention for one disk, and internal parallelism (pixi
    already hashes with rayon, and each rustic backup already parallelizes internally) are the
    expected reasons. Report the misses as prominently as the
    wins.
-
-## Prior work and novelty
-
-| Work | What it does | How psync differs |
-|---|---|---|
-| Thread-level speculation (Steffan et al., ISCA 2000) | Runs possibly dependent code in parallel threads with hardware rollback. A thread that makes a system call stalls until it is safe. | I/O is exactly what Phase II overlaps. psync runs the real calls, and orders writes ahead of time instead of rolling back. |
-| SpecHint (Chang and Gibson, OSDI 1999) | Pre-executes an unmodified program speculatively to issue prefetch hints for its future reads. | Reads only, as hints. psync performs the real reads, and writes in order. |
-| AutoFutures (KIT, 2012) | Turns independent Java calls into futures on threads. | The closest precursor, without an effect model. |
-| Rayon | Data parallelism you write by hand (`par_iter`, `join`), free of data races by Rust's types. | Rayon does not order I/O; that is left to you. psync chooses what to run in parallel and orders effects. |
-
-## Where to start reading
-
-- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: speculative threads.
-- Fay Chang and Garth Gibson, *Automatic I/O hint generation through speculative execution*, OSDI 1999: running ahead to issue I/O hints.
-- Lawrence Rauchwerger and David Padua, *The LRPD test: speculative run-time parallelization of loops with privatization and reduction parallelization*, PLDI 1995: run-time checks of loop independence.
-- Matteo Frigo, Charles Leiserson and Keith Randall, *The implementation of the Cilk-5 multithreaded language*, PLDI 1998: fork-join on workers.
-
-Backward from Chang and Gibson to TIP prefetching; forward, citations of Steffan and Mowry that mention *system calls*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.

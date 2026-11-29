@@ -29,7 +29,7 @@ and a write never runs before an earlier statement that might leave.
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
 | **5** | of them need a one-line hint to rewrite at all (now 79 of 90 automatic and 10 with hints; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
-| **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
+| **3.79×** | `graph_suite` geometric mean (3.82× before); 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 
 ## Domains and targets
 
@@ -43,8 +43,6 @@ names:
 | environment | `env::` | `env::var`, ... | `set_var`, `remove_var`, `set_current_dir` | the variable name |
 | process | `Command::new`, `process::` | | always a write | conflicts with *every* domain (`cargo psync check`, which knows more, exempts a read of the environment) |
 | SQL | an awaited chain with an SQL statement as a string literal: `sqlx::query("..")`, `sqlx::query!("..")`, `client.query("..", &[])`, `client.execute("..", &[])` | `SELECT`, `SHOW`, `EXPLAIN`, `VALUES`, and a `WITH` that only selects | every other statement (`INSERT`, `UPDATE`, `DELETE`, DDL, `BEGIN`, `SET`, ...), and reads that lock or write (`FOR UPDATE`, `INTO`, `nextval`, `EXPLAIN ANALYZE`) | none: an SQL write conflicts with every service call |
-| HTTP | a `Method::X` argument (`client.request(Method::PUT, url)`, any path ending in `Method::X`) or a builder's `.method(Method::X)` / `.method("X")` | `GET`, `HEAD`, `OPTIONS`, `TRACE` (RFC 9110's *safe* methods) | every other method | the URL argument (`.uri(..)` or `.url(..)` for a builder), compared as a path; a `POST` or an unknown method may touch anything on the service; the receiver is the service |
-| Redis | the `redis` crate's command methods (`con.hget(k, f)`, `con.lpush(q, x)`), and `redis::cmd("..")` with a literal command | `hget`, `mget`, `lrange`, `smembers`, `zrange`, `ttl`, ... | `hset`, `hdel`, `mset`, `sadd`, `zadd`, `get_del`, ...; list pushes and pops and stream appends are ordered; a `redis::cmd` psync cannot read | the key (the first argument, or the first `.arg(..)`) |
 | service | any other **awaited** call | its name starts with a read verb: `get`, `list`, `head`, `fetch`, `query`, `describe`, ... | its name starts with a write verb: `create`, `put`, `post`, `patch`, `delete`, `upload`, `insert`, `update`, `commit`, ... | the receiver path (`api`, `self.s3`) is the domain; the verb's first argument is the target |
 
 Some details:
@@ -62,29 +60,6 @@ Some details:
   receiver from another statement's, even with the same name.
 - **Plain synchronous calls count only when they reach a known domain.** `std::fs::write(..)` is a
   write. `map.get(k)` is not a service call, because it is not awaited.
-
-- **An HTTP method decides.** `client.request(Method::GET, url).send().await` reads, although
-  `send` is an ordered verb: the method says what the request does, RFC 9110 says GET, HEAD,
-  OPTIONS and TRACE are *safe* (they do not change the server), and a write is everything else.
-  Two `GET`s of one URL run together; a `GET` and a `PUT` of it keep their order; a `PUT` to
-  another literal URL does not conflict. URLs compare as paths, so a `DELETE` of `https://h/a`
-  keeps its order with a `GET` of `https://h/a/x`. A `POST` may do anything on the server, so it
-  conflicts with every request to it (test `http_methods_decide_by_rfc_9110`). These are the rules
-  of the HTTP specification in [What psync guarantees](world.md). Safe is a
-  promise the server makes. A server that changes state on a `GET` (a counter, a lazy
-  migration) breaks it. The method decides before any verb list, so `effects(write(..))` cannot
-  override it; mark such a statement `#[psync::seq]`.
-- **Redis commands are known by name.** The `redis` crate names its methods after the commands,
-  and most command names are not verbs: `hget`, `zcard`, `lpush`. psync knows them (the list is on
-  [Names psync knows](../reference/names.md#redis-effectsrs)), matched before the verbs, because `get_del`
-  deletes although its first word reads. `redis::cmd("HGET").arg(key)` is classified by its
-  command, like an SQL statement, with the key as the target; `redis::cmd(name)` with a command
-  psync cannot read is a write (test `redis_commands_classify`). In the audit this mattered.
-  loco's `requeue` (web-34) removes a job from the processing set with `conn.srem(..)` after
-  `job.to_json()?`. `srem` used to be unclassified, so a read, and psync ran it before the `?`:
-  had serialization failed, the job would already have left the processing set, which sequential
-  code never does. Now `srem` is a write and waits for the `?`; web-33 is the same shape with
-  `zrem`.
 
 - **SQL is decided by the statement.** `query` is a read verb, so until this rule
   `sqlx::query("DELETE FROM t").execute(db).await` counted as a read, and ran at the same time as a
@@ -113,7 +88,6 @@ Some details:
       n1 -> n2 (write service (sqlx::query: DELETE) vs read service (sqlx::query: SELECT))
       level 0: n0 || n1
       level 1: n2
-      relies on P11a for unnamed services (1 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
   ```
 
   The two `SELECT`s run together, and the `DELETE` waits for both. (It would wait anyway, for
@@ -146,11 +120,9 @@ may be the same. Targets are compared only as far as tokens allow:
   its text must start with a character other than `/` or `\`, and not with a drive letter such
   as `C:`, because `Path::join` with an absolute path replaces the base. The binding's value must
   not depend on a `mut` binding, and a later `let` of a name the value depends on forgets it.
-- Anything else computed may be anything. Two such file paths can still run concurrently, in
-  asynchronous code and on threads, and they are compared at run time
-  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). So can two
-  computed URLs of `Method::X` requests, and two computed keys of `redis::cmd(..)`
-  ([URLs and Redis keys](../internals/schedule.md#urls-and-redis-keys)).
+- Anything else computed may be anything. In asynchronous code, two such file paths can still run
+  concurrently, and they are compared at run time
+  ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
 
 `Path::new(x)`, `PathBuf::from(x)` and the like name what `x` names, so
 `Path::new(&format!("{dir}/one")).exists()` reads the file `{dir}/one`.
@@ -257,140 +229,23 @@ this), or mark the loop `#[psync::seq]`.
 | `#[psync::independent]` on a statement | its effects commute with the statements around it (two writes to different objects through one client) | lifts effect conflicts for that statement; data dependencies stay |
 | `#[psync::independent]` on a loop | iterations do not depend on each other | lifts the cross-iteration rules; the speculation rule stays |
 | `#[psync::graph(effects(read(..), write(..), ordered(..)))]` | the listed names (whole names or first words) read, write, or write in order | extends the verb lists, for your own APIs |
-| `#[psync::graph(strict)]` | unclassified awaited calls may do anything | the default since 2026-11-28; kept for clarity |
-| `#[psync::graph(guess)]` | take unclassified calls for reads, as psync did before | an experiment: warns at every build |
-| `#[psync::graph(calls = ..)]` | how the whole function's calls behave | see [Marking a whole function](#marking-a-whole-function) |
+| `#[psync::graph(strict)]` | unclassified awaited calls may do anything | see below |
 
 Hints are assertions. psync does not check them.
 
-## Unclassified calls
+## Unclassified calls and `strict`
 
-An awaited call that nothing describes (no [spec](../guide/specs.md), no shipped rule, no
-compiler fact, and no verb in its name), such as `client.request(req)` or `do_work(x)`, is
-*unclassified*. It is an **ordered write to an unknown resource**: it conflicts with every effect
-and never runs speculatively. `explain` lists every such call:
-
-```text
-  unclassified (ordered writes to anything): request
-```
-
-To get concurrency back, say what the call does: a [resource spec](../guide/specs.md), or
-`effects(read(request))` on the function, or `calls = read` for all of them.
-
-Until 2026-11-28 an unclassified call was assumed to *read*. That was unsound in a way the
-[conflict rule's proof](../internals/soundness.md) makes precise: the proof needs every effect
-marked "read" to change nothing, and a call that writes under a name without a verb broke it.
-A check of psync's Redis table against Redis's own command flags found 55 such commands.
-
-`#[psync::graph(guess)]` restores the old assumption, for experiments only. It prints a warning
-at every build, because the schedule then rests on names.
-
-### Verbs are still guesses
-
-A name's *verb* (`get_user`, `delete_row`, `query`) still decides by default, and a verb can be
-wrong too. Here is the case that is easiest to miss, from [Patterns](../guide/patterns.md): a
-`&mut` handle that the tokens cannot see.
-
-```rust,ignore
-#[psync::graph]
-pub async fn two_queries(pool: &mut Pool) -> u32 {
-    let conn = pool.conn();          // a `&mut Conn`, but nothing in the tokens says so
-    let a = conn.query(1).await;
-    let b = conn.query(2).await;
-    a + b
-}
-```
+An awaited call whose name has no known verb, such as `client.request(req)` or `do_work(x)`, is
+*unclassified*. By default it is assumed to read, which is how psync behaved before effects
+existed. `explain` lists every such call, so you can see what you are trusting:
 
 ```text
-  region 0:
-    n0: conn = pool . conn ()
-    n1: a = query() [await] {read `conn` `1` (query)}
-    n2: b = query() [await] {read `conn` `2` (query)}
-    n0 -> n1 (reads `conn`)
-    n0 -> n2 (reads `conn`)
-    level 0: n0
-    level 1: n1 || n2
-    relies on P11a for `conn`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+  unclassified (assumed to read; `strict` treats them as writes): request
 ```
 
-`query` is a read verb, so psync puts the two queries in one level, through one `&mut Conn`.
-Here rustc catches it and rejects the generated code (`E0524`, see
-[Patterns](../guide/patterns.md)). With a connection behind `&self` and interior mutability, it
-would compile, and the two queries would interleave on one connection. Under `#[psync::graph(guess = none)]` a verb is only a
-suggestion, and only a declaration removes order:
-
-```rust,ignore
-#[psync::graph(guess = none)]
-pub async fn two_queries(pool: &mut Pool) -> u32 {
-    let conn = pool.conn();
-    let a = conn.query(1).await;
-    let b = conn.query(2).await;
-    a + b
-}
-```
-
-```text
-  region 0 (unchanged):
-    n0: conn = pool . conn ()
-    n1: a = query() [await] {write unknown (query)}
-    n2: b = query() [await] {write unknown (query)}
-    n0 -> n1 (reads `conn`)
-    n0 -> n2 (reads `conn`)
-    n1 -> n2 (write unknown (query) vs write unknown (query))
-    level 0: n0->n1->n2
-  unclassified (ordered writes to anything): query (looks like a read)
-  to declare one: `"Type::method" = "read"` under `[spec]` in psync.toml, or `#[psync::spec(read)]` at its first use
-```
-
-`guess = none` is the planned default, once psync's own benchmarks declare their specs (today
-they would lose every speedup: 2.66× falls to 1.00× without declarations).
-
-## Marking a whole function
-
-`calls = ..` says, for the whole function, what you know about its calls:
-
-| Option | Unclassified calls | Statements' effects |
-|---|---|---|
-| none | ordered write to anything | ordered where they conflict |
-| `calls = read` | read | ordered where they conflict |
-| `calls = write` | write (the default, said explicitly) | ordered where they conflict |
-| `calls = write_independent` | write: never run ahead of an earlier exit | commute: no effect order between statements |
-| `calls = independent` | read | commute: no effect order between statements |
-
-Calls that psync does classify keep their verb: under `calls = read`, `db.put(k).await` is still
-a write. The `independent` forms put `#[psync::independent]` on every statement, so data
-dependencies and the exit rule still hold. Only conflicts between effects are lifted.
-
-`calls = write_independent` fits a function that sends unrelated writes, such as a handler that
-notifies several systems. None of them may happen if an earlier step failed, but they need not
-wait for each other. A write never runs ahead of an earlier exit, so this helps only when the
-writes have no `?` between them. Check their results afterwards:
-
-```rust,ignore
-#[psync::graph(calls = write_independent)]
-async fn on_signup(api: &Api, mail: &Mail, crm: &Crm, id: u64, email: &str) -> Result<(), Error> {
-    api.check_quota(id).await?;
-    let sent = mail.welcome(email).await;
-    let tracked = crm.track(id).await;
-    sent?;
-    tracked?;
-    Ok(())
-}
-```
-
-`welcome` and `track` have no verb that psync knows. Here is what `psync-expand` prints for each
-option:
-
-| Option | Schedule |
-|---|---|
-| none, or `calls = write` | `n0`, then `n1`, then `n2 \|\| n3`, then `n4`: safe, and one call at a time |
-| `guess` (the old default) | `level 0: n0 \|\| n1->n3 \|\| n2`: the email may go out although `check_quota` failed |
-| `calls = write_independent` | `n0`, then `n1->n3 \|\| n2`, then `n4`: after the quota check, both at once |
-
-With `mail.welcome(email).await?` on each line instead, every call would wait for the one
-before it, because that one's `?` might leave.
-
-The test `calls_marks_the_whole_function` in `psync-graph` checks every row of the table.
+Under `#[psync::graph(strict)]`, an unclassified call is a write to an unknown resource. It
+conflicts with every effect and never runs speculatively. Use `strict` where a wrong guess is
+expensive, and teach psync your API's names with `effects(..)` to get the concurrency back.
 
 ## What the audit found
 
@@ -420,8 +275,7 @@ memory. psync reads `create` as a write and no longer prefetches that loop. One 
 
 This is still a token-level analysis:
 
-- **Names can lie.** A `get` that writes is trusted as named (until `guess = none` is the
-  default). An unclassified call is no longer trusted: it is an ordered write to anything.
+- **Names can lie.** A `get` that writes, or an unclassified call that deletes, is trusted as named.
   `strict` removes the second risk. Only types can remove the first (see the
   [roadmap](./roadmap.md)).
 - **Aliasing outside the program is invisible.** Two receivers that reach the same server, a
@@ -433,15 +287,6 @@ This is still a token-level analysis:
   a write may still run ahead of an earlier call that panics. The compiler can:
   [`cargo psync check`](./check.md) reports such a write, and with
   [compiler facts](./facts.md) the macro keeps it in order.
-
-## Prior work and novelty
-
-| Work | What it does | How psync differs |
-|---|---|---|
-| ReSynchronizer (ECOOP 2021, Table 1) | Models the file system and the network as one pseudo-variable each; `exec`, `spawn` and `eval` touch everything. | psync's effects have *targets*: a path, a URL, a key. A file read waits only for writes that may touch the same file, not for every file write. |
-| Deterministic Parallel Java (OOPSLA 2009) | Methods declare reads and writes of nested regions, and the compiler checks that parallel tasks do not interfere. Regions nest, and overlap by prefix. | psync infers its effects instead of asking for annotations, and its places (`w/fs/t/<path>`, see [Certified schedules](./certificates.md)) resemble DPJ's region paths: nested, overlapping by prefix, here for files, URLs and keys. |
-| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and since #197 file identity: device and inode), for resources outside the program. |
-| Commutativity analysis (Rinard and Diniz, 1997) | Proves that in-memory operations commute, by symbolic execution. | psync takes commutativity of outside services as a *specification* ([The outside world](./world.md)). |
 
 ## Exercises
 
@@ -483,18 +328,6 @@ Predict the edges, then check with `psync-expand FILE LINE`.
        Ok(())
    }
    ```
-5. ```rust,ignore
-   async fn f5(c: &Client) -> Result<(), Error> {
-       let a = c.request(Method::GET, "https://h/users/1").send().await?;
-       let b = c.request(Method::GET, "https://h/users/2").send().await?;
-       c.request(Method::DELETE, "https://h/users/2").send().await?;
-       let d = c.request(Method::GET, "https://h/groups").send().await?;
-       c.request(Method::POST, "https://h/audit").send().await?;
-       Ok(())
-   }
-   ```
-   Which requests run together? Why does the `POST` wait for every other request, even the
-   `GET` of `/groups`?
 
 <details>
 <summary>Answers</summary>
@@ -516,20 +349,5 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    `n0 -> n1`, `n1 -> n2` and `n1 -> n3`. The levels are `n0->n1`, then `n2 || n3`. The two
    `get_config` reads would have run together without the command. (`cargo psync check` knows
    more, and lets the environment read through.)
-5. The three `GET`s run together (`level 0: n0 || n1 || n3`): safe methods only read. The
-   `DELETE` waits for the `GET` of the same URL (a conflict) and for the first `GET`'s `?` (a
-   write may not run before an earlier exit). The `POST` comes last: RFC 9110 lets a `POST` do
-   anything the server decides, so its target is the whole service `c`, and it conflicts with
-   every request there, `/groups` included. Levels: `n0 || n1 || n3`, then `n2`, then `n4`.
-   (Check with `psync-expand`.)
 
 </details>
-
-## Where to start reading
-
-- John Lucassen and David Gifford, *Polymorphic effect systems*, POPL 1988: effects as types.
-- Robert Bocchino et al., *A type and effect system for deterministic parallel Java*, OOPSLA 2009: effects on regions, checked.
-- Armand Navabi, Xiangyu Zhang and Suresh Jagannathan, *Quasi-static scheduling for safe futures*, PPoPP 2008: barriers from alias analysis, for futures.
-- Ellen Arteca, Frank Tip and Max Schäfer, *Enabling additional parallelism in asynchronous JavaScript applications*, ECOOP 2021: an effect table for file and network calls.
-
-Backward from DPJ to Lucassen and Gifford; forward, papers citing ReSynchronizer that mention *side effects*. [The literature, mapped](../literature.md#effect-systems) places this line among the others.

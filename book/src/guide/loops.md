@@ -13,22 +13,6 @@ for key in keys {
 psync rewrites `for` loops so that the awaited work at the front of each iteration runs *ahead*,
 up to `bound` iterations at a time. The rest of each body still runs in order.
 
-## Definitions
-
-- An **iteration** is one run of the loop body, for one **item** of what the loop iterates over.
-  Rust runs iterations one after another: the next starts when the last has ended.
-- **Loop-carried state** is anything one iteration writes and a later one reads: a running total,
-  a set of keys already seen.
-- The **prefix** is the body's leading awaited statements. psync may **prefetch** it: run it for
-  later items while earlier items are still being handled, at most `bound` at a time.
-- A **guard** is an `if` around awaited work in the body. That work runs ahead only for the items
-  that pass it.
-- **Fission** splits one loop into two over the same items: first the statements that update
-  loop-carried state, then the rest, which can then be prefetched.
-
-The promise is the one from [Basic concepts](./concepts.md): each item's body sees the values it
-would have seen, and the statements after the prefix run in item order.
-
 ## Prefetching
 
 ```rust,ignore
@@ -174,7 +158,7 @@ for split in splits {
   loop `for split in splits`: prefetch [__psync_g2 = search()], 16 at a time
 ```
 
-psync inverts the guard: the prefix is `if split == 0 { None } else { Some(search) }`. So no
+psync inverts the guard: the prefix is `if !(split == 0) { Some(search) } else { None }`. So no
 search runs for an item that the guard skips. The `continue` is still performed in place.
 
 ## Fission: loop-carried state first
@@ -289,15 +273,6 @@ The first half (`guard`, `size += 1`) runs as a plain `while` loop and collects 
 `guard`. The connections are then made concurrently. This is sqlx's `try_min_connections`: reserve
 in order, connect concurrently.
 
-## Prior work and novelty
-
-| Work | What it does | How psync differs |
-|---|---|---|
-| Mowry, Demke, Krieger (OSDI 1996) | A compiler inserts I/O prefetch hints into loops of out-of-core programs. The hints are non-binding, so they can never change the result. | psync runs the *real* call early. That is why it needs per-item checks: two items naming the same file must stay in order. |
-| `futures::StreamExt::buffered(n)` and `buffer_unordered(n)` | Run up to `n` futures at once, without threads. | This is the hand-written form of psync's bounded prefetch; psync writes it for you and checks the items' effects. |
-| ReSynchronizer (ECOOP 2021) | Does not move statements across a loop test. | Loops are where psync gains most: nine of the sixteen shapes in the [graph suite](../case-studies/graph-suite.md) are loops, at 3.1× to 6.9×. |
-| Polyhedral compilers (Polly) and DOALL | Parallelize loops whose iterations are independent, for memory. | psync's loops are independent in their *effects*: requests and files, not array cells. |
-
 ## Exercises
 
 Predict the `loop` line of the report, then check with `psync-expand FILE LINE` on a file holding
@@ -356,17 +331,17 @@ the function.
 
 1. Both: ``prefetch [meta = head()?, tags = tags()?], 8 at a time``. The prefix is every leading
    awaited statement that touches only the item, and `bound = 8` sets how many run at once.
-2. ``prefetch [meta = head()?], 8 at a time``. `touch` is one of the method names psync treats
+2. ``prefetch [meta = head()?], 16 at a time``. `touch` is one of the method names psync treats
    as a write to its receiver ([Side effects](../safety/effects.md)), and `head`'s `?` can end
    the loop. A prefetching loop would touch later keys before knowing whether an earlier key
    failed, which sequential code never does. With `#[psync::speculate]` it says
    ``prefetch [meta = head()?, touch()?]``: you have said that touching a key that sequential
-   code would not reach is fine.
+   code would not reach is fine. (This function has no `bound`, so it is 16.)
 3. The first stays sequential:
    ``would write file "out.json" (fs::write) in every iteration at once``. Every iteration
    writes the same file, and the last write must win. `#[psync::speculate]` does not change
    this, because it is about exits, not about order. The second is rewritten:
-   ``prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item targets checked at run time``.
+   ``prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item files checked at run time``.
    The names differ per item, but psync cannot prove that two items never have the same `id`.
    It compares the paths before starting, and falls back to the sequential loop if two are the
    same ([Checking per-item files](../internals/loops.md)).
@@ -380,18 +355,3 @@ the function.
    keep the loop sequential with `#[psync::seq]`, or split the keys into batches.
 
 </details>
-
-## What you can now decide yourself
-
-- Whether a loop will be prefetched: its prefix may touch only the item and what the body binds.
-- Why a loop stayed sequential: the report names the loop-carried read or the write that keeps it.
-- Whether fission can help: the state the awaited part depends on must be the current item's share.
-- How far ahead it runs (`bound`), and whether a guard limits the work to the items that need it.
-
-## Where to start reading
-
-- Todd Mowry, Angela Demke and Orran Krieger, *Automatic compiler-inserted I/O prefetching for out-of-core applications*, OSDI 1996: compiler-inserted I/O prefetching.
-- J. Gregory Steffan and Todd Mowry, *The potential for using thread-level data speculation to facilitate automatic parallelization*, HPCA 1998: running later iterations of a sequential loop early.
-- Randy Allen and Ken Kennedy, *Optimizing compilers for modern architectures: a dependence-based approach*, 2001: loop distribution (fission) and the dependence tests behind it.
-
-Backward from Mowry et al. to the cache-prefetching work it extends; forward, citations of Steffan and Mowry that mention *I/O* or *prefetch*. [The literature, mapped](../literature.md#speculation-and-external-synchrony) places this line among the others.
