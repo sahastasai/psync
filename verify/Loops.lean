@@ -507,6 +507,42 @@ theorem fission_needs_independence :
   refine ⟨fun hi => (hi.2 0 (show (0 : Nat) = 0 from rfl)) (show (0 : Nat) = 0 from rfl), ?_⟩
   simp [c, r, upTo, seqLoop3, runAll, copy, bump, skip]
 
+
+/-! ## Distinct items: the prefixes must be pairwise independent
+
+`prefetch_correct` needs `hpp`: no two prefixes conflict. psync's rule (`loops.rs`, `refuses`)
+refuses a prefix write whose target does not mention the item, and *assumes* that targets that
+do mention it name different objects for different items (`book/src/safety/effects.md`, "Writes
+across iterations"). For files, URLs and Redis keys whose targets can be evaluated ahead, the
+generated code compares them first and runs the loop as written on a duplicate; otherwise the
+premise is assumed. The mutant: a list with a duplicate key, whose two prefixes write the same
+object, gives a different state when the join finishes them in the other order. -/
+
+/-- `store[k] := v`. -/
+def setTo (k v : Nat) : Op Nat Nat where
+  run s := fun l => if l = k then v else s l
+  R _ := False
+  W l := l = k
+  frame s l h := by simp only [if_neg h]
+  local_dep _ _ _ l hl := by
+    show (if l = k then v else _) = (if l = k then v else _)
+    rw [if_pos hl, if_pos hl]
+
+/-- $$[p_1, p_0] \in [p_0] \parallel [p_1] \wedge [\![ p_1 p_0\, r_0 r_1 ]\!](0)(5) \ne [\![ \mathrm{seqLoop}(2) ]\!](0)(5)$$
+
+**Distinct items are needed.** Items 0 and 1 have the same key, 5. -/
+theorem prefetch_needs_distinct :
+    let p : Nat → Op Nat Nat := fun i => setTo 5 (i + 1)
+    InterleaveAll (chains p 2) [p 1, p 0] ∧
+      runAll ([p 1, p 0] ++ upTo (fun _ => skip) 2) (fun _ => 0) 5 ≠
+        runAll (seqLoop p (fun _ => skip) 2) (fun _ => 0) 5 := by
+  intro p
+  refine ⟨?_, ?_⟩
+  · show InterleaveAll ([] ++ [[p 0]] ++ [[p 1]]) [p 1, p 0]
+    exact InterleaveAll.cons (InterleaveAll.cons InterleaveAll.nil (Interleave.left Interleave.nil))
+      (Interleave.right (Interleave.left Interleave.nil))
+  · simp [p, upTo, seqLoop, runAll, setTo, skip]
+
 end Psync
 
 #print axioms Psync.prefetch_correct
@@ -515,3 +551,4 @@ end Psync
 #print axioms Psync.prefetch_needs_dead
 #print axioms Psync.fission_correct
 #print axioms Psync.fission_needs_independence
+#print axioms Psync.prefetch_needs_distinct
