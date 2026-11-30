@@ -25,6 +25,8 @@ that writes what the next prefix reads makes the model's run differ from the spe
 
 namespace PsyncLoop
 
+open Family
+
 /-- A loop psync accepts, with values in `B` and state `Loc → Val`. -/
 structure Cfg (Loc Val B : Type) where
   n : Nat

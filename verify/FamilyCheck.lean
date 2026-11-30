@@ -12,8 +12,10 @@ import Conflict
 import Exits
 import Shared
 import Snapshot
+import Loops
+import LoopLane
 
 /-! psync's lane instances, checked against the One (`Family`). Each lane result is stated as a
 `Family.LaneInv` (or `Family.Lane`); add its name to the list once it exists, so that its
 absence is an error. -/
-#family_check
+#family_check [PsyncLoop.lane]
