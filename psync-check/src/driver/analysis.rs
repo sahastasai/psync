@@ -3528,6 +3528,20 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         }
     }
 
+    /// Prefix capture `k` holds a variable of the annotated function, not the loop item (the
+    /// prefix closure's parameter): every item's prefix reaches the same state through it.
+    /// `observe(x)` bindings are measured on purpose and skipped.
+    fn shared_capture(&self, function: DefId, prefix: &Prefix, k: usize) -> bool {
+        let tcx = self.analyzer.tcx;
+        let (Some(body), Some(owner)) = (prefix.body.as_local(), function.as_local()) else {
+            return false;
+        };
+        tcx.closure_captures(body).get(k).is_some_and(|c| {
+            let var = c.get_root_variable();
+            tcx.hir_enclosing_body_owner(var) == owner && !self.observed_var(function, var)
+        })
+    }
+
     /// The prefixes of different items run at once, so a prefix must not write an object that is
     /// the same for every item (P3's `hpp`, `verify/Loops.lean`: `prefetch_needs_distinct`). The
     /// macro refuses such a write when it sees it in the loop's tokens; this finds the ones hidden
@@ -3539,7 +3553,10 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
             e.writes()
                 && e.domain != Domain::Output
                 && !matches!(e.domain, Domain::Observed(_))
-                && (e.target.is_some() || matches!(&e.domain, Domain::State(p) if !p.is_empty()))
+                && (e.target.is_some()
+                    || matches!(&e.domain, Domain::State(p) if !p.is_empty())
+                    || matches!(&e.domain, Domain::State(p) if p.is_empty())
+                        && e.arg.is_some_and(|k| self.shared_capture(function, prefix, k)))
         };
         let Some(w) = summary.effects.iter().find(|l| same_every_item(&l.effect)) else {
             return;

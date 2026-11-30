@@ -37,3 +37,21 @@ pub async fn touch_all(names: Vec<String>) -> usize {
     }
     total
 }
+
+/// Its name reads, but it appends to a log every item shares.
+async fn get_logged(log: &std::cell::RefCell<Vec<String>>, name: &str) -> usize {
+    log.borrow_mut().push(name.to_string());
+    name.len()
+}
+
+/// Every item's prefix pushes onto the same `RefCell`: the log's order is the join's, not the
+/// items'.
+#[graph]
+pub async fn lengths(log: &std::cell::RefCell<Vec<String>>, names: Vec<String>) -> usize {
+    let mut total = 0;
+    for n in names {
+        let s = get_logged(log, &n).await;
+        total += s;
+    }
+    total
+}

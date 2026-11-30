@@ -926,6 +926,12 @@ fn loop_prefixes_that_write_one_object_conflict() {
         "{:#?}",
         looper.findings
     );
+    // A `RefCell` every item's prefix reaches through the same captured reference.
+    assert!(
+        conflicts.iter().any(|f| f.function.ends_with("lengths")),
+        "{:#?}",
+        looper.findings
+    );
     assert!(
         !conflicts.iter().any(|f| f.function.ends_with("touch_all")),
         "{:#?}",
