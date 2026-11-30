@@ -7,7 +7,13 @@
   - adhiyajña: the step, where the work is done (a route or unit step, a region, a round).
   A lane proves only its step lemma, for its generator at every configuration.
   The whole is proved once, here.
+
+  Packaged from `ideas/lean/Family.lean` (the LaneInv version, 2026-11-29). The declarations
+  are unchanged, inside `namespace Family` so that `run` and `Agree` do not collide with the
+  importing projects' names. `Lane.toLaneInv` (below) is the package's one addition.
 -/
+namespace Family
+
 def run {W : Type} (step : Nat → W → W) : Nat → W → W
   | 0, w => w
   | n + 1, w => step n (run step n w)
@@ -81,5 +87,23 @@ theorem family_inv (L : LaneInv) (c : L.Config) (n : Nat) (w : L.World c) (h : L
   (yoga_inv (L.spec c) (L.model c) (L.impl c) (L.Inv c) w (L.init_inv c w h) (L.keep c)
     (L.step_ok c) (L.gen_ok c) n).1
 
-#print axioms family
-#print axioms family_inv
+/-- A `Lane` is the `LaneInv` with `Init` and `Inv` everywhere true, so `family` is the
+special case of `family_inv`. -/
+def Lane.toLaneInv (L : Lane) : LaneInv where
+  Config := L.Config
+  World := L.World
+  spec := L.spec
+  model := L.model
+  impl := L.impl
+  Init := fun _ _ => True
+  Inv := fun _ _ _ => True
+  init_inv := fun _ _ _ => trivial
+  keep := fun _ _ _ _ => trivial
+  step_ok := fun c i v _ => L.step_ok c i v
+  gen_ok := fun c i v _ => L.gen_ok c i v
+
+theorem family_of_inv (L : Lane) (c : L.Config) (n : Nat) (w : L.World c) :
+    run (L.impl c) n w = run (L.spec c) n w :=
+  family_inv L.toLaneInv c n w trivial
+
+end Family
