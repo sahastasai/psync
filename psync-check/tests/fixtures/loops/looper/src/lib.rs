@@ -62,14 +62,16 @@ pub async fn lengths(log: &std::cell::RefCell<Vec<String>>, names: Vec<String>) 
 pub async fn plan_kept(names: Vec<String>) -> usize {
     #[allow(dead_code, non_upper_case_globals)]
     const __PSYNC_LOOP_900: &str = "loop prefix 2 rest 1 exits none";
+    static __PSYNC_LOOP_SITE_900: psync::__private::Site =
+        psync::__private::Site(__PSYNC_LOOP_900, file!(), line!(), "hand-written");
     let mut total = 0;
     let __psync_iter = names;
     let each = psync::__private::over_at::<900, false, false, false, _, _, _>(
         &__psync_iter,
         async |n: String| {
-            psync::__private::prefix_at::<900, 0>();
+            psync::__private::prefix_at::<900, 0>(&__PSYNC_LOOP_SITE_900);
             let s = get_touched(&n).await.unwrap_or(0);
-            psync::__private::prefix_at::<900, 1>();
+            psync::__private::prefix_at::<900, 1>(&__PSYNC_LOOP_SITE_900);
             s + 1
         },
     );
@@ -80,7 +82,7 @@ pub async fn plan_kept(names: Vec<String>) -> usize {
             Ok(v) => v,
             Err(p) => psync::__private::resume(p),
         };
-        psync::__private::rest_at::<900, 1>();
+        psync::__private::rest_at::<900, 1>(&__PSYNC_LOOP_SITE_900);
         total += t;
     }
     total

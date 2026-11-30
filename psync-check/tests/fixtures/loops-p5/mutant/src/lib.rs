@@ -12,14 +12,16 @@ async fn get_touched(name: &str) -> std::io::Result<usize> {
 pub async fn plan_moved(names: Vec<String>) -> usize {
     #[allow(dead_code, non_upper_case_globals)]
     const __PSYNC_LOOP_901: &str = "loop prefix 1 rest 2 exits none";
+    static __PSYNC_LOOP_SITE_901: psync::__private::Site =
+        psync::__private::Site(__PSYNC_LOOP_901, file!(), line!(), "hand-written");
     let mut total = 0;
     let __psync_iter = names;
     let each = psync::__private::over_at::<901, false, false, false, _, _, _>(
         &__psync_iter,
         async |n: String| {
-            psync::__private::prefix_at::<901, 0>();
+            psync::__private::prefix_at::<901, 0>(&__PSYNC_LOOP_SITE_901);
             let s = get_touched(&n).await.unwrap_or(0);
-            psync::__private::prefix_at::<901, 1>();
+            psync::__private::prefix_at::<901, 1>(&__PSYNC_LOOP_SITE_901);
             s + 1
         },
     );
@@ -30,7 +32,7 @@ pub async fn plan_moved(names: Vec<String>) -> usize {
             Ok(v) => v,
             Err(p) => psync::__private::resume(p),
         };
-        psync::__private::rest_at::<901, 2>();
+        psync::__private::rest_at::<901, 2>(&__PSYNC_LOOP_SITE_901);
         total += t;
     }
     total

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Plan = run (P5, the third point). Runs every crate psync-cert certifies with psync's `trace`
 # feature: tests/graph.rs and tests/sync.rs, the graph_suite example, and the driver fixture's
-# `plan_run` example. Each time a rewritten region runs all its statements, psync compares the
-# run with the plan the macro embedded, and a run that differs panics.
+# `plan_run` example. Each time a rewritten region runs all its statements, or a prefetched loop
+# runs every item's turn, psync compares the run with the plan the macro embedded, and a run that
+# differs panics.
 #
 # Then every region in verify/validated.tsv (its file and plan) must have run at least once and
 # matched. A region the suites never ran to its end is not tested, and fails this script.
@@ -39,8 +40,9 @@ fi
 same=$(awk -F'\t' '$1 == "same" { n = split($2, at, ":"); print at[1] "\t" at[n] "\t" $3 }' "$log" |
     LC_ALL=C sort -u)
 # A prefetched loop's record (`loop prefix ..`) is wanted once a loop of that function is
-# certified; `trace` does not record loops yet, so psync-cert keeps every loop "not certified:
-# plan = run untested". Every region's record is wanted.
+# certified: `trace` compares each run of a loop to its end with its plan (each item's prefix in
+# order in its own job, each item's turn in order, its rest after its whole prefix). A loop the
+# suites never run to its end fails the gate once certified. Every region's record is wanted.
 certified_loops=$(awk -F'\t' '$3 ~ /^loop at/ && $5 ~ /^certified/ { print $1 "\t" $2 }' \
     "$root/verify/certified.tsv" | LC_ALL=C sort -u)
 wanted=$(awk -F'\t' -v loops="$certified_loops" '
@@ -54,5 +56,5 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 echo "plan-run: $(grep -c '^same' "$log") run(s) equal their plan, covering all" \
-    "$(echo "$wanted" | wc -l) certified (file, function, plan) regions;" \
+    "$(echo "$wanted" | wc -l) certified (file, function, plan) regions and loops;" \
     "$(grep -c '^ended early' "$log" || true) ended early, not compared" >&2

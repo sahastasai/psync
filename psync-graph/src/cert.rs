@@ -218,11 +218,19 @@ waives the checks across items' prefixes and rests (`pp`, `rp`).\n",
             "\n`#[psync::speculate]`: running later items' prefixes past an exit is harmless.\n",
         );
     }
-    let _ = plan_run;
-    premises.push_str(
-        "\nplan = run is not tested for loops: `psync::trace` records regions' statements, not a \
-loop's prefixes and rests. rustc is trusted (P16).\n",
-    );
+    // For a loop, a run to its end is this: every started item's prefix ran its statements in
+    // order, in that item's own job; then each item had its turn, in order, and its rest started
+    // only after its whole prefix.
+    premises.push_str(&format!(
+        "\n{}\n",
+        plan_run.replace(
+            "each run of this region to its end must be this plan",
+            "each run of this loop to its end must be this plan (each started item's prefix runs its \
+statements in order in that item's own job, and each item's turn comes in order, its rest only \
+after its whole prefix)"
+        )
+        .replace("a run of the region", "a run of the loop")
+    ));
     let mut fields = format!(
         "  pre := {pre_text}\n  rest := {rest_text}\n  item := {item}\n  own := {own_text}\n"
     );
@@ -298,21 +306,6 @@ loop's prefixes and rests. rustc is trusted (P16).\n",
             ))
         }
     }
-}
-
-/// A prefetched loop is certified only once plan = run is tested for it, and no suite traces a
-/// loop's run yet (`trace` records regions): a certificate that holds is not enough. An unsafe
-/// verdict stands.
-fn plan_run_untested(v: Verdict, id: &str) -> Verdict {
-    let held = match v {
-        Verdict::Safe => "safe",
-        Verdict::SafeButObserved => "safe but for observed state",
-        v => return v,
-    };
-    Verdict::NotCertified(format!(
-        "plan = run untested: its certificate holds ({held}, `{id}_ok`), but no suite traces a \
-         prefetched loop's run (P5)"
-    ))
 }
 
 /// One region's (or prefetched loop's) verdict.
@@ -791,7 +784,6 @@ pub fn certify(input: &Input) -> Output {
                             &input.plan_run,
                             planted,
                         );
-                        let verdict = plan_run_untested(verdict, &id);
                         (Some(id), verdict)
                     }
                     _ => (
@@ -1166,21 +1158,6 @@ mod tests {
         };
         let v = emit_loop(&mut out, &mut interner, "l1", "t", &l, cert, "", false);
         (v, out)
-    }
-
-    /// A loop whose certificate holds is not certified while plan = run is untested for it.
-    /// Mutant: passing the verdict through certifies it.
-    #[test]
-    fn a_loop_without_plan_run_is_not_certified() {
-        assert!(matches!(
-            plan_run_untested(Verdict::SafeButObserved, "l1"),
-            Verdict::NotCertified(w) if w.starts_with("plan = run untested")
-        ));
-        assert!(matches!(
-            plan_run_untested(Verdict::Safe, "l1"),
-            Verdict::NotCertified(_)
-        ));
-        assert_eq!(plan_run_untested(Verdict::Unsafe, "l1"), Verdict::Unsafe);
     }
 
     #[test]
