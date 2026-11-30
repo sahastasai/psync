@@ -406,8 +406,8 @@ pub enum Severity {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Finding {
     pub severity: Severity,
-    /// `conflict`, `speculative-write`, `loop-speculative-write`, `interior-mutability`,
-    /// `output-order`, `cancellation`.
+    /// `conflict`, `speculative-write`, `loop-speculative-write`, `loop-prefix-conflict`,
+    /// `interior-mutability`, `output-order`, `cancellation`.
     pub kind: String,
     pub message: String,
     /// `file:line:column` of the primary location.
@@ -433,6 +433,8 @@ pub struct CrateFindings {
     pub crate_name: String,
     pub checked_levels: usize,
     pub checked_loops: usize,
+    /// Prefetched loops whose compiled code runs their plan (P5).
+    pub validated_loops: usize,
     /// Per rewritten function: `(concurrent levels, prefetched loops)`.
     #[serde(default)]
     pub functions: BTreeMap<String, (usize, usize)>,

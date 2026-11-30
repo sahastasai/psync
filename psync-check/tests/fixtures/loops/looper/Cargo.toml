@@ -1,0 +1,8 @@
+[package]
+name = "looper"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+psync = { path = "../../../../..", default-features = false, features = ["std"] }

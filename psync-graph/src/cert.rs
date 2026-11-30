@@ -40,6 +40,281 @@ pub const PLAN_RUN_UNTESTED: &str = "plan = run is not tested for this crate (ps
 feature and a run of the region would test it): the compiled code's structure is validated against \
 the plan (P5), and rustc is trusted (P16) to run it as compiled.";
 
+/// Why a prefetched loop is not certified, the first qualification it misses: validated (P5),
+/// no guessed call, and a loop certificate (P3, not generated yet).
+fn loop_unqualified(l: &crate::LoopReport, guessed: &[(usize, String)], validated: bool) -> String {
+    if !validated {
+        return format!(
+            "a prefetched loop, not validated: no record that its compiled code runs the plan `{}` (P5)",
+            l.plan
+        );
+    }
+    if !guessed.is_empty() {
+        let calls: Vec<String> = guessed
+            .iter()
+            .map(|(line, c)| format!("{c} (line {line})"))
+            .collect();
+        return format!("a prefetched loop, guessed: {}", calls.join(", "));
+    }
+    "a prefetched loop, validated (P5): its loop certificate is not generated yet (P3)".into()
+}
+
+/// `LoopCert.lean`'s `overlapAcross`: two places of different items. `$item` against `$item` at
+/// the same position never meets (P3a); against anything else it may, as a hole does.
+fn overlap_across(holes: &BTreeSet<usize>, item: usize, a: &[usize], b: &[usize]) -> bool {
+    for (&x, &y) in a.iter().zip(b) {
+        if x == item && y == item {
+            return false;
+        }
+        if x != y {
+            return holes.contains(&x) || holes.contains(&y) || x == item || y == item;
+        }
+    }
+    true
+}
+
+/// `LoopCert.lean`'s `indAcross`: block `a` of one item and block `b` of another are independent.
+fn ind_across(holes: &BTreeSet<usize>, item: usize, a: &Ids, b: &Ids) -> bool {
+    let any = |xs: &[Vec<usize>], ys: &[Vec<usize>]| {
+        xs.iter()
+            .any(|p| ys.iter().any(|q| overlap_across(holes, item, p, q)))
+    };
+    let b_all: Vec<Vec<usize>> = b.reads.iter().chain(&b.writes).cloned().collect();
+    !any(&a.writes, &b_all) && !any(&b.writes, &a.reads)
+}
+
+/// Write a prefetched loop's certificate (`def <id> : PsyncLoop.LoopCert`) and the theorem that
+/// `checkLoop` decides on it, and return its verdict: safe when accepted; when rejected, unsafe
+/// for a loop planted to be (`--expect-unsafe`), otherwise not certified, with the failing check.
+#[allow(clippy::too_many_arguments)]
+fn emit_loop(
+    out: &mut String,
+    interner: &mut Interner,
+    id: &str,
+    title: &str,
+    l: &crate::LoopReport,
+    cert: &crate::LoopCertNodes,
+    plan_run: &str,
+    planted: bool,
+) -> Verdict {
+    let node = |interner: &mut Interner, n: &crate::CertNode| -> (String, Ids) {
+        let text = format!(
+            "{{ reads := {}, writes := {} }}",
+            interner.places(&n.reads),
+            interner.places(&n.writes)
+        );
+        let ids = Ids {
+            reads: n.reads.iter().map(|p| interner.ids(p)).collect(),
+            writes: n.writes.iter().map(|p| interner.ids(p)).collect(),
+        };
+        (text, ids)
+    };
+    let item = interner.ids(&["$item".to_string()])[0];
+    // State measured on purpose (`observed`) is hidden, as in a region's certificate: its order
+    // is not kept. The certificate is written without it, and the hidden places are listed.
+    let observed: Vec<Vec<String>> = [&cert.pre, &cert.rest, &cert.carried]
+        .iter()
+        .flat_map(|n| &n.observed)
+        .fold(Vec::new(), |mut v, p| {
+            if !v.contains(p) {
+                v.push(p.clone());
+            }
+            v
+        });
+    let (pre_text, pre) = node(interner, &cert.pre);
+    let (rest_text, rest) = node(interner, &cert.rest);
+    let (carried_text, carried) = node(interner, &cert.carried);
+    let observed_ids: Vec<Vec<usize>> = observed.iter().map(|p| interner.ids(p)).collect();
+    let own: Vec<Vec<usize>> = cert.own.iter().map(|p| interner.ids(p)).collect();
+    let dead: Vec<Vec<usize>> = cert.dead.iter().map(|p| interner.ids(p)).collect();
+    let own_text = interner.places(&cert.own);
+    let dead_text = interner.places(&cert.dead);
+    let holes = interner.1.clone();
+    // `checkLoop`, as `LoopCert.lean` decides it.
+    let ind = |a: &Ids, b: &Ids| ind_across(&holes, item, a, b);
+    let covered = |w: &Vec<usize>, by: &[&Vec<usize>]| by.iter().any(|o| w.starts_with(o));
+    let own_refs: Vec<&Vec<usize>> = own.iter().collect();
+    let own_dead: Vec<&Vec<usize>> = own.iter().chain(&dead).collect();
+    // `LoopCert.hiding`: the blocks without the places under an observed place.
+    let failing_of = |pre: &Ids, rest: &Ids, carried: &Ids| -> Vec<&'static str> {
+        let checks = [
+            ("pp", cert.independent || ind(pre, pre)),
+            ("rp", cert.independent || ind(rest, pre)),
+            ("pc", ind(pre, carried)),
+            ("rc", ind(rest, carried)),
+            (
+                "deadOK",
+                (!cert.exits || cert.speculate || pre.writes.iter().all(|w| covered(w, &own_refs)))
+                    && (!cert.carried_exits
+                        || cert.speculate
+                        || carried.writes.iter().all(|w| covered(w, &own_dead))),
+            ),
+        ];
+        checks
+            .iter()
+            .filter(|(_, ok)| !ok)
+            .map(|(n, _)| *n)
+            .collect()
+    };
+    let strict = failing_of(&pre, &rest, &carried);
+    let failing = failing_of(
+        &hide(&pre, &observed_ids),
+        &hide(&rest, &observed_ids),
+        &hide(&carried, &observed_ids),
+    );
+    let mut premises = format!(
+        "Validated (P5): `cargo psync check` found the compiled code running the loop plan `{}`: \
+each item's prefix runs its statements in order in the body the bounded join runs, the join comes \
+before the rest, and each recorded exit is replayed before its item's rest. Premises, not read from \
+the compiled code: the join's futures are that body applied to each item in order, and the rest runs \
+as written after its marker.\n\nEvery call's effect is decided by the compiler's facts, a declared \
+spec or a shipped rule, never a guess. So a statement's effects are its places, and statements \
+are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).\n",
+        l.plan
+    );
+    if cert.item_targets {
+        premises.push_str(&match l.check.as_str() {
+            "checked at run time" => {
+                "\nDistinct items (P3a): the targets marked as the item's own \
+are compared at run time, and the loop runs as written when two items share one.\n"
+                    .to_string()
+            }
+            why => format!(
+                "\nRelies on P3a, distinct items: two items' targets marked as the item's own are \
+different objects{}. A name bound in the loop counts as the item's own, also when it is computed \
+from state carried across items.\n",
+                why.strip_prefix("assumed distinct")
+                    .map(|w| format!(" (not checked at run time{w})"))
+                    .unwrap_or_default()
+            ),
+        });
+    }
+    if !observed.is_empty() && !strict.is_empty() {
+        let shown: Vec<String> = observed
+            .iter()
+            .map(|p| format!("`{}`", p.join("/")))
+            .collect();
+        premises.push_str(&format!(
+            "\nSafe but for observed state: the places of state measured on purpose ({}) are hidden \
+(`{id}_observed`), so their order across items is not kept.\n",
+            shown.join(", ")
+        ));
+    }
+    if cert.fission {
+        premises.push_str(
+            "\nFission: the macro split the loop, and each item's carried part runs for every item \
+first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written \
+by the macro; P5 validates the prefetched loop after it, not this one.\n",
+        );
+    }
+    if cert.independent {
+        premises.push_str(
+            "\nRelies on `#[psync::independent]` (P9): the items are taken not to interfere, which \
+waives the checks across items' prefixes and rests (`pp`, `rp`).\n",
+        );
+    }
+    if cert.speculate {
+        premises.push_str(
+            "\n`#[psync::speculate]`: running later items' prefixes past an exit is harmless.\n",
+        );
+    }
+    let _ = plan_run;
+    premises.push_str(
+        "\nplan = run is not tested for loops: `psync::trace` records regions' statements, not a \
+loop's prefixes and rests. rustc is trusted (P16).\n",
+    );
+    let mut fields = format!(
+        "  pre := {pre_text}\n  rest := {rest_text}\n  item := {item}\n  own := {own_text}\n"
+    );
+    if !carried.reads.is_empty() || !carried.writes.is_empty() {
+        fields.push_str(&format!("  carried := {carried_text}\n"));
+    }
+    if !holes.is_empty() {
+        let ids: Vec<String> = holes.iter().map(usize::to_string).collect();
+        fields.push_str(&format!("  holes := [{}]\n", ids.join(", ")));
+    }
+    for (flag, on) in [
+        ("exits", cert.exits),
+        ("speculate", cert.speculate),
+        ("carriedExits", cert.carried_exits),
+        ("independent", cert.independent),
+    ] {
+        if on {
+            fields.push_str(&format!("  {flag} := true\n"));
+        }
+    }
+    if !cert.dead.is_empty() {
+        fields.push_str(&format!("  dead := {dead_text}\n"));
+    }
+    let _ = write!(
+        out,
+        "\n/-- {title}\n\n{premises}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
+    );
+    // As for a region: the observed places stay in the blocks, and the certificate is checked
+    // with them hidden, and also shown to matter (`_strict`) when they do.
+    let target = if observed.is_empty() || strict.is_empty() {
+        id.to_string()
+    } else {
+        let _ = write!(
+            out,
+            "\n/-- The places of `{id}` that hold state measured on purpose. -/\n\
+             def {id}_observed : List Place := {}\n",
+            interner.places(&observed)
+        );
+        format!("({id}.hiding {id}_observed)")
+    };
+    if strict.is_empty() {
+        let _ = write!(
+            out,
+            "\n/-- $$\\mathrm{{checkLoop}}(\\mathtt{{{id}}}) = \\mathsf{{true}}$$ -/\n\
+             theorem {id}_ok : PsyncLoop.checkLoop {id} = true := by decide\n"
+        );
+        Verdict::Safe
+    } else if failing.is_empty() {
+        let _ = write!(
+            out,
+            "\n/-- $$\\mathrm{{checkLoop}}(\\mathrm{{hiding}}(\\mathtt{{{id}}})) = \\mathsf{{true}}$$ -/\n\
+             theorem {id}_ok : PsyncLoop.checkLoop {target} = true := by decide\n\n\
+             /-- With the observed state counted, the loop is rejected ({}): the order across items \
+             changes that state as sequential code would not. -/\n\
+             theorem {id}_strict : PsyncLoop.checkLoop {id} = false := by decide\n",
+            strict.join(", ")
+        );
+        Verdict::SafeButObserved
+    } else {
+        let _ = write!(
+            out,
+            "\n/-- Rejected: {} fail{}. -/\n\
+             theorem {id}_rejected : PsyncLoop.checkLoop {target} = false := by decide\n",
+            failing.join(", "),
+            if failing.len() == 1 { "s" } else { "" }
+        );
+        if planted {
+            Verdict::Unsafe
+        } else {
+            Verdict::NotCertified(format!(
+                "a prefetched loop whose certificate is rejected: {} (P3)",
+                failing.join(", ")
+            ))
+        }
+    }
+}
+
+/// A prefetched loop is certified only once plan = run is tested for it, and no suite traces a
+/// loop's run yet (`trace` records regions): a certificate that holds is not enough. An unsafe
+/// verdict stands.
+fn plan_run_untested(v: Verdict, id: &str) -> Verdict {
+    let held = match v {
+        Verdict::Safe => "safe",
+        Verdict::SafeButObserved => "safe but for observed state",
+        v => return v,
+    };
+    Verdict::NotCertified(format!(
+        "plan = run untested: its certificate holds ({held}, `{id}_ok`), but no suite traces a \
+         prefetched loop's run (P5)"
+    ))
+}
+
 /// One region's (or prefetched loop's) verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -423,10 +698,11 @@ pub fn certify(input: &Input) -> Output {
     let mut unvalidated = 0usize;
     let facts = (!facts_text.is_empty()).then(|| FactTable::parse(facts_text));
     let mut out = String::from(
-        "import Cert\n\n/-! Certificates generated by `psync-cert`; do not edit. -/\n\nnamespace PsyncCerts\nopen PsyncCert\n",
+        "import Cert\nimport LoopCert\n\n/-! Certificates generated by `psync-cert`; do not edit. -/\n\nnamespace PsyncCerts\nopen PsyncCert\n",
     );
     let mut interner = Interner(HashMap::new(), Default::default());
     let (mut count, mut failed) = (0usize, false);
+    let mut loops = 0usize;
     let (mut proved, mut hidden, mut rejected) = (0usize, 0usize, 0usize);
     // Certificates also written under the premise `files = "distinct"`.
     let mut premised = 0usize;
@@ -466,16 +742,69 @@ pub fn certify(input: &Input) -> Output {
                 use_facts(None);
                 r
             });
+            // A loop's places and guesses, as a region's, come from the expansion with the
+            // compiler's facts when there are any: the loop there at the same line.
             for l in report.loops.iter().filter(|l| l.changed) {
                 let line = l.prefetched_lines.first().map_or(0, |&(a, _)| a);
+                let factual: Option<&crate::LoopReport> = with_facts
+                    .as_ref()
+                    .and_then(|w| w.loops.iter().find(|f| f.line == l.line));
+                if let Some(f) = factual.filter(|f| !f.changed) {
+                    rows.push(Row {
+                        file: file.clone(),
+                        function: name.clone(),
+                        what: format!("loop at line {line}"),
+                        id: None,
+                        verdict: Verdict::NotCertified(format!(
+                            "a prefetched loop that the compiler's facts would keep in order: {}",
+                            f.reason
+                        )),
+                    });
+                    continue;
+                }
+                let guessed = factual.map_or(&l.guessed, |f| &f.guessed);
+                let is_validated =
+                    validated.contains(&(file_key.clone(), name.clone(), l.plan.clone()));
+                let cert = match (&with_facts, factual) {
+                    (Some(_), f) => f.and_then(|f| f.cert.as_ref()),
+                    (None, _) => l.cert.as_ref(),
+                };
+                let (id, verdict) = match (is_validated && guessed.is_empty(), cert) {
+                    (true, Some(_)) if facts.is_none() => (
+                        None,
+                        Verdict::NotCertified(
+                            "a prefetched loop, without the compiler's facts: its calls' effects \
+                             are not all decided"
+                                .into(),
+                        ),
+                    ),
+                    (true, Some(cert)) => {
+                        loops += 1;
+                        let id = format!("l{loops}");
+                        let verdict = emit_loop(
+                            &mut out,
+                            &mut interner,
+                            &id,
+                            &format!("{file}: `{name}`, loop at line {line}"),
+                            l,
+                            cert,
+                            &input.plan_run,
+                            planted,
+                        );
+                        let verdict = plan_run_untested(verdict, &id);
+                        (Some(id), verdict)
+                    }
+                    _ => (
+                        None,
+                        Verdict::NotCertified(loop_unqualified(l, guessed, is_validated)),
+                    ),
+                };
                 rows.push(Row {
                     file: file.clone(),
                     function: name.clone(),
                     what: format!("loop at line {line}"),
-                    id: None,
-                    verdict: Verdict::NotCertified(
-                        "a prefetched loop: loops are not in the modelled language yet (P3)".into(),
-                    ),
+                    id,
+                    verdict,
                 });
             }
             for (r, region) in report.regions.iter().enumerate() {
@@ -796,5 +1125,202 @@ pub fn certify(input: &Input) -> Output {
         rows,
         summary,
         failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CertNode, LoopCertNodes, LoopReport};
+
+    fn place(p: &str) -> Vec<String> {
+        p.split('/').map(str::to_string).collect()
+    }
+
+    fn node(reads: &[&str], writes: &[&str]) -> CertNode {
+        CertNode {
+            reads: reads.iter().map(|p| place(p)).collect(),
+            writes: writes.iter().map(|p| place(p)).collect(),
+            observed: Vec::new(),
+        }
+    }
+
+    /// `fan_out`'s shape (`verify/LoopRegion.lean`, `fanOut`): each item's prefix reads its item
+    /// and writes its own output and exit slot; the rest pushes to `out`.
+    fn fan_out() -> LoopCertNodes {
+        LoopCertNodes {
+            pre: node(&["n/item/$item", "w/io"], &["n/doubled/$item", "x/$item"]),
+            rest: node(&["n/doubled/$item", "x/$item", "p/out"], &["p/out"]),
+            exits: true,
+            own: vec![place("n/doubled/$item"), place("x/$item")],
+            ..Default::default()
+        }
+    }
+
+    fn verdict(cert: &LoopCertNodes) -> (Verdict, String) {
+        let mut out = String::new();
+        let mut interner = Interner(HashMap::new(), Default::default());
+        let l = LoopReport {
+            plan: "loop prefix 1 rest 1 exits 0".into(),
+            ..Default::default()
+        };
+        let v = emit_loop(&mut out, &mut interner, "l1", "t", &l, cert, "", false);
+        (v, out)
+    }
+
+    /// A loop whose certificate holds is not certified while plan = run is untested for it.
+    /// Mutant: passing the verdict through certifies it.
+    #[test]
+    fn a_loop_without_plan_run_is_not_certified() {
+        assert!(matches!(
+            plan_run_untested(Verdict::SafeButObserved, "l1"),
+            Verdict::NotCertified(w) if w.starts_with("plan = run untested")
+        ));
+        assert!(matches!(
+            plan_run_untested(Verdict::Safe, "l1"),
+            Verdict::NotCertified(_)
+        ));
+        assert_eq!(plan_run_untested(Verdict::Unsafe, "l1"), Verdict::Unsafe);
+    }
+
+    #[test]
+    fn a_loop_whose_items_are_independent_is_certified() {
+        let (v, lean) = verdict(&fan_out());
+        assert_eq!(v, Verdict::Safe, "{lean}");
+        assert!(
+            lean.contains("theorem l1_ok : PsyncLoop.checkLoop l1 = true"),
+            "{lean}"
+        );
+    }
+
+    /// Mutant (`rp`): the prefix reads `out`, which earlier items' rests write.
+    #[test]
+    fn a_prefix_that_reads_what_the_rest_writes_is_rejected() {
+        let mut c = fan_out();
+        c.pre.reads.push(place("p/out"));
+        let (v, lean) = verdict(&c);
+        assert_eq!(
+            v,
+            Verdict::NotCertified(
+                "a prefetched loop whose certificate is rejected: rp (P3)".into()
+            ),
+            "{lean}"
+        );
+        assert!(lean.contains("theorem l1_rejected"), "{lean}");
+    }
+
+    /// Mutant (`pp`, P3a): the prefix's output is not per item, so the items' prefixes collide.
+    #[test]
+    fn a_prefix_writing_one_object_for_every_item_is_rejected() {
+        let mut c = fan_out();
+        c.pre.writes = vec![place("w/fs/log"), place("x/$item")];
+        c.speculate = true;
+        let (v, _) = verdict(&c);
+        assert_eq!(
+            v,
+            Verdict::NotCertified(
+                "a prefetched loop whose certificate is rejected: pp (P3)".into()
+            )
+        );
+        // The same write to the item's own file: distinct items (P3a) keep them apart.
+        c.pre.writes = vec![place("w/fs/log/$item"), place("x/$item")];
+        assert_eq!(verdict(&c).0, Verdict::Safe);
+    }
+
+    /// Mutant (`deadOK`): the prefix may exit and writes the world, so later items' prefixes
+    /// would write past an exit; `speculate` says that is harmless.
+    #[test]
+    fn a_prefix_that_exits_and_writes_needs_speculate() {
+        let mut c = fan_out();
+        c.pre.writes.push(place("w/fs/out/$item"));
+        assert_eq!(
+            verdict(&c).0,
+            Verdict::NotCertified(
+                "a prefetched loop whose certificate is rejected: deadOK (P3)".into()
+            )
+        );
+        c.speculate = true;
+        assert_eq!(verdict(&c).0, Verdict::Safe);
+    }
+
+    /// Mutant (`rc`, fission): the carried part reads what earlier items' rests write.
+    #[test]
+    fn a_carried_part_that_reads_the_rest_is_rejected() {
+        let mut c = fan_out();
+        c.carried = node(&["p/out"], &["n/batch/$item"]);
+        assert_eq!(
+            verdict(&c).0,
+            Verdict::NotCertified(
+                "a prefetched loop whose certificate is rejected: rc (P3)".into()
+            )
+        );
+    }
+
+    /// Observed state is hidden, and the verdict says so.
+    #[test]
+    fn observed_state_is_hidden() {
+        let mut c = fan_out();
+        c.pre.writes.push(place("h/ACTIVE"));
+        c.pre.observed.push(place("h/ACTIVE"));
+        c.speculate = true;
+        let (v, lean) = verdict(&c);
+        assert_eq!(v, Verdict::SafeButObserved, "{lean}");
+        assert!(lean.contains("`h/ACTIVE`"), "{lean}");
+    }
+
+    /// The generator marks the item's own places: the loop's bindings, the prefix's output and
+    /// exit slot, and the effect whose target is computed from the item.
+    #[test]
+    fn the_generator_marks_each_items_own_places() {
+        let mut f: syn::ItemFn = syn::parse_quote! {
+            async fn f(names: Vec<String>) -> Result<Vec<u64>, E> {
+                let mut out = Vec::new();
+                for name in names {
+                    let size = tokio::fs::read(&name).await?.len();
+                    out.push(size);
+                }
+                Ok(out)
+            }
+        };
+        let r = crate::transform_fn(&mut f, &crate::Options::default());
+        let l = r
+            .loops
+            .iter()
+            .find(|l| l.changed)
+            .expect("the loop is prefetched");
+        assert_eq!(l.plan, "loop prefix 1 rest 1 exits 0");
+        let c = l.cert.as_ref().expect("a loop certificate");
+        let has = |ps: &[Vec<String>], p: &str| ps.contains(&place(p));
+        assert!(has(&c.pre.writes, "n/size/$item"), "{c:#?}");
+        assert!(has(&c.pre.writes, "x/$item"), "{c:#?}");
+        assert!(has(&c.pre.reads, "n/name/$item"), "{c:#?}");
+        assert!(
+            c.pre
+                .reads
+                .iter()
+                .any(|p| p[0] == "w" && p.last().unwrap() == "$item"),
+            "the read of the item's file is the item's own: {c:#?}"
+        );
+        assert!(
+            has(&c.rest.writes, "p/out") && has(&c.rest.reads, "x/$item"),
+            "{c:#?}"
+        );
+        assert_eq!(c.own, vec![place("n/size/$item"), place("x/$item")]);
+        assert!(c.exits && c.item_targets);
+    }
+
+    /// The qualifications before the certificate: validated, then no guessed call.
+    #[test]
+    fn a_loop_needs_validation_and_no_guess() {
+        let l = LoopReport {
+            plan: "loop prefix 1 rest 1 exits none".into(),
+            ..Default::default()
+        };
+        assert!(loop_unqualified(&l, &[], false).contains("not validated"));
+        let guessed = [(3, "fetch (no complete fact)".to_string())];
+        assert_eq!(
+            loop_unqualified(&l, &guessed, true),
+            "a prefetched loop, guessed: fetch (no complete fact) (line 3)"
+        );
     }
 }

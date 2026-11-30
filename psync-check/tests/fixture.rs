@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 25, "regions validated without facts");
+    assert_eq!(app.validated_regions, 26, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -411,7 +411,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 13, "regions validated with facts");
+    assert_eq!(app.validated_regions, 14, "regions validated with facts");
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -792,6 +792,14 @@ fn cert_lists_each_region() {
         row("guessed.rs", "both"),
         "not certified: guessed: fetch_left (line 18), fetch_right (line 19)"
     );
+    // A user's method on a value a user's function built from psync's hoisted binding is the
+    // user's, and a guess decides it. Mutant: taking any method whose receiver mentions a
+    // `__psync` binding as psync's own drops `commit` from this list.
+    assert_eq!(
+        row("guessed.rs", "committed"),
+        "not certified: guessed: fetch_left (line 48), fetch_right (line 49), \
+         commit (no complete fact) (line 49)"
+    );
     assert!(
         row("lib.rs", "stash_both").starts_with("unsafe:"),
         "{table}"
@@ -933,4 +941,84 @@ fn check_and_certificates_agree_on_files() {
         assert!(certified > 20, "{lean}");
         assert!(differ.is_empty(), "{toml}{}", differ.join("\n"));
     }
+}
+
+/// P3: the prefixes of a prefetched loop run at once, so one that writes an object that is the
+/// same for every item (here a constant file, hidden in a callee whose name reads) races with
+/// itself. One that writes its own item's file does not.
+#[test]
+fn loop_prefixes_that_write_one_object_conflict() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loops");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-loops");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let crates: Vec<CrateFindings> = psync_check::read_all(&target.join("psync").join("findings"));
+    let looper = crates
+        .iter()
+        .find(|c| c.crate_name == "looper")
+        .expect("looper was checked");
+    let conflicts: Vec<_> = looper
+        .findings
+        .iter()
+        .filter(|f| f.kind == "loop-prefix-conflict")
+        .collect();
+    assert!(
+        conflicts
+            .iter()
+            .any(|f| f.function.ends_with("total_sizes") && f.message.contains("sizes.log")),
+        "{:#?}",
+        looper.findings
+    );
+    // A `RefCell` every item's prefix reaches through the same captured reference.
+    assert!(
+        conflicts.iter().any(|f| f.function.ends_with("lengths")),
+        "{:#?}",
+        looper.findings
+    );
+    assert!(
+        !conflicts.iter().any(|f| f.function.ends_with("touch_all")),
+        "{:#?}",
+        looper.findings
+    );
+    // P5 for loops: a loop whose code runs its plan, written out by hand, is validated.
+    assert!(
+        !looper.findings.iter().any(|f| f.kind == "cert-mismatch"),
+        "{:#?}",
+        looper.findings
+    );
+    let kept = looper
+        .validated
+        .iter()
+        .any(|v| v.function == "plan_kept" && v.plan == "loop prefix 2 rest 1 exits none");
+    assert!(kept, "{:#?}", looper.validated);
+}
+
+/// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
+/// compiled code does not run its plan, and `cargo psync check` fails on it.
+#[test]
+fn a_loop_whose_code_is_not_its_plan_is_not_validated() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loops-p5");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-loops-p5");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains(
+            "prefetched loop: each item's prefix runs statements [0, 1] but the plan's prefix is 0..1"
+        ),
+        "{stderr}"
+    );
 }

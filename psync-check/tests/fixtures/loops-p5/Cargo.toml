@@ -1,0 +1,5 @@
+# A prefetched loop whose compiled code does not run its plan, for `cargo psync check` (P5 for
+# loops): the check must fail. Kept apart from `loops`, whose check must pass.
+[workspace]
+members = ["mutant"]
+resolver = "3"

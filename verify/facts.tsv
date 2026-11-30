@@ -125,6 +125,10 @@ psync-check/tests/fixtures/hidden/app/src/exit_at.rs:17:14	peek	0	0	fsr0
 psync-check/tests/fixtures/hidden/app/src/exit_at.rs:20:14	peek	0	0	fsr0
 psync-check/tests/fixtures/hidden/app/src/guessed.rs:18:20	fetch_left	0	1	
 psync-check/tests/fixtures/hidden/app/src/guessed.rs:19:20	fetch_right	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:48:20	fetch_left	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:13	open	0	0	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:33	fetch_right	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:54	commit	0	1	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:110:11	checkpoint	0	0	fswstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:111:13	inspect_db	0	0	fsrstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:141:5	walk	0	0	fswwalk.log

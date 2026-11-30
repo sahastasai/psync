@@ -207,7 +207,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
 /// Each node's places, for the region's certificate: one place per reason `depends` can give,
 /// so that two nodes have no edge only if neither writes a place the other touches (the checker
 /// in `verify/Cert.lean` may be stricter than `depends`, never more lenient).
-fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
+pub(crate) fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
     let one = |ns: &str, rest: &[&str]| -> Vec<String> {
         std::iter::once(ns)
             .chain(rest.iter().copied())

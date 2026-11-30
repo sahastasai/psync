@@ -1925,7 +1925,73 @@ fn constructor(name: &str) -> bool {
 fn generated(c: &syn::ExprCall) -> bool {
     match &*c.func {
         Expr::Path(p) => {
-            p.path.leading_colon.is_some() || p.path.segments.iter().any(|s| s.ident == "__private")
+            p.path.leading_colon.is_some()
+                || p.path.segments.iter().any(|s| s.ident == "__private")
+                // The prefetched loop's per-item closure (`over_at`'s).
+                || p.path.get_ident().is_some_and(|i| i == "__psync_each")
+        }
+        _ => false,
+    }
+}
+
+/// The methods the rewrite calls on its own bindings, by binding (`__psync_<name><n>`). Only
+/// bindings that hold the rewrite's own structure are listed: never one that carries a user's
+/// value into user code (`__psync_h`, `_s`, `_c`, `_g`, `_e`, `_t`), on which a user's method
+/// must still be decided.
+const REWRITE_METHODS: &[(&str, &[&str])] = &[
+    ("iter", &["iter", "into_iter"]),
+    ("futures", &["into_iter"]),
+    ("mine", &["iter"]),
+    ("seen", &["iter", "extend"]),
+    ("v", &["push"]),
+    ("out", &["unwrap"]),
+    ("gout", &["unwrap"]),
+    ("r", &["unwrap"]),
+    ("f", &["take", "take_caught", "poll_step"]),
+    ("at", &["load", "store"]),
+    ("panic", &["take"]),
+    ("gate", &["wait", "opener"]),
+    ("snapshot", &["commit"]),
+];
+
+/// Iterator adapters the rewrite chains on what it built (`into_iter(__psync_iter).map(..)`).
+const REWRITE_ADAPTERS: &[&str] = &["iter", "into_iter", "map", "collect", "all"];
+
+/// `__psync_gout3` -> `gout`.
+fn rewrite_binding(e: &Expr) -> Option<String> {
+    let Expr::Path(p) = e else { return None };
+    let name = p.path.get_ident()?.to_string();
+    let base = name.strip_prefix("__psync_")?;
+    Some(
+        base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_')
+            .to_string(),
+    )
+}
+
+/// `receiver.method(..)` is the rewrite's own call: the method is one the rewrite calls on the
+/// binding the receiver is, or an adapter on a value the rewrite built from such a binding,
+/// through its own adapters and `::`-path calls only. A value a user's function or method built
+/// is the user's, whatever it was built from.
+fn of_rewrite(receiver: &Expr, method: &str) -> bool {
+    if let Some(base) = rewrite_binding(receiver) {
+        return REWRITE_METHODS
+            .iter()
+            .any(|(b, ms)| *b == base && ms.contains(&method));
+    }
+    REWRITE_ADAPTERS.contains(&method) && built_by_rewrite(receiver)
+}
+
+/// A value the rewrite built from its own bindings.
+fn built_by_rewrite(e: &Expr) -> bool {
+    match e {
+        Expr::Paren(p) => built_by_rewrite(&p.expr),
+        Expr::MethodCall(m) => of_rewrite(&m.receiver, &m.method.to_string()),
+        Expr::Call(c) => {
+            matches!(&*c.func, Expr::Path(p) if p.path.leading_colon.is_some())
+                && c.args.first().is_some_and(|a| {
+                    rewrite_binding(a).is_some_and(|b| REWRITE_METHODS.iter().any(|(r, _)| *r == b))
+                        || built_by_rewrite(a)
+                })
         }
         _ => false,
     }
@@ -2019,9 +2085,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             // Synchronous method calls in async code only have effects psync knows of through
             // the compiler.
             let args: Vec<&Expr> = std::iter::once(&*m.receiver).chain(&m.args).collect();
-            // A method of psync's own bindings (`__psync_gout0.unwrap()`) is the rewrite's.
-            let own = matches!(&*m.receiver, Expr::Path(p)
-                if p.path.get_ident().is_some_and(|i| i.to_string().starts_with("__psync")));
+            // The rewrite's own calls (`__psync_gout0.unwrap()`, `into_iter(__psync_iter).map(..)`)
+            // are not the user's; a user's method on any value stays to be decided.
+            let own = of_rewrite(&m.receiver, &m.method.to_string());
             if !self.fact(m.method.span(), &m.method.to_string(), &args)
                 && self.awaited == 0
                 && !own
@@ -2413,6 +2479,49 @@ pub(crate) fn per_environment(nodes: &mut [crate::classify::Node]) {
 mod tests {
     use super::*;
     use syn::parse_quote;
+
+    /// With the compiler's facts in use (an empty table), the calls a guess would decide.
+    #[cfg(feature = "cli")]
+    fn guessed(stmt: syn::Stmt) -> Vec<String> {
+        crate::facts::use_facts(Some((crate::facts::FactTable::parse(""), "t.rs".into())));
+        let g = of_stmt(&stmt, &Config::default()).guessed;
+        crate::facts::use_facts(None);
+        g
+    }
+
+    /// The rewrite's own calls on its own bindings are not the user's, and are not guessed.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn the_rewrites_own_calls_are_not_guessed() {
+        for stmt in [
+            parse_quote!(let __psync_v: Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
+                .map(|__psync_item| __psync_each(__psync_item))
+                .collect();),
+            parse_quote!(let (a,) = __psync_gout3.unwrap();),
+            parse_quote!(__psync_snapshot.commit();),
+            parse_quote!(let r = __psync_r0.unwrap();),
+        ] {
+            let g = guessed(stmt);
+            assert!(g.is_empty(), "{g:?}");
+        }
+    }
+
+    /// A user's method stays the user's, even on a value built from one of psync's bindings, and
+    /// even on a binding that carries a user's value (`__psync_h1`, a hoisted result). Mutant: the
+    /// rule "any `__psync` in the receiver" took all three as psync's and dropped them.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn a_users_method_on_a_value_built_from_psyncs_binding_is_guessed() {
+        let g = guessed(parse_quote!(let x = make(__psync_h1).commit();));
+        assert!(g.iter().any(|c| c.starts_with("commit")), "{g:?}");
+        let g = guessed(parse_quote!(db.open(__psync_iter).write();));
+        assert!(g.iter().any(|c| c.starts_with("write")), "{g:?}");
+        let g = guessed(parse_quote!(__psync_h1.commit();));
+        assert!(g.iter().any(|c| c.starts_with("commit")), "{g:?}");
+        // An adapter is the rewrite's only on what the rewrite built.
+        let g = guessed(parse_quote!(let n: Vec<_> = load(__psync_iter).map(f).collect();));
+        assert!(g.iter().any(|c| c.starts_with("map")), "{g:?}");
+    }
 
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects

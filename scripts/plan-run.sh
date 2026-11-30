@@ -38,7 +38,15 @@ fi
 # (file, function, plan), as verify/validated.tsv has them.
 same=$(awk -F'\t' '$1 == "same" { n = split($2, at, ":"); print at[1] "\t" at[n] "\t" $3 }' "$log" |
     LC_ALL=C sort -u)
-wanted=$(cut -f1-3 "$root/verify/validated.tsv" | LC_ALL=C sort -u)
+# A prefetched loop's record (`loop prefix ..`) is wanted once a loop of that function is
+# certified; `trace` does not record loops yet, so psync-cert keeps every loop "not certified:
+# plan = run untested". Every region's record is wanted.
+certified_loops=$(awk -F'\t' '$3 ~ /^loop at/ && $5 ~ /^certified/ { print $1 "\t" $2 }' \
+    "$root/verify/certified.tsv" | LC_ALL=C sort -u)
+wanted=$(awk -F'\t' -v loops="$certified_loops" '
+    BEGIN { n = split(loops, l, "\n"); for (i = 1; i <= n; i++) if (l[i] != "") c[l[i]] = 1 }
+    $3 !~ /^loop / || ($1 "\t" $2) in c { print $1 "\t" $2 "\t" $3 }' \
+    "$root/verify/validated.tsv" | LC_ALL=C sort -u)
 missing=$(LC_ALL=C comm -13 <(echo "$same") <(echo "$wanted"))
 if [ -n "$missing" ]; then
     echo "plan-run: certified regions the suites never ran to their end:" >&2

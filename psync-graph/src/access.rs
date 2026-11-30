@@ -151,13 +151,38 @@ fn is_punct(tt: Option<&TokenTree>, c: char) -> bool {
     matches!(tt, Some(TokenTree::Punct(p)) if p.as_char() == c)
 }
 
+/// The tokens without the headers of `const`/`static` items (`const NAME: Type =`): an item
+/// declares a name and a type, it neither reads nor writes a variable. Its value is kept.
+fn item_headers_dropped(tts: Vec<TokenTree>) -> Vec<TokenTree> {
+    let mut out = Vec::with_capacity(tts.len());
+    let mut i = 0;
+    while i < tts.len() {
+        let item = matches!(&tts[i], TokenTree::Ident(k) if k == "const" || k == "static")
+            && matches!(tts.get(i + 1), Some(TokenTree::Ident(_)))
+            && is_punct(tts.get(i + 2), ':')
+            && !is_punct(tts.get(i + 3), ':');
+        if item
+            && let Some(eq) = (i + 3..tts.len()).find(|&j| {
+                is_punct(tts.get(j), '=')
+                    && matches!(&tts[j], TokenTree::Punct(p) if p.spacing() == Spacing::Alone)
+            })
+        {
+            i = eq + 1;
+            continue;
+        }
+        out.push(tts[i].clone());
+        i += 1;
+    }
+    out
+}
+
 /// Record what `tokens` touch into `acc`.
 ///
 /// `mutable` holds `mut` bindings and `handles` holds bindings to `&mut` values (including
 /// `&mut self`): method calls on them are writes unless the method looks read-only, and a handle
 /// passed along whole may be used for anything.
 pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut Access) {
-    let tts: Vec<TokenTree> = tokens.into_iter().collect();
+    let tts = item_headers_dropped(tokens.into_iter().collect());
     for (i, tt) in tts.iter().enumerate() {
         match tt {
             // `#[attr(..)]` contents are not code.

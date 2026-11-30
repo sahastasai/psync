@@ -208,7 +208,7 @@ A loop:
 `checked_loops`, the counts it checked; `functions`, a map from each rewritten function to
 `[concurrent levels, prefetched loops]`; and `findings[]`, each with `severity` (`Warning` or
 `Note`), `kind` (`conflict`, `speculative-write`, `loop-speculative-write`,
-`interior-mutability`, `output-order` or `cancellation`), `message`, `location`
+`loop-prefix-conflict`, `interior-mutability`, `output-order` or `cancellation`), `message`, `location`
 (`file:line:column`), `function`, and `fix`, either `null` or the `#[psync::seq]` insertion
 `cargo psync fix` applies (`{file, offset, insert}`). The summaries' format is in
 [From MIR to summaries](../internals/compiler.md).
