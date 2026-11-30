@@ -51,3 +51,6 @@ import MyProject
 
 ## Conditional lanes
 A lane given by a function with hypothesis arguments (such as `gen_ok` passed in) is listed as `CONDITIONAL on [...]`. That is not an error, but it is not a proof that any object satisfies them.
+
+## What the object is
+Each lane docstring carries one line `object: <what impl is> (<how gen_ok is established>)`; `#family_check` prints it, or `object: UNSTATED`. It is a label, not a check: it stops `impl := model` from being read as the hardware.
