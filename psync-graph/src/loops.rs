@@ -708,10 +708,12 @@ impl Rewriter<'_> {
         // P5 for loops: each prefix statement is named (`prefix_at::<k, i>`), the rest's start is
         // named (`rest_at::<k, REST>`), and the plan is embedded as `__PSYNC_LOOP_<k>`.
         let loop_k = proc_macro2::Literal::usize_unsuffixed(k);
+        // The loop's site: its plan, file and function, which the `trace` feature records runs by.
+        let site = format_ident!("__PSYNC_LOOP_SITE_{}", k);
         let marks: Vec<TokenStream> = (0..members.len())
             .map(|i| {
                 let i = proc_macro2::Literal::usize_unsuffixed(i);
-                quote!(#krate::__private::prefix_at::<#loop_k, #i>();)
+                quote!(#krate::__private::prefix_at::<#loop_k, #i>(&#site);)
             })
             .collect();
         let code = crate::schedule::chain_code_with(
@@ -784,9 +786,14 @@ impl Rewriter<'_> {
         let loop_id = proc_macro2::Literal::usize_unsuffixed(self.next());
         let (terminates, speculate, independent) =
             (scope.terminates, scope.speculate, scope.independent);
+        let function = &self.function;
         let prefetched_tokens = quote! {{
             #[allow(dead_code, non_upper_case_globals)]
             const #plan_name: &str = #plan;
+            #[allow(non_upper_case_globals)]
+            static #site: #krate::__private::Site =
+                #krate::__private::Site(#plan_name, ::core::file!(), ::core::line!(), #function);
+            #krate::__private::loop_at(&#site);
             let __psync_each = #krate::__private::over_at::<#loop_id, #terminates, #speculate, #independent, _, _, _>(&__psync_iter, async |#pat| { #chain });
             // The futures are created here, not in a generic helper, and before the await: rustc
             // can then prove the state held across the await `Send` even when items carry
@@ -797,6 +804,7 @@ impl Rewriter<'_> {
                 .collect();
             let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
             #(#attrs)* #loop_label for __psync_item in __psync_items {
+                #krate::__private::item_at(&#site);
                 // An item's prefix that panicked: resumed at its turn, after the items before it.
                 let (#(#slot_idents,)* __psync_out) = match __psync_item {
                     ::core::result::Result::Ok(v) => v,
@@ -805,9 +813,10 @@ impl Rewriter<'_> {
                 };
                 #(#reraise)*
                 #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
-                #krate::__private::rest_at::<#loop_k, #rest_count>();
+                #krate::__private::rest_at::<#loop_k, #rest_count>(&#site);
                 #(#rest_stmts)*
             }
+            #krate::__private::loop_end(&#site);
         }};
         let tokens = match check {
             // Two items share a file one of them writes: the loop as written.
