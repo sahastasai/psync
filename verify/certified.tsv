@@ -13,7 +13,7 @@ tests/graph.rs	effects_keep_order	region 0	c8	certified: safe but for observed s
 tests/graph.rs	fresh_pool	region 0	c9	certified: safe but for observed state
 tests/graph.rs	deduplicated	loop at line 499	l4	not certified: plan = run untested: its certificate holds (safe but for observed state, `l4_ok`), but no suite traces a prefetched loop's run (P5)
 tests/graph.rs	dedupe_then_upload	loop at line 521	l5	not certified: plan = run untested: its certificate holds (safe but for observed state, `l5_ok`), but no suite traces a prefetched loop's run (P5)
-tests/graph.rs	take_then_write	loop at line 552	l6	not certified: a prefetched loop whose certificate is rejected: deadOK (P3)
+tests/graph.rs	take_then_write	loop at line 552	l6	not certified: plan = run untested: its certificate holds (safe but for observed state, `l6_ok`), but no suite traces a prefetched loop's run (P5)
 tests/graph.rs	fill_pool	loop at line 584	l7	not certified: plan = run untested: its certificate holds (safe but for observed state, `l7_ok`), but no suite traces a prefetched loop's run (P5)
 tests/graph.rs	scoped_lock	loop at line 599	-	not certified: a prefetched loop that the compiler's facts would keep in order: would write state behind `buffer` (lock_buffer, per the compiler) for later items before knowing whether an earlier item ends the loop (`#[psync::speculate]` allows it)
 tests/graph.rs	guard_then_search	loop at line 627	l8	not certified: plan = run untested: its certificate holds (safe but for observed state, `l8_ok`), but no suite traces a prefetched loop's run (P5)

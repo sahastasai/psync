@@ -453,7 +453,7 @@ def l5 : PsyncLoop.LoopCert where
   pre := { reads := [[0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 73, 42], [0, 74, 42], [0, 52, 42], [0, 53], [0, 19, 42], [0, 2], [0, 54], [0, 75, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 73, 42], [3, 74, 42], [3, 52, 42], [3, 53], [3, 19, 42], [3, 2], [3, 54], [3, 75, 42], [3, 41], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 76, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 50], [0, 74, 42], [0, 76, 42], [0, 77, 42], [0, 54], [0, 75, 42], [0, 62], [0, 78], [3, 50], [3, 74, 42], [3, 76, 42], [3, 77, 42], [3, 54], [3, 75, 42], [3, 62], [3, 78], [13, 42]], writes := [[3, 78]] }
   item := 42
-  own := [[0, 76, 42], [13, 42]]
+  own := [[0, 76, 42], [13, 42], [0, 73, 42]]
   carried := { reads := [[0, 19, 42], [0, 79], [3, 19, 42], [3, 79]], writes := [[0, 73, 42], [3, 79]] }
   holes := [6]
   exits := true
@@ -483,17 +483,21 @@ def l6 : PsyncLoop.LoopCert where
   pre := { reads := [[0, 1], [0, 80, 42], [0, 2], [3, 1], [3, 80, 42], [3, 2], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 68, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 68, 42], [0, 81], [3, 68, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
-  own := [[0, 68, 42], [13, 42]]
+  own := [[0, 68, 42], [13, 42], [0, 80, 42]]
   carried := { reads := [[0, 82], [0, 83, 42], [3, 82], [3, 83, 42], [0, 31], [0, 32], [0, 80, 42], [3, 31], [3, 32], [3, 80, 42]], writes := [[0, 80, 42], [3, 82]] }
   holes := [6]
   exits := true
   carriedExits := true
+  dead := [[3, 82]]
 
 /-- The places of `l6` that hold state measured on purpose. -/
 def l6_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
 
-/-- Rejected: deadOK fails. -/
-theorem l6_rejected : PsyncLoop.checkLoop (l6.hiding l6_observed) = false := by decide
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l6})) = \mathsf{true}$$ -/
+theorem l6_ok : PsyncLoop.checkLoop (l6.hiding l6_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l6_strict : PsyncLoop.checkLoop l6 = false := by decide
 
 /-- tests/graph.rs: `fill_pool`, loop at line 584
 
@@ -513,7 +517,7 @@ def l7 : PsyncLoop.LoopCert where
   pre := { reads := [[0, 1], [0, 84, 42], [0, 2], [3, 1], [3, 84, 42], [3, 2], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 68, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 68, 42], [0, 85], [3, 68, 42], [3, 85], [13, 42]], writes := [[3, 85]] }
   item := 42
-  own := [[0, 68, 42], [13, 42]]
+  own := [[0, 68, 42], [13, 42], [0, 84, 42]]
   carried := { reads := [[0, 86], [0, 87], [3, 86], [3, 87]], writes := [[0, 84, 42], [3, 86]] }
   holes := [6]
   exits := true
@@ -1803,7 +1807,7 @@ def l17 : PsyncLoop.LoopCert where
   pre := { reads := [[0, 227, 42], [0, 57], [0, 228, 42], [3, 227, 42], [3, 57], [3, 228, 42]], writes := [[7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
-  own := [[13, 42]]
+  own := [[13, 42], [0, 227, 42]]
   carried := { reads := [[0, 79], [0, 228, 42], [3, 79], [3, 228, 42]], writes := [[0, 227, 42], [3, 79]] }
   exits := true
   speculate := true
@@ -1835,10 +1839,11 @@ def l18 : PsyncLoop.LoopCert where
   pre := { reads := [[0, 229], [0, 131, 42], [0, 230, 42], [3, 229], [3, 131, 42], [3, 230, 42]], writes := [[7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 131, 42], [0, 81], [3, 131, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
-  own := [[13, 42]]
+  own := [[13, 42], [0, 232, 42], [0, 131, 42]]
   carried := { reads := [[0, 49, 42], [0, 50], [0, 125, 42], [0, 230, 42], [0, 231], [3, 49, 42], [3, 50], [3, 125, 42], [3, 230, 42], [3, 231], [0, 232, 42], [3, 232, 42]], writes := [[0, 232, 42], [3, 231], [0, 131, 42]] }
   exits := true
   speculate := true
+  dead := [[3, 231]]
 
 /-- The places of `l18` that hold state measured on purpose. -/
 def l18_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]

@@ -634,12 +634,65 @@ pub fn prepare_specs_in(
     Ok(())
 }
 
+/// An owning std type, whose value the binding alone holds: no handle to anything else.
+pub(crate) fn owning(ty: &syn::Type) -> bool {
+    const OWNING: &[&str] = &[
+        "Vec",
+        "VecDeque",
+        "BTreeMap",
+        "BTreeSet",
+        "HashMap",
+        "HashSet",
+        "BinaryHeap",
+        "String",
+        "Option",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "u128",
+        "usize",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "i128",
+        "isize",
+        "bool",
+        "char",
+    ];
+    let syn::Type::Path(p) = ty else { return false };
+    p.qself.is_none()
+        && p.path.segments.last().is_some_and(|s| {
+            OWNING.contains(&s.ident.to_string().as_str())
+                && match &s.arguments {
+                    syn::PathArguments::None => true,
+                    syn::PathArguments::AngleBracketed(a) => a.args.iter().all(|g| match g {
+                        syn::GenericArgument::Type(t) => owning(t),
+                        _ => false,
+                    }),
+                    _ => false,
+                }
+        })
+}
+
+/// Every name a pattern in a block binds.
+struct BoundNames<'a>(&'a mut Vec<String>);
+
+impl<'ast> syn::visit::Visit<'ast> for BoundNames<'_> {
+    fn visit_pat_ident(&mut self, p: &'ast syn::PatIdent) {
+        self.0.push(p.ident.to_string());
+        syn::visit::visit_pat_ident(self, p);
+    }
+}
+
 /// Rewrite every async block in `function` (its body if it is `async`, and any async blocks or
 /// closures inside), returning what was found.
 pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     let mut scope = Scope {
         mutable: Default::default(),
         handles: Default::default(),
+        owned: Default::default(),
         fresh: Default::default(),
         effects: options.effects.clone(),
         sync: function.sig.asyncness.is_none(),
@@ -659,6 +712,12 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
                 let mut ids = Vec::new();
                 pat_idents(&t.pat, &mut ids);
                 let mut_ref = matches!(&*t.ty, syn::Type::Reference(r) if r.mutability.is_some());
+                if let (syn::Pat::Ident(p), true) = (&*t.pat, owning(&t.ty))
+                    && p.by_ref.is_none()
+                    && p.subpat.is_none()
+                {
+                    scope.owned.insert(p.ident.to_string());
+                }
                 for (id, is_mut) in ids {
                     if mut_ref {
                         scope.handles.insert(id.to_string());
@@ -671,6 +730,12 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         }
     }
     Declarations(&mut scope).visit_block(&function.block);
+    // A name bound again in the body may hold something else.
+    {
+        let mut bound = Vec::new();
+        BoundNames(&mut bound).visit_block(&function.block);
+        scope.owned.retain(|n| !bound.contains(n));
+    }
     let original = options.snapshot.is_some().then(|| function.block.clone());
     let mut rewriter = rewrite::Rewriter {
         options,

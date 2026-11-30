@@ -25,6 +25,11 @@ pub(crate) struct Slots {
 }
 
 impl Slots {
+    /// A recorded `break` or `continue` that leaves the loop outward: the function goes on.
+    pub fn leaves_outward(&self) -> bool {
+        self.ctl.is_some()
+    }
+
     /// All slot variables, in declaration order.
     pub fn idents(&self) -> Vec<Ident> {
         self.tries
