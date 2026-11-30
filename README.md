@@ -1,0 +1,41 @@
+# family: the One that every project imports
+
+`Family.lean` is the shared base of the eight lanes (`/mnt/ssrhdd/handoff/EIGHT-LANES.md`). Each project states its result as a lane instance, and the run theorem is proved once, here.
+
+| Declaration | What it says |
+|---|---|
+| `Family.run`, `Family.Agree` | a run of n steps; two steps agree from every world |
+| `Family.yoga` | per-step agreements give agreement of the whole run |
+| `Family.Lane`, `Family.family` | steps agree at every world, so runs agree from every world |
+| `Family.yoga_inv`, `Family.LaneInv`, `Family.family_inv` | steps agree on reachable states only (an invariant `Inv` that `Init` starts and the spec's step keeps), so runs agree from every `Init` world |
+| `Family.Lane.toLaneInv`, `Family.family_of_inv` | a `Lane` is the `LaneInv` with `Inv = True` |
+
+Core Lean only: no dependencies. `#print axioms` of `family` and `family_inv` is empty. Built and tested on Lean v4.22.0.
+
+## Using it
+A project vendors this repository at a pinned commit and requires it by path:
+
+```toml
+[[require]]
+name = "family"
+path = "vendor/family"
+```
+
+## Checking a project's lanes
+Add one file that imports the project's modules:
+
+```lean
+import Family.Check
+import MyProject
+#family_check [MyProject.myLane]
+```
+
+`#family_check` lists every constant of type `Family.Lane` or `Family.LaneInv` (or a function returning one), with its axioms. It is an **error**, which fails `lake build`, if:
+- any of them uses `sorryAx`;
+- any of them uses an axiom outside `propext`, `Quot.sound` and `Classical.choice`. That includes `Lean.ofReduceBool`, from `native_decide` and `bv_decide`;
+- a named lane is missing.
+
+## Tests
+`bash tests/run.sh`:
+- `Clean` must pass;
+- `Sorry`, `Native` (`native_decide`) and `Missing` must each fail through the checker, not through an unrelated error.

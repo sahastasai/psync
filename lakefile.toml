@@ -1,0 +1,10 @@
+name = "family"
+version = "0.1.0"
+defaultTargets = ["Family"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Family"
+globs = ["Family", "Family.*"]
