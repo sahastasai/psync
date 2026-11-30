@@ -45,3 +45,9 @@ import MyProject
 
 ## Timing
 `Family.Timing` (Forge, from `ideas/lean/TimingLane.lean`): `TimingFacts` (`step_ok`, `sampled_ok` per netlist, `structural` per configuration), `closes`, `lane` and `fmax_family`: at every period at or above the bound, the routed run equals the specification run. No axioms. `tests/Timing.lean` is the counter family, checked as a lane.
+
+## Abstraction
+`Family.Abs` (Gargi, from `ideas/lean/FamilyAbs.lean`): `FamilyAbs.LaneA` gives the model its own world and an `abs` map to the spec, and `family_abs` proves agreement up to `abs` (no axioms). `LaneA.ofLaneInv` and `family_inv_of_abs` make `LaneInv` the case `abs = id`. Use it with `open Family`.
+
+## Conditional lanes
+A lane given by a function with hypothesis arguments (such as `gen_ok` passed in) is listed as `CONDITIONAL on [...]`. That is not an error, but it is not a proof that any object satisfies them.
