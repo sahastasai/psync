@@ -33,7 +33,8 @@ object: <what impl is> (<how gen_ok is established>)
 
 for example `object: the emitted RTL text at κ (gen_ok: bv_decide per text)` or
 `object: the model itself (impl := model; the emitted Rust is not linked)`. The check prints it,
-and prints `object: UNSTATED` for a lane without one. (A label, not checked: the line is the
+and prints `object: UNSTATED` for a lane without one. A lane's own docstring wins; otherwise
+the declaring module's `/-! -/` docstring is searched (shown as "from module doc"). (A label, not checked: the line is the
 lane author's claim, shown so that no reader takes `impl := model` for the hardware.)
 -/
 
@@ -71,10 +72,21 @@ def hypotheses (n : Name) : CommandElabM (Array String) := liftTermElabM do
 
 /-- The `object:` line of `n`'s docstring, or `UNSTATED`. -/
 def objectLine (env : Environment) (n : Name) : CommandElabM String := do
-  let some doc ← findDocString? env n | return "UNSTATED"
-  match (doc.splitOn "\n").find? (fun l => l.trimLeft.startsWith "object:") with
-  | some l => return (l.trimLeft.drop "object:".length).trim
-  | none => return "UNSTATED"
+  let find (doc : String) : Option String :=
+    ((doc.splitOn "\n").find? (fun l => l.trimLeft.startsWith "object:")).map
+      fun l => (l.trimLeft.drop "object:".length).trim
+  if let some doc ← findDocString? env n then
+    if let some o := find doc then return o
+  -- Fall back to the module docstrings (`/-! ... -/`) of the module that declares `n`.
+  if let some idx := env.getModuleIdxFor? n then
+    let mod := env.header.moduleNames[idx.toNat]!
+    for d in getModuleDoc? env mod |>.getD #[] do
+      if let some o := find d.doc then return s!"{o}  (from module doc)"
+  else
+    -- `n` is declared in the file being checked.
+    for d in (getMainModuleDoc env).toArray do
+      if let some o := find d.doc then return s!"{o}  (from module doc)"
+  return "UNSTATED"
 
 /-- The axioms outside `standardAxioms` that `n` depends on. -/
 def badAxioms (n : Name) : CommandElabM (Array Name) := do
