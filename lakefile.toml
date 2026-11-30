@@ -8,3 +8,9 @@ autoImplicit = false
 [[lean_lib]]
 name = "Family"
 globs = ["Family", "Family.*"]
+
+# Test-only library: lanes and ChipText discharges in importable modules (not a default target).
+[[lean_lib]]
+name = "FamilyTest"
+srcDir = "tests/lib"
+globs = ["FamilyTest.+"]
