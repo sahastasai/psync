@@ -14,6 +14,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3, 4, 5, 6;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c0 : Cert where
@@ -49,6 +50,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c1 : Cert where
@@ -81,6 +83,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c2 : Cert where
@@ -112,6 +115,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c3 : Cert where
@@ -144,6 +148,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c4 : Cert where
@@ -174,6 +179,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c5 : Cert where
@@ -206,6 +212,8 @@ Every call's effect is decided by the compiler's facts, a declared spec or a shi
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l1_observed`), so their order across items is not kept.
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l1 : PsyncLoop.LoopCert where
@@ -233,6 +241,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c6 : Cert where
@@ -264,6 +273,8 @@ Every call's effect is decided by the compiler's facts, a declared spec or a shi
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l2_observed`), so their order across items is not kept.
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l2 : PsyncLoop.LoopCert where
@@ -290,6 +301,8 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l3_observed`), so their order across items is not kept.
+
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
 
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
@@ -318,6 +331,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c7 : Cert where
@@ -351,6 +365,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 2, 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c8 : Cert where
@@ -385,6 +400,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c9 : Cert where
@@ -417,6 +433,8 @@ Safe but for observed state: the places of state measured on purpose (`h/graph/A
 
 Relies on `#[psync::independent]` (P9): the items are taken not to interfere, which waives the checks across items' prefixes and rests (`pp`, `rp`).
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l4 : PsyncLoop.LoopCert where
@@ -447,6 +465,8 @@ Safe but for observed state: the places of state measured on purpose (`h/graph/A
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l5 : PsyncLoop.LoopCert where
@@ -476,6 +496,8 @@ Every call's effect is decided by the compiler's facts, a declared spec or a shi
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l6_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
+
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
 
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
@@ -511,6 +533,8 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 
 Relies on `#[psync::independent]` (P9): the items are taken not to interfere, which waives the checks across items' prefixes and rests (`pp`, `rp`).
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l7 : PsyncLoop.LoopCert where
@@ -540,6 +564,8 @@ Every call's effect is decided by the compiler's facts, a declared spec or a shi
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l8_observed`), so their order across items is not kept.
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l8 : PsyncLoop.LoopCert where
@@ -566,6 +592,8 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l9_observed`), so their order across items is not kept.
+
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
 
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
@@ -594,6 +622,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c10 : Cert where
@@ -628,6 +657,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c11 : Cert where
@@ -658,6 +688,8 @@ Every call's effect is decided by the compiler's facts, a declared spec or a shi
 
 Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l10_observed`), so their order across items is not kept.
 
+declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared.
+
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l10 : PsyncLoop.LoopCert where
@@ -684,6 +716,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1, 2, 4, 5;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c12 : Cert where
@@ -720,6 +753,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2, 3;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c13 : Cert where
@@ -752,6 +786,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 0, 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `effects(read(io, hit, lock_buffer, logged, op, record))`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c14 : Cert where
@@ -782,6 +817,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0, 1, 2;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c15 : Cert where
@@ -812,6 +848,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c16 : Cert where
@@ -841,6 +878,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 1;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c17 : Cert where
@@ -979,6 +1017,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c22 : Cert where
@@ -1011,6 +1050,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c23 : Cert where
@@ -1041,6 +1081,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c24 : Cert where
@@ -1073,6 +1114,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c25 : Cert where
@@ -1094,6 +1136,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c26 : Cert where
@@ -1126,6 +1169,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c27 : Cert where
@@ -1158,6 +1202,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c28 : Cert where
@@ -1190,6 +1235,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c29 : Cert where
@@ -1222,6 +1268,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 0;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c30 : Cert where
@@ -1252,6 +1299,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c31 : Cert where
@@ -1282,6 +1330,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c32 : Cert where
@@ -1312,6 +1361,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c33 : Cert where
@@ -1342,6 +1392,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c34 : Cert where
@@ -1372,6 +1423,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c35 : Cert where
@@ -1404,6 +1456,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c36 : Cert where
@@ -1425,6 +1478,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c37 : Cert where
@@ -1457,6 +1511,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c38 : Cert where
@@ -1478,6 +1533,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c39 : Cert where
@@ -1499,6 +1555,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c40 : Cert where
@@ -1520,6 +1577,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c41 : Cert where
@@ -1541,6 +1599,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c42 : Cert where
@@ -1965,6 +2024,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c49 : Cert where
@@ -2001,6 +2061,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
 - nodes whose writes may run ahead of earlier exits (`speculate`): 1 (taken from marker);
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
 def c50 : Cert where

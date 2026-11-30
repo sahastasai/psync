@@ -252,6 +252,80 @@ plan. A mutant that drops the turn's mark fails them.
   `sync_dirs` write ahead of an exit or to one object for every item, and `try_min_connections`
   has no work that can run ahead.
 
+### Example: certifying kube-client
+
+> **Measured with psync of 2026-11-30** (main f98ac3f and the declared-spec premise), on
+> [kube-rs](https://github.com/kube-rs/kube) at fb0e484 with the annotations from
+> [kube-rs and DataFusion](../case-studies/kube-datafusion.md).
+
+That case study annotated four discovery functions of `kube-client`: `Discovery::run`,
+`Discovery::run_aggregated`, `ApiGroup::query_apis` and `ApiGroup::query_core`. It measured them
+against a real Kubernetes API server. Did the schedules psync generated for them keep the
+sequential meaning? `cargo psync cert` answers that, region by region. Run in the workspace on
+psync-check's pinned nightly:
+
+```sh
+cargo psync cert -p kube-client
+```
+
+```text
+psync check: 2 concurrent level(s) and 3 prefetched loop(s) checked in 1 crate(s): 0 warning(s), 0 note(s)
+psync cert: 0 region(s) certified, 0 unsafe, 7 not certified, in 3 file(s)
+```
+
+The table, `target/psync/cert/table.tsv`, for the library:
+
+| Function | What | Verdict |
+|---|---|---|
+| `query_apis` | loop at line 98 | not certified: a prefetched loop, guessed: `list_api_group_resources` (line 98) |
+| `query_core` | loop at line 118 | not certified: a prefetched loop, guessed: `list_core_api_resources` (line 118) |
+| `run` | loop at line 121 | not certified: a prefetched loop, guessed: `query_apis` (line 122) |
+| `run` | region 1 | not certified: guessed: `list_api_groups` (line 118), `query_apis` (line 120), `list_core_api_versions` (line 129), `query_core` (line 129) |
+| `run_aggregated` | region 0 | not certified: guessed: `list_api_groups_aggregated` (line 178), `list_core_api_versions_aggregated` (line 193) |
+
+Every row is validated (P5), and none is unsafe. What keeps each row from being certified is a
+guess. kube's `Client` sends each request through a tower `Buffer` whose response futures are
+boxed, so the compiler's facts about `list_api_groups` and the others are not complete. Only the names decided that these calls
+read, and a name can lie. The two other rows are the `dynamic_api` example's, which `-p kube-client`
+does not build. They are not validated, so they are not certified.
+
+Each `list_*` call is a `GET` to the API server's discovery endpoints (`/api`, `/apis`, or a group
+version's resource list). `query_apis` and `query_core` only make such calls and build their result
+locally. None of them changes the server. That is the declaration to make:
+
+```diff
+-    #[psync::graph]
++    #[psync::graph(effects(read(list_api_groups, query_apis, list_core_api_versions, query_core)))]
+     pub async fn run(mut self) -> Result<Self> {
+```
+
+The same goes for `run_aggregated`, `query_apis` and `query_core`, each naming the calls it makes.
+The schedules do not change; the declaration only decides calls the names decided before. Run
+again:
+
+```text
+psync cert: 5 region(s) certified, 0 unsafe, 2 not certified, in 3 file(s)
+```
+
+| Function | What | Verdict |
+|---|---|---|
+| `query_apis` | loop at line 98 | certified: safe |
+| `query_core` | loop at line 118 | certified: safe |
+| `run` | loop at line 121 | certified: safe |
+| `run` | region 1 | certified: safe |
+| `run_aggregated` | region 0 | certified: safe |
+
+Lean decides all five theorems in `Certs.lean` (`c0_ok`, `c1_ok`, `l1_ok` to `l3_ok`) against
+`verify/Cert.lean` and `verify/LoopCert.lean`. Each certificate's comment lists what it rests on:
+- that the compiled code runs the plan (validated, P5);
+- for the loops, that two items' targets are different objects (P3a);
+- the declaration itself: "declared by the function, trusted and not checked:
+  `effects(read(list_api_groups, query_apis, list_core_api_versions, query_core))`".
+
+Plan = run is not tested for this crate, since no suite of kube-rs runs under psync's `trace`
+feature. So rustc is trusted (P16) to run the compiled code as validated. A wrong declaration
+is the user's: had `query_apis` written, the certificate would still hold, about the wrong program.
+
 ## Hidden state: statics, thread-locals and cells
 
 A proc macro cannot see callee bodies, so the places above miss what a callee does to memory
