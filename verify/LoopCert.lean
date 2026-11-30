@@ -78,4 +78,30 @@ def LoopCert.deadOK (c : LoopCert) : Bool :=
 /-- The decidable checker for a loop certificate. -/
 def checkLoop (c : LoopCert) : Bool := c.pp && c.rp && c.pc && c.rc && c.deadOK
 
+
+/-- The certificate without the places under any of `obs`: state measured on purpose, as
+`Cert.hiding` does for a region. `psync-cert` lists those places in the blocks like any other
+and proves `checkLoop (c.hiding obs)`, and, when they matter, `checkLoop c = false`: the loop
+is equivalent on everything but the observed state. -/
+def LoopCert.hiding (c : LoopCert) (obs : List Place) : LoopCert :=
+  let keep := fun p : Place => !obs.any fun o => o.isPrefixOf p
+  let hide := fun n : Node => { reads := n.reads.filter keep, writes := n.writes.filter keep }
+  { c with pre := hide c.pre, rest := hide c.rest, carried := hide c.carried }
+
+theorem LoopCert.hiding_nil (c : LoopCert) : c.hiding [] = c := by
+  obtain ⟨⟨pr, pw⟩, ⟨rr, rw⟩, ⟨cr, cw⟩, _, _, _, _, _, _, _, _⟩ := c
+  simp [LoopCert.hiding, List.filter_eq_self]
+
+/-- An observed counter (`h/ACTIVE`, segment `[7, 8]`) that every item's prefix writes: the loop
+is checked only with it hidden. -/
+def countedFanOut : LoopCert where
+  pre := { reads := [[0, 1, 9], [7, 8]], writes := [[0, 2, 9], [4, 9], [7, 8]] }
+  rest := { reads := [[0, 2, 9], [4, 9], [0, 3]], writes := [[0, 3]] }
+  item := 9
+  exits := true
+  own := [[0, 2, 9], [4, 9]]
+
+theorem countedFanOut_hidden_ok : checkLoop (countedFanOut.hiding [[7, 8]]) = true := by decide
+theorem countedFanOut_strict : checkLoop countedFanOut = false := by decide
+
 end PsyncLoop
