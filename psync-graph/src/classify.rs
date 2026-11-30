@@ -18,6 +18,10 @@ pub(crate) struct Scope {
     pub mutable: Set,
     /// Bindings that hold `&mut` values, including `&mut self`.
     pub handles: Set,
+    /// By-value parameters of an owning std type (`Vec`, a map or set, `String`, `Option`, an
+    /// integer) that no other binding in the body shadows: their value is the function's own, so
+    /// it dies when the function exits (`dead` in a loop's certificate).
+    pub owned: Set,
     /// `#[psync::fresh]` bindings and their initializers: each node that uses one evaluates the
     /// initializer again instead of sharing the value (for example `&mut context.pool()`).
     /// Keyed by name; holds the binding's own identifier (for hygiene) and its initializer.

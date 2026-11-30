@@ -994,6 +994,22 @@ impl Rewriter<'_> {
         if let Some(cert) = self.loop_cert.as_mut() {
             cert.carried = block_cert(&first_written, &local, &self.scope);
             cert.carried_exits = !slot_idents.is_empty();
+            // The carried part's own bindings (`n/batch/$item`) are each item's own, as the
+            // prefix's are.
+            for w in &cert.carried.writes {
+                if matches!(&w[..], [n, _, item] if n == "n" && item == "$item")
+                    && !cert.own.contains(w)
+                {
+                    cert.own.push(w.clone());
+                }
+            }
+            cert.dead = if slots.leaves_outward()
+                || breaks_own_loop(&first_written, loop_label.as_ref().map(|l| &l.name))
+            {
+                Vec::new()
+            } else {
+                dead_places(&first_written, &cert.carried, &self.scope.owned)
+            };
             cert.fission = true;
             cert.item_targets = item_targets(cert);
         }
@@ -1504,4 +1520,103 @@ fn target_check(
             __psync_ok
         })
     }}))
+}
+
+/// The places of the carried part's writes that die when the function exits (`dead`): those of a
+/// parameter the function owns (`Scope::owned`), unless a `return` or a `?` in the carried part
+/// mentions it, and so may move its value out. Only an exit of the function ends them, so the
+/// caller keeps this empty when the carried part can leave the loop by `break` or `continue`.
+fn dead_places(first: &[Stmt], carried: &crate::CertNode, owned: &Set) -> Vec<Vec<String>> {
+    struct Escapes(Vec<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Escapes {
+        fn visit_expr_return(&mut self, r: &'ast syn::ExprReturn) {
+            if let Some(e) = &r.expr {
+                self.0.extend(idents_of(e));
+            }
+            syn::visit::visit_expr_return(self, r);
+        }
+        fn visit_expr_try(&mut self, t: &'ast syn::ExprTry) {
+            self.0.extend(idents_of(&t.expr));
+            syn::visit::visit_expr_try(self, t);
+        }
+    }
+    fn idents_of(e: &Expr) -> Vec<String> {
+        fn walk(t: TokenStream, out: &mut Vec<String>) {
+            for t in t {
+                match t {
+                    proc_macro2::TokenTree::Ident(i) => out.push(i.to_string()),
+                    proc_macro2::TokenTree::Group(g) => walk(g.stream(), out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(e.to_token_stream(), &mut out);
+        out
+    }
+    let mut escapes = Escapes(Vec::new());
+    for st in first {
+        syn::visit::Visit::visit_stmt(&mut escapes, st);
+    }
+    let mut dead: Vec<Vec<String>> = Vec::new();
+    for w in &carried.writes {
+        if let [kind, name, ..] = &w[..]
+            && (kind == "n" || kind == "p")
+            && owned.contains(name)
+            && !escapes.0.contains(name)
+        {
+            let place = vec![kind.clone(), name.clone()];
+            if !dead.contains(&place) {
+                dead.push(place);
+            }
+        }
+    }
+    dead
+}
+
+/// A `break` in `first` that ends the loop labeled `label` (or, unlabeled, the loop `first` is
+/// the body of): the function goes on after it.
+fn breaks_own_loop(first: &[Stmt], label: Option<&syn::Lifetime>) -> bool {
+    struct Breaks<'l> {
+        label: Option<&'l syn::Lifetime>,
+        depth: usize,
+        found: bool,
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Breaks<'_> {
+        fn visit_expr_break(&mut self, b: &'ast syn::ExprBreak) {
+            let own = match &b.label {
+                None => self.depth == 0,
+                Some(l) => self.label.is_some_and(|o| o.ident == l.ident),
+            };
+            self.found |= own;
+            syn::visit::visit_expr_break(self, b);
+        }
+        fn visit_expr_for_loop(&mut self, f: &'ast ExprForLoop) {
+            self.depth += 1;
+            syn::visit::visit_expr_for_loop(self, f);
+            self.depth -= 1;
+        }
+        fn visit_expr_while(&mut self, w: &'ast syn::ExprWhile) {
+            self.depth += 1;
+            syn::visit::visit_expr_while(self, w);
+            self.depth -= 1;
+        }
+        fn visit_expr_loop(&mut self, l: &'ast syn::ExprLoop) {
+            self.depth += 1;
+            syn::visit::visit_expr_loop(self, l);
+            self.depth -= 1;
+        }
+        // A closure's or async block's `break` is not this loop's.
+        fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
+        fn visit_expr_async(&mut self, _: &'ast syn::ExprAsync) {}
+    }
+    let mut v = Breaks {
+        label,
+        depth: 0,
+        found: false,
+    };
+    for st in first {
+        syn::visit::Visit::visit_stmt(&mut v, st);
+    }
+    v.found
 }

@@ -1270,6 +1270,97 @@ mod tests {
 
     /// The generator marks the item's own places: the loop's bindings, the prefix's output and
     /// exit slot, and the effect whose target is computed from the item.
+    /// `dead` after fission: the places of a parameter the function owns, which die when the
+    /// function exits. `$k` is the parameter's type, `$exit` the carried part's way out.
+    fn dead_of(f: syn::ItemFn) -> Vec<Vec<String>> {
+        let mut f = f;
+        let r = crate::transform_fn(&mut f, &crate::Options::default());
+        let l = r
+            .loops
+            .iter()
+            .find(|l| l.changed)
+            .expect("the loop is prefetched");
+        let c = l.cert.as_ref().expect("a loop certificate");
+        assert!(c.fission, "not split: {}", quote::quote!(#f));
+        c.dead.clone()
+    }
+
+    #[test]
+    fn an_owned_parameter_dies_with_the_function() {
+        let dead = dead_of(syn::parse_quote! {
+            async fn f(mut pending: BTreeMap<u32, String>, tables: Vec<u32>) -> Result<usize, E> {
+                let mut written = 0;
+                for table in tables {
+                    let Some(path) = pending.remove(&table) else { continue; };
+                    if path.is_empty() { return Err(E); }
+                    written += tokio::fs::read(&path).await?.len();
+                }
+                Ok(written)
+            }
+        });
+        assert!(
+            dead.iter()
+                .any(|p| p.get(1).is_some_and(|n| n == "pending")),
+            "{dead:?}"
+        );
+    }
+
+    /// Mutants, one per rule: each leaves `dead` empty.
+    #[test]
+    fn a_borrowed_moved_shadowed_or_broken_out_parameter_is_not_dead() {
+        // Borrowed from the caller: it outlives the exit.
+        let borrowed = dead_of(syn::parse_quote! {
+            async fn f(pending: &mut BTreeMap<u32, String>, tables: Vec<u32>) -> Result<usize, E> {
+                let mut written = 0;
+                for table in tables {
+                    let Some(path) = pending.remove(&table) else { continue; };
+                    if path.is_empty() { return Err(E); }
+                    written += tokio::fs::read(&path).await?.len();
+                }
+                Ok(written)
+            }
+        });
+        assert_eq!(borrowed, Vec::<Vec<String>>::new());
+        // A `break`: the function goes on, and so does `pending`.
+        let broken = dead_of(syn::parse_quote! {
+            async fn f(mut pending: BTreeMap<u32, String>, tables: Vec<u32>) -> Result<usize, E> {
+                let mut written = 0;
+                for table in tables {
+                    let Some(path) = pending.remove(&table) else { continue; };
+                    if path.is_empty() { break; }
+                    written += tokio::fs::read(&path).await?.len();
+                }
+                Ok(written + pending.len())
+            }
+        });
+        assert_eq!(broken, Vec::<Vec<String>>::new());
+        // Moved into the returned value.
+        let moved = dead_of(syn::parse_quote! {
+            async fn f(mut pending: BTreeMap<u32, String>, tables: Vec<u32>) -> Result<usize, E> {
+                let mut written = 0;
+                for table in tables {
+                    let Some(path) = pending.remove(&table) else { continue; };
+                    if path.is_empty() { return Err(E::Left(pending)); }
+                    written += tokio::fs::read(&path).await?.len();
+                }
+                Ok(written)
+            }
+        });
+        assert_eq!(moved, Vec::<Vec<String>>::new());
+        // A handle, not an owning type: its value is shared, and outlives the function.
+        for (ty, owning) in [
+            (syn::parse_quote!(BTreeMap<u32, String>), true),
+            (syn::parse_quote!(Vec<Option<u64>>), true),
+            (syn::parse_quote!(Arc<Mutex<BTreeMap<u32, String>>>), false),
+            (syn::parse_quote!(Vec<Rc<RefCell<u32>>>), false),
+            (syn::parse_quote!(&mut Vec<u32>), false),
+            (syn::parse_quote!(File), false),
+        ] {
+            let t: syn::Type = ty;
+            assert_eq!(crate::owning(&t), owning, "{}", quote::quote!(#t));
+        }
+    }
+
     #[test]
     fn the_generator_marks_each_items_own_places() {
         let mut f: syn::ItemFn = syn::parse_quote! {
