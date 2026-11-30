@@ -1925,8 +1925,27 @@ fn constructor(name: &str) -> bool {
 fn generated(c: &syn::ExprCall) -> bool {
     match &*c.func {
         Expr::Path(p) => {
-            p.path.leading_colon.is_some() || p.path.segments.iter().any(|s| s.ident == "__private")
+            p.path.leading_colon.is_some()
+                || p.path.segments.iter().any(|s| s.ident == "__private")
+                || p.path
+                    .get_ident()
+                    .is_some_and(|i| i.to_string().starts_with("__psync"))
         }
+        _ => false,
+    }
+}
+
+/// An expression of the rewrite's: it mentions one of psync's own bindings (`__psync_iter`).
+fn of_rewrite(e: &Expr) -> bool {
+    quote::ToTokens::to_token_stream(e)
+        .into_iter()
+        .any(|t| mentions_psync(&t))
+}
+
+fn mentions_psync(t: &proc_macro2::TokenTree) -> bool {
+    match t {
+        proc_macro2::TokenTree::Ident(i) => i.to_string().starts_with("__psync"),
+        proc_macro2::TokenTree::Group(g) => g.stream().into_iter().any(|t| mentions_psync(&t)),
         _ => false,
     }
 }
@@ -2019,9 +2038,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             // Synchronous method calls in async code only have effects psync knows of through
             // the compiler.
             let args: Vec<&Expr> = std::iter::once(&*m.receiver).chain(&m.args).collect();
-            // A method of psync's own bindings (`__psync_gout0.unwrap()`) is the rewrite's.
-            let own = matches!(&*m.receiver, Expr::Path(p)
-                if p.path.get_ident().is_some_and(|i| i.to_string().starts_with("__psync")));
+            // A method of psync's own bindings (`__psync_gout0.unwrap()`), or on a value built
+            // from them (`into_iter(__psync_iter).map(..)`), is the rewrite's.
+            let own = of_rewrite(&m.receiver);
             if !self.fact(m.method.span(), &m.method.to_string(), &args)
                 && self.awaited == 0
                 && !own

@@ -56,11 +56,11 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs	appended	region 0	c41	unsafe: c
 psync-check/tests/fixtures/hidden/app/src/lib.rs	hit_and_miss	region 0	c42	certified: safe
 psync-check/tests/fixtures/hidden/app/src/lib.rs	probed	region 0	c43	certified: safe but for observed state
 examples/graph_suite/chains.rs	run	loop at line 57	l11	certified: safe but for observed state
-examples/graph_suite/chains.rs	run	region 0	c44	not certified: guessed: collect (no complete fact) (line 1), map (no complete fact) (line 1), __psync_each (no complete fact) (line 1)
+examples/graph_suite/chains.rs	run	region 0	c44	certified: safe
 examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 109	l12	certified: safe but for observed state
 examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 106	l13	certified: safe but for observed state
 examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop at line 119	l14	certified: safe but for observed state
-examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	region 0	c45	not certified: guessed: collect (no complete fact) (line 1), map (no complete fact) (line 1), __psync_each (no complete fact) (line 1)
+examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	region 0	c45	certified: safe
 examples/graph_suite/loops.rs	check_files_available	loop at line 51	l15	certified: safe but for observed state
 examples/graph_suite/loops.rs	infer_schema	loop at line 77	l16	certified: safe but for observed state
 examples/graph_suite/loops.rs	commit	loop at line 167	l17	certified: safe but for observed state
