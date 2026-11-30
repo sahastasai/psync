@@ -16,7 +16,7 @@ for d in "$@"; do
   out=$(cd "$d" && lake build FamilyCheck 2>&1)
   r=$?
   echo "== $d (lake rc=$r)"
-  printf '%s\n' "$out" | grep -E "family check:|^ +[A-Za-z_.]+ \(|object:|BAD|MISSING|^TCB:" | sed 's/^/  /'
+  printf '%s\n' "$out" | grep -E "family check:|^ +[A-Za-z_.]+ \(|object:|BAD|MISSING|^TCB:|^error:" | sed 's/^/  /'
   line=$(printf '%s\n' "$out" | grep -E "^TCB:" | tail -1)
   [ -n "$line" ] || { echo "  NO family check output"; rc=1; }
   [ $r -eq 0 ] || rc=1
