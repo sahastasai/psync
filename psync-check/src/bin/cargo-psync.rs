@@ -3,6 +3,7 @@
 //! ```text
 //! cargo psync check [--deny] [--notes] [CARGO CHECK ARGS...]
 //! cargo psync build [--deny] [--notes] [CARGO BUILD ARGS...]
+//! cargo psync cert [--deny] [CARGO CHECK ARGS...]
 //! cargo psync summaries [CRATE] [--all]
 //! cargo psync pdg [FUNCTION] [--entries] [--from HANDLER]
 //! ```
@@ -13,6 +14,9 @@
 //! After every check, a link step resolves `dyn` and generic trait calls over the whole build and
 //! writes the facts the macro can schedule with; `build` does that, checks the schedule the macro
 //! builds from the facts, and runs `cargo build` with them.
+//! `cert` checks, then certifies each rewritten region of the crate (P1): it writes
+//! `target/psync/cert/Certs.lean`, which `verify/Cert.lean`'s checker decides, and lists every
+//! region and prefetched loop as certified or not, and why. The crate gets no single verdict.
 //! `summaries` prints the summaries the last `check` computed, and `pdg` the dependence graphs of
 //! the annotated functions and `async fn`s: their effects and awaits, each with the branches that
 //! decide whether it runs.
@@ -27,6 +31,7 @@ cargo psync: check #[psync::graph] rewrites against the compiled bodies of calle
 USAGE:
     cargo psync check [--deny] [--notes] [--facts] [CARGO CHECK ARGS...]
     cargo psync build [--deny] [--notes] [CARGO BUILD ARGS...]
+    cargo psync cert [--deny] [CARGO CHECK ARGS...]
     cargo psync fix [CARGO CHECK ARGS...]
     cargo psync summaries [CRATE] [--all]
     cargo psync pdg [FUNCTION] [--entries] [--from HANDLER]
@@ -39,6 +44,12 @@ check       run `cargo check` with psync's driver; warn where a rewrite runs con
 build       compute the compiler's facts about every call in #[psync::graph] functions, let the
             macro schedule with them (instead of judging calls by their names), check that
             schedule, then `cargo build` with it
+cert        check, then certify each rewritten region: target/psync/cert/Certs.lean (a Lean
+            module for psync's verify/Cert.lean) and one row per region and prefetched loop:
+            certified (safe, or safe but for observed state), unsafe, or not certified and why
+            (not validated, a call judged by its name, a loop). Exit status 1 if a region is
+            unsafe
+  --deny    also exit 1 if any region is not certified
 fix         check, then insert `#[psync::seq]` before every statement or loop with a warning
             (review the result: `#[psync::speculate]` may be the better hint for idempotent writes)
 pdg         print, for each #[psync::graph] function and `async fn` the last `check` saw, its
@@ -62,6 +73,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("check") => check(&args[1..]),
         Some("build") => build(&args[1..]),
+        Some("cert") => cert(&args[1..]),
         Some("fix") => fix(&args[1..]),
         Some("summaries") => summaries(&args[1..]),
         Some("pdg") => pdg(&args[1..]),
@@ -263,6 +275,125 @@ fn check(args: &[String]) -> ExitCode {
         warnings = report(&dir, "check (with compiler facts)");
     }
     if !ok || (opts.deny && warnings > 0) {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// The Rust files of the workspace's packages that name `psync::graph` (outside `target`).
+fn annotated_files() -> Vec<PathBuf> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let Ok(out) = Command::new(cargo)
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+    let mut roots: Vec<PathBuf> = value["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(
+                Path::new(p["manifest_path"].as_str()?)
+                    .parent()?
+                    .to_path_buf(),
+            )
+        })
+        .collect();
+    roots.sort();
+    roots.dedup();
+    let mut files = Vec::new();
+    let mut stack = roots;
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "target" && !name.starts_with('.') {
+                    stack.push(path);
+                }
+            } else if name.ends_with(".rs")
+                && std::fs::read_to_string(&path).is_ok_and(|t| t.contains("psync::graph"))
+            {
+                files.push(std::fs::canonicalize(&path).unwrap_or(path));
+            }
+        }
+    }
+    files.sort();
+    files.dedup();
+    files
+}
+
+/// `cargo psync cert`: check (which writes the compiler's facts and the validated regions), then
+/// certify each rewritten region of the workspace (P1).
+fn cert(args: &[String]) -> ExitCode {
+    use psync_graph::cert::{Input, PLAN_RUN_UNTESTED, Verdict, certify};
+    let mut opts = opts(args);
+    // `--deny` is about certification here, not the check's warnings.
+    let deny = std::mem::replace(&mut opts.deny, false);
+    let dir = psync_dir();
+    match check_and_link(&opts, &dir) {
+        Ok(true) => {}
+        Ok(false) => return ExitCode::from(1),
+        Err(code) => return code,
+    }
+    report(&dir, "check");
+    let files = annotated_files();
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    let out = certify(&Input {
+        files: files.iter().map(|f| f.display().to_string()).collect(),
+        facts: read("facts.tsv"),
+        validated: read("validated.tsv"),
+        expect_unsafe: Vec::new(),
+        plan_run: PLAN_RUN_UNTESTED.into(),
+    });
+    let cert_dir = dir.join("cert");
+    let _ = std::fs::create_dir_all(&cert_dir);
+    let _ = std::fs::write(cert_dir.join("Certs.lean"), &out.lean);
+    let mut table = String::new();
+    let (mut certified, mut unsafe_, mut not) = (0usize, 0usize, 0usize);
+    for row in &out.rows {
+        let verdict = match &row.verdict {
+            Verdict::Safe => {
+                certified += 1;
+                "certified: safe".to_string()
+            }
+            Verdict::SafeButObserved => {
+                certified += 1;
+                "certified: safe but for observed state".to_string()
+            }
+            Verdict::Unsafe => {
+                unsafe_ += 1;
+                "unsafe: psync's schedule is not equivalent (check = false)".to_string()
+            }
+            Verdict::NotCertified(why) => {
+                not += 1;
+                format!("not certified: {why}")
+            }
+        };
+        println!("{}: `{}`, {}: {verdict}", row.file, row.function, row.what);
+        table += &format!(
+            "{}\t{}\t{}\t{}\t{verdict}\n",
+            row.file,
+            row.function,
+            row.what,
+            row.id.as_deref().unwrap_or("-")
+        );
+    }
+    let _ = std::fs::write(cert_dir.join("table.tsv"), table);
+    eprintln!(
+        "psync cert: {certified} region(s) certified, {unsafe_} unsafe, {not} not certified, in {} \
+         file(s); certificates in {}",
+        files.len(),
+        cert_dir.join("Certs.lean").display()
+    );
+    if unsafe_ > 0 || (deny && not > 0) {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS

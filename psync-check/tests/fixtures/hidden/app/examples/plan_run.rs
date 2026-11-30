@@ -24,6 +24,18 @@ fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
+/// The fixture's `Remote`, out of the library's sight.
+struct Store;
+
+impl app::guessed::Remote for Store {
+    fn fetch_left(&self) -> std::pin::Pin<Box<dyn Future<Output = u32> + '_>> {
+        Box::pin(async { 1 })
+    }
+    fn fetch_right(&self) -> std::pin::Pin<Box<dyn Future<Output = u32> + '_>> {
+        Box::pin(async { 2 })
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).expect("a directory");
     std::fs::create_dir_all(&dir).unwrap();
@@ -54,6 +66,10 @@ fn main() {
                 let client = app::urls::Client;
                 format!("{:?}", block_on(app::urls::get_then_put(&client, "https://h/a", "https://h/b")))
             }),
+        ),
+        (
+            "both",
+            Box::new(|| format!("{:?}", block_on(app::guessed::both(&Store)))),
         ),
         (
             "read_then_write",

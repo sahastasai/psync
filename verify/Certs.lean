@@ -1505,4 +1505,25 @@ def c50 : Cert where
 The schedule psync generated for `get_then_put` (psync-check/tests/fixtures/hidden/app/src/urls.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c50_ok : check c50 = true := by decide
 
+/-- psync-check/tests/fixtures/hidden/app/src/guessed.rs: `both`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c51 : Cert where
+  nodes := [
+    { reads := [[0, 203], [3, 203], [4, 5, 203]], writes := [[0, 12]] },
+    { reads := [[0, 203], [3, 203], [4, 5, 203]], writes := [[0, 15]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c51}) = \mathsf{true}$$
+
+The schedule psync generated for `both` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c51_ok : check c51 = true := by decide
+
 end PsyncCerts

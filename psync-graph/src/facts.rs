@@ -144,6 +144,15 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
     out
 }
 
+/// The compiler's facts are in use: a call they do not describe is unknown, not effect-free.
+pub(crate) fn active() -> bool {
+    #[cfg(feature = "cli")]
+    if CLI.with(|c| c.borrow().is_some()) {
+        return true;
+    }
+    !table().is_empty()
+}
+
 /// The fact for the call whose callee name is `ident` (a method name, or the last segment of a
 /// function path) starting at `span`, if the compiler recorded one there.
 pub(crate) fn at(span: proc_macro2::Span, ident: &str) -> Option<&'static Fact> {

@@ -51,6 +51,8 @@ pub(crate) struct Node {
     pub effects: Vec<Effect>,
     /// Awaited calls whose effect psync could not tell from their names.
     pub unclassified: Vec<String>,
+    /// Calls whose effect a guess decided (see `effects::Found::guessed`).
+    pub guessed: Vec<String>,
     /// `#[psync::speculate]`: its writes may run ahead of earlier exits.
     pub speculate: bool,
     /// The compiler says it may panic on purpose: an exit for the speculation rule.
@@ -839,6 +841,8 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 commutes: false,
                 shared: scope.effects.shared(&effects::Domain::Unknown),
             });
+        } else {
+            found.guessed.push(op.clone());
         }
         found.unclassified.push(op);
     }
@@ -860,6 +864,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     Class::Node(Box::new(Node {
         effects: found.effects,
         unclassified: found.unclassified,
+        guessed: found.guessed,
         panics: found.panics,
         speculate,
         independent: scope.effects.independent()

@@ -183,6 +183,10 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
             .iter()
             .flat_map(|n| n.unclassified.iter().map(move |u| (n.line, u.clone())))
             .collect(),
+        guessed: nodes
+            .iter()
+            .flat_map(|n| n.guessed.iter().map(move |u| (n.line, u.clone())))
+            .collect(),
         edges,
         chains: chains.clone(),
         levels: levels.clone(),
