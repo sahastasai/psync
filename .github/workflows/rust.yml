@@ -9,10 +9,13 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Each job's timeout-minutes is about 3x its longest green run in the last 40 (the shortest 2):
+# a hung build or a looping macro fails the run instead of holding a runner for hours.
 jobs:
   build:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 3
 
     steps:
     - uses: actions/checkout@v4
@@ -43,6 +46,7 @@ jobs:
     # `cargo psync check` links rustc's internals; rustup installs the nightly pinned in
     # psync-check/rust-toolchain.toml.
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
     - uses: actions/checkout@v4
     - name: Test the checker on its fixture
@@ -57,6 +61,7 @@ jobs:
 
   lean:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
     - uses: actions/checkout@v4
     - name: Install Lean
@@ -73,6 +78,7 @@ jobs:
     # psync's shipped Redis spec against the server's own command flags. Pinned: a new Redis
     # adds commands, and bumping this version is how we learn of them.
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     services:
       redis:
         image: redis:8.8.1
@@ -90,6 +96,7 @@ jobs:
     # concurrent write is lost, with it the commit is refused and the body replays. Pinned, like
     # Redis: the tests rely on `mod_revision` and `Txn` compares.
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     env:
       ETCD: v3.5.33
     steps:
