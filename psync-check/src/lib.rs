@@ -406,8 +406,8 @@ pub enum Severity {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Finding {
     pub severity: Severity,
-    /// `conflict`, `speculative-write`, `loop-speculative-write`, `interior-mutability`,
-    /// `output-order`, `cancellation`.
+    /// `conflict`, `speculative-write`, `loop-speculative-write`, `loop-prefix-conflict`,
+    /// `interior-mutability`, `output-order`, `cancellation`.
     pub kind: String,
     pub message: String,
     /// `file:line:column` of the primary location.
