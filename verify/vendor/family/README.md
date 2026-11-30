@@ -39,3 +39,9 @@ import MyProject
 `bash tests/run.sh`:
 - `Clean` must pass;
 - `Sorry`, `Native` (`native_decide`) and `Missing` must each fail through the checker, not through an unrelated error.
+
+## Drift
+`tools/pin-check.sh REPO PREFIX` passes only if the vendored copy is exactly a canonical commit (tree hashes), and says whether it lags `main`. A local edit fails with DRIFT.
+
+## Timing
+`Family.Timing` (Forge, from `ideas/lean/TimingLane.lean`): `TimingFacts` (`step_ok`, `sampled_ok` per netlist, `structural` per configuration), `closes`, `lane` and `fmax_family`: at every period at or above the bound, the routed run equals the specification run. No axioms. `tests/Timing.lean` is the counter family, checked as a lane.
