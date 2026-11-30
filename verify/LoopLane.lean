@@ -1,4 +1,5 @@
 import Family
+import Loops
 
 /-!
 # psync's loop prefetch as a member of the family (P3, `LaneInv`)
@@ -19,7 +20,10 @@ reads (`R i`), and its rest `g i v` uses that value and writes only `W i`.
 * `gen_ok`: **OPEN.** That the emitted Rust runs `model` is P5 for loops, which psync-cert does
   not yet check. Here `impl := model`, so `gen_ok` is `rfl`: the model *taken as* the run.
 
-`loop_prefetch_correct` is `family_inv` for this lane. `lane_needs_indep` is the mutant: a rest
+Two instances: `lane` (values and a prefetch buffer) and `opLane`, over psync's own `Op`s, whose
+`Init` is proved from the prefix level (`prefetched_init`).
+
+`loop_prefetch_correct` and `op_prefetch_correct` are `family_inv` for these lanes. `lane_needs_indep` is the mutant: a rest
 that writes what the next prefix reads makes the model's run differ from the spec's.
 -/
 
@@ -113,3 +117,119 @@ end PsyncLoop
 
 #print axioms PsyncLoop.loop_prefetch_correct
 #print axioms PsyncLoop.lane_needs_indep
+
+/-! ## The same lane over psync's own operations
+
+Here the world is psync's `State` (Schedule.lean), and a prefix is an `Op` that writes its outputs.
+"The prefetched value equals the state's value at use" becomes: **running prefix `j` again
+changes nothing**, `(p j).run s = s`. Then the lane's `Init` is not assumed: `prefetched_init`
+proves that the prefix level establishes it, for any interleaving the bounded join takes, if no
+prefix reads what it writes (its outputs are fresh). -/
+
+namespace PsyncLoop
+open Psync
+
+/-- A loop psync accepts, over its own operations. -/
+structure OpCfg (Loc Val : Type) where
+  n : Nat
+  p : Nat → Op Loc Val
+  r : Nat → Op Loc Val
+  /-- The macro's rule: no rest is in conflict with a later prefix. -/
+  hrp : ∀ i j, i < j → j < n → Independent (r i) (p j)
+
+variable {Loc Val : Type}
+
+/-- Iteration `i` as written: the prefix, then the rest. -/
+def opSpec (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) : State Loc Val :=
+  if i < c.n then (c.r i).run ((c.p i).run s) else s
+
+/-- Iteration `i` after prefetching: the rest only. -/
+def opModel (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) : State Loc Val :=
+  if i < c.n then (c.r i).run s else s
+
+/-- The prefetch of every item not yet used is in the state. -/
+def Fresh (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) : Prop :=
+  ∀ j, i ≤ j → j < c.n → (c.p j).run s = s
+
+/-- The loop lane over psync's operations. -/
+def opLane (Loc Val : Type) : LaneInv where
+  Config := OpCfg Loc Val
+  World _ := State Loc Val
+  spec := opSpec
+  model := opModel
+  impl := opModel
+  Init c := Fresh c 0
+  Inv := Fresh
+  init_inv _ _ h := h
+  keep c i s h j hij hj := by
+    simp only [opSpec]
+    split
+    · rename_i hi
+      rw [h i (Nat.le_refl i) hi]
+      show (c.p j).run ((c.r i).run s) = (c.r i).run s
+      rw [commute (c.r i) (c.p j) (c.hrp i j hij hj), h j (Nat.le_of_succ_le hij) hj]
+    · exact h j (Nat.le_of_succ_le hij) hj
+  step_ok c i s h := by
+    simp only [opSpec, opModel]
+    split
+    · rename_i hi; rw [h i (Nat.le_refl i) hi]
+    · rfl
+  gen_ok _ _ _ _ := rfl
+
+/-- $$\mathrm{Fresh}_0(s) \implies \mathrm{run}(\mathrm{rests}, k, s) = \mathrm{run}(\mathrm{iterations}, k, s)$$ -/
+theorem op_prefetch_correct (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val)
+    (h : Fresh c 0 s) : run (opModel c) k s = run (opSpec c) k s :=
+  family_inv (opLane Loc Val) c k s h
+
+/-- An operation that does not read what it writes is idempotent. -/
+theorem op_idem (o : Op Loc Val) (h : ∀ l, o.W l → ¬ o.R l) (s : State Loc Val) :
+    o.run (o.run s) = o.run s := by
+  funext l
+  by_cases hw : o.W l
+  · exact o.local_dep _ _ (fun l' hr => o.frame s l' (fun hw' => h l' hw' hr)) l hw
+  · exact o.frame _ l hw
+
+/-- $$m \in \textstyle\Vert_{j<n}[p_j] \implies \mathrm{Fresh}_0\bigl([\![ m ]\!](s_0)\bigr)$$
+
+**`Init` is established by the prefix level**, in any interleaving, if the prefixes are pairwise
+independent and none reads what it writes. -/
+theorem prefetched_init (c : OpCfg Loc Val)
+    (hpp : ∀ i j, i < j → j < c.n → Independent (c.p i) (c.p j))
+    (hfresh : ∀ j, j < c.n → ∀ l, (c.p j).W l → ¬ (c.p j).R l)
+    {m : List (Op Loc Val)} (hm : InterleaveAll (chains c.p c.n) m) (s0 : State Loc Val) :
+    Fresh c 0 (runAll m s0) := by
+  have hpw : PairwiseIndependent (chains c.p c.n) := by
+    clear hm
+    have : ∀ k, k ≤ c.n → PairwiseIndependent (chains c.p k) := by
+      intro k hk
+      induction k with
+      | zero => trivial
+      | succ k ih =>
+        refine pairwise_snoc (ih (Nat.le_of_succ_le hk)) ?_
+        intro c' hc' x hx y hy
+        obtain ⟨i, hi, rfl⟩ := mem_chains hc'
+        rw [List.mem_singleton.mp hx, List.mem_singleton.mp hy]
+        exact hpp i k hi hk
+    exact this c.n (Nat.le_refl _)
+  rw [level_correct hpw hm, flatten_chains]
+  -- by induction on the number of prefixes run
+  have key : ∀ k, k ≤ c.n → ∀ j, j < k → (c.p j).run (runAll (upTo c.p k) s0) =
+      runAll (upTo c.p k) s0 := by
+    intro k hk
+    induction k with
+    | zero => intro j hj; exact absurd hj (Nat.not_lt_zero j)
+    | succ k ih =>
+      intro j hj
+      simp only [upTo, runAll_append]
+      show (c.p j).run ((c.p k).run (runAll (upTo c.p k) s0)) =
+        (c.p k).run (runAll (upTo c.p k) s0)
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+      · rw [← commute (c.p j) (c.p k) (hpp j k hj hk), ih (Nat.le_of_succ_le hk) j hj]
+      · exact op_idem _ (hfresh j hk) _
+  intro j _ hj
+  exact key c.n (Nat.le_refl _) j hj
+
+end PsyncLoop
+
+#print axioms PsyncLoop.op_prefetch_correct
+#print axioms PsyncLoop.prefetched_init
