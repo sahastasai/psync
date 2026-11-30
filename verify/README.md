@@ -63,6 +63,28 @@ certificates; as built, both are refuted), and `c32_tokens_refuted` shows that `
 wrong (both calls write `a.json`). It assumes models of `fs::write`, `AsRef::as_ref`, `?` and
 drops, listed in the file. The other 44 are not tied to compiled code yet.
 
+## psync in the family: `Family.lean`, `Lane.lean`
+
+`Family.lean` is a verbatim copy of the shared base (`handoff/ideas/lean/Family.lean`, to be
+replaced by its package). It proves once, for every lane, that a run of the object equals a run of
+the specification, given each lane's two step facts: `step_ok` (model = spec, per step) and
+`gen_ok` (object = model, per step). `family_inv` needs them only on the states an invariant
+`Inv` keeps.
+
+`Lane.lean` states psync as a `LaneInv`. A step is one rewritten region; the spec is its
+statements in program order; the model is its certified schedule in the interleaving the
+executor chose; the object is the compiled region.
+
+- **step_ok** is `check_sound`, through the adapter `Region.agree`: for any choice of allowed
+  execution as a function of the world, the schedule agrees with the program.
+- **gen_ok** is P5, plan = run. It is the field `Program.p5`, validated by `cargo psync check`
+  and tested by `scripts/plan-run.sh`, not proved.
+- **Inv** carries the premises that hold only in some worlds: `files = "distinct"`, or a hidden
+  certificate's independence on the state outside its observed places. `SysInv.ofSys` is the
+  case where steps commute everywhere.
+- **psync_family**: `n` region runs of the compiled code end where the program as written ends,
+  from every world satisfying `Inv`.
+
 ## The outside world: `World.lean`
 
 `Schedule.lean` is about the client's state. `World.lean` adds a server, as an abstract labelled
