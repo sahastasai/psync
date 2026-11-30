@@ -54,3 +54,6 @@ A lane given by a function with hypothesis arguments (such as `gen_ok` passed in
 
 ## What the object is
 Each lane docstring carries one line `object: <what impl is> (<how gen_ok is established>)`; `#family_check` prints it, or `object: UNSTATED`. It is a label, not a check: it stops `impl := model` from being read as the hardware.
+
+## The trusted base (D135, owner ruling 2026-11-30)
+`Family.ChipText model impl c` (Vera) is the one chip premise: a lane takes it and stays on standard axioms. Per-chip discharges live in modules under a `ChipText/` directory (or modules named after `tcb [...]`, for the one ROM fact). `#family_check` collects each lane's axioms up to its discharges, so the lane must be standard. Each discharge may add only `Lean.ofReduceBool`, reported once as `TCB: ofReduceBool (D135): <modules>`. `ofReduceBool` anywhere else, or `sorryAx` in a discharge, is BAD. Fixtures: Tcb (pass), TcbSorry (fail).
