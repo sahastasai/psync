@@ -57,3 +57,11 @@ required-features = ["std"]
 [[example]]
 name = "phase2"
 required-features = ["std"]
+
+[[example]]
+name = "rt_bench"
+required-features = ["std"]
+
+[[test]]
+name = "join_wakes"
+required-features = ["std"]
