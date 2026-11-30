@@ -892,3 +892,43 @@ fn check_and_certificates_agree_on_files() {
         assert!(differ.is_empty(), "{toml}{}", differ.join("\n"));
     }
 }
+
+/// P3: the prefixes of a prefetched loop run at once, so one that writes an object that is the
+/// same for every item (here a constant file, hidden in a callee whose name reads) races with
+/// itself. One that writes its own item's file does not.
+#[test]
+fn loop_prefixes_that_write_one_object_conflict() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loops");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-loops");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let crates: Vec<CrateFindings> = psync_check::read_all(&target.join("psync").join("findings"));
+    let looper = crates
+        .iter()
+        .find(|c| c.crate_name == "looper")
+        .expect("looper was checked");
+    let conflicts: Vec<_> = looper
+        .findings
+        .iter()
+        .filter(|f| f.kind == "loop-prefix-conflict")
+        .collect();
+    assert!(
+        conflicts
+            .iter()
+            .any(|f| f.function.ends_with("total_sizes") && f.message.contains("sizes.log")),
+        "{:#?}",
+        looper.findings
+    );
+    assert!(
+        !conflicts.iter().any(|f| f.function.ends_with("touch_all")),
+        "{:#?}",
+        looper.findings
+    );
+}

@@ -3494,10 +3494,11 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
     }
 
     fn check_prefix(&mut self, function: DefId, prefix: &Prefix) {
+        let summary = self.analyzer.summarize(prefix.body);
+        self.check_prefix_items(function, prefix, &summary);
         if !prefix.terminates || prefix.spec {
             return;
         }
-        let summary = self.analyzer.summarize(prefix.body);
         if let Some(w) = summary.effects.iter().find(|l| {
             l.effect.writes()
                 && l.effect.domain != Domain::Output
@@ -3525,6 +3526,44 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 None,
             );
         }
+    }
+
+    /// The prefixes of different items run at once, so a prefix must not write an object that is
+    /// the same for every item (P3's `hpp`, `verify/Loops.lean`: `prefetch_needs_distinct`). The
+    /// macro refuses such a write when it sees it in the loop's tokens; this finds the ones hidden
+    /// in callees: a constant target (`fs::write("log", ..)`) or a workspace `static`. A target
+    /// the summary does not know (`format!("{dir}/x")`) is taken to depend on the item, as the
+    /// macro takes it.
+    fn check_prefix_items(&mut self, function: DefId, prefix: &Prefix, summary: &Summary) {
+        let same_every_item = |e: &Effect| {
+            e.writes()
+                && e.domain != Domain::Output
+                && !matches!(e.domain, Domain::Observed(_))
+                && (e.target.is_some() || matches!(&e.domain, Domain::State(p) if !p.is_empty()))
+        };
+        let Some(w) = summary.effects.iter().find(|l| same_every_item(&l.effect)) else {
+            return;
+        };
+        let tcx = self.analyzer.tcx;
+        let primary = if w.span.from_expansion() {
+            user_span(tcx, prefix.body).unwrap_or(w.span)
+        } else {
+            w.span
+        };
+        self.report(
+            Severity::Warning,
+            "loop-prefix-conflict",
+            function,
+            primary,
+            format!(
+                "psync runs this loop's prefix for many items at once, but the prefix does `{}` \
+                 (via {}), which is the same for every item: the items' writes race, and the last \
+                 one need not be the last item's. Mark the loop `#[psync::seq]`",
+                w.effect.describe(),
+                w.effect.path()
+            ),
+            None,
+        );
     }
 
     /// Two chains that share a `Cell`, `RefCell`, `Mutex` or atomic interleave their updates.
@@ -3603,7 +3642,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         // Nor does it fix a mismatch between plan and code, which is psync's error, not the user's.
         let fix =
             (severity == Severity::Warning && kind != "shared-world" && kind != "cert-mismatch")
-                .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
+                .then(|| seq_fix(tcx, span, kind.starts_with("loop-")))
                 .flatten();
         self.findings.findings.push(Finding {
             severity,
