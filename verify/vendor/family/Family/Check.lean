@@ -1,0 +1,73 @@
+import Lean
+import Family
+
+/-!
+# `#family_check`: every lane instance, standard axioms only
+
+Run in one file of a project that imports all of the project's modules:
+
+```lean
+import Family.Check
+import MyProject
+#family_check                      -- list every lane, fail on a bad axiom
+#family_check [MyProject.myLane]   -- also fail if a named lane is missing
+```
+
+A *lane instance* is any constant whose type is `Family.Lane` or `Family.LaneInv`, or a function returning one
+(`∀ …, Family.LaneInv`). For each, the command collects the axioms its definition depends on,
+and **errors** if one is `sorryAx` or anything outside `propext`, `Quot.sound` and
+`Classical.choice`. `Lean.ofReduceBool` (used by `native_decide` and `bv_decide`) is not
+standard, so it fails too. The error makes `lake build` of that file fail.
+-/
+
+namespace Family.Check
+open Lean Elab Command
+
+/-- The axioms the owner calls standard. -/
+def standardAxioms : List Name := [``propext, ``Quot.sound, ``Classical.choice]
+
+/-- Whether `e` is `Family.Lane`, possibly under binders. -/
+def returnsLane : Expr → Bool
+  | .forallE _ _ b _ => returnsLane b
+  | .mdata _ b => returnsLane b
+  | .const n _ => n == ``Family.Lane || n == ``Family.LaneInv
+  | _ => false
+
+/-- Every lane instance in the environment, sorted by name. The structure's own
+constructor is not an instance. -/
+def laneInstances (env : Environment) : Array Name :=
+  let found := env.constants.fold (init := #[]) fun acc n ci =>
+    if returnsLane ci.type && !n.isInternal && n != ``Family.Lane.mk && n != ``Family.LaneInv.mk then acc.push n else acc
+  found.qsort (·.toString < ·.toString)
+
+/-- The axioms outside `standardAxioms` that `n` depends on. -/
+def badAxioms (n : Name) : CommandElabM (Array Name) := do
+  let axs ← collectAxioms n
+  return axs.filter (!standardAxioms.contains ·)
+
+/-- `#family_check` and `#family_check [a, b]`: see the module docstring. -/
+syntax (name := familyCheck) "#family_check" ("[" ident,* "]")? : command
+
+@[command_elab familyCheck] def elabFamilyCheck : CommandElab := fun stx => do
+  let env ← getEnv
+  let lanes := laneInstances env
+  let mut lines := #[s!"family check: {lanes.size} lane instance(s)"]
+  let mut failed := false
+  for n in #[``Family.family, ``Family.family_inv] ++ lanes do
+    let bad ← badAxioms n
+    let axs ← collectAxioms n
+    let mod := (env.getModuleIdxFor? n).map (fun i => env.header.moduleNames[i.toNat]!) |>.getD `this
+    lines := lines.push s!"  {n} ({mod}): axioms {axs.toList}{if bad.isEmpty then "" else s!"  BAD: {bad.toList}"}"
+    if !bad.isEmpty then failed := true
+  let opt := stx[1]
+  let expected : Array Name :=
+    if opt.getNumArgs == 3 then opt[1].getSepArgs.map (·.getId)
+    else if opt.getNumArgs == 1 then opt[0][1].getSepArgs.map (·.getId) else #[]
+  for e in expected do
+    unless lanes.contains e do
+      lines := lines.push s!"  MISSING expected lane: {e}"
+      failed := true
+  let msg := "\n".intercalate lines.toList
+  if failed then logError msg else logInfo msg
+
+end Family.Check
