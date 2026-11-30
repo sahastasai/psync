@@ -23,6 +23,18 @@ standard, so it fails too. The error makes `lake build` of that file fail.
 
 A lane given by a function with hypothesis arguments (for example `gen_ok` passed in) is
 listed as `CONDITIONAL on [...]`: not an error, but not a proof that the object satisfies them.
+
+**What the object is.** Axioms and hypotheses do not say whether a lane's `impl` is the real
+object or the model again. So each lane's docstring carries one line
+
+```
+object: <what impl is> (<how gen_ok is established>)
+```
+
+for example `object: the emitted RTL text at κ (gen_ok: bv_decide per text)` or
+`object: the model itself (impl := model; the emitted Rust is not linked)`. The check prints it,
+and prints `object: UNSTATED` for a lane without one. (A label, not checked: the line is the
+lane author's claim, shown so that no reader takes `impl := model` for the hardware.)
 -/
 
 namespace Family.Check
@@ -57,6 +69,13 @@ def hypotheses (n : Name) : CommandElabM (Array String) := liftTermElabM do
         hs := hs.push s!"{(← x.fvarId!.getDecl).userName}"
     return hs
 
+/-- The `object:` line of `n`'s docstring, or `UNSTATED`. -/
+def objectLine (env : Environment) (n : Name) : CommandElabM String := do
+  let some doc ← findDocString? env n | return "UNSTATED"
+  match (doc.splitOn "\n").find? (fun l => l.trimLeft.startsWith "object:") with
+  | some l => return (l.trimLeft.drop "object:".length).trim
+  | none => return "UNSTATED"
+
 /-- The axioms outside `standardAxioms` that `n` depends on. -/
 def badAxioms (n : Name) : CommandElabM (Array Name) := do
   let axs ← collectAxioms n
@@ -77,6 +96,8 @@ syntax (name := familyCheck) "#family_check" ("[" ident,* "]")? : command
     let hs ← if lanes.contains n then hypotheses n else pure #[]
     let cond := if hs.isEmpty then "" else s!"  CONDITIONAL on {hs.toList}"
     lines := lines.push s!"  {n} ({mod}): axioms {axs.toList}{cond}{if bad.isEmpty then "" else s!"  BAD: {bad.toList}"}"
+    if lanes.contains n then
+      lines := lines.push s!"      object: {← objectLine env n}"
     if !bad.isEmpty then failed := true
   let opt := stx[1]
   let expected : Array Name :=

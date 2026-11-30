@@ -1,7 +1,8 @@
 import Family.Check
 import Family.Abs
 /-! Fixture: a clean lane. `#family_check` must pass and list it. -/
-/-- The identity lane: spec, model and impl all leave the world unchanged. -/
+/-- The identity lane: spec, model and impl all leave the world unchanged.
+object: the model itself (impl := model; a fixture) -/
 def idLane : Family.Lane where
   Config := Unit
   World := fun _ => Nat
