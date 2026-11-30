@@ -555,6 +555,8 @@ pub struct LoopCertNodes {
     /// Some effect's target is per item (`$item` on a `w/..` place): the certificate relies on
     /// P3a for it, unless the generated code compares the targets at run time.
     pub item_targets: bool,
+    /// The loop was split (fission): its carried part runs for every item first, as a plain loop.
+    pub fission: bool,
 }
 
 /// Expand `#[psync::graph(attr)] item`.

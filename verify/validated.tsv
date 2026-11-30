@@ -1,5 +1,14 @@
 examples/graph_suite/chains.rs	run	0|1|3;2;4;5 gates 	tokens
+examples/graph_suite/chains.rs	run	loop prefix 2 rest 1 exits none	tokens
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop prefix 1 rest 1 exits 0	tokens
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop prefix 1 rest 4 exits 0	tokens
 examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	0|1;2,3 gates 	tokens
+examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop prefix 1 rest 1 exits 0	tokens
+examples/graph_suite/loops.rs	check_files_available	loop prefix 2 rest 0 exits 1	tokens
+examples/graph_suite/loops.rs	commit	loop prefix 1 rest 0 exits 0	tokens
+examples/graph_suite/loops.rs	infer_schema	loop prefix 1 rest 2 exits 0	tokens
+examples/graph_suite/loops.rs	route_data	loop prefix 1 rest 1 exits 0	tokens
+examples/graph_suite/loops.rs	try_min_connections	loop prefix 1 rest 0 exits 0	tokens
 examples/graph_suite/sequential_awaits.rs	check_notifications_allowed	1|2|3|4|5|6 gates 	tokens
 examples/graph_suite/sequential_awaits.rs	disable	0|4|5|6|7|8|9;1|2,3 gates 	tokens
 examples/graph_suite/sequential_awaits.rs	process_show_validators	0|1|2|3 gates 	tokens
@@ -25,6 +34,7 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs	start	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_both	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_same	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_tail	0,2|1 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/lib.rs	sync_dirs	loop prefix 1 rest 0 exits 0	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	tour	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/lib.rs	walk_then_read	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/urls.rs	get_then_put	0|1 gates 1<0:1	tokens
@@ -32,17 +42,29 @@ tests/graph.rs	await_inside_a_binding	0,4|1|2|5;3|6;7 gates 	tokens
 tests/graph.rs	awaited_arguments	0|1|3;2;4 gates 	tokens
 tests/graph.rs	chains	0,2|1,3 gates 	tokens
 tests/graph.rs	crossing	0|1;2|3 gates 	tokens
+tests/graph.rs	dedupe_then_upload	loop prefix 1 rest 1 exits none	tokens
+tests/graph.rs	deduplicated	loop prefix 1 rest 1 exits none	tokens
 tests/graph.rs	early_return	0|1|2 gates 	tokens
 tests/graph.rs	effects_keep_order	0,1|2|4;3;5 gates 	tokens
 tests/graph.rs	exit_after_later_level	0|1|3;2 gates 	tokens
+tests/graph.rs	fan_out	loop prefix 1 rest 1 exits 0	tokens
+tests/graph.rs	fill_pool	loop prefix 1 rest 1 exits none	tokens
 tests/graph.rs	first_error_wins	0|1|2 gates 	tokens
 tests/graph.rs	fresh_pool	1|2 gates 	tokens
 tests/graph.rs	get_then_set	0|1 gates 1<0:1	tokens
 tests/graph.rs	graph_tree	0|1|2|3;4|5;6 gates 	tokens
+tests/graph.rs	guard_then_search	loop prefix 2 rest 5 exits none	tokens
+tests/graph.rs	let_else_and_continue	loop prefix 1 rest 2 exits 0	tokens
+tests/graph.rs	nested	loop prefix 1 rest 5 exits none	tokens
 tests/graph.rs	options	0|1 gates 	tokens
 tests/graph.rs	reads_then_one_write	0|1;2 gates 	tokens
 tests/graph.rs	run	0|1|3,4;2;5 gates 	tokens
+tests/graph.rs	run	loop prefix 2 rest 1 exits none	tokens
+tests/graph.rs	scoped_lock	loop prefix 2 rest 1 exits none	tokens
 tests/graph.rs	shadowing_and_mut	0|1;2;3 gates 	tokens
+tests/graph.rs	tail_await_loop	loop prefix 2 rest 0 exits none	tokens
+tests/graph.rs	take_then_write	loop prefix 1 rest 1 exits none	tokens
+tests/graph.rs	upload_all_speculatively	loop prefix 1 rest 1 exits 0	tokens
 tests/sync.rs	first_error_wins	0|1 gates 	tokens
 tests/sync.rs	panic_after_error	0|1 gates 	tokens
 tests/sync.rs	read_then_write	0|1 gates 1<0:1	tokens

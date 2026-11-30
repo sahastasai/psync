@@ -129,10 +129,12 @@ impl LoopScope {
             return None;
         }
         // A write whose target does not depend on the item hits the same resource every time.
+        // State measured on purpose (`observed`) may, as in a region: its order is not kept, and
+        // the loop's certificate lists it as hidden.
         if let Some(w) = n
             .effects
             .iter()
-            .find(|e| e.writes() && !e.target.mentions_any(&self.local))
+            .find(|e| e.writes() && !e.observed() && !e.target.mentions_any(&self.local))
         {
             return Some(format!("would {} in every iteration at once", w.describe()));
         }
@@ -171,141 +173,14 @@ fn loop_cert(
 ) -> crate::LoopCertNodes {
     let mut local = scope.local.clone();
     local.extend(pattern.iter().map(|(i, _)| i.to_string()));
-    // The places of per-item effects; a place some other effect has too stays shared.
-    let mut item_places: Vec<Vec<String>> = Vec::new();
-    let mut shared_places: Vec<Vec<String>> = Vec::new();
-    let mut note = |e: &Effect| {
-        if e.target.mentions_any(&local) {
-            item_places.push(e.place());
-        } else {
-            shared_places.push(e.place());
-        }
-    };
-    let rest_nodes: Vec<Class> = rest
-        .iter()
-        .map(|s| classify(s, rw_scope, false))
-        .collect();
-    let mut barrier_effects: Vec<Vec<Effect>> = Vec::new();
-    for n in prefix {
-        n.effects.iter().for_each(&mut note);
-    }
-    for (s, c) in rest.iter().zip(&rest_nodes) {
-        match c {
-            Class::Node(n) => n.effects.iter().for_each(&mut note),
-            Class::Barrier(_) => {
-                let found = effects::of_stmt(s, &rw_scope.effects).effects;
-                found.iter().for_each(&mut note);
-                barrier_effects.push(found);
-            }
-        }
-    }
-    item_places.retain(|p| !shared_places.contains(p));
-    let item = |p: &Vec<String>| -> Vec<String> {
-        let mut p = p.clone();
-        let own_name = matches!(p.first().map(String::as_str), Some("n" | "p"))
-            && p.get(1).is_some_and(|x| local.contains(x) || x.starts_with("__psync"));
-        if p.first().map(String::as_str) == Some("x") {
-            return vec!["x".into(), "$item".into()];
-        }
-        if own_name {
-            p.insert(2, "$item".into());
-        } else if item_places.contains(&p) {
-            p.push("$item".into());
-        }
-        p
-    };
-    let union = |nodes: &[crate::CertNode], keep_slots: bool| -> crate::CertNode {
-        let mut out = crate::CertNode::default();
-        let slot = |p: &&Vec<String>| keep_slots || p.first().map(String::as_str) != Some("x");
-        for n in nodes {
-            for p in n.reads.iter().filter(slot) {
-                let p = item(p);
-                if !out.reads.contains(&p) {
-                    out.reads.push(p);
-                }
-            }
-            for p in n.writes.iter().filter(slot) {
-                let p = item(p);
-                if !out.writes.contains(&p) {
-                    out.writes.push(p);
-                }
-            }
-            for p in &n.observed {
-                let p = item(p);
-                if !out.observed.contains(&p) {
-                    out.observed.push(p);
-                }
-            }
-        }
-        out
-    };
-    let pre_nodes = crate::schedule::cert_nodes(prefix);
-    let mut pre = union(&pre_nodes, true);
+    let effects: Vec<&Effect> = prefix.iter().flat_map(|n| &n.effects).collect();
+    let item = itemizer(&local, &effects);
+    let mut pre = union_places(&ordered_nodes(prefix), true, &item);
     // A slot read inside the prefix is its own: the prefix's slot is written, not read.
-    pre.reads.retain(|p| p.first().map(String::as_str) != Some("x"));
+    pre.reads
+        .retain(|p| p.first().map(String::as_str) != Some("x"));
     let exits = prefix.iter().any(|n| n.exits || n.panics);
-    // The rest: classified statements as a region's nodes; a statement that stays in place
-    // (a barrier, such as an inner loop) by its accesses and effects, and as an effect.
-    let classified: Vec<Node> = rest_nodes
-        .iter()
-        .filter_map(|c| match c {
-            Class::Node(n) => Some((**n).clone()),
-            Class::Barrier(_) => None,
-        })
-        .collect();
-    let mut rest_cert = union(&crate::schedule::cert_nodes(&classified), false);
-    let mut barriers = Vec::new();
-    for ((s, c), found) in rest
-        .iter()
-        .zip(&rest_nodes)
-        .filter(|(_, c)| matches!(c, Class::Barrier(_)))
-        .zip(&barrier_effects)
-    {
-        let _ = c;
-        let mut acc = Access::default();
-        scan(
-            s.to_token_stream(),
-            &rw_scope.mutable,
-            &rw_scope.handles,
-            &mut acc,
-        );
-        let mut n = crate::CertNode::default();
-        n.reads.extend(acc.uses.iter().map(|u| vec!["n".to_string(), u.clone()]));
-        let path = |p: &String| -> Vec<String> {
-            std::iter::once("p".to_string())
-                .chain(p.split('.').map(str::to_string))
-                .collect()
-        };
-        n.reads.extend(acc.rpaths.iter().map(path));
-        n.writes.extend(acc.wpaths.iter().map(path));
-        let mut defs = Vec::new();
-        if let Stmt::Local(l) = s {
-            pat_idents(&l.pat, &mut defs);
-        }
-        n.writes
-            .extend(defs.iter().map(|(d, _)| vec!["n".to_string(), d.to_string()]));
-        for e in found {
-            if e.writes() {
-                n.writes.push(e.place());
-            } else {
-                n.reads.push(e.place());
-            }
-            n.reads.extend(e.extra_reads());
-        }
-        n.writes.push(vec!["e".to_string()]);
-        barriers.push(n);
-    }
-    let extra = union(&barriers, false);
-    for p in extra.reads {
-        if !rest_cert.reads.contains(&p) {
-            rest_cert.reads.push(p);
-        }
-    }
-    for p in extra.writes {
-        if !rest_cert.writes.contains(&p) {
-            rest_cert.writes.push(p);
-        }
-    }
+    let mut rest_cert = block_cert(rest, &local, rw_scope);
     if exits {
         // The rest runs after its item's recorded exits are replayed.
         rest_cert.reads.push(vec!["x".into(), "$item".into()]);
@@ -318,23 +193,188 @@ fn loop_cert(
     if exits {
         own.push(vec!["x".into(), "$item".into()]);
     }
-    let item_targets = pre
-        .reads
-        .iter()
-        .chain(&pre.writes)
-        .chain(&rest_cert.reads)
-        .chain(&rest_cert.writes)
-        .any(|p| p.first().map(String::as_str) == Some("w") && p.last().map(String::as_str) == Some("$item"));
-    crate::LoopCertNodes {
+    let mut cert = crate::LoopCertNodes {
         pre,
         rest: rest_cert,
         exits,
         speculate: scope.speculate,
         independent: scope.independent,
         own,
-        item_targets,
         ..Default::default()
+    };
+    cert.item_targets = item_targets(&cert);
+    cert
+}
+
+/// The nodes' places, as a region's certificate has them, but without the ordering place `e`
+/// where the compiler's facts make it redundant: with facts active and no guessed call (a loop is
+/// certified only then), every call's effect is among the node's places. A macro's body is not
+/// read for effects, so a statement that invokes one (other than a few that only build values)
+/// keeps `e`, and so does every node without facts.
+fn ordered_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
+    let facts = crate::facts::active();
+    crate::schedule::cert_nodes(nodes)
+        .into_iter()
+        .zip(nodes)
+        .map(|(mut c, n)| {
+            if facts && !invokes_macro(&n.stmt) {
+                c.writes
+                    .retain(|p| p.first().map(String::as_str) != Some("e"));
+            }
+            c
+        })
+        .collect()
+}
+
+/// The statement invokes a macro other than ones that only build a value.
+fn invokes_macro(stmt: &Stmt) -> bool {
+    struct V(bool);
+    impl<'ast> syn::visit::Visit<'ast> for V {
+        fn visit_macro(&mut self, m: &'ast syn::Macro) {
+            let name = crate::classify::macro_name(m);
+            if !matches!(
+                name.as_str(),
+                "format" | "vec" | "matches" | "concat" | "stringify" | "line" | "file" | "column"
+            ) {
+                self.0 = true;
+            }
+        }
+        fn visit_item(&mut self, _: &'ast syn::Item) {}
     }
+    let mut v = V(false);
+    syn::visit::Visit::visit_stmt(&mut v, stmt);
+    v.0
+}
+
+/// Some effect's place is marked as the item's own.
+fn item_targets(c: &crate::LoopCertNodes) -> bool {
+    [&c.pre, &c.rest, &c.carried]
+        .iter()
+        .flat_map(|n| n.reads.iter().chain(&n.writes))
+        .any(|p| {
+            p.first().map(String::as_str) == Some("w")
+                && p.last().map(String::as_str) == Some("$item")
+        })
+}
+
+/// How a place of one item's block is written in a loop certificate: names bound in the loop, and
+/// the places of effects whose target mentions one (unless another effect has that place too),
+/// get the segment `$item`; exit slots are the item's slot `x/$item`.
+fn itemizer<'a>(local: &'a Set, effects: &[&Effect]) -> impl Fn(&Vec<String>) -> Vec<String> + 'a {
+    let mut item_places: Vec<Vec<String>> = Vec::new();
+    let mut shared_places: Vec<Vec<String>> = Vec::new();
+    for e in effects {
+        if e.target.mentions_any(local) {
+            item_places.push(e.place());
+        } else {
+            shared_places.push(e.place());
+        }
+    }
+    item_places.retain(|p| !shared_places.contains(p));
+    move |p: &Vec<String>| -> Vec<String> {
+        let mut p = p.clone();
+        if p.first().map(String::as_str) == Some("x") {
+            return vec!["x".into(), "$item".into()];
+        }
+        let own_name = matches!(p.first().map(String::as_str), Some("n" | "p"))
+            && p.get(1)
+                .is_some_and(|x| local.contains(x) || x.starts_with("__psync"));
+        if own_name {
+            p.insert(2, "$item".into());
+        } else if item_places.contains(&p) {
+            p.push("$item".into());
+        }
+        p
+    }
+}
+
+/// The union of nodes' places, each written per item; exit slots dropped unless `keep_slots`.
+fn union_places(
+    nodes: &[crate::CertNode],
+    keep_slots: bool,
+    item: &impl Fn(&Vec<String>) -> Vec<String>,
+) -> crate::CertNode {
+    let mut out = crate::CertNode::default();
+    let slot = |p: &&Vec<String>| keep_slots || p.first().map(String::as_str) != Some("x");
+    let add = |into: &mut Vec<Vec<String>>, p: Vec<String>| {
+        if !into.contains(&p) {
+            into.push(p);
+        }
+    };
+    for n in nodes {
+        for p in n.reads.iter().filter(slot) {
+            add(&mut out.reads, item(p));
+        }
+        for p in n.writes.iter().filter(slot) {
+            add(&mut out.writes, item(p));
+        }
+        for p in &n.observed {
+            add(&mut out.observed, item(p));
+        }
+    }
+    out
+}
+
+/// One item's block of statements (a rest, or fission's carried part) as one node: each
+/// statement classified as a region's node is, or, if it stays in place (a barrier, such as an
+/// inner loop), by its accesses and effects, and as an ordered effect. Exit slots are dropped:
+/// a block's own exits are taken in place.
+fn block_cert(stmts: &[Stmt], local: &Set, rw_scope: &crate::classify::Scope) -> crate::CertNode {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut barriers: Vec<crate::CertNode> = Vec::new();
+    let mut effects: Vec<Effect> = Vec::new();
+    for s in stmts {
+        match classify(s, rw_scope, false) {
+            Class::Node(n) => {
+                effects.extend(n.effects.iter().cloned());
+                nodes.push(*n);
+            }
+            Class::Barrier(_) => {
+                let found = effects::of_stmt(s, &rw_scope.effects).effects;
+                let mut acc = Access::default();
+                scan(
+                    s.to_token_stream(),
+                    &rw_scope.mutable,
+                    &rw_scope.handles,
+                    &mut acc,
+                );
+                let path = |p: &String| -> Vec<String> {
+                    std::iter::once("p".to_string())
+                        .chain(p.split('.').map(str::to_string))
+                        .collect()
+                };
+                let mut n = crate::CertNode::default();
+                n.reads
+                    .extend(acc.uses.iter().map(|u| vec!["n".to_string(), u.clone()]));
+                n.reads.extend(acc.rpaths.iter().map(path));
+                n.writes.extend(acc.wpaths.iter().map(path));
+                let mut defs = Vec::new();
+                if let Stmt::Local(l) = s {
+                    pat_idents(&l.pat, &mut defs);
+                }
+                n.writes.extend(
+                    defs.iter()
+                        .map(|(d, _)| vec!["n".to_string(), d.to_string()]),
+                );
+                for e in &found {
+                    if e.writes() {
+                        n.writes.push(e.place());
+                    } else {
+                        n.reads.push(e.place());
+                    }
+                    n.reads.extend(e.extra_reads());
+                }
+                n.writes.push(vec!["e".to_string()]);
+                effects.extend(found);
+                barriers.push(n);
+            }
+        }
+    }
+    let refs: Vec<&Effect> = effects.iter().collect();
+    let item = itemizer(local, &refs);
+    let mut all = ordered_nodes(&nodes);
+    all.extend(barriers);
+    union_places(&all, false, &item)
 }
 
 /// True when `body` may end the loop it belongs to: a `?` or `return` anywhere outside closures
@@ -697,7 +737,11 @@ impl Rewriter<'_> {
             "loop prefix {} rest {} exits {}",
             members.len(),
             rest.len(),
-            if exits.is_empty() { "none".to_string() } else { exits.join(",") }
+            if exits.is_empty() {
+                "none".to_string()
+            } else {
+                exits.join(",")
+            }
         );
         // A loop is certified only if no guess decided an effect, in its prefix or its rest.
         let loop_guessed: Vec<(usize, String)> = prefix
@@ -927,6 +971,7 @@ impl Rewriter<'_> {
                 syn::Lifetime::new(&format!("'__psync_pre{k}"), proc_macro2::Span::call_site())
             });
         let krate = self.options.krate.clone();
+        let first_written = first.clone();
         let mut rewriter = ExitRewriter::deferring(&pre_label, format!("p{k}"), &krate);
         for s in &mut first {
             rewriter.visit_stmt_mut(s);
@@ -945,6 +990,20 @@ impl Rewriter<'_> {
             #(#attrs)* #loop_label for (#(#pats,)*) in #items { #(#rest)* }
         };
         let (second, prefetched) = self.prefetch(&second).ok()?;
+        // The certificate: the first loop is each item's carried part, run for every item first.
+        if let Some(cert) = self.loop_cert.as_mut() {
+            cert.carried = block_cert(&first_written, &local, &self.scope);
+            cert.carried_exits = !slot_idents.is_empty();
+            cert.fission = true;
+            cert.item_targets = item_targets(cert);
+        }
+        // Guesses in the carried part count as in the prefix and the rest.
+        for st in &first_written {
+            let line = line_of(st.span());
+            let found = effects::of_stmt(st, &self.scope.effects).guessed;
+            self.loop_guessed
+                .extend(found.into_iter().map(|g| (line, g)));
+        }
         let reraise = slots.reraise(&krate, None);
         let tokens = quote! {{
             #(let mut #slot_idents = ::core::option::Option::None;)*

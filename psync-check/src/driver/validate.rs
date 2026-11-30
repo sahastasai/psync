@@ -214,7 +214,10 @@ fn defined_at<'tcx>(body: &Body<'tcx>, place: &Place<'tcx>) -> Option<(u32, u32)
         for st in &data.statements {
             if let StatementKind::Assign(assign) = &st.kind
                 && assign.0 == *place
-                && !matches!(assign.1, Rvalue::Use(..) | Rvalue::CopyForDeref(..) | Rvalue::Ref(..))
+                && !matches!(
+                    assign.1,
+                    Rvalue::Use(..) | Rvalue::CopyForDeref(..) | Rvalue::Ref(..)
+                )
             {
                 return Some(range(st.source_info.span));
             }
@@ -247,10 +250,8 @@ fn target_of<'tcx>(
                 if let Some(k) = upvar(&r) {
                     out.push((kind, Target::Upvar(k)));
                 } else if let Some(at) = defined_at(body, &r) {
-                    let mut upvars: Vec<usize> = roots(tcx, body, r, true)
-                        .iter()
-                        .filter_map(upvar)
-                        .collect();
+                    let mut upvars: Vec<usize> =
+                        roots(tcx, body, r, true).iter().filter_map(upvar).collect();
                     upvars.sort();
                     upvars.dedup();
                     let mut texts = literals(tcx, body, r, true);
@@ -1028,8 +1029,7 @@ pub fn loop_plans(tcx: TyCtxt<'_>) -> Vec<PlannedLoop> {
         let rustc_ast::LitKind::Str(text, _) = lit.node else {
             continue;
         };
-        let (prefix, rest, exits) =
-            parse_loop_plan(text.as_str()).unwrap_or((0, 0, Vec::new()));
+        let (prefix, rest, exits) = parse_loop_plan(text.as_str()).unwrap_or((0, 0, Vec::new()));
         out.push(PlannedLoop {
             function: tcx.typeck_root_def_id(tcx.parent(owner.to_def_id())),
             id,
@@ -1215,7 +1215,9 @@ fn recover_loop<'tcx>(
                 guard = order.idom(guard).ok_or("an exit's replay has no guard")?;
             }
             if !order.before(join, guard) {
-                return Err(format!("exit {slot} of the prefix is replayed before the join"));
+                return Err(format!(
+                    "exit {slot} of the prefix is replayed before the join"
+                ));
             }
             if order.before(rest, e) {
                 return Err(format!(
@@ -1516,13 +1518,18 @@ fn recover_gates<'tcx>(
                                 texts.dedup();
                                 (at, upvars, texts)
                             });
-                            job.targets.iter().filter(|(k, _)| k == kind).any(|(_, t)| match t {
-                                Target::Upvar(k) => holds(job, *k, r),
-                                Target::Text(x) => texts_here.contains(x),
-                                Target::Expr { at, upvars, texts } => expr
-                                    .as_ref()
-                                    .is_some_and(|(a, u, x)| a == at && u == upvars && x == texts),
-                            })
+                            job.targets
+                                .iter()
+                                .filter(|(k, _)| k == kind)
+                                .any(|(_, t)| match t {
+                                    Target::Upvar(k) => holds(job, *k, r),
+                                    Target::Text(x) => texts_here.contains(x),
+                                    Target::Expr { at, upvars, texts } => {
+                                        expr.as_ref().is_some_and(|(a, u, x)| {
+                                            a == at && u == upvars && x == texts
+                                        })
+                                    }
+                                })
                         })
                     };
                     read && match &args[..] {

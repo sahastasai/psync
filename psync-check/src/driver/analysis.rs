@@ -991,10 +991,18 @@ fn user_span(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Span> {
         return None;
     }
     let body = tcx.optimized_mir(def_id);
+    // psync's own markers (`stmt_at`, `prefix_at`, ..) are generated, whatever their span says.
+    let marker = |func: &Operand<'_>| {
+        func.const_fn_def()
+            .is_some_and(|(callee, _)| tcx.crate_name(callee.krate).as_str() == "psync")
+    };
     let own = body.basic_blocks.iter().find_map(|data| {
         let t = data.terminator();
         let span = t.source_info.span;
-        (matches!(t.kind, TerminatorKind::Call { .. }) && !span.from_expansion()).then_some(span)
+        let TerminatorKind::Call { func, .. } = &t.kind else {
+            return None;
+        };
+        (!span.from_expansion() && !marker(func)).then_some(span)
     });
     own.or_else(|| {
         body.basic_blocks
@@ -2687,7 +2695,9 @@ fn seq_fix(tcx: TyCtxt<'_>, span: Span, enclosing_loop: bool) -> Option<psync_ch
         at -= 1;
         match bytes[at] {
             b')' | b']' => depth += 1,
-            b'(' | b'[' => depth -= 1,
+            // A span that starts inside a call's arguments (`f(&d)` at `&d`): its own opening
+            // bracket is passed, not matched.
+            b'(' | b'[' => depth = (depth - 1).max(0),
             b'}' if depth == 0 => break at + 1,
             b'{' | b';' if depth == 0 => break at + 1,
             b'}' => depth += 1,
@@ -3572,7 +3582,8 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 && (e.target.is_some()
                     || matches!(&e.domain, Domain::State(p) if !p.is_empty())
                     || matches!(&e.domain, Domain::State(p) if p.is_empty())
-                        && e.arg.is_some_and(|k| self.shared_capture(function, prefix, k)))
+                        && e.arg
+                            .is_some_and(|k| self.shared_capture(function, prefix, k)))
         };
         let Some(w) = summary.effects.iter().find(|l| same_every_item(&l.effect)) else {
             return;

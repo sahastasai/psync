@@ -979,4 +979,38 @@ fn loop_prefixes_that_write_one_object_conflict() {
         "{:#?}",
         looper.findings
     );
+    // P5 for loops: a loop whose code runs its plan, written out by hand, is validated.
+    assert!(
+        !looper.findings.iter().any(|f| f.kind == "cert-mismatch"),
+        "{:#?}",
+        looper.findings
+    );
+    let kept = looper
+        .validated
+        .iter()
+        .any(|v| v.function == "plan_kept" && v.plan == "loop prefix 2 rest 1 exits none");
+    assert!(kept, "{:#?}", looper.validated);
+}
+
+/// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
+/// compiled code does not run its plan, and `cargo psync check` fails on it.
+#[test]
+fn a_loop_whose_code_is_not_its_plan_is_not_validated() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loops-p5");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-loops-p5");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains(
+            "prefetched loop: each item's prefix runs statements [0, 1] but the plan's prefix is 0..1"
+        ),
+        "{stderr}"
+    );
 }
