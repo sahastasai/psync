@@ -57,7 +57,11 @@ fn io(r: &Rc<Reactor>, ticks: u64, value: u64) -> impl Future<Output = u64> + us
         }
         // Register on the first poll only; a spurious re-poll does not re-register.
         if !registered(&r, when, cx) {
-            r.due.borrow_mut().entry(when).or_default().push(cx.waker().clone());
+            r.due
+                .borrow_mut()
+                .entry(when)
+                .or_default()
+                .push(cx.waker().clone());
         }
         Poll::Pending
     })
@@ -109,7 +113,10 @@ fn bench_join(n: u64, bound: usize) {
     REGISTERED.with(|s| s.borrow_mut().clear());
     let r = Rc::new(Reactor::default());
     let start = Instant::now();
-    let out = block_on(&r, join_all_bounded((0..n).map(|i| io(&r, ticks(i), i)), bound));
+    let out = block_on(
+        &r,
+        join_all_bounded((0..n).map(|i| io(&r, ticks(i), i)), bound),
+    );
     let ms = start.elapsed().as_secs_f64() * 1e3;
     assert!(out.iter().copied().eq(0..n), "outputs in input order");
     println!(
@@ -142,7 +149,10 @@ fn bench_targets(kind: &str, n: usize) {
     let ok = distinct(&items);
     let ms = start.elapsed().as_secs_f64() * 1e3;
     assert!(ok, "every item's target is its own");
-    println!("{{\"case\":\"distinct_targets\",\"kind\":\"{kind}\",\"n\":{n},\"pairs\":{},\"ms\":{ms:.2}}}", n * (n - 1) / 2);
+    println!(
+        "{{\"case\":\"distinct_targets\",\"kind\":\"{kind}\",\"n\":{n},\"pairs\":{},\"ms\":{ms:.2}}}",
+        n * (n - 1) / 2
+    );
 }
 
 fn main() {

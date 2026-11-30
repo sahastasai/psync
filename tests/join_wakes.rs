@@ -35,7 +35,10 @@ fn block_on<F: Future>(f: F, mut idle: impl FnMut() -> bool) -> F::Output {
                 return v;
             }
         } else {
-            assert!(idle(), "hung: no wake pending and the reactor has nothing to do");
+            assert!(
+                idle(),
+                "hung: no wake pending and the reactor has nothing to do"
+            );
         }
     }
     panic!("did not finish");
@@ -76,7 +79,11 @@ fn each_item_is_polled_once_per_wake_and_outputs_keep_input_order() {
         });
         assert_eq!(out, (0..n).collect::<Vec<_>>(), "bound {bound}");
         for (i, p) in polls.iter().enumerate() {
-            assert_eq!(p.get(), waits(i) + 1, "bound {bound}, item {i}: one poll per wake");
+            assert_eq!(
+                p.get(),
+                waits(i) + 1,
+                "bound {bound}, item {i}: one poll per wake"
+            );
         }
     }
 }

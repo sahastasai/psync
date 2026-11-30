@@ -4,9 +4,9 @@
 #[cfg(feature = "std")]
 extern crate std;
 
-use alloc::{boxed::Box, sync::Arc, task::Wake};
 /// For generated code, which cannot name `alloc` itself.
 pub use alloc::vec::Vec;
+use alloc::{boxed::Box, sync::Arc, task::Wake};
 use core::{
     future::Future,
     pin::Pin,
@@ -923,7 +923,11 @@ mod key_tests {
             let mut next = Vec::new();
             for w in &words {
                 for p in parts {
-                    next.push(if w.is_empty() || p == "/" { format!("{w}{p}") } else { format!("{w}/{p}") });
+                    next.push(if w.is_empty() || p == "/" {
+                        format!("{w}{p}")
+                    } else {
+                        format!("{w}/{p}")
+                    });
                     next.push(format!("{w}{p}/"));
                 }
             }
