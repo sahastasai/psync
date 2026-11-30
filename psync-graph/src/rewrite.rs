@@ -36,6 +36,12 @@ pub(crate) struct Rewriter<'a> {
     pub refusal: Option<String>,
     /// How the last prefetched loop's per-item files are kept apart, for its report.
     pub loop_check: String,
+    /// The last prefetched loop's embedded plan (`__PSYNC_LOOP_<k>`), for its report.
+    pub loop_plan: String,
+    /// The last prefetched loop's guessed calls, prefix and rest, for its report.
+    pub loop_guessed: Vec<(usize, String)>,
+    /// The last prefetched loop's certificate, for its report.
+    pub loop_cert: Option<crate::LoopCertNodes>,
     /// The source lines of the last prefetched loop's prefix, for its report.
     pub loop_lines: Vec<(usize, usize)>,
     /// The prefetched statements' unchecked shared services, for the loop's report.

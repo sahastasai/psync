@@ -520,6 +520,41 @@ pub struct LoopReport {
     /// Services the prefetched iterations call at once with no check (see
     /// [`RegionReport::relies`]).
     pub relies: Vec<String>,
+    /// For a prefetched loop, the plan it embeds (`__PSYNC_LOOP_<k>`) for `cargo psync check` to
+    /// validate: `loop prefix P rest R exits E`, with `E` the prefix statements that can exit
+    /// (`0,2`, or `none`).
+    pub plan: String,
+    /// Calls in the prefix or the rest whose effect a guess decided: (line, call), as
+    /// [`RegionReport::guessed`].
+    pub guessed: Vec<(usize, String)>,
+    /// For a prefetched loop, its certificate's places (P3, `verify/LoopCert.lean`).
+    pub cert: Option<LoopCertNodes>,
+}
+
+/// A prefetched loop's certificate before interning: `PsyncLoop.LoopCert` with places as
+/// segments. The segment `$item` stands for the current item's own object: two items' `$item` at
+/// the same position are different objects (premise P3a, distinct items).
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "cli", derive(serde::Serialize))]
+pub struct LoopCertNodes {
+    /// One item's prefix.
+    pub pre: CertNode,
+    /// One item's rest.
+    pub rest: CertNode,
+    /// One item's carried part (fission); empty without fission.
+    pub carried: CertNode,
+    /// The prefix may exit (`?`, `return`, `break`, a panic).
+    pub exits: bool,
+    pub speculate: bool,
+    pub independent: bool,
+    /// The prefix's own places: its outputs and its exit slot.
+    pub own: Vec<Vec<String>>,
+    pub carried_exits: bool,
+    /// Places that die when the function exits early.
+    pub dead: Vec<Vec<String>>,
+    /// Some effect's target is per item (`$item` on a `w/..` place): the certificate relies on
+    /// P3a for it, unless the generated code compares the targets at run time.
+    pub item_targets: bool,
 }
 
 /// Expand `#[psync::graph(attr)] item`.
@@ -644,6 +679,9 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         fresh: 0,
         refusal: None,
         loop_check: String::new(),
+        loop_plan: String::new(),
+        loop_guessed: Vec::new(),
+        loop_cert: None,
         loop_lines: Vec::new(),
         loop_relies: Vec::new(),
         function: function.sig.ident.to_string(),

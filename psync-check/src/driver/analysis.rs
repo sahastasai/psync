@@ -3107,7 +3107,23 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 facts: with_facts,
             });
         }
-        for m in mismatches {
+        // P5 for prefetched loops.
+        let loops = validate::loop_plans(tcx);
+        let (matched, loop_mismatches) = validate::validate_loops(tcx, &loops);
+        self.findings.validated_loops += matched.len();
+        for plan in matched {
+            let span = tcx.def_span(plan.function).source_callsite();
+            let Some(file) = source_file(tcx, span) else {
+                continue;
+            };
+            self.findings.validated.push(psync_check::Validated {
+                file,
+                function: tcx.item_name(plan.function).to_string(),
+                plan: plan.text.clone(),
+                facts: with_facts,
+            });
+        }
+        for m in mismatches.into_iter().chain(loop_mismatches) {
             self.report(
                 Severity::Warning,
                 "cert-mismatch",

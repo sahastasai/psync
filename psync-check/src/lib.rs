@@ -433,6 +433,8 @@ pub struct CrateFindings {
     pub crate_name: String,
     pub checked_levels: usize,
     pub checked_loops: usize,
+    /// Prefetched loops whose compiled code runs their plan (P5).
+    pub validated_loops: usize,
     /// Per rewritten function: `(concurrent levels, prefetched loops)`.
     #[serde(default)]
     pub functions: BTreeMap<String, (usize, usize)>,

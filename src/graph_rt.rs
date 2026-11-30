@@ -136,6 +136,18 @@ pub fn stmt_at<const REGION: usize, const POS: usize>(_site: &'static Site) {
 #[inline(always)]
 pub fn exit_at<const REGION: usize, const POS: usize>() {}
 
+/// Names the statement that follows it: statement `POS` of the prefix of prefetched loop `LOOP`
+/// (`__PSYNC_LOOP_<LOOP>`). `cargo psync check` reads from where these are which statements each
+/// item's prefix runs, and in which order (P5). It costs nothing.
+#[inline(always)]
+pub fn prefix_at<const LOOP: usize, const POS: usize>() {}
+
+/// The rest of prefetched loop `LOOP` starts here, for one item: its `REST` statements follow, in
+/// order. `cargo psync check` reads that it runs after the prefixes' join and after the item's
+/// recorded exits are replayed (P5). It costs nothing.
+#[inline(always)]
+pub fn rest_at<const LOOP: usize, const REST: usize>() {}
+
 /// A region of a rewritten function: its embedded plan, and the function's file, line and name.
 /// One `static` per region, so that the `trace` feature tells regions of different functions apart.
 pub struct Site(
