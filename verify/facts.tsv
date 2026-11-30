@@ -123,6 +123,8 @@ examples/graph_suite/sequential_awaits.rs:82:16	set_account_data	1	0	observed:gr
 examples/graph_suite/sequential_awaits.rs:83:16	set_account_data	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 psync-check/tests/fixtures/hidden/app/src/exit_at.rs:17:14	peek	0	0	fsr0
 psync-check/tests/fixtures/hidden/app/src/exit_at.rs:20:14	peek	0	0	fsr0
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:18:20	fetch_left	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:19:20	fetch_right	0	1	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:110:11	checkpoint	0	0	fswstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:111:13	inspect_db	0	0	fsrstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:141:5	walk	0	0	fswwalk.log

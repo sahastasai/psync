@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 24, "regions validated without facts");
+    assert_eq!(app.validated_regions, 25, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -411,7 +411,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 12, "regions validated with facts");
+    assert_eq!(app.validated_regions, 13, "regions validated with facts");
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -760,6 +760,48 @@ pub async fn two_reads(kv: &Remote) -> u64 {
         "{strict}"
     );
     assert!(strict.contains("two_reads"), "{strict}");
+}
+
+/// `cargo psync cert` (P1) certifies each region of a crate on its own: a region whose calls
+/// the compiler's facts decide is certified, one whose calls only their names decide is not, even
+/// though its certificate checks, and a prefetched loop is not in the modelled language yet.
+#[test]
+fn cert_lists_each_region() {
+    let (work, run) = fixture_copy("fixture-cert");
+    let (ok, stderr) = run(&["cert"]);
+    // The fixture plants unsafe schedules: those exit with status 1.
+    assert!(!ok, "{stderr}");
+    assert!(stderr.contains("psync cert: "), "{stderr}");
+    let dir = work.join("target/psync/cert");
+    let table = std::fs::read_to_string(dir.join("table.tsv")).expect("table");
+    let row = |file: &str, function: &str| -> String {
+        table
+            .lines()
+            .find(|l| {
+                let cols: Vec<&str> = l.split('\t').collect();
+                cols[0].ends_with(file) && cols[1] == function
+            })
+            .unwrap_or_else(|| panic!("no row for {function}:\n{table}"))
+            .rsplit('\t')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(row("exit_at.rs", "peek_both"), "certified: safe");
+    assert_eq!(
+        row("guessed.rs", "both"),
+        "not certified: guessed: fetch_left (line 18), fetch_right (line 19)"
+    );
+    assert!(
+        row("lib.rs", "stash_both").starts_with("unsafe:"),
+        "{table}"
+    );
+    // Untested here: the certificates' premise says so.
+    let lean = std::fs::read_to_string(dir.join("Certs.lean")).expect("certificates");
+    assert!(
+        lean.contains("plan = run is not tested for this crate"),
+        "{lean}"
+    );
 }
 
 #[test]

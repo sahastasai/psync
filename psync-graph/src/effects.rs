@@ -1233,6 +1233,17 @@ impl Config {
         }
     }
 
+    /// The verb [`Self::verb`] finds for `name` is only its name's: not the function's own
+    /// `effects(..)` lists, and not the shipped Redis tables.
+    fn by_name(&self, name: &str) -> bool {
+        let word = first_word(name);
+        let is = |list: &[&str]| list.contains(&name) || list.contains(&word);
+        self.user_verb(name).is_none()
+            && !is(REDIS_ORDERED)
+            && !is(REDIS_WRITES)
+            && !is(REDIS_READS)
+    }
+
     /// How a call named `name` acts on a service, if its name says.
     fn verb(&self, name: &str) -> Option<(Kind, bool)> {
         let word = first_word(name);
@@ -1445,6 +1456,11 @@ fn root_binding(e: &Expr) -> Option<String> {
 pub(crate) struct Found {
     pub effects: Vec<Effect>,
     pub unclassified: Vec<String>,
+    /// Calls whose effect a guess decided: a name's verb (not a fact, a declared spec or a shipped
+    /// rule), an unclassified call taken as a read, or, with the compiler's facts in use, a call
+    /// they do not describe completely (taken as having no effect). `cargo psync cert` certifies
+    /// no region with one (P1).
+    pub guessed: Vec<String>,
     /// It may panic on purpose: an explicit `unwrap`, `expect`, `panic!`, `assert!`, ... in the
     /// statement, or a callee the compiler says panics (with facts, see [`crate::facts`]).
     /// Implicit panics (indexing, overflow, a callee's own `unwrap` without facts) are not seen.
@@ -1732,6 +1748,7 @@ impl Finder<'_> {
             // An awaited free function or associated function: a service behind any receiver.
             match self.config.verb(&last) {
                 Some((kind, ordered)) => {
+                    self.guess_by(&last);
                     self.push(Domain::Service(None), kind, target_of(arg0), op, ordered)
                 }
                 None => self.unclassified(op),
@@ -1743,12 +1760,38 @@ impl Finder<'_> {
 
     fn unclassified(&mut self, op: String) {
         if self.quiet {
+            // Synchronous code: a call without a verb is taken as having no effect.
+            if !constructor(&op) {
+                self.found.guessed.push(op);
+            }
             return;
         }
         if self.config.unclassified_writes() {
             self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+        } else {
+            self.found.guessed.push(op.clone());
         }
         self.found.unclassified.push(op);
+    }
+
+    /// The call named `name` was decided by its name's verb.
+    fn guess_by(&mut self, name: &str) {
+        if self.config.by_name(name) {
+            self.found.guessed.push(name.to_string());
+        }
+    }
+
+    /// With the compiler's facts in use, the call of `ident` at `span` has none, or an opaque
+    /// one: what it does is not known from the compiled code.
+    fn unproven(&mut self, span: proc_macro2::Span, ident: &str) {
+        if !constructor(ident)
+            && crate::facts::active()
+            && crate::facts::at(span, ident).is_none_or(|f| f.opaque)
+        {
+            self.found
+                .guessed
+                .push(format!("{ident} (no complete fact)"));
+        }
     }
 
     /// An awaited method chain `recv.a(..).b(..).c(..)`: the first method with a known verb
@@ -1794,6 +1837,10 @@ impl Finder<'_> {
         }
         // A Redis command named by a literal decides: `redis::cmd("HGET").arg(k)` reads `k`.
         if let Some((kind, ordered, what, target, key)) = self.redis_of_chain(e, &calls) {
+            match what.strip_prefix("redis ") {
+                Some(command) => self.guess_by(&command.to_ascii_lowercase()),
+                None => self.found.guessed.push(what.clone()),
+            }
             self.push(Domain::Service(None), kind, target, what, ordered);
             self.sourced(key);
             return;
@@ -1856,12 +1903,31 @@ impl Finder<'_> {
                 return;
             }
             if let Some((kind, ordered)) = self.config.verb(&name) {
+                self.guess_by(&name);
                 self.push(domain, kind, target_of(m.args.first()), name, ordered);
                 return;
             }
         }
         let names: Vec<String> = calls.iter().map(|m| m.method.to_string()).collect();
         self.unclassified(names.join("."));
+    }
+}
+
+/// A tuple struct or enum variant (`Ok(v)`, `Some(x)`, `Error(e)`): an aggregate in the compiled
+/// code, not a call, so the compiler records no fact for it. Premise: a capitalized callee is a
+/// constructor (rustc warns `non_snake_case` on a function named so).
+fn constructor(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_uppercase)
+}
+
+/// A call psync's own rewrite wrote (`::core::option::Option::Some(..)`,
+/// `psync::__private::Rethrow::rethrow(..)`): an absolute path, or one through `__private`.
+fn generated(c: &syn::ExprCall) -> bool {
+    match &*c.func {
+        Expr::Path(p) => {
+            p.path.leading_colon.is_some() || p.path.segments.iter().any(|s| s.ident == "__private")
+        }
+        _ => false,
     }
 }
 
@@ -1953,7 +2019,15 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             // Synchronous method calls in async code only have effects psync knows of through
             // the compiler.
             let args: Vec<&Expr> = std::iter::once(&*m.receiver).chain(&m.args).collect();
-            self.fact(m.method.span(), &m.method.to_string(), &args);
+            // A method of psync's own bindings (`__psync_gout0.unwrap()`) is the rewrite's.
+            let own = matches!(&*m.receiver, Expr::Path(p)
+                if p.path.get_ident().is_some_and(|i| i.to_string().starts_with("__psync")));
+            if !self.fact(m.method.span(), &m.method.to_string(), &args)
+                && self.awaited == 0
+                && !own
+            {
+                self.unproven(m.method.span(), &m.method.to_string());
+            }
         }
         syn::visit::visit_expr_method_call(self, m);
     }
@@ -1970,7 +2044,14 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             self.quiet = quiet;
         } else {
             let saved = std::mem::replace(&mut self.awaited, 0);
-            self.path_call(c);
+            let before = self.found.effects.len();
+            if !self.path_call(c)
+                && self.found.effects.len() == before
+                && !generated(c)
+                && let Some(name) = Self::callee_name(c)
+            {
+                self.unproven(c.func.span(), &name);
+            }
             self.awaited = saved;
         }
         syn::visit::visit_expr_call(self, c);

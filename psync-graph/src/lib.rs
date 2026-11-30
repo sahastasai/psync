@@ -59,6 +59,8 @@
 //! environment variable `PSYNC_GRAPH=off` does the same for every annotated function.
 
 mod access;
+#[cfg(feature = "cli")]
+pub mod cert;
 mod classify;
 #[cfg(feature = "cli")]
 pub mod cli;
@@ -430,6 +432,10 @@ pub struct RegionReport {
     /// `(line, call)`: awaited calls whose effect psync could not tell from their names. They are
     /// assumed to read, unless the function is `strict`.
     pub unclassified: Vec<(usize, String)>,
+    /// `(line, call)`: calls whose effect a guess decided, not the compiler's facts, a declared
+    /// spec or a shipped rule (a name's verb, an unclassified call taken as a read, a call the
+    /// facts do not describe completely). `cargo psync cert` certifies no region with one (P1).
+    pub guessed: Vec<(usize, String)>,
     /// The certificate of this region's schedule: each node's places (see `verify/Cert.lean`).
     /// With `chains` and `levels`, `psync-cert` turns it into a Lean check.
     pub cert: Vec<CertNode>,
