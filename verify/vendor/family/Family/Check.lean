@@ -33,11 +33,11 @@ def returnsLane : Expr → Bool
   | .const n _ => n == ``Family.Lane || n == ``Family.LaneInv
   | _ => false
 
-/-- Every lane instance in the environment, sorted by name. The structure's own
-constructor is not an instance. -/
+/-- Every lane instance in the environment, sorted by name. The package's own
+declarations (constructors, `Lane.toLaneInv`) are not instances. -/
 def laneInstances (env : Environment) : Array Name :=
   let found := env.constants.fold (init := #[]) fun acc n ci =>
-    if returnsLane ci.type && !n.isInternal && n != ``Family.Lane.mk && n != ``Family.LaneInv.mk then acc.push n else acc
+    if returnsLane ci.type && !n.isInternal && !(`Family).isPrefixOf n then acc.push n else acc
   found.qsort (·.toString < ·.toString)
 
 /-- The axioms outside `standardAxioms` that `n` depends on. -/

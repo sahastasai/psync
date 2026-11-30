@@ -32,4 +32,4 @@ def evenLane : Family.LaneInv where
   keep := fun _ _ v h => by show (v + 2) % 2 = 0; omega
   step_ok := fun _ _ v h => by simp [h]
   gen_ok := fun _ _ _ _ => rfl
-#family_check [idLane, addLane, evenLane, Family.Lane.toLaneInv]
+#family_check [idLane, addLane, evenLane]
