@@ -57,3 +57,13 @@ Each lane docstring carries one line `object: <what impl is> (<how gen_ok is est
 
 ## The trusted base (D135, owner ruling 2026-11-30)
 `Family.ChipText model impl c` (Vera) is the one chip premise: a lane takes it and stays on standard axioms. Per-chip discharges live in modules under a `ChipText/` directory (or modules named after `tcb [...]`, for the one ROM fact). `#family_check` collects each lane's axioms up to its discharges, so the lane must be standard. Each discharge may add only `Lean.ofReduceBool`, reported once as `TCB: ofReduceBool (D135): <modules>`. `ofReduceBool` anywhere else, or `sorryAx` in a discharge, is BAD. Fixtures: Tcb (pass), TcbSorry (fail).
+
+## Machine-readable summary
+`tools/check.sh --json FILE DIR…` also writes `FILE` (schema `family-check/1`, via `tools/summary.py`). It holds only what the run observed:
+- `started`, `finished` and `seconds`;
+- `green`;
+- `tcb.ofReduceBool_D135` (the module list);
+- per project: `dir`, `head` (git commit), `lake_rc`, `green`, `tcb` (its line), `missing`, `bad_discharges`, `errors`;
+- per lane: `name`, `module`, `axioms`, `discharges`, `conditional_on`, `bad`, `object` (null if unstated) and `object_source` (docstring / module doc / unstated).
+
+No plans or estimates. It needs python3.
