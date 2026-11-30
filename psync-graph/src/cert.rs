@@ -40,6 +40,41 @@ pub const PLAN_RUN_UNTESTED: &str = "plan = run is not tested for this crate (ps
 feature and a run of the region would test it): the compiled code's structure is validated against \
 the plan (P5), and rustc is trusted (P16) to run it as compiled.";
 
+/// The function's own declarations that decide calls, trusted and not checked: `effects(..)` and
+/// `calls = ..`. `None` when it declares none.
+fn declared_premise(c: &crate::effects::Config) -> Option<String> {
+    let mut parts = Vec::new();
+    for (kind, names) in [
+        ("read", &c.reads),
+        ("write", &c.writes),
+        ("ordered", &c.ordered),
+    ] {
+        if !names.is_empty() {
+            parts.push(format!("{kind}({})", names.join(", ")));
+        }
+    }
+    let effects = (!parts.is_empty()).then(|| format!("`effects({})`", parts.join(", ")));
+    let calls = c.calls.map(|k| {
+        format!(
+            "`calls = {}`",
+            match k {
+                crate::effects::Calls::Read => "read",
+                crate::effects::Calls::Write => "write",
+                crate::effects::Calls::WriteIndependent => "write_independent",
+                crate::effects::Calls::Independent => "independent",
+            }
+        )
+    });
+    let declared: Vec<String> = effects.into_iter().chain(calls).collect();
+    (!declared.is_empty()).then(|| {
+        format!(
+            "declared by the function, trusted and not checked: {}; the calls these decide have \
+             the effects declared",
+            declared.join(" and ")
+        )
+    })
+}
+
 /// Why a prefetched loop is not certified, the first qualification it misses: validated (P5),
 /// no guessed call, and a loop certificate (P3, not generated yet).
 fn loop_unqualified(l: &crate::LoopReport, guessed: &[(usize, String)], validated: bool) -> String {
@@ -716,6 +751,17 @@ pub fn certify(input: &Input) -> Output {
                     continue;
                 }
             };
+            // What the function declares decides calls that nothing checks: a premise of every
+            // certificate of the function.
+            let declared = declared_premise(&opts.effects);
+            let region_plan_run = match &declared {
+                Some(d) => format!("{d};\n- {}", input.plan_run),
+                None => input.plan_run.clone(),
+            };
+            let loop_plan_run = match &declared {
+                Some(d) => format!("{d}.\n\n{}", input.plan_run),
+                None => input.plan_run.clone(),
+            };
             // The schedule, from the tokens alone: what `cargo build` compiles.
             use_facts(None);
             let report: Report = transform_fn(&mut function.clone(), &opts);
@@ -781,7 +827,7 @@ pub fn certify(input: &Input) -> Output {
                             &format!("{file}: `{name}`, loop at line {line}"),
                             l,
                             cert,
-                            &input.plan_run,
+                            &loop_plan_run,
                             planted,
                         );
                         (Some(id), verdict)
@@ -953,7 +999,7 @@ pub fn certify(input: &Input) -> Output {
                 let _ = write!(
                     out,
                     "\n/-- {file}: `{name}`, region {r}\n\n{}-/\ndef {id} : Cert where\n  nodes := [\n{}]\n  levels := [{}]{holes}\n",
-                    premises(region, &cert, &input.plan_run),
+                    premises(region, &cert, &region_plan_run),
                     nodes.join(",\n"),
                     levels.join(", ")
                 );
@@ -1260,6 +1306,48 @@ mod tests {
         let c = l.cert.as_ref().expect("a loop certificate");
         assert!(c.fission, "not split: {}", quote::quote!(#f));
         c.dead.clone()
+    }
+
+    /// A guess inside a prefetched loop, in a region around it, is reported at the loop's line in
+    /// the source, not at the macro's call site (line 1): kube-client's `Discovery::run` listed
+    /// `query_apis (line 1)`.
+    #[test]
+    fn a_guess_in_a_rewritten_loop_has_its_source_line() {
+        let mut f: syn::ItemFn = syn::parse_str(
+            "async fn f(c: &C, xs: Vec<u32>) -> Result<u32, E> {
+                let a = c.fetch_first().await?;
+                let mut out = Vec::new();
+                for x in xs {
+                    let r = c.fetch_one(x).await?;
+                    out.push(r);
+                }
+                let b = c.fetch_last().await?;
+                Ok(a + b + out.len() as u32)
+            }",
+        )
+        .unwrap();
+        let r = crate::transform_fn(&mut f, &crate::Options::default());
+        let guessed: Vec<&(usize, String)> = r.regions.iter().flat_map(|g| &g.guessed).collect();
+        assert!(
+            guessed.iter().any(|(_, g)| g.starts_with("fetch_one")),
+            "{guessed:?}"
+        );
+        assert!(guessed.iter().all(|(l, _)| *l > 1), "{guessed:?}");
+    }
+
+    /// What a function declares is printed as a premise: nothing checks it.
+    #[test]
+    fn declared_effects_are_a_printed_premise() {
+        let mut c = crate::effects::Config::default();
+        assert_eq!(declared_premise(&c), None);
+        c.reads = vec!["list_api_groups".into(), "query_apis".into()];
+        c.calls = Some(crate::effects::Calls::Read);
+        let p = declared_premise(&c).expect("a premise");
+        assert!(
+            p.contains("`effects(read(list_api_groups, query_apis))` and `calls = read`"),
+            "{p}"
+        );
+        assert!(p.contains("trusted and not checked"), "{p}");
     }
 
     #[test]

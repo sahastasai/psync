@@ -882,7 +882,24 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         blocks: blocks && !x.awaits,
         effect,
         exits: x.exits,
-        line: line_of(stmt.span()),
+        line: stmt_line(stmt),
         end_line: end_line_of(stmt.span()),
     }))
+}
+
+/// The line a statement starts on in the source. A statement the macro wrote (a prefetched loop's
+/// block) has the call site's span, so it takes the line of its first token from the source.
+fn stmt_line(stmt: &Stmt) -> usize {
+    fn first_real(t: TokenStream, generated: usize) -> Option<usize> {
+        t.into_iter().find_map(|t| match t {
+            proc_macro2::TokenTree::Group(g) => first_real(g.stream(), generated),
+            t => Some(line_of(t.span())).filter(|l| *l != generated),
+        })
+    }
+    let generated = line_of(Span::call_site());
+    let line = line_of(stmt.span());
+    if line != generated {
+        return line;
+    }
+    first_real(stmt.to_token_stream(), generated).unwrap_or(line)
 }
