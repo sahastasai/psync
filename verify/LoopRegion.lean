@@ -69,17 +69,29 @@ structure LoopCert where
   speculate : Bool := false
   /-- The prefix's own places: its outputs and its exit slot. They die with the loop. -/
   own : List Place := []
+  /-- The carried part may exit (`take_then_write`: `return Err(..)` after `pending.remove`).
+  The generated code runs every item's carried part first and replays that exit at its item's
+  turn, so later items' carried parts have run past it. -/
+  carriedExits : Bool := false
+  /-- Places that die when the function exits early: owned locals such as `pending`. Later
+  carried parts may write only these (and their own places) past an exit. -/
+  dead : List Place := []
+  /-- `#[psync::independent]`: the user says the items do not interfere (P9). It waives `pp` and
+  `rp`, and the certificate then relies on the hint. -/
+  independent : Bool := false
   deriving Repr
 
-def LoopCert.pp (c : LoopCert) : Bool := indAcross c.holes c.item c.pre c.pre
-def LoopCert.rp (c : LoopCert) : Bool := indAcross c.holes c.item c.rest c.pre
+def LoopCert.pp (c : LoopCert) : Bool := c.independent || indAcross c.holes c.item c.pre c.pre
+def LoopCert.rp (c : LoopCert) : Bool := c.independent || indAcross c.holes c.item c.rest c.pre
 def LoopCert.pc (c : LoopCert) : Bool := indAcross c.holes c.item c.pre c.carried
 def LoopCert.rc (c : LoopCert) : Bool := indAcross c.holes c.item c.rest c.carried
 
 /-- `prefetch_exits`' `dead`: if the prefix may exit, it writes only its own places, unless the
 loop is `speculate`. -/
 def LoopCert.deadOK (c : LoopCert) : Bool :=
-  !c.exits || c.speculate || c.pre.writes.all fun w => c.own.any fun o => o.isPrefixOf w
+  (!c.exits || c.speculate || c.pre.writes.all fun w => c.own.any fun o => o.isPrefixOf w) &&
+    (!c.carriedExits || c.speculate ||
+      c.carried.writes.all fun w => (c.own ++ c.dead).any fun o => o.isPrefixOf w)
 
 /-- The decidable checker for a loop certificate. -/
 def checkLoop (c : LoopCert) : Bool := c.pp && c.rp && c.pc && c.rc && c.deadOK
@@ -321,6 +333,42 @@ def fanOutShared : LoopCert :=
   { fanOut with pre := { fanOut.pre with writes := [[0, 2], [4, 9]] }, own := [[0, 2], [4, 9]] }
 
 theorem fanOutShared_rejected : checkLoop fanOutShared = false := by decide
+
+
+/-- `take_then_write` (tests/graph.rs): fission whose carried part may exit.
+`let Some(batch) = pending.remove(&table) else { continue }; if batch == 0 { return Err(..) }`
+is carried; `written += io(T, batch).await` is the prefix (with `written +=` as the rest).
+Segments: `7` = `pending`, `8` = `batch`, `10` = `written`, `11` = `table`. -/
+def takeThenWrite : LoopCert where
+  carried := { reads := [[0, 11, 9], [0, 7]], writes := [[0, 7], [0, 8, 9], [4, 9]] }
+  pre := { reads := [[0, 8, 9], [5, 6]], writes := [[0, 2, 9]] }
+  rest := { reads := [[0, 2, 9], [4, 9], [0, 10]], writes := [[0, 10]] }
+  item := 9
+  carriedExits := true
+  own := [[0, 8, 9], [4, 9], [0, 2, 9]]
+  dead := [[0, 7]]
+
+theorem takeThenWrite_ok : checkLoop takeThenWrite = true := by decide
+
+/-- Mutant: `pending` is borrowed from the caller (`&mut`), so it does not die on the exit, and a
+later item's `remove` past the exit is visible. -/
+def takeThenWriteBorrowed : LoopCert := { takeThenWrite with dead := [] }
+
+theorem takeThenWriteBorrowed_rejected : checkLoop takeThenWriteBorrowed = false := by decide
+
+/-- `deduplicated` (tests/graph.rs): `#[psync::independent]` over a read-modify-write cache. The
+places say the items interfere (`cache`), and the hint waives it (P9). -/
+def deduplicated : LoopCert where
+  pre := { reads := [[0, 1, 9], [0, 12], [5, 6]], writes := [[0, 2, 9]] }
+  rest := { reads := [[0, 2, 9], [0, 1, 9]], writes := [[0, 12]] }
+  item := 9
+  independent := true
+
+theorem deduplicated_ok : checkLoop deduplicated = true := by decide
+
+/-- Without the hint it is rejected: the rest writes `cache`, which a later prefix reads. -/
+theorem deduplicated_needs_hint : checkLoop { deduplicated with independent := false } = false := by
+  decide
 
 /-- `fan_out` as a step of psync's lane, in any system whose independence covers its
 certificate's (the footprint premise). -/
