@@ -115,19 +115,36 @@ certifies only a region with such a record. Any other region is listed as "not v
 certificate", and psync-cert exits with status 1. A certificate is therefore about the schedule
 the build compiles, not only about the one the planner printed.
 
-A gate's pairs are counted from the compiled code, and a pair counts only if each side is what
-that side's job actually targets. The driver's summaries say which argument of each call is an
-effect's target (a file, a URL, a key). A compared value must be one of those arguments in its
-own job, or be what the argument is built from (`format!("{dir}/one")` is built from `dir` and
-`"/one"`). A value the job captures but writes only as data does not count, nor does a constant
-in its body that no effect targets. For a Redis key the driver has no model of its own, so it uses
-the macro's rule on the compiled job: the key is the argument of the first `.arg(..)` called on what
-`redis::cmd(..)` returned. That rule is a premise (the macro's Redis table), not something the
-driver derives. Two mutants show the check works. One is a copy of `gated::read_then_write`
-whose waiter writes `tag` as data to `dst`, with the gate comparing `tag`. The other is
-`read_then_write` itself, with the gate comparing the literal `"new"` it writes. Each fails
-validation here, and each validates under the earlier rule, which counted any capture and any
-constant.
+A gate's pairs are counted from the compiled code, and a pair counts only if each side is the
+whole of what that side's job targets. The driver's summaries say which argument of each call is an
+effect's target (a file, a URL, a key). A compared value counts in one of two cases:
+- it is that argument in its job: the same capture, or the same constant, through moves, copies,
+  borrows and derefs;
+- it is computed by the same source expression as the argument, on the same captures and
+  constants. The macro copies the target's tokens, spans included, into the comparison, so the
+  check matches the two by where the expression is written (`format!("{dir}/one")` in
+  `speculative_writes`).
+
+A part of a target does not count. Comparing only `y` when the target is `format!("{x}{y}")`
+does not decide it: x = "ab", y = "c" and x = "a", y = "bc" name one file. Neither does a value
+the job captures but writes only as data, nor a constant that no effect targets. That the
+expression evaluates to the same value twice, once in the comparison and once in the job, is a
+premise. The macro gates only an expression built from total methods (`TOTAL_METHODS`), on values
+not changed in the region.
+
+For Redis keys and HTTP URLs the driver has no model of its own, so it uses the macro's rules on
+the compiled job. A key is the argument of the first `.arg(..)` called on what `redis::cmd(..)`
+returned. A URL is the argument after a `Method` value in a call named `request`. These rules are
+premises (the macro's specs), not something the driver derives. The fixture's `urls::get_then_put`
+exercises the URL rule: with the rule off, its gate does not validate.
+
+Mutants show the check works:
+
+| Mutant | Here | Earlier rule |
+|---|---|---|
+| the gate compares `tag`, which the waiter writes as data (a copy of `gated::read_then_write`) | fails | the first rule (any capture) accepted it |
+| the gate compares the literal `"new"` that `read_then_write` writes | fails | the first rule (any constant) accepted it |
+| the gate compares only `y` of `Path::new(&format!("{x}{y}"))` (the macro mutated) | fails | the second rule ("built from") accepted it |
 
 That the compiled code runs the plan is tested, not proved. With psync's `trace` feature, each
 rewritten region records, as it runs, which statements ran, in which job and in which join. The
@@ -154,7 +171,7 @@ proved.
 Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
 callees do out of sight. With it, every place the compiler found is added (next section).
 
-`scripts/certify.sh` does this for the repository's own schedules: 50 certificates from the graph
+`scripts/certify.sh` does this for the repository's own schedules: 51 certificates from the graph
 tests, the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. Their
 facts are committed as `verify/facts.tsv`; `scripts/cert-facts.sh` regenerates them with
 `cargo psync check` (it needs psync-check's pinned nightly). The checker is the same for
@@ -228,16 +245,16 @@ nothing in the macro and is never reported by `cargo psync check`.
 
 ### What this changed
 
-All 50 certificates were regenerated with the facts. No schedule changed. With the facts:
+All 51 certificates were regenerated with the facts. No schedule changed. With the facts:
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 7: c18, c24, c36, c42, c44, c45, c49 | nothing hidden meets (c36's two paths are compared at run time; c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
+| safe as they are | 8: c18, c24, c36, c42, c44, c45, c49, c50 | nothing hidden meets (c36's two paths and c50's two URLs, `get_then_put`, are compared at run time; c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
 | safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
 | unsafe, and proved so (`check cN = false`) | 18: c22, c23, c25–c35, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below) |
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
-decides each one: 32 hold outright or but for state marked observed, and the 18 in the fixture
+decides each one: 33 hold outright or but for state marked observed, and the 18 in the fixture
 are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
@@ -390,7 +407,7 @@ What the fragment leaves out, and so stays assumed for real Rust:
 
 ## The generated certificates against compiled code
 
-`CharonDrain.lean` is one crate written for the purpose. The 50 certificates in `Certs.lean` are
+`CharonDrain.lean` is one crate written for the purpose. The 51 certificates in `Certs.lean` are
 psync's real output for the tests, the driver fixture and `graph_suite`. Nothing yet ties any of
 them to compiled code. This section says why, and how it will be done.
 
@@ -430,7 +447,7 @@ Every node mixes three kinds of places:
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
 
-Three of the 50 are now tied to compiled code: c31 and c35 are proved against it under the
+Three of the 51 are now tied to compiled code: c31 and c35 are proved against it under the
 premise `files = "distinct"` (as built, they are refuted), and c32 is refuted (see [the
 route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
@@ -476,7 +493,7 @@ models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of
 ## What a certificate does not cover
 
 - **That the places describe the statements.** This is the hypothesis `hind` of `check_sound`.
-  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 50 generated
+  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 51 generated
   certificates, it is decided against compiled code for c31 and c35 under `files = "distinct"`
   (and c32's tokens-only certificate is refuted), under the models of body-less calls listed above. For the others it
   is not proved (see the table above). Their places come from

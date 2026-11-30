@@ -214,8 +214,10 @@ pub(crate) fn relax(
         }
     }
     // The key of each file effect whose path can be evaluated at the start of the region.
-    let key = |source: &Option<String>| -> Option<Expr> {
-        let tokens: TokenStream = source.as_ref()?.parse().ok()?;
+    // The tokens as written, with their spans (`cargo psync check` matches the compared expression
+    // to the job's target by them); the text only for effects that have no tokens.
+    let key = |e: &crate::effects::Effect| -> Option<Expr> {
+        let tokens: TokenStream = e.tokens()?;
         let expr: Expr = syn::parse2(substitute(tokens, &lets)).ok()?;
         let used = mentions(expr.to_token_stream());
         (total(&expr)
@@ -226,12 +228,7 @@ pub(crate) fn relax(
     };
     let keys: Vec<Vec<Option<(Expr, How)>>> = nodes
         .iter()
-        .map(|n| {
-            n.effects
-                .iter()
-                .map(|e| Some((key(&e.source)?, how(e)?)))
-                .collect()
-        })
+        .map(|n| n.effects.iter().map(|e| Some((key(e)?, how(e)?))).collect())
         .collect();
     if keys.iter().flatten().filter(|k| k.is_some()).count() < 2 {
         return None;

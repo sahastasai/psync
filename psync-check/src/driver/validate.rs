@@ -175,19 +175,144 @@ enum Kind {
     Service,
 }
 
-/// A value a job's effect targets exactly: one of the job's captures (its upvar), or a constant.
+/// A value a job's effect targets: exactly one of the job's captures (its upvar) or a constant,
+/// or the value of one source expression evaluated on given captures and constants.
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
     Upvar(usize),
     Text(String),
+    /// Computed in the job by the expression written at `at` (byte range in the source, outside
+    /// any macro), from these upvars and constants.
+    Expr {
+        at: (u32, u32),
+        upvars: Vec<usize>,
+        texts: Vec<String>,
+    },
+}
+
+/// Where a local is computed, if by a call or an operation (not a plain move): the source range
+/// of the expression, outside any macro expansion (`format!(..)` as written).
+fn defined_at<'tcx>(body: &Body<'tcx>, place: &Place<'tcx>) -> Option<(u32, u32)> {
+    if !place.projection.is_empty() {
+        return None;
+    }
+    let range = |span: rustc_span::Span| {
+        let span = span.source_callsite();
+        (span.lo().0, span.hi().0)
+    };
+    for data in body.basic_blocks.iter() {
+        for st in &data.statements {
+            if let StatementKind::Assign(assign) = &st.kind
+                && assign.0 == *place
+                && !matches!(assign.1, Rvalue::Use(..) | Rvalue::CopyForDeref(..) | Rvalue::Ref(..))
+            {
+                return Some(range(st.source_info.span));
+            }
+        }
+        let t = data.terminator();
+        if let TerminatorKind::Call { destination, .. } = &t.kind
+            && destination == place
+        {
+            return Some(range(t.source_info.span));
+        }
+    }
+    None
+}
+
+/// What a target argument is, in its job's body: exactly an upvar or a constant (through moves,
+/// copies, borrows and derefs), or the value of the expression that computes it.
+fn target_of<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &Body<'tcx>,
+    operand: &Operand<'tcx>,
+    kind: Kind,
+) -> Vec<(Kind, Target)> {
+    let mut out = Vec::new();
+    match operand {
+        Operand::Constant(c) => {
+            out.extend(texts(tcx, c).into_iter().map(|t| (kind, Target::Text(t))));
+        }
+        Operand::Copy(p) | Operand::Move(p) => {
+            for r in roots(tcx, body, *p, false) {
+                if let Some(k) = upvar(&r) {
+                    out.push((kind, Target::Upvar(k)));
+                } else if let Some(at) = defined_at(body, &r) {
+                    let mut upvars: Vec<usize> = roots(tcx, body, r, true)
+                        .iter()
+                        .filter_map(upvar)
+                        .collect();
+                    upvars.sort();
+                    upvars.dedup();
+                    let mut texts = literals(tcx, body, r, true);
+                    texts.sort();
+                    texts.dedup();
+                    out.push((kind, Target::Expr { at, upvars, texts }));
+                }
+            }
+            let texts = literals(tcx, body, *p, false);
+            out.extend(texts.into_iter().map(|t| (kind, Target::Text(t))));
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The macro's comparison of a URL or key is of `Key(&(e)).text()`: the value compared is `e`.
+/// Through that wrapper, and through moves, copies, borrows and derefs, the places a compared
+/// argument is.
+fn compared<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, place: Place<'tcx>) -> Vec<Place<'tcx>> {
+    let mut out = Vec::new();
+    let mut todo = vec![place];
+    let mut seen = HashSet::new();
+    while let Some(p) = todo.pop() {
+        for r in roots(tcx, body, p, false) {
+            if !seen.insert(r) {
+                continue;
+            }
+            let mut unwrapped = false;
+            for data in body.basic_blocks.iter() {
+                if let TerminatorKind::Call {
+                    func,
+                    args,
+                    destination,
+                    ..
+                } = &data.terminator().kind
+                    && *destination == r
+                    && let Some((callee, _)) = func.const_fn_def()
+                    && tcx.crate_name(callee.krate).as_str() == "psync"
+                    && tcx.item_name(callee).as_str() == "text"
+                    && let Some(Operand::Copy(a) | Operand::Move(a)) = args.first().map(|a| &a.node)
+                {
+                    todo.push(*a);
+                    unwrapped = true;
+                }
+                for st in &data.statements {
+                    if let StatementKind::Assign(assign) = &st.kind
+                        && assign.0 == r
+                        && let Rvalue::Aggregate(kind, ops) = &assign.1
+                        && let rustc_middle::mir::AggregateKind::Adt(adt, ..) = **kind
+                        && tcx.crate_name(adt.krate).as_str() == "psync"
+                        && tcx.item_name(adt).as_str() == "Key"
+                        && let Some(Operand::Copy(a) | Operand::Move(a)) = ops.iter().next()
+                    {
+                        todo.push(*a);
+                        unwrapped = true;
+                    }
+                }
+            }
+            if !unwrapped {
+                out.push(r);
+            }
+        }
+    }
+    out
 }
 
 /// The values a body's effects target: for each call whose effect (from the driver's summaries,
-/// in terms of the call's own arguments) has its target passed as argument `arg`, the captures
-/// and constants that argument is built from, through calls (`format!("{dir}/one")` is built from
-/// `dir` and `"/one"`). So a gate may compare what a job's target is computed from, as the macro
-/// does when it evaluates the target's expression in the host. It may not compare a value that
-/// reaches no target.
+/// in terms of the call's own arguments) has its target passed as argument `arg`, what that
+/// argument is ([`target_of`]). A gate decides a target only by comparing the whole of it:
+/// comparing one part of `format!("{x}{y}")` does not (x = "ab", y = "c" and x = "a", y = "bc"
+/// give one file), so no part counts.
 fn effect_targets<'tcx>(
     tcx: TyCtxt<'tcx>,
     body: &Body<'tcx>,
@@ -222,26 +347,12 @@ fn effect_targets<'tcx>(
             let Some(arg) = e.arg.and_then(|j| args.get(j)) else {
                 continue;
             };
-            match &arg.node {
-                Operand::Constant(c) => {
-                    out.extend(texts(tcx, c).into_iter().map(|t| (kind, Target::Text(t))))
-                }
-                Operand::Copy(p) | Operand::Move(p) => {
-                    for r in roots(tcx, body, *p, true) {
-                        if let Some(k) = upvar(&r) {
-                            out.push((kind, Target::Upvar(k)));
-                        }
-                    }
-                    let texts = literals(tcx, body, *p, true);
-                    out.extend(texts.into_iter().map(|t| (kind, Target::Text(t))));
-                }
-                _ => {}
-            }
+            out.extend(target_of(tcx, body, &arg.node, kind));
         }
     }
-    // A Redis key: the driver has no model of Redis, the macro's spec does (`redis::cmd("SET")
-    // .arg(key)`: the first `.arg(..)` is the key). The same rule on the compiled job: the
-    // argument of the `arg` call made on the very value `redis::cmd(..)` returned.
+    // Redis keys and HTTP URLs: the driver has no model of either, the macro's specs do. The same
+    // rules on the compiled job. A Redis key is the argument of the first `.arg(..)` (`redis::cmd(
+    // "SET").arg(key)`): the `arg` call made on the very value `redis::cmd(..)` returned.
     let mut commands = Vec::new();
     let mut args_calls = Vec::new();
     for data in body.basic_blocks.iter() {
@@ -254,10 +365,19 @@ fn effect_targets<'tcx>(
             && let Some((callee, _)) = func.const_fn_def()
         {
             let path = tcx.def_path_str(callee);
+            let name = tcx.item_name(callee);
             if path == "redis::cmd" || path.ends_with("::redis::cmd") {
                 commands.push(*destination);
-            } else if tcx.item_name(callee).as_str() == "arg" && args.len() == 2 {
+            } else if name.as_str() == "arg" && args.len() == 2 {
                 args_calls.push(args);
+            } else if name.as_str() == "request"
+                && args.len() == 3
+                && let ty::Adt(method, _) = args[1].node.ty(body, tcx).kind()
+                && tcx.item_name(method.did()).as_str() == "Method"
+            {
+                // An HTTP request, as the macro's spec names it (`client.request(Method::PUT,
+                // url)`: `reqwest`, `http`, any type named `Method`): the URL is the target.
+                out.extend(target_of(tcx, body, &args[2].node, Kind::Service));
             }
         }
     }
@@ -271,23 +391,7 @@ fn effect_targets<'tcx>(
         {
             continue;
         }
-        match &args[1].node {
-            Operand::Constant(c) => out.extend(
-                texts(tcx, c)
-                    .into_iter()
-                    .map(|t| (Kind::Service, Target::Text(t))),
-            ),
-            Operand::Copy(p) | Operand::Move(p) => {
-                for r in roots(tcx, body, *p, true) {
-                    if let Some(k) = upvar(&r) {
-                        out.push((Kind::Service, Target::Upvar(k)));
-                    }
-                }
-                let texts = literals(tcx, body, *p, true);
-                out.extend(texts.into_iter().map(|t| (Kind::Service, Target::Text(t))));
-            }
-            _ => {}
-        }
+        out.extend(target_of(tcx, body, &args[1].node, Kind::Service));
     }
     out
 }
@@ -626,6 +730,13 @@ fn roots<'tcx>(
             todo.extend(sources.iter().copied());
             continue;
         }
+        // A place assigned a borrow itself (`_14.0 = &dir`, a field set on its own).
+        if !p.projection.is_empty()
+            && let Some(q) = borrows.get(&p)
+        {
+            todo.push(*q);
+            continue;
+        }
         let base = Place::from(p.local);
         let rest = &p.projection[..];
         if let Some(q) = borrows.get(&base) {
@@ -635,12 +746,12 @@ fn roots<'tcx>(
                     todo.push(q.project_deeper(tail, tcx));
                     continue;
                 }
-                // A reference stands for what it borrows.
-                [] => {
+                // A reference stands for what it borrows, and so does a part of it (MIR
+                // projects a field straight off `&dir` in a `format!` argument list).
+                _ => {
                     todo.push(*q);
                     continue;
                 }
-                _ => {}
             }
         }
         if !rest.is_empty()
@@ -1105,15 +1216,35 @@ fn recover_gates<'tcx>(
                         .iter()
                         .flat_map(|f| roots(tcx, body, *f, false))
                         .any(|f| captured(waiter, &f));
-                    // One side's argument: what that job's effects target.
+                    // One side's argument: the whole of what that job's effect targets. Either the
+                    // same value (the job's capture of it, or the same constant), or the same
+                    // expression (the macro copies the target's tokens into the comparison) on
+                    // the same captures and constants.
                     let from = |job: &Job<'tcx>, a: &Place<'tcx>| {
-                        let targets = || job.targets.iter().filter(|(k, _)| k == kind);
-                        roots(tcx, body, *a, true).iter().any(|r| {
-                            targets()
-                                .any(|(_, t)| matches!(t, Target::Upvar(k) if holds(job, *k, r)))
-                        }) || literals(tcx, body, *a, true)
-                            .iter()
-                            .any(|l| targets().any(|(_, t)| matches!(t, Target::Text(x) if x == l)))
+                        compared(tcx, body, *a).iter().any(|r| {
+                            let texts_here = literals(tcx, body, *r, false);
+                            let expr = defined_at(body, r).map(|at| {
+                                let mut upvars: Vec<usize> = roots(tcx, body, *r, true)
+                                    .iter()
+                                    .flat_map(|x| {
+                                        (0..job.captures.len()).filter(|&k| holds(job, k, x))
+                                    })
+                                    .collect();
+                                upvars.sort();
+                                upvars.dedup();
+                                let mut texts = literals(tcx, body, *r, true);
+                                texts.sort();
+                                texts.dedup();
+                                (at, upvars, texts)
+                            });
+                            job.targets.iter().filter(|(k, _)| k == kind).any(|(_, t)| match t {
+                                Target::Upvar(k) => holds(job, *k, r),
+                                Target::Text(x) => texts_here.contains(x),
+                                Target::Expr { at, upvars, texts } => expr
+                                    .as_ref()
+                                    .is_some_and(|(a, u, x)| a == at && u == upvars && x == texts),
+                            })
+                        })
                     };
                     read && match &args[..] {
                         [a, b] => {
