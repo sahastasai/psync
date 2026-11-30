@@ -233,7 +233,7 @@ proven sound, accepts or rejects it; CI checks all of the repository's schedules
 ([Certified schedules](./certificates.md)). The checker's hypothesis, that footprints are right,
 is proved for a fragment of MIR with cross-function summaries (`verify/Footprint.lean`), and
 `hindB` decides it for a generated certificate against compiled statements
-([the route](./certificates.md#the-route)): three of the 50 are tied to compiled code so far
+([the route](./certificates.md#the-route)): three of the 51 are tied to compiled code so far
 (below).
 The certificates' places include what the driver finds the callees do, hidden state included
 (statics, thread-locals, cells and locks behind references): 32 are proved, 25 of them with state
@@ -297,7 +297,7 @@ tokio) is open.
 | 7. processes and cwd | over-conservative processes; cwd hazard | small |
 | 5. staged writes, 6. cancellation | wasted work, writes waiting on exits | medium to large |
 | 8. compiler driver (built: `cargo psync check`, `build`, `fix`; per-argument effects for synchronous helpers; synchronous levels checked) | the token-level foundation | per-argument effects also through `async fn` coroutines; exit positions in the checker; control dependence, data edges, the macro's joins and loop summaries per async body (`cargo psync pdg`); hidden state (statics, thread-locals, cells behind references) in summaries and facts, `shared-state` findings; reliance on other clients reported (`shared-world`); next: paths computed by `join` in MIR; async closures |
-| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (32 of 50 proved, 25 of them but for observed state; 18 in the fixture refuted, 4 of them proved under `files = "distinct"`), and c31 and c35 proved against compiled code through Charon under that premise (c32's tokens-only certificate refuted) |
+| 9. Lean model (scheduling built: `verify/Schedule.lean`) | the token-level foundation | exit replay, the server model, certified schedules and footprint soundness (with real compiler output through Charon) built; `hind` decided against compiled statements (`hindB`); certificates list the driver's facts, hidden state included (33 of 51 proved, 25 of them but for observed state; 18 in the fixture refuted, 4 of them proved under `files = "distinct"`), and c31 and c35 proved against compiled code through Charon under that premise (c32's tokens-only certificate refuted) |
 
 ## What you can now decide yourself
 

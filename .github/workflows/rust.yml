@@ -26,7 +26,7 @@ jobs:
       run: cargo test -p psync-graph --features cli --lib
     - name: Certificates are up to date with the macro
       run: |
-        cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated verify/validated.tsv --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs psync-check/tests/fixtures/hidden/app/src/exit_at.rs > verify/Certs.lean
+        cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated verify/validated.tsv --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs psync-check/tests/fixtures/hidden/app/src/exit_at.rs psync-check/tests/fixtures/hidden/app/src/urls.rs > verify/Certs.lean
         git diff --exit-code verify/Certs.lean
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py

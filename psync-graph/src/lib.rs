@@ -518,6 +518,7 @@ pub struct LoopReport {
 
 /// Expand `#[psync::graph(attr)] item`.
 pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+    let _kept = crate::effects::KeptScope;
     let mut options = Options::parse(attr)?;
     let mut function: ItemFn = syn::parse2(item)?;
     // `PSYNC_GRAPH=off` at build time compiles every annotated function as written, so one

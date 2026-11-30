@@ -177,6 +177,10 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:71:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:72:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:87:15	create_view	0	0	fsr1
 psync-check/tests/fixtures/hidden/app/src/lib.rs:88:15	create_view	0	0	fsr1
+psync-check/tests/fixtures/hidden/app/src/urls.rs:36:22	request	0	0	
+psync-check/tests/fixtures/hidden/app/src/urls.rs:36:46	send	0	0	
+psync-check/tests/fixtures/hidden/app/src/urls.rs:38:12	request	0	0	
+psync-check/tests/fixtures/hidden/app/src/urls.rs:38:36	send	0	0	
 tests/graph.rs:100:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
 tests/graph.rs:1014:21	new	0	0	
 tests/graph.rs:1015:13	io	1	0	observed:graph::ACTIVErobserved:graph::ACTIVEwobserved:graph::PEAKrobserved:graph::PEAKwobserved:graph::TICKSrobserved:graph::TICKSw
@@ -331,25 +335,25 @@ tests/sync.rs:101:26	unwrap	1	0
 tests/sync.rs:102:5	deref_mut	0	0	
 tests/sync.rs:104:13	slow	1	0	state:w0
 tests/sync.rs:105:5	drop	0	0	
-tests/sync.rs:153:53	exists	0	0	
+tests/sync.rs:153:53	exists	0	0	fsr0
 tests/sync.rs:153:9	new	0	0	
 tests/sync.rs:154:25	slow	1	0	state:w0
 tests/sync.rs:155:51	to_string	0	0	
 tests/sync.rs:155:64	map_err	0	0	
 tests/sync.rs:155:9	write	0	0	fsw0
-tests/sync.rs:158:53	exists	0	0	
+tests/sync.rs:158:53	exists	0	0	fsr0
 tests/sync.rs:158:9	new	0	0	
 tests/sync.rs:159:25	slow	1	0	state:w0
 tests/sync.rs:160:51	to_string	0	0	
 tests/sync.rs:160:64	map_err	0	0	
 tests/sync.rs:160:9	write	0	0	fsw0
-tests/sync.rs:173:53	exists	0	0	
+tests/sync.rs:173:53	exists	0	0	fsr0
 tests/sync.rs:173:9	new	0	0	
 tests/sync.rs:174:25	slow	1	0	state:w0
 tests/sync.rs:175:51	to_string	0	0	
 tests/sync.rs:175:64	map_err	0	0	
 tests/sync.rs:175:9	write	0	0	fsw0
-tests/sync.rs:179:53	exists	0	0	
+tests/sync.rs:179:53	exists	0	0	fsr0
 tests/sync.rs:179:9	new	0	0	
 tests/sync.rs:180:25	slow	1	0	state:w0
 tests/sync.rs:181:51	to_string	0	0	
