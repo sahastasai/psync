@@ -1,5 +1,12 @@
 {"version": "1.1.0",
  "packagesDir": ".lake/packages",
- "packages": [],
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "family",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "vendor/family",
+   "configFile": "lakefile.toml"}],
  "name": "psync_verify",
  "lakeDir": ".lake"}

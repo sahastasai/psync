@@ -63,10 +63,10 @@ certificates; as built, both are refuted), and `c32_tokens_refuted` shows that `
 wrong (both calls write `a.json`). It assumes models of `fs::write`, `AsRef::as_ref`, `?` and
 drops, listed in the file. The other 44 are not tied to compiled code yet.
 
-## psync in the family: `Family.lean`, `Lane.lean`
+## psync in the family: `Family`, `Lane.lean`
 
-`Family.lean` is a verbatim copy of the shared base (`handoff/ideas/lean/Family.lean`, to be
-replaced by its package). It proves once, for every lane, that a run of the object equals a run of
+`Family` (the shared package, vendored at `vendor/family`; `FamilyCheck.lean` lists psync's
+lanes and fails on `sorry` or a non-standard axiom) proves once, for every lane, that a run of the object equals a run of
 the specification, given each lane's two step facts: `step_ok` (model = spec, per step) and
 `gen_ok` (object = model, per step). `family_inv` needs them only on the states an invariant
 `Inv` keeps.

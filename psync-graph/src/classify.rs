@@ -834,6 +834,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 op: op.clone(),
                 ordered: true,
                 source: None,
+                source_tokens: None,
                 origin: None,
                 commutes: false,
                 shared: scope.effects.shared(&effects::Domain::Unknown),

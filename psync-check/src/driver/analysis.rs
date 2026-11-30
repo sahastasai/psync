@@ -2931,6 +2931,25 @@ fn io_effect(path: &str, name: &str) -> Option<(Domain, Access, bool)> {
         let named = free_fs_fn || matches!(name, "open" | "create" | "create_new");
         return Some((Domain::Fs, access, named));
     }
+    // `Path`'s own queries of the file system (`p.exists()`, `p.metadata()`): reads of the file
+    // the path names, which is the receiver.
+    if (path.contains("path::Path") || path.contains("path::PathBuf"))
+        && matches!(
+            name,
+            "exists"
+                | "try_exists"
+                | "is_file"
+                | "is_dir"
+                | "is_symlink"
+                | "metadata"
+                | "symlink_metadata"
+                | "canonicalize"
+                | "read_dir"
+                | "read_link"
+        )
+    {
+        return Some((Domain::Fs, Access::Read, true));
+    }
     if path.contains("::net::") {
         let writes = name.starts_with("send") || name.starts_with("write") || name == "shutdown";
         let reads = name.starts_with("recv")

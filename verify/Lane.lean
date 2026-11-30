@@ -4,7 +4,7 @@ import Family
 /-!
 # psync as a member of the family
 
-`Family.lean` (a copy of the shared base, `handoff/ideas/lean/Family.lean`) proves once that a
+`Family` (the shared base, vendored at `vendor/family`) proves once that a
 run of the object equals a run of the specification, for any lane that brings two step facts:
 `step_ok` (each step of the model agrees with the spec) and `gen_ok` (the object's step agrees
 with the model). This file states psync as such a lane:
@@ -30,7 +30,7 @@ whose steps commute everywhere is the case `Inv = fun _ => True` (`SysInv.ofSys`
 -/
 
 namespace PsyncLane
-open PsyncWorld PsyncCert
+open Family PsyncWorld PsyncCert
 
 variable {S A : Type}
 
@@ -118,7 +118,9 @@ structure Program (T : SysInv S A) where
   p5 : ∀ i s, T.Inv s → impl i s = T.runAll (exec i s).flatten s
 
 /-- **psync, a member of the family.** `step_ok` is `check_sound` (`Region.agree`), `gen_ok` is
-P5 (`Program.p5`). Runs start in `Inv` and stay there. -/
+P5 (`Program.p5`). Runs start in `Inv` and stay there.
+
+object: the compiled region, `Program.impl` (gen_ok: the premise `Program.p5`, plan = run; `cargo psync check` validates the plan against MIR, `scripts/plan-run.sh` tests it; not proved) -/
 def lane (T : SysInv S A) : LaneInv where
   Config := Program T
   World := fun _ => S
