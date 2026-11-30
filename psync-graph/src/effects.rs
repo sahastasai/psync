@@ -351,6 +351,49 @@ impl Target {
     }
 }
 
+thread_local! {
+    /// The tokens kept by this macro invocation, and how many earlier invocations kept, so an
+    /// index is never reused: a stale one (an effect kept in a static) finds nothing.
+    static KEPT: std::cell::RefCell<(usize, Vec<proc_macro2::TokenStream>)> =
+        const { std::cell::RefCell::new((0, Vec::new())) };
+}
+
+/// Keeps tokens for [`Effect::source_tokens`], by index.
+pub(crate) fn keep_tokens(tokens: proc_macro2::TokenStream) -> usize {
+    KEPT.with(|k| {
+        let (base, kept) = &mut *k.borrow_mut();
+        kept.push(tokens);
+        *base + kept.len() - 1
+    })
+}
+
+/// The tokens kept at `i` by [`keep_tokens`] in this invocation.
+pub(crate) fn kept_tokens(i: usize) -> Option<proc_macro2::TokenStream> {
+    KEPT.with(|k| {
+        let (base, kept) = &*k.borrow();
+        kept.get(i.checked_sub(*base)?).cloned()
+    })
+}
+
+/// Drops the kept tokens when the macro invocation that created it ends.
+///
+/// Inside a procedural macro, tokens are handles into the compiler and can be dropped only during
+/// the invocation that made them: dropped later (by the thread-local's destructor when the
+/// compiler's macro thread exits), each drop panics, and the panic drops them again, in a loop that
+/// never ends.
+pub(crate) struct KeptScope;
+
+impl Drop for KeptScope {
+    fn drop(&mut self) {
+        // `try_with`: nothing to drop if the thread is already tearing down its locals.
+        let _ = KEPT.try_with(|k| {
+            let (base, kept) = &mut *k.borrow_mut();
+            *base += kept.len();
+            kept.clear();
+        });
+    }
+}
+
 /// One operation on the outside world.
 #[derive(Clone, Debug)]
 pub(crate) struct Effect {
@@ -365,6 +408,11 @@ pub(crate) struct Effect {
     /// The target's expression as written in the call (a file path), when there is one: the
     /// runtime check of a loop's targets evaluates it for each item.
     pub source: Option<String>,
+    /// The same expression as tokens, with the spans they have in the user's source: a run-time
+    /// gate compares this expression, and `cargo psync check` recognizes it as the job's target by
+    /// its span (P5).
+    /// (An index into [`kept_tokens`]: tokens are not `Sync`, and effects are kept in statics.)
+    pub source_tokens: Option<usize>,
     /// Where a declared spec for the call came from (`psync.toml:3`, `psync redis`), for reports;
     /// `None` when the access was guessed from the name or found by the compiler.
     pub origin: Option<String>,
@@ -388,6 +436,15 @@ pub(crate) enum Shared {
 }
 
 impl Effect {
+    /// The target's tokens as written, with their spans, if this macro invocation kept them;
+    /// else parsed from the text (no spans).
+    pub(crate) fn tokens(&self) -> Option<proc_macro2::TokenStream> {
+        match self.source_tokens.and_then(kept_tokens) {
+            Some(t) => Some(t),
+            None => self.source.as_ref()?.parse().ok(),
+        }
+    }
+
     pub fn writes(&self) -> bool {
         self.kind == Kind::Write
     }
@@ -1463,6 +1520,7 @@ impl Finder<'_> {
             if let Some(j) = arg {
                 e.target = args.get(*j).map_or(Target::Any, |a| target_of(Some(a)));
                 e.source = args.get(*j).map(|a| a.to_token_stream().to_string());
+                e.source_tokens = args.get(*j).map(|a| keep_tokens(a.to_token_stream()));
             }
             self.found.effects.push(e);
         }
@@ -1493,6 +1551,7 @@ impl Finder<'_> {
             op,
             ordered,
             source: None,
+            source_tokens: None,
             origin: None,
             commutes: false,
             shared: Shared::default(),
@@ -1520,6 +1579,7 @@ impl Finder<'_> {
             op: name,
             ordered: a.ordered,
             source: None,
+            source_tokens: None,
             origin: Some(origin),
             commutes: a.commutes,
             shared: Shared::default(),
@@ -1583,6 +1643,7 @@ impl Finder<'_> {
     fn sourced(&mut self, arg: Option<&Expr>) {
         if let (Some(e), Some(a)) = (self.found.effects.last_mut(), arg) {
             e.source = Some(a.to_token_stream().to_string());
+            e.source_tokens = Some(keep_tokens(a.to_token_stream()));
         }
     }
 
@@ -2263,6 +2324,7 @@ pub(crate) fn per_environment(nodes: &mut [crate::classify::Node]) {
         }
         effect.target = Target::Any;
         effect.source = None;
+        effect.source_tokens = None;
     }
 }
 
@@ -2273,6 +2335,42 @@ mod tests {
 
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects
+    }
+
+    /// Two expansions on one thread: the first's tokens are dropped when it ends (later, outside
+    /// the macro, their drop would panic in a loop), and its index, read in the second, finds
+    /// nothing, so the target falls back to its text.
+    #[test]
+    fn kept_tokens_end_with_their_expansion() {
+        let kept = || KEPT.with(|k| k.borrow().1.len());
+        let effect = |source_tokens| Effect {
+            domain: Domain::Fs,
+            kind: Kind::Read,
+            target: Target::Any,
+            op: "read".into(),
+            ordered: false,
+            source: Some("first_path".into()),
+            source_tokens,
+            origin: None,
+            commutes: false,
+            shared: Shared::default(),
+        };
+        let first = {
+            let _scope = KeptScope;
+            let i = keep_tokens(quote::quote!(first_path));
+            assert_eq!(effect(Some(i)).tokens().unwrap().to_string(), "first_path");
+            i
+        };
+        assert_eq!(kept(), 0, "the first expansion's tokens outlive it");
+        let _scope = KeptScope;
+        let second = keep_tokens(quote::quote!(second_path));
+        assert_ne!(first, second);
+        assert_eq!(kept_tokens(first).map(|t| t.to_string()), None);
+        assert_eq!(
+            effect(Some(first)).tokens().unwrap().to_string(),
+            "first_path"
+        );
+        assert_eq!(kept_tokens(second).unwrap().to_string(), "second_path");
     }
 
     #[test]

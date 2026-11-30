@@ -49,6 +49,13 @@ fn main() {
         ("stash_tail", Box::new(|| format!("{:?}", app::stash_tail()))),
         ("peek_both", Box::new(|| format!("{:?}", app::exit_at::peek_both()))),
         (
+            "get_then_put",
+            Box::new(|| {
+                let client = app::urls::Client;
+                format!("{:?}", block_on(app::urls::get_then_put(&client, "https://h/a", "https://h/b")))
+            }),
+        ),
+        (
             "read_then_write",
             Box::new(|| format!("{:?}", block_on(app::gated::read_then_write(src, dst)))),
         ),
