@@ -204,20 +204,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l1_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l1 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 2], [0, 43, 42], [3, 31], [3, 32], [3, 33], [3, 1], [3, 2], [3, 43, 42]], writes := [[0, 44, 42], [13, 42]] }
+  pre := { reads := [[0, 31], [0, 32], [0, 33], [0, 1], [0, 2], [0, 43, 42], [3, 31], [3, 32], [3, 33], [3, 1], [3, 2], [3, 43, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 44, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 44, 42], [0, 45], [3, 44, 42], [3, 45], [13, 42]], writes := [[3, 45]] }
   item := 42
   own := [[0, 44, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l1}) = \mathsf{true}$$ -/
-theorem l1_ok : PsyncLoop.checkLoop l1 = true := by decide
+/-- The places of `l1` that hold state measured on purpose. -/
+def l1_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l1})) = \mathsf{true}$$ -/
+theorem l1_ok : PsyncLoop.checkLoop (l1.hiding l1_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l1_strict : PsyncLoop.checkLoop l1 = false := by decide
 
 /-- tests/graph.rs: `early_return`, region 0
 
@@ -256,20 +262,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l2_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l2 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 1], [0, 2], [0, 43, 42], [3, 1], [3, 2], [3, 43, 42]], writes := [[0, 47, 42], [13, 42]] }
+  pre := { reads := [[0, 1], [0, 2], [0, 43, 42], [3, 1], [3, 2], [3, 43, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 47, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 47, 42], [3, 47, 42], [0, 45], [3, 45], [13, 42]], writes := [[3, 45]] }
   item := 42
   own := [[0, 47, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l2}) = \mathsf{true}$$ -/
-theorem l2_ok : PsyncLoop.checkLoop l2 = true := by decide
+/-- The places of `l2` that hold state measured on purpose. -/
+def l2_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l2})) = \mathsf{true}$$ -/
+theorem l2_ok : PsyncLoop.checkLoop (l2.hiding l2_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l2_strict : PsyncLoop.checkLoop l2 = false := by decide
 
 /-- tests/graph.rs: `run`, loop at line 375
 
@@ -277,20 +289,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l3_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l3 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 51, 42], [0, 52, 42], [0, 53], [0, 2], [0, 54], [0, 55], [0, 41], [0, 56, 42], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 51, 42], [3, 52, 42], [3, 53], [3, 2], [3, 54], [3, 55, 57], [3, 55, 58], [3, 41], [3, 56, 42]], writes := [[0, 59, 42], [0, 60, 42], [13, 42]] }
+  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 51, 42], [0, 52, 42], [0, 53], [0, 2], [0, 54], [0, 55], [0, 41], [0, 56, 42], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 51, 42], [3, 52, 42], [3, 53], [3, 2], [3, 54], [3, 55, 57], [3, 55, 58], [3, 41], [3, 56, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 59, 42], [0, 60, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 50], [0, 51, 42], [0, 60, 42], [0, 61, 42], [0, 59, 42], [0, 54], [0, 62], [0, 55], [0, 56, 42], [3, 50], [3, 51, 42], [3, 60, 42], [3, 61, 42], [3, 59, 42], [3, 54], [3, 62], [3, 55, 63], [3, 56, 42], [13, 42]], writes := [[3, 55, 63]] }
   item := 42
   own := [[0, 59, 42], [0, 60, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l3}) = \mathsf{true}$$ -/
-theorem l3_ok : PsyncLoop.checkLoop l3 = true := by decide
+/-- The places of `l3` that hold state measured on purpose. -/
+def l3_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l3})) = \mathsf{true}$$ -/
+theorem l3_ok : PsyncLoop.checkLoop (l3.hiding l3_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l3_strict : PsyncLoop.checkLoop l3 = false := by decide
 
 /-- tests/graph.rs: `awaited_arguments`, region 0
 
@@ -395,14 +413,14 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l4_observed`), so their order across items is not kept.
 
 Relies on `#[psync::independent]` (P9): the items are taken not to interfere, which waives the checks across items' prefixes and rests (`pp`, `rp`).
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l4 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 49], [0, 50], [0, 1], [0, 52, 42], [0, 71], [0, 2], [0, 72, 42], [0, 41, 42], [3, 49], [3, 50], [3, 1], [3, 52, 42], [3, 71], [3, 2], [3, 72, 42], [3, 41, 42]], writes := [[0, 60, 42], [13, 42]] }
+  pre := { reads := [[0, 49], [0, 50], [0, 1], [0, 52, 42], [0, 71], [0, 2], [0, 72, 42], [0, 41, 42], [3, 49], [3, 50], [3, 1], [3, 52, 42], [3, 71], [3, 2], [3, 72, 42], [3, 41, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 60, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 50], [0, 60, 42], [0, 61, 42], [0, 71], [0, 72, 42], [0, 41, 42], [3, 50], [3, 60, 42], [3, 61, 42], [3, 71], [3, 72, 42], [3, 41, 42], [13, 42]], writes := [[3, 71]] }
   item := 42
   own := [[0, 60, 42], [13, 42]]
@@ -410,8 +428,14 @@ def l4 : PsyncLoop.LoopCert where
   exits := true
   independent := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l4}) = \mathsf{true}$$ -/
-theorem l4_ok : PsyncLoop.checkLoop l4 = true := by decide
+/-- The places of `l4` that hold state measured on purpose. -/
+def l4_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l4})) = \mathsf{true}$$ -/
+theorem l4_ok : PsyncLoop.checkLoop (l4.hiding l4_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (deadOK): the order across items changes that state as sequential code would not. -/
+theorem l4_strict : PsyncLoop.checkLoop l4 = false := by decide
 
 /-- tests/graph.rs: `dedupe_then_upload`, loop at line 521
 
@@ -419,14 +443,14 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l5_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l5 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 73, 42], [0, 74, 42], [0, 52, 42], [0, 53], [0, 19, 42], [0, 2], [0, 54], [0, 75, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 73, 42], [3, 74, 42], [3, 52, 42], [3, 53], [3, 19, 42], [3, 2], [3, 54], [3, 75, 42], [3, 41]], writes := [[0, 76, 42], [13, 42]] }
+  pre := { reads := [[0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 73, 42], [0, 74, 42], [0, 52, 42], [0, 53], [0, 19, 42], [0, 2], [0, 54], [0, 75, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 73, 42], [3, 74, 42], [3, 52, 42], [3, 53], [3, 19, 42], [3, 2], [3, 54], [3, 75, 42], [3, 41], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 76, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 50], [0, 74, 42], [0, 76, 42], [0, 77, 42], [0, 54], [0, 75, 42], [0, 62], [0, 78], [3, 50], [3, 74, 42], [3, 76, 42], [3, 77, 42], [3, 54], [3, 75, 42], [3, 62], [3, 78], [13, 42]], writes := [[3, 78]] }
   item := 42
   own := [[0, 76, 42], [13, 42]]
@@ -434,8 +458,14 @@ def l5 : PsyncLoop.LoopCert where
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l5}) = \mathsf{true}$$ -/
-theorem l5_ok : PsyncLoop.checkLoop l5 = true := by decide
+/-- The places of `l5` that hold state measured on purpose. -/
+def l5_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l5})) = \mathsf{true}$$ -/
+theorem l5_ok : PsyncLoop.checkLoop (l5.hiding l5_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l5_strict : PsyncLoop.checkLoop l5 = false := by decide
 
 /-- tests/graph.rs: `take_then_write`, loop at line 552
 
@@ -443,14 +473,14 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l6_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l6 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 1], [0, 80, 42], [0, 2], [3, 1], [3, 80, 42], [3, 2]], writes := [[0, 68, 42], [13, 42]] }
+  pre := { reads := [[0, 1], [0, 80, 42], [0, 2], [3, 1], [3, 80, 42], [3, 2], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 68, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 68, 42], [0, 81], [3, 68, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
   own := [[0, 68, 42], [13, 42]]
@@ -459,8 +489,11 @@ def l6 : PsyncLoop.LoopCert where
   exits := true
   carriedExits := true
 
+/-- The places of `l6` that hold state measured on purpose. -/
+def l6_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
 /-- Rejected: deadOK fails. -/
-theorem l6_rejected : PsyncLoop.checkLoop l6 = false := by decide
+theorem l6_rejected : PsyncLoop.checkLoop (l6.hiding l6_observed) = false := by decide
 
 /-- tests/graph.rs: `fill_pool`, loop at line 584
 
@@ -468,7 +501,7 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l7_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
@@ -477,7 +510,7 @@ Relies on `#[psync::independent]` (P9): the items are taken not to interfere, wh
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l7 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 1], [0, 84, 42], [0, 2], [3, 1], [3, 84, 42], [3, 2]], writes := [[0, 68, 42], [13, 42]] }
+  pre := { reads := [[0, 1], [0, 84, 42], [0, 2], [3, 1], [3, 84, 42], [3, 2], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 68, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 68, 42], [0, 85], [3, 68, 42], [3, 85], [13, 42]], writes := [[3, 85]] }
   item := 42
   own := [[0, 68, 42], [13, 42]]
@@ -486,8 +519,14 @@ def l7 : PsyncLoop.LoopCert where
   exits := true
   independent := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l7}) = \mathsf{true}$$ -/
-theorem l7_ok : PsyncLoop.checkLoop l7 = true := by decide
+/-- The places of `l7` that hold state measured on purpose. -/
+def l7_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l7})) = \mathsf{true}$$ -/
+theorem l7_ok : PsyncLoop.checkLoop (l7.hiding l7_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (deadOK): the order across items changes that state as sequential code would not. -/
+theorem l7_strict : PsyncLoop.checkLoop l7 = false := by decide
 
 /-- tests/graph.rs: `guard_then_search`, loop at line 627
 
@@ -495,20 +534,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l8_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l8 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 1], [0, 2], [0, 88, 42], [3, 1], [3, 2], [3, 88, 42], [0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 89, 42], [0, 52, 42], [0, 53], [0, 90, 42], [0, 54], [0, 91, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 89, 42], [3, 52, 42], [3, 53], [3, 90, 42], [3, 54], [3, 91, 42], [3, 41]], writes := [[0, 91, 42], [13, 42], [0, 92, 42]] }
+  pre := { reads := [[0, 1], [0, 2], [0, 88, 42], [3, 1], [3, 2], [3, 88, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 89, 42], [0, 52, 42], [0, 53], [0, 90, 42], [0, 54], [0, 91, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 89, 42], [3, 52, 42], [3, 53], [3, 90, 42], [3, 54], [3, 91, 42], [3, 41]], writes := [[0, 91, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42], [0, 92, 42]] }
   rest := { reads := [[0, 88, 42], [0, 91, 42], [0, 93], [3, 88, 42], [3, 91, 42], [3, 93], [0, 92, 42], [0, 94], [3, 92, 42], [3, 94], [0, 50], [0, 89, 42], [0, 54], [0, 62], [3, 50], [3, 89, 42], [3, 54], [3, 62], [0, 95, 42], [3, 95, 42], [0, 90, 42], [0, 96], [3, 90, 42], [3, 96], [13, 42]], writes := [[3, 93], [0, 89, 42], [0, 95, 42], [0, 90, 42], [3, 96]] }
   item := 42
   own := [[0, 91, 42], [0, 92, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l8}) = \mathsf{true}$$ -/
-theorem l8_ok : PsyncLoop.checkLoop l8 = true := by decide
+/-- The places of `l8` that hold state measured on purpose. -/
+def l8_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l8})) = \mathsf{true}$$ -/
+theorem l8_ok : PsyncLoop.checkLoop (l8.hiding l8_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l8_strict : PsyncLoop.checkLoop l8 = false := by decide
 
 /-- tests/graph.rs: `nested`, loop at line 668
 
@@ -516,20 +561,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l9_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l9 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 97], [0, 89, 42], [0, 52, 42], [0, 53], [0, 2], [0, 98, 42], [0, 54], [0, 99, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 97], [3, 89, 42], [3, 52, 42], [3, 53], [3, 2], [3, 98, 42], [3, 54], [3, 99, 42], [3, 41]], writes := [[0, 92, 42], [13, 42]] }
+  pre := { reads := [[0, 31], [0, 32], [0, 49], [0, 33], [0, 50], [0, 1], [0, 97], [0, 89, 42], [0, 52, 42], [0, 53], [0, 2], [0, 98, 42], [0, 54], [0, 99, 42], [0, 41], [3, 31], [3, 32], [3, 49], [3, 33], [3, 50], [3, 1], [3, 97], [3, 89, 42], [3, 52, 42], [3, 53], [3, 2], [3, 98, 42], [3, 54], [3, 99, 42], [3, 41], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 92, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
   rest := { reads := [[0, 99, 42], [3, 99, 42], [0, 92, 42], [0, 94], [3, 92, 42], [3, 94], [0, 50], [0, 89, 42], [0, 54], [0, 62], [3, 50], [3, 89, 42], [3, 54], [3, 62], [0, 95, 42], [3, 95, 42], [0, 98, 42], [0, 100], [3, 98, 42], [3, 100], [13, 42]], writes := [[0, 89, 42], [0, 95, 42], [0, 98, 42], [3, 100]] }
   item := 42
   own := [[0, 92, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l9}) = \mathsf{true}$$ -/
-theorem l9_ok : PsyncLoop.checkLoop l9 = true := by decide
+/-- The places of `l9` that hold state measured on purpose. -/
+def l9_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l9})) = \mathsf{true}$$ -/
+theorem l9_ok : PsyncLoop.checkLoop (l9.hiding l9_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l9_strict : PsyncLoop.checkLoop l9 = false := by decide
 
 /-- tests/graph.rs: `run`, region 0
 
@@ -601,19 +652,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph/ACTIVE`, `h/graph/PEAK`, `h/graph/TICKS`) are hidden (`l10_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l10 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 1], [0, 2], [0, 13, 42], [3, 1], [3, 2], [3, 13, 42]], writes := [[0, 35, 42], [13, 42]] }
-  rest := { reads := [[0, 36], [0, 112], [0, 35, 42], [3, 36], [3, 112], [3, 35, 42], [7, 38], [13, 42]], writes := [[0, 36, 39]] }
+  pre := { reads := [[0, 1], [0, 2], [0, 13, 42], [3, 1], [3, 2], [3, 13, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11]], writes := [[0, 35, 42], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]] }
+  rest := { reads := [[0, 36], [0, 112], [0, 35, 42], [3, 36], [3, 112], [3, 35, 42], [7, 38], [7, 8, 9], [7, 8, 10], [7, 8, 11], [13, 42]], writes := [[0, 36, 39], [7, 8, 9], [7, 8, 10], [7, 8, 11]] }
   item := 42
   own := [[0, 35, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l10}) = \mathsf{true}$$ -/
-theorem l10_ok : PsyncLoop.checkLoop l10 = true := by decide
+/-- The places of `l10` that hold state measured on purpose. -/
+def l10_observed : List Place := [[7, 8, 9], [7, 8, 10], [7, 8, 11]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l10})) = \mathsf{true}$$ -/
+theorem l10_ok : PsyncLoop.checkLoop (l10.hiding l10_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, rp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l10_strict : PsyncLoop.checkLoop l10 = false := by decide
 
 /-- tests/graph.rs: `await_inside_a_binding`, region 0
 
@@ -1529,20 +1586,26 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l11_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l11 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 49], [0, 33], [0, 50], [0, 51, 42], [0, 52, 42], [0, 182, 42], [0, 53], [0, 183], [0, 59, 42], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 51, 42], [3, 52, 42], [3, 182, 42], [3, 53], [3, 183, 57], [3, 183, 58], [3, 59, 42], [3, 54], [3, 41]], writes := [[0, 59, 42], [0, 60, 42], [13, 42]] }
+  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 49], [0, 33], [0, 50], [0, 51, 42], [0, 52, 42], [0, 182, 42], [0, 53], [0, 183], [0, 59, 42], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 51, 42], [3, 52, 42], [3, 182, 42], [3, 53], [3, 183, 57], [3, 183, 58], [3, 59, 42], [3, 54], [3, 41]], writes := [[0, 59, 42], [0, 60, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 50], [0, 51, 42], [0, 60, 42], [0, 61, 42], [0, 182, 42], [0, 183], [0, 59, 42], [0, 54], [0, 62], [3, 50], [3, 51, 42], [3, 60, 42], [3, 61, 42], [3, 182, 42], [3, 183, 63], [3, 59, 42], [3, 54], [3, 62], [13, 42]], writes := [[3, 183, 63]] }
   item := 42
   own := [[0, 59, 42], [0, 60, 42], [13, 42]]
   holes := [6]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l11}) = \mathsf{true}$$ -/
-theorem l11_ok : PsyncLoop.checkLoop l11 = true := by decide
+/-- The places of `l11` that hold state measured on purpose. -/
+def l11_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l11})) = \mathsf{true}$$ -/
+theorem l11_ok : PsyncLoop.checkLoop (l11.hiding l11_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l11_strict : PsyncLoop.checkLoop l11 = false := by decide
 
 /-- examples/graph_suite/chains.rs: `run`, region 0
 
@@ -1557,10 +1620,10 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 def c44 : Cert where
   nodes := [
     { reads := [[0, 183], [3, 183, 63]], writes := [[3, 183, 63], [21]] },
-    { reads := [[0, 183], [3, 183, 57], [4, 5, 183, 57]], writes := [[0, 184], [13, 16], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 190], [0, 97], [0, 51], [0, 191], [0, 192], [0, 60], [0, 61], [0, 193], [0, 194], [0, 195], [0, 52], [0, 184], [0, 182], [0, 53], [0, 183], [0, 48], [0, 196], [0, 197], [0, 59], [0, 3], [0, 54], [0, 198], [0, 62], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 190], [3, 97], [3, 51], [3, 191], [3, 192], [3, 60], [3, 61], [3, 193], [3, 194], [3, 195], [3, 52], [3, 184], [3, 182], [3, 53], [3, 183, 57], [3, 183, 63], [3, 183, 58], [3, 48], [3, 196], [3, 197], [3, 59], [3, 3], [3, 54], [3, 198], [3, 62], [3, 41], [4, 5, 183, 57], [13, 16]], writes := [[3, 183, 63], [4], [13, 18], [21], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
+    { reads := [[0, 183], [3, 183, 57], [4, 5, 183, 57]], writes := [[0, 189], [13, 16], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 190], [0, 97], [0, 51], [0, 191], [0, 192], [0, 60], [0, 61], [0, 193], [0, 194], [0, 195], [0, 52], [0, 189], [0, 182], [0, 53], [0, 183], [0, 48], [0, 196], [0, 197], [0, 59], [0, 3], [0, 54], [0, 198], [0, 62], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 190], [3, 97], [3, 51], [3, 191], [3, 192], [3, 60], [3, 61], [3, 193], [3, 194], [3, 195], [3, 52], [3, 189], [3, 182], [3, 53], [3, 183, 57], [3, 183, 63], [3, 183, 58], [3, 48], [3, 196], [3, 197], [3, 59], [3, 3], [3, 54], [3, 198], [3, 62], [3, 41], [4, 5, 183, 57], [13, 16]], writes := [[3, 183, 63], [4], [13, 18], [21], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
     { reads := [[0, 199], [3, 199]], writes := [[0, 200]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 201], [0, 52], [0, 53], [0, 202], [0, 200], [0, 183], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 201], [3, 52], [3, 53], [3, 202], [3, 200], [3, 183, 57], [3, 183, 58], [3, 54], [3, 41], [4, 5, 183, 57]], writes := [[0, 203], [7, 185, 186, 187, 188], [7, 185, 186, 189], [13, 22]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 201], [0, 52], [0, 53], [0, 202], [0, 200], [0, 183], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 201], [3, 52], [3, 53], [3, 202], [3, 200], [3, 183, 57], [3, 183, 58], [3, 54], [3, 41], [4, 5, 183, 57]], writes := [[0, 203], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 22]] },
     { reads := [[0, 50], [0, 201], [0, 203], [0, 204], [0, 202], [0, 200], [0, 183], [0, 54], [0, 62], [3, 50], [3, 201], [3, 203], [3, 204], [3, 202], [3, 200], [3, 183, 63], [3, 54], [3, 62]], writes := [[3, 183, 63], [13, 24], [21]] }]
   levels := [[[0], [1], [3]], [[2]], [[4]], [[5]]]
 
@@ -1575,19 +1638,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l12_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l12 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 205], [0, 206], [0, 207, 42], [3, 205], [3, 206], [3, 207, 42]], writes := [[0, 208, 42], [13, 42]] }
+  pre := { reads := [[0, 205], [0, 206], [0, 207, 42], [3, 205], [3, 206], [3, 207, 42]], writes := [[0, 208, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 209], [0, 208, 42], [3, 209], [3, 208, 42], [13, 42]], writes := [[3, 209]] }
   item := 42
   own := [[0, 208, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l12}) = \mathsf{true}$$ -/
-theorem l12_ok : PsyncLoop.checkLoop l12 = true := by decide
+/-- The places of `l12` that hold state measured on purpose. -/
+def l12_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l12})) = \mathsf{true}$$ -/
+theorem l12_ok : PsyncLoop.checkLoop (l12.hiding l12_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l12_strict : PsyncLoop.checkLoop l12 = false := by decide
 
 /-- examples/graph_suite/chains.rs: `tenant_scan_remote_handler`, loop at line 106
 
@@ -1595,19 +1664,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l13_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l13 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 205, 42], [0, 206], [3, 205, 42], [3, 206]], writes := [[0, 210, 42], [13, 42]] }
-  rest := { reads := [[0, 209, 42], [0, 208, 42], [0, 205, 42], [0, 206], [0, 207, 42], [0, 210, 42], [3, 209, 42], [3, 208, 42], [3, 205, 42], [3, 206], [3, 207, 42], [3, 210, 42], [0, 211, 42], [0, 212], [3, 211, 42], [3, 212], [13, 42]], writes := [[0, 209, 42], [3, 209, 42], [0, 211, 42], [3, 212]] }
+  pre := { reads := [[0, 205, 42], [0, 206], [3, 205, 42], [3, 206]], writes := [[0, 210, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
+  rest := { reads := [[0, 209, 42], [0, 208, 42], [0, 205, 42], [0, 206], [0, 207, 42], [0, 210, 42], [3, 209, 42], [3, 208, 42], [3, 205, 42], [3, 206], [3, 207, 42], [3, 210, 42], [0, 211, 42], [0, 212], [3, 211, 42], [3, 212], [13, 42]], writes := [[0, 209, 42], [3, 209, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [0, 211, 42], [3, 212]] }
   item := 42
   own := [[0, 210, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l13}) = \mathsf{true}$$ -/
-theorem l13_ok : PsyncLoop.checkLoop l13 = true := by decide
+/-- The places of `l13` that hold state measured on purpose. -/
+def l13_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l13})) = \mathsf{true}$$ -/
+theorem l13_ok : PsyncLoop.checkLoop (l13.hiding l13_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, rp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l13_strict : PsyncLoop.checkLoop l13 = false := by decide
 
 /-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, loop at line 119
 
@@ -1615,19 +1690,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l14_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l14 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 213], [0, 59, 42], [3, 213], [3, 59, 42]], writes := [[0, 211, 42], [13, 42]] }
+  pre := { reads := [[0, 213], [0, 59, 42], [3, 213], [3, 59, 42]], writes := [[0, 211, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 211, 42], [0, 214], [3, 211, 42], [3, 214], [13, 42]], writes := [[3, 214]] }
   item := 42
   own := [[0, 211, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l14}) = \mathsf{true}$$ -/
-theorem l14_ok : PsyncLoop.checkLoop l14 = true := by decide
+/-- The places of `l14` that hold state measured on purpose. -/
+def l14_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l14})) = \mathsf{true}$$ -/
+theorem l14_ok : PsyncLoop.checkLoop (l14.hiding l14_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l14_strict : PsyncLoop.checkLoop l14 = false := by decide
 
 /-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0
 
@@ -1641,10 +1722,10 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c45 : Cert where
   nodes := [
-    { reads := [[0, 213], [3, 213], [4, 5, 213, 110, 21, 13, 110, 21, 0, 136, 127, 124, 0, 136, 144, 111]], writes := [[0, 215], [13, 14], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
+    { reads := [[0, 213], [3, 213], [4, 5, 213, 110, 21, 13, 110, 21, 0, 136, 127, 124, 0, 136, 144, 111]], writes := [[0, 215], [13, 14], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
     { reads := [[0, 64], [3, 64]], writes := [[0, 214]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 190], [0, 97], [0, 89], [0, 191], [0, 192], [0, 193], [0, 194], [0, 195], [0, 52], [0, 213], [0, 53], [0, 196], [0, 197], [0, 59], [0, 215], [0, 211], [0, 214], [0, 3], [0, 54], [0, 198], [0, 62], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 190], [3, 97], [3, 89], [3, 191], [3, 192], [3, 193], [3, 194], [3, 195], [3, 52], [3, 213], [3, 53], [3, 196], [3, 197], [3, 59], [3, 215], [3, 211], [3, 214], [3, 3], [3, 54], [3, 198], [3, 62], [3, 41], [4, 5, 213], [13, 14]], writes := [[3, 214], [4], [13, 18], [21], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 216], [3, 216], [4, 5, 216]], writes := [[0, 217], [13, 20], [7, 185, 186, 187, 188], [7, 185, 186, 189]] }]
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 190], [0, 97], [0, 89], [0, 191], [0, 192], [0, 193], [0, 194], [0, 195], [0, 52], [0, 213], [0, 53], [0, 196], [0, 197], [0, 59], [0, 215], [0, 211], [0, 214], [0, 3], [0, 54], [0, 198], [0, 62], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 190], [3, 97], [3, 89], [3, 191], [3, 192], [3, 193], [3, 194], [3, 195], [3, 52], [3, 213], [3, 53], [3, 196], [3, 197], [3, 59], [3, 215], [3, 211], [3, 214], [3, 3], [3, 54], [3, 198], [3, 62], [3, 41], [4, 5, 213], [13, 14]], writes := [[3, 214], [4], [13, 18], [21], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 216], [3, 216], [4, 5, 216]], writes := [[0, 217], [13, 20], [7, 184, 185, 186, 187], [7, 184, 185, 188]] }]
   levels := [[[0], [1]], [[2, 3]]]
 
 /-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{true}$$
@@ -1658,19 +1739,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l15_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l15 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 218, 42], [0, 133], [3, 218, 42], [3, 133], [0, 31], [0, 219], [0, 33], [0, 220], [0, 97], [0, 21, 42], [0, 221, 42], [0, 222], [3, 31], [3, 219], [3, 33], [3, 220], [3, 97], [3, 21, 42], [3, 221, 42], [3, 222]], writes := [[0, 221, 42], [13, 42]] }
+  pre := { reads := [[0, 218, 42], [0, 133], [3, 218, 42], [3, 133], [0, 31], [0, 219], [0, 33], [0, 220], [0, 97], [0, 21, 42], [0, 221, 42], [0, 222], [3, 31], [3, 219], [3, 33], [3, 220], [3, 97], [3, 21, 42], [3, 221, 42], [3, 222]], writes := [[0, 221, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
   own := [[0, 221, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l15}) = \mathsf{true}$$ -/
-theorem l15_ok : PsyncLoop.checkLoop l15 = true := by decide
+/-- The places of `l15` that hold state measured on purpose. -/
+def l15_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l15})) = \mathsf{true}$$ -/
+theorem l15_ok : PsyncLoop.checkLoop (l15.hiding l15_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l15_strict : PsyncLoop.checkLoop l15 = false := by decide
 
 /-- examples/graph_suite/loops.rs: `infer_schema`, loop at line 77
 
@@ -1678,19 +1765,25 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l16_observed`), so their order across items is not kept.
 
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l16 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 133], [0, 223, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 133], [3, 223, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [13, 42]] }
+  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 133], [0, 223, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 133], [3, 223, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 54, 42], [0, 224], [3, 54, 42], [3, 224], [0, 225, 42], [0, 226], [3, 225, 42], [3, 226], [13, 42]], writes := [[0, 225, 42], [3, 226]] }
   item := 42
   own := [[0, 54, 42], [13, 42]]
   exits := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l16}) = \mathsf{true}$$ -/
-theorem l16_ok : PsyncLoop.checkLoop l16 = true := by decide
+/-- The places of `l16` that hold state measured on purpose. -/
+def l16_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l16})) = \mathsf{true}$$ -/
+theorem l16_ok : PsyncLoop.checkLoop (l16.hiding l16_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
+theorem l16_strict : PsyncLoop.checkLoop l16 = false := by decide
 
 /-- examples/graph_suite/loops.rs: `commit`, loop at line 167
 
@@ -1698,7 +1791,7 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l17_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
@@ -1707,7 +1800,7 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l17 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 227, 42], [0, 57], [0, 228, 42], [3, 227, 42], [3, 57], [3, 228, 42]], writes := [[13, 42]] }
+  pre := { reads := [[0, 227, 42], [0, 57], [0, 228, 42], [3, 227, 42], [3, 57], [3, 228, 42]], writes := [[7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
   own := [[13, 42]]
@@ -1715,8 +1808,14 @@ def l17 : PsyncLoop.LoopCert where
   exits := true
   speculate := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l17}) = \mathsf{true}$$ -/
-theorem l17_ok : PsyncLoop.checkLoop l17 = true := by decide
+/-- The places of `l17` that hold state measured on purpose. -/
+def l17_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l17})) = \mathsf{true}$$ -/
+theorem l17_ok : PsyncLoop.checkLoop (l17.hiding l17_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp): the order across items changes that state as sequential code would not. -/
+theorem l17_strict : PsyncLoop.checkLoop l17 = false := by decide
 
 /-- examples/graph_suite/loops.rs: `route_data`, loop at line 285
 
@@ -1724,7 +1823,7 @@ Validated (P5): `cargo psync check` found the compiled code running the loop pla
 
 Every call's effect is decided by the compiler's facts, a declared spec or a shipped rule, never a guess. So a statement's effects are its places, and statements are not also kept in order as effects (`e`), except one that invokes a macro (its body is not read).
 
-Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are left out, so their order across items is not kept.
+Safe but for observed state: the places of state measured on purpose (`h/graph_suite/runtime/sleep_ms/SEQ`, `h/graph_suite/runtime/TIMERS`) are hidden (`l18_observed`), so their order across items is not kept.
 
 Fission: the macro split the loop, and each item's carried part runs for every item first, as a plain loop whose exits are replayed at their item's turn. That loop is taken as written by the macro; P5 validates the prefetched loop after it, not this one.
 
@@ -1733,7 +1832,7 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is not tested for loops: `psync::trace` records regions' statements, not a loop's prefixes and rests. rustc is trusted (P16).
 -/
 def l18 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 229], [0, 131, 42], [0, 230, 42], [3, 229], [3, 131, 42], [3, 230, 42]], writes := [[13, 42]] }
+  pre := { reads := [[0, 229], [0, 131, 42], [0, 230, 42], [3, 229], [3, 131, 42], [3, 230, 42]], writes := [[7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 42]] }
   rest := { reads := [[0, 131, 42], [0, 81], [3, 131, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
   own := [[13, 42]]
@@ -1741,8 +1840,14 @@ def l18 : PsyncLoop.LoopCert where
   exits := true
   speculate := true
 
-/-- $$\mathrm{checkLoop}(\mathtt{l18}) = \mathsf{true}$$ -/
-theorem l18_ok : PsyncLoop.checkLoop l18 = true := by decide
+/-- The places of `l18` that hold state measured on purpose. -/
+def l18_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
+
+/-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l18})) = \mathsf{true}$$ -/
+theorem l18_ok : PsyncLoop.checkLoop (l18.hiding l18_observed) = true := by decide
+
+/-- With the observed state counted, the loop is rejected (pp): the order across items changes that state as sequential code would not. -/
+theorem l18_strict : PsyncLoop.checkLoop l18 = false := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `process_show_validators`, region 0
 
@@ -1756,14 +1861,14 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c46 : Cert where
   nodes := [
-    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 234], [13, 14], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 235], [13, 16], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 236], [13, 18], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 237], [13, 20], [7, 185, 186, 187, 188], [7, 185, 186, 189]] }]
+    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 234], [13, 14], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 235], [13, 16], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 236], [13, 18], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 233], [3, 233], [4, 5, 233]], writes := [[0, 237], [13, 20], [7, 184, 185, 186, 187], [7, 184, 185, 188]] }]
   levels := [[[0], [1], [2], [3]]]
 
 /-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c46_observed : List Place := [[7, 185, 186, 187, 188], [7, 185, 186, 189]]
+def c46_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
 
@@ -1787,21 +1892,21 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c47 : Cert where
   nodes := [
-    { reads := [[0, 57], [3, 57], [4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 19, 21, 23, 12, 126, 159, 110, 97, 72, 21, 35, 111]], writes := [[0, 238], [13, 14], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 19, 21, 23, 12, 126, 159, 110, 97, 72, 21, 35, 111], [13, 16], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 238], [0, 133], [0, 239], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 238], [3, 133], [3, 239], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 72, 21, 35, 152, 240, 111], [7, 185, 186, 187, 188], [7, 185, 186, 189], [13, 18]] },
+    { reads := [[0, 57], [3, 57], [4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 19, 21, 23, 12, 126, 159, 110, 97, 72, 21, 35, 111]], writes := [[0, 238], [13, 14], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 19, 21, 23, 12, 126, 159, 110, 97, 72, 21, 35, 111], [13, 16], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 238], [0, 133], [0, 239], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 238], [3, 133], [3, 239], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 57, 110, 125, 152, 136, 21, 17, 54, 21, 110, 97, 136, 110, 124, 54, 12, 48, 21, 152, 72, 21, 35, 152, 240, 111], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 18]] },
     { reads := [[0, 50], [0, 89], [0, 92], [0, 95], [0, 54], [0, 62], [3, 50], [3, 89], [3, 92], [3, 95], [3, 54], [3, 62]], writes := [[13, 20], [21]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 125, 21, 48, 124, 159, 125, 97, 15, 12, 17, 72, 126, 3, 152, 41, 16, 111], [13, 22], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 124, 54, 48, 152, 125, 12, 110, 54, 127, 13, 152, 17, 126, 136, 110, 124, 125, 152, 15, 12, 17, 72, 126, 3, 97, 19, 127, 136, 12, 15, 159, 21, 19, 111], [13, 24], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 125, 12, 136, 110, 21, 54, 111], [13, 26], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 136, 21, 159, 23, 97, 136, 127, 48, 0, 127, 0, 48, 111], [13, 241], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 126, 136, 21, 54, 97, 136, 127, 48, 0, 127, 0, 48, 111], [13, 242], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 125, 21, 48, 124, 159, 125, 97, 15, 12, 17, 72, 126, 3, 152, 41, 16, 152, 72, 21, 35, 111], [13, 243], [7, 185, 186, 187, 188], [7, 185, 186, 189]] }]
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 125, 21, 48, 124, 159, 125, 97, 15, 12, 17, 72, 126, 3, 152, 41, 16, 111], [13, 22], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 124, 54, 48, 152, 125, 12, 110, 54, 127, 13, 152, 17, 126, 136, 110, 124, 125, 152, 15, 12, 17, 72, 126, 3, 97, 19, 127, 136, 12, 15, 159, 21, 19, 111], [13, 24], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 125, 12, 136, 110, 21, 54, 111], [13, 26], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 136, 21, 159, 23, 97, 136, 127, 48, 0, 127, 0, 48, 111], [13, 241], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 17, 54, 124, 136, 136, 97, 136, 127, 48, 0, 127, 0, 48, 152, 126, 136, 21, 54, 97, 136, 127, 48, 0, 127, 0, 48, 111], [13, 242], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 57, 110, 125, 152, 125, 21, 48, 124, 159, 125, 97, 15, 12, 17, 72, 126, 3, 152, 41, 16, 152, 72, 21, 35, 111], [13, 243], [7, 184, 185, 186, 187], [7, 184, 185, 188]] }]
   levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
   holes := [240]
 
 /-- The places of `c47` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c47_observed : List Place := [[7, 185, 186, 187, 188], [7, 185, 186, 189]]
+def c47_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c47})) = \mathsf{true}$$
 
@@ -1825,17 +1930,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c48 : Cert where
   nodes := [
-    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 14], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 16], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 18], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 20], [7, 185, 186, 187, 188], [7, 185, 186, 189]] },
-    { reads := [[0, 244], [0, 69], [0, 247], [0, 246], [3, 244], [3, 247], [3, 246], [4, 5, 6]], writes := [[0, 248], [7, 185, 186, 187, 188], [7, 185, 186, 189], [13, 22]] },
-    { reads := [[0, 244], [0, 69], [0, 247], [0, 246], [3, 244], [3, 247], [3, 246], [4, 5, 6]], writes := [[0, 249], [7, 185, 186, 187, 188], [7, 185, 186, 189], [13, 24]] }]
+    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 14], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 16], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 18], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 244], [0, 69], [0, 245], [0, 246], [3, 244], [3, 245], [3, 246], [4, 5, 6]], writes := [[13, 20], [7, 184, 185, 186, 187], [7, 184, 185, 188]] },
+    { reads := [[0, 244], [0, 69], [0, 247], [0, 246], [3, 244], [3, 247], [3, 246], [4, 5, 6]], writes := [[0, 248], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 22]] },
+    { reads := [[0, 244], [0, 69], [0, 247], [0, 246], [3, 244], [3, 247], [3, 246], [4, 5, 6]], writes := [[0, 249], [7, 184, 185, 186, 187], [7, 184, 185, 188], [13, 24]] }]
   levels := [[[0], [1], [2], [3], [4], [5]]]
   holes := [6]
 
 /-- The places of `c48` that hold state measured on purpose: h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c48_observed : List Place := [[7, 185, 186, 187, 188], [7, 185, 186, 189]]
+def c48_observed : List Place := [[7, 184, 185, 186, 187], [7, 184, 185, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c48})) = \mathsf{true}$$
 
@@ -1924,5 +2029,28 @@ def c51 : Cert where
 
 The schedule psync generated for `both` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
 theorem c51_ok : check c51 = true := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/guessed.rs: `committed`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1,2,3` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c52 : Cert where
+  nodes := [
+    { reads := [[0, 253], [3, 253], [4, 5, 253]], writes := [[0, 12]] },
+    { reads := [[0, 253], [3, 253], [4, 5, 253]], writes := [[0, 68]] },
+    { reads := [[0, 68], [0, 254], [0, 255], [3, 68], [3, 254], [3, 255]], writes := [[0, 67], [21]] },
+    { reads := [[0, 67], [3, 67]], writes := [[0, 15], [3, 67], [21]] }]
+  levels := [[[0], [1, 2, 3]]]
+
+/-- $$\operatorname{check}(\mathtt{c52}) = \mathsf{true}$$
+
+The schedule psync generated for `committed` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 4 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
+theorem c52_ok : check c52 = true := by decide
 
 end PsyncCerts

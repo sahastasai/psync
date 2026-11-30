@@ -121,17 +121,10 @@ fn emit_loop(
             }
             v
         });
-    let hide = |n: &crate::CertNode| -> crate::CertNode {
-        let keep = |p: &Vec<String>| !observed.iter().any(|o| p.starts_with(o));
-        crate::CertNode {
-            reads: n.reads.iter().filter(|p| keep(p)).cloned().collect(),
-            writes: n.writes.iter().filter(|p| keep(p)).cloned().collect(),
-            observed: Vec::new(),
-        }
-    };
-    let (pre_text, pre) = node(interner, &hide(&cert.pre));
-    let (rest_text, rest) = node(interner, &hide(&cert.rest));
-    let (carried_text, carried) = node(interner, &hide(&cert.carried));
+    let (pre_text, pre) = node(interner, &cert.pre);
+    let (rest_text, rest) = node(interner, &cert.rest);
+    let (carried_text, carried) = node(interner, &cert.carried);
+    let observed_ids: Vec<Vec<usize>> = observed.iter().map(|p| interner.ids(p)).collect();
     let own: Vec<Vec<usize>> = cert.own.iter().map(|p| interner.ids(p)).collect();
     let dead: Vec<Vec<usize>> = cert.dead.iter().map(|p| interner.ids(p)).collect();
     let own_text = interner.places(&cert.own);
@@ -142,24 +135,33 @@ fn emit_loop(
     let covered = |w: &Vec<usize>, by: &[&Vec<usize>]| by.iter().any(|o| w.starts_with(o));
     let own_refs: Vec<&Vec<usize>> = own.iter().collect();
     let own_dead: Vec<&Vec<usize>> = own.iter().chain(&dead).collect();
-    let checks = [
-        ("pp", cert.independent || ind(&pre, &pre)),
-        ("rp", cert.independent || ind(&rest, &pre)),
-        ("pc", ind(&pre, &carried)),
-        ("rc", ind(&rest, &carried)),
-        (
-            "deadOK",
-            (!cert.exits || cert.speculate || pre.writes.iter().all(|w| covered(w, &own_refs)))
-                && (!cert.carried_exits
-                    || cert.speculate
-                    || carried.writes.iter().all(|w| covered(w, &own_dead))),
-        ),
-    ];
-    let failing: Vec<&str> = checks
-        .iter()
-        .filter(|(_, ok)| !ok)
-        .map(|(n, _)| *n)
-        .collect();
+    // `LoopCert.hiding`: the blocks without the places under an observed place.
+    let failing_of = |pre: &Ids, rest: &Ids, carried: &Ids| -> Vec<&'static str> {
+        let checks = [
+            ("pp", cert.independent || ind(pre, pre)),
+            ("rp", cert.independent || ind(rest, pre)),
+            ("pc", ind(pre, carried)),
+            ("rc", ind(rest, carried)),
+            (
+                "deadOK",
+                (!cert.exits || cert.speculate || pre.writes.iter().all(|w| covered(w, &own_refs)))
+                    && (!cert.carried_exits
+                        || cert.speculate
+                        || carried.writes.iter().all(|w| covered(w, &own_dead))),
+            ),
+        ];
+        checks
+            .iter()
+            .filter(|(_, ok)| !ok)
+            .map(|(n, _)| *n)
+            .collect()
+    };
+    let strict = failing_of(&pre, &rest, &carried);
+    let failing = failing_of(
+        &hide(&pre, &observed_ids),
+        &hide(&rest, &observed_ids),
+        &hide(&carried, &observed_ids),
+    );
     let mut premises = format!(
         "Validated (P5): `cargo psync check` found the compiled code running the loop plan `{}`: \
 each item's prefix runs its statements in order in the body the bounded join runs, the join comes \
@@ -187,14 +189,14 @@ from state carried across items.\n",
             ),
         });
     }
-    if !observed.is_empty() {
+    if !observed.is_empty() && !strict.is_empty() {
         let shown: Vec<String> = observed
             .iter()
             .map(|p| format!("`{}`", p.join("/")))
             .collect();
         premises.push_str(&format!(
-            "\nSafe but for observed state: the places of state measured on purpose ({}) are left \
-out, so their order across items is not kept.\n",
+            "\nSafe but for observed state: the places of state measured on purpose ({}) are hidden \
+(`{id}_observed`), so their order across items is not kept.\n",
             shown.join(", ")
         ));
     }
@@ -248,22 +250,42 @@ loop's prefixes and rests. rustc is trusted (P16).\n",
         out,
         "\n/-- {title}\n\n{premises}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
     );
-    if failing.is_empty() {
+    // As for a region: the observed places stay in the blocks, and the certificate is checked
+    // with them hidden, and also shown to matter (`_strict`) when they do.
+    let target = if observed.is_empty() || strict.is_empty() {
+        id.to_string()
+    } else {
+        let _ = write!(
+            out,
+            "\n/-- The places of `{id}` that hold state measured on purpose. -/\n\
+             def {id}_observed : List Place := {}\n",
+            interner.places(&observed)
+        );
+        format!("({id}.hiding {id}_observed)")
+    };
+    if strict.is_empty() {
         let _ = write!(
             out,
             "\n/-- $$\\mathrm{{checkLoop}}(\\mathtt{{{id}}}) = \\mathsf{{true}}$$ -/\n\
              theorem {id}_ok : PsyncLoop.checkLoop {id} = true := by decide\n"
         );
-        if observed.is_empty() {
-            Verdict::Safe
-        } else {
-            Verdict::SafeButObserved
-        }
+        Verdict::Safe
+    } else if failing.is_empty() {
+        let _ = write!(
+            out,
+            "\n/-- $$\\mathrm{{checkLoop}}(\\mathrm{{hiding}}(\\mathtt{{{id}}})) = \\mathsf{{true}}$$ -/\n\
+             theorem {id}_ok : PsyncLoop.checkLoop {target} = true := by decide\n\n\
+             /-- With the observed state counted, the loop is rejected ({}): the order across items \
+             changes that state as sequential code would not. -/\n\
+             theorem {id}_strict : PsyncLoop.checkLoop {id} = false := by decide\n",
+            strict.join(", ")
+        );
+        Verdict::SafeButObserved
     } else {
         let _ = write!(
             out,
             "\n/-- Rejected: {} fail{}. -/\n\
-             theorem {id}_rejected : PsyncLoop.checkLoop {id} = false := by decide\n",
+             theorem {id}_rejected : PsyncLoop.checkLoop {target} = false := by decide\n",
             failing.join(", "),
             if failing.len() == 1 { "s" } else { "" }
         );

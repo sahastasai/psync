@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 25, "regions validated without facts");
+    assert_eq!(app.validated_regions, 26, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -411,7 +411,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 13, "regions validated with facts");
+    assert_eq!(app.validated_regions, 14, "regions validated with facts");
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -791,6 +791,14 @@ fn cert_lists_each_region() {
     assert_eq!(
         row("guessed.rs", "both"),
         "not certified: guessed: fetch_left (line 18), fetch_right (line 19)"
+    );
+    // A user's method on a value a user's function built from psync's hoisted binding is the
+    // user's, and a guess decides it. Mutant: taking any method whose receiver mentions a
+    // `__psync` binding as psync's own drops `commit` from this list.
+    assert_eq!(
+        row("guessed.rs", "committed"),
+        "not certified: guessed: fetch_left (line 48), fetch_right (line 49), \
+         commit (no complete fact) (line 49)"
     );
     assert!(
         row("lib.rs", "stash_both").starts_with("unsafe:"),

@@ -36,6 +36,12 @@ impl app::guessed::Remote for Store {
     }
 }
 
+impl app::guessed::Ledger for Store {
+    fn commit(&self, n: u32) -> u32 {
+        n
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).expect("a directory");
     std::fs::create_dir_all(&dir).unwrap();
@@ -70,6 +76,10 @@ fn main() {
         (
             "both",
             Box::new(|| format!("{:?}", block_on(app::guessed::both(&Store)))),
+        ),
+        (
+            "committed",
+            Box::new(|| format!("{:?}", block_on(app::guessed::committed(&Store, &Store)))),
         ),
         (
             "read_then_write",
