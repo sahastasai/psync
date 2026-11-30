@@ -1,5 +1,6 @@
 import Lean
 import Family
+import Family.Abs
 
 /-!
 # `#family_check`: every lane instance, standard axioms only
@@ -13,11 +14,15 @@ import MyProject
 #family_check [MyProject.myLane]   -- also fail if a named lane is missing
 ```
 
-A *lane instance* is any constant whose type is `Family.Lane` or `Family.LaneInv`, or a function returning one
+A *lane instance* is any constant whose type is `Family.Lane`, `Family.LaneInv` or
+`Family.FamilyAbs.LaneA`, or a function returning one
 (`∀ …, Family.LaneInv`). For each, the command collects the axioms its definition depends on,
 and **errors** if one is `sorryAx` or anything outside `propext`, `Quot.sound` and
 `Classical.choice`. `Lean.ofReduceBool` (used by `native_decide` and `bv_decide`) is not
 standard, so it fails too. The error makes `lake build` of that file fail.
+
+A lane given by a function with hypothesis arguments (for example `gen_ok` passed in) is
+listed as `CONDITIONAL on [...]`: not an error, but not a proof that the object satisfies them.
 -/
 
 namespace Family.Check
@@ -30,7 +35,7 @@ def standardAxioms : List Name := [``propext, ``Quot.sound, ``Classical.choice]
 def returnsLane : Expr → Bool
   | .forallE _ _ b _ => returnsLane b
   | .mdata _ b => returnsLane b
-  | .const n _ => n == ``Family.Lane || n == ``Family.LaneInv
+  | .const n _ => n == ``Family.Lane || n == ``Family.LaneInv || n == ``Family.FamilyAbs.LaneA
   | _ => false
 
 /-- Every lane instance in the environment, sorted by name. The package's own
@@ -39,6 +44,18 @@ def laneInstances (env : Environment) : Array Name :=
   let found := env.constants.fold (init := #[]) fun acc n ci =>
     if returnsLane ci.type && !n.isInternal && !(`Family).isPrefixOf n then acc.push n else acc
   found.qsort (·.toString < ·.toString)
+
+/-- The hypotheses (arguments whose type is a proposition) a lane instance takes. A lane with
+hypotheses is *conditional*: it holds for every argument that satisfies them, which is not a
+proof that any object does. -/
+def hypotheses (n : Name) : CommandElabM (Array String) := liftTermElabM do
+  let ci ← getConstInfo n
+  Meta.forallTelescopeReducing ci.type fun xs _ => do
+    let mut hs := #[]
+    for x in xs do
+      if ← Meta.isProp (← Meta.inferType x) then
+        hs := hs.push s!"{(← x.fvarId!.getDecl).userName}"
+    return hs
 
 /-- The axioms outside `standardAxioms` that `n` depends on. -/
 def badAxioms (n : Name) : CommandElabM (Array Name) := do
@@ -53,11 +70,13 @@ syntax (name := familyCheck) "#family_check" ("[" ident,* "]")? : command
   let lanes := laneInstances env
   let mut lines := #[s!"family check: {lanes.size} lane instance(s)"]
   let mut failed := false
-  for n in #[``Family.family, ``Family.family_inv] ++ lanes do
+  for n in #[``Family.family, ``Family.family_inv, ``Family.FamilyAbs.family_abs] ++ lanes do
     let bad ← badAxioms n
     let axs ← collectAxioms n
     let mod := (env.getModuleIdxFor? n).map (fun i => env.header.moduleNames[i.toNat]!) |>.getD `this
-    lines := lines.push s!"  {n} ({mod}): axioms {axs.toList}{if bad.isEmpty then "" else s!"  BAD: {bad.toList}"}"
+    let hs ← if lanes.contains n then hypotheses n else pure #[]
+    let cond := if hs.isEmpty then "" else s!"  CONDITIONAL on {hs.toList}"
+    lines := lines.push s!"  {n} ({mod}): axioms {axs.toList}{cond}{if bad.isEmpty then "" else s!"  BAD: {bad.toList}"}"
     if !bad.isEmpty then failed := true
   let opt := stx[1]
   let expected : Array Name :=
