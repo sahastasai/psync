@@ -39,7 +39,7 @@ impl rustc_driver::Callbacks for Psync {
                 .local_crate_source_file()
                 .and_then(|f| f.local_path().map(|p| p.display().to_string()))
                 .unwrap_or_default();
-            if source.contains("/.cargo/registry/") || source.contains("/.cargo/git/") {
+            if analysis::is_library_session(sess, &source) {
                 return;
             }
             let value = std::env::var("PSYNC_LINKED_STAMP").ok();
