@@ -183,6 +183,14 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:71:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:72:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:87:15	create_view	0	0	fsr1
 psync-check/tests/fixtures/hidden/app/src/lib.rs:88:15	create_view	0	0	fsr1
+psync-check/tests/fixtures/hidden/app/src/requests.rs:45:17	get	0	0	svc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:46:17	get	0	0	svc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:52:17	fetch_posted	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:53:17	fetch_posted	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:59:17	fetch_with	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:60:17	fetch_with	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:66:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:67:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:HTTPr
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:22	request	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:46	send	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:38:12	request	0	0	

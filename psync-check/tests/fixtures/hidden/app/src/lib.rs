@@ -520,3 +520,4 @@ pub mod passed;
 pub mod exit_at;
 pub mod guessed;
 pub mod urls;
+pub mod requests;

@@ -1025,6 +1025,99 @@ fn user_span(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Span> {
 
 /// Crates whose functions are never followed: their I/O is recognized by path instead.
 const OPAQUE_STD: &[&str] = &["std", "core", "alloc", "proc_macro", "test"];
+
+/// Functions whose only call through a function pointer is known to have no effect beyond the
+/// value's own memory. `Bytes::is_unique` calls its vtable's `is_unique`. `Vtable` is private to
+/// `bytes`, so every vtable is its own: static, owned, promotable (even and odd), shared, and
+/// `BytesMut`'s shared one. Each `is_unique` of these returns `false` or loads a reference count
+/// (read in `bytes` 1.12.2).
+const PURE_FN_POINTERS: &[&str] = &["bytes::Bytes::is_unique"];
+
+/// A send on a channel to another task, or a spawn: an ordered write of the channel (or task)
+/// domain. The task that receives runs out of sight, so its effects are not known here.
+fn transport_effect(krate: &str, path: &str, name: &str) -> Option<(Domain, Access)> {
+    let channel = |kind: &str| Some((Domain::Service(format!("channel {kind}")), Access::Ordered));
+    match krate {
+        "tokio" => {
+            if path.contains("sync::mpsc")
+                && (matches!(name, "send" | "try_send" | "send_timeout" | "blocking_send")
+                    || path.contains("Permit"))
+            {
+                return channel("tokio::sync::mpsc");
+            }
+            if path.contains("sync::oneshot::Sender") && name == "send" {
+                return channel("tokio::sync::oneshot");
+            }
+            if path.contains("sync::watch::Sender") && name.starts_with("send") {
+                return channel("tokio::sync::watch");
+            }
+            if path.contains("sync::broadcast::Sender") && name == "send" {
+                return channel("tokio::sync::broadcast");
+            }
+            if name.starts_with("spawn") && (path.contains("task") || path.contains("runtime")) {
+                return Some((Domain::Service("task".into()), Access::Ordered));
+            }
+            None
+        }
+        "futures_channel" => {
+            let sends = matches!(
+                name,
+                "send" | "try_send" | "start_send" | "unbounded_send" | "do_send_b" | "do_send_nb"
+            );
+            (sends && (path.contains("mpsc") || path.contains("oneshot")))
+                .then(|| channel("futures_channel"))
+                .flatten()
+        }
+        "std" => {
+            if (path.contains("sync::mpsc") || path.contains("sync::mpmc"))
+                && matches!(name, "send" | "try_send" | "send_timeout")
+            {
+                return channel("std::sync::mpsc");
+            }
+            if path.contains("thread") && name == "spawn" {
+                return Some((Domain::Service("task".into()), Access::Ordered));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// An HTTP request built with the `http` crate (RFC 9110). Only the literal safe-method
+/// constructors (`Request::get`, `head`, `options`, `trace`) read; every other constructor
+/// (`post`, `put`, `delete`, `patch`, `connect`, `new`, `builder`, `from_parts`) and every way of
+/// setting the method (`Builder::method`, `method_mut`) is an ordered write: the method is not
+/// known here, and a request that may change the server keeps its place.
+fn http_effect(krate: &str, path: &str, name: &str) -> Option<Access> {
+    if krate != "http" {
+        return None;
+    }
+    if path.contains("Builder") {
+        return (name == "method").then_some(Access::Ordered);
+    }
+    if !path.contains("Request") {
+        return None;
+    }
+    match name {
+        "get" | "head" | "options" | "trace" => Some(Access::Read),
+        "post" | "put" | "delete" | "patch" | "connect" | "new" | "builder" | "from_parts"
+        | "method_mut" => Some(Access::Ordered),
+        _ => None,
+    }
+}
+
+/// The `log` facade's `Log` trait, which the program implements and sets: `enabled` reads the
+/// logger's settings, `log` and `flush` write the log in order.
+fn log_effect(trait_crate: &str, name: Option<rustc_span::Symbol>) -> Option<(Domain, Access)> {
+    if trait_crate != "log" {
+        return None;
+    }
+    match name?.as_str() {
+        "enabled" => Some((Domain::Service("log".into()), Access::Read)),
+        "log" | "flush" => Some((Domain::Output, Access::Ordered)),
+        _ => None,
+    }
+}
 /// Async runtimes and file helpers whose I/O is recognized by path, like std's.
 const IO_CRATES: &[&str] = &[
     "tokio",
@@ -1368,7 +1461,13 @@ impl<'tcx> Analyzer<'tcx> {
                             &idents,
                         );
                     }
-                    None => own.opaque.push("call through a function pointer".into()),
+                    // Named by the function whose body makes it, so that a reader (and a
+                    // shipped rule) can tell one function pointer from another.
+                    None if PURE_FN_POINTERS.contains(&tcx.def_path_str(def_id).as_str()) => {}
+                    None => own.opaque.push(format!(
+                        "call through a function pointer in {}",
+                        tcx.def_path_str(def_id)
+                    )),
                 }
             }
         }
@@ -1437,9 +1536,27 @@ impl<'tcx> Analyzer<'tcx> {
             && let Some(trait_id) = tcx.trait_of_assoc(callee)
             && !OPAQUE_STD.contains(&tcx.crate_name(trait_id.krate).as_str())
         {
-            summary
-                .opaque
-                .push(format!("dyn {}", display_path(tcx, callee)));
+            // The `log` facade's logger, set by the program: a shipped spec, not "unknown".
+            // `enabled` asks it whether to log; `log` and `flush` write the log, in order.
+            match log_effect(
+                tcx.crate_name(trait_id.krate).as_str(),
+                tcx.opt_item_name(callee),
+            ) {
+                Some((domain, access)) => summary.add(
+                    Effect {
+                        domain,
+                        access,
+                        target: None,
+                        via: vec![display_path(tcx, callee)],
+                        arg: None,
+                        passed: false,
+                    },
+                    span,
+                ),
+                None => summary
+                    .opaque
+                    .push(format!("dyn {}", display_path(tcx, callee))),
+            }
         }
         let path = display_path(tcx, resolved);
         let krate = tcx.crate_name(resolved.krate);
@@ -1490,6 +1607,19 @@ impl<'tcx> Analyzer<'tcx> {
         // Explicit panics in the user's code are exits too: a write must not run before them.
         if !library && panicking(krate, &path, &name) {
             summary.panics = true;
+            return;
+        }
+        // A message to another task, or a new task: what the receiver does with it is not seen
+        // here, so it is an ordered write of the channel (never "no effect"). In libraries too:
+        // an HTTP client's requests reach its connection task this way.
+        if let Some((domain, access)) = transport_effect(krate, &path, &name) {
+            add(domain, access, (None, None));
+            return;
+        }
+        // An HTTP request made with the `http` crate: RFC 9110's safe methods, as literal
+        // constructors, read; any other way of setting the method writes.
+        if let Some(access) = http_effect(krate, &path, &name) {
+            add(Domain::Service("HTTP".into()), access, (None, None));
             return;
         }
         if OPAQUE_STD.contains(&krate) || IO_CRATES.contains(&krate) {

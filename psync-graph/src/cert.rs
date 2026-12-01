@@ -40,6 +40,16 @@ pub const PLAN_RUN_UNTESTED: &str = "plan = run is not tested for this crate (ps
 feature and a run of the region would test it): the compiled code's structure is validated against \
 the plan (P5), and rustc is trusted (P16) to run it as compiled.";
 
+/// The premise of a certificate in which the compiler's facts read an HTTP request.
+pub const HTTP_SAFE_PREMISE: &str = "RFC 9110, trusted and not checked: a request built with a \
+literal safe method (`http::Request::get`, `head`, `options`, `trace`) does not change the server, \
+so such requests are reads of `HTTP`; every other method, and a method set by `.method(..)`, is an \
+ordered write";
+
+/// The premise of a certificate in which the compiler's facts read the `log` facade's logger.
+pub const LOG_PREMISE: &str = "the `log` facade, trusted and not checked: the program's logger's \
+`Log::enabled` only reads its settings, and `Log::log` and `Log::flush` write the output in order";
+
 /// The function's own declarations that decide calls, trusted and not checked: `effects(..)` and
 /// `calls = ..`. `None` when it declares none.
 fn declared_premise(c: &crate::effects::Config) -> Option<String> {
@@ -754,6 +764,29 @@ pub fn certify(input: &Input) -> Output {
             // What the function declares decides calls that nothing checks: a premise of every
             // certificate of the function.
             let declared = declared_premise(&opts.effects);
+            // Shipped specs the compiler's facts used for a call of the function, trusted and not
+            // checked: RFC 9110 for an HTTP request read as safe, the `log` facade's contract
+            // for its logger.
+            let lines = {
+                use syn::spanned::Spanned;
+                function.span().start().line..=function.span().end().line
+            };
+            let shipped: Vec<String> = [("HTTP", HTTP_SAFE_PREMISE), ("log", LOG_PREMISE)]
+                .into_iter()
+                .filter(|(domain, _)| {
+                    facts.is_some_and(|t| t.reads_service(&file_key, lines.clone(), domain))
+                })
+                .map(|(_, premise)| premise.to_string())
+                .collect();
+            let declared = match (declared, shipped.is_empty()) {
+                (d, true) => d,
+                (d, false) => Some(
+                    d.into_iter()
+                        .chain(shipped)
+                        .collect::<Vec<_>>()
+                        .join(";\n- "),
+                ),
+            };
             let region_plan_run = match &declared {
                 Some(d) => format!("{d};\n- {}", input.plan_run),
                 None => input.plan_run.clone(),

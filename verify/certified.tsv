@@ -73,3 +73,7 @@ psync-check/tests/fixtures/hidden/app/src/exit_at.rs	peek_both	region 0	c49	cert
 psync-check/tests/fixtures/hidden/app/src/urls.rs	get_then_put	region 0	c50	certified: safe
 psync-check/tests/fixtures/hidden/app/src/guessed.rs	both	region 0	c51	not certified: guessed: fetch_left (line 18), fetch_right (line 19)
 psync-check/tests/fixtures/hidden/app/src/guessed.rs	committed	region 0	c52	not certified: guessed: fetch_left (line 48), fetch_right (line 49), commit (no complete fact) (line 49)
+psync-check/tests/fixtures/hidden/app/src/requests.rs	two_gets	region 0	c53	certified: safe
+psync-check/tests/fixtures/hidden/app/src/requests.rs	posted	region 0	c54	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/requests.rs	chosen	region 0	c55	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/requests.rs	queued	region 0	c56	unsafe: check = false

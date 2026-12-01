@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 26, "regions validated without facts");
+    assert_eq!(app.validated_regions, 30, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -411,7 +411,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 14, "regions validated with facts");
+    assert_eq!(app.validated_regions, 15, "regions validated with facts");
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -439,6 +439,21 @@ fn finds_effects_hidden_in_callees() {
         assert!(
             !app.functions.contains_key(sequential),
             "{:?}",
+            app.functions
+        );
+    }
+    // RFC 9110 in the facts: two literal GETs overlap; a POST set through the builder, a method
+    // from a variable, and a GET handed to another task over a channel stay in order.
+    assert_eq!(
+        app.functions.get("requests::two_gets"),
+        Some(&(1, 0)),
+        "{:?}",
+        app.functions
+    );
+    for sequential in ["requests::posted", "requests::chosen", "requests::queued"] {
+        assert!(
+            !app.functions.contains_key(sequential),
+            "{sequential}: {:?}",
             app.functions
         );
     }
@@ -478,7 +493,20 @@ fn finds_effects_hidden_in_callees() {
         v.sort();
         v
     };
-    let concurrent = ["views", "stash_both", "keep_both", "hit_and_miss", "probed"];
+    let concurrent = [
+        "views",
+        "stash_both",
+        "keep_both",
+        "hit_and_miss",
+        "probed",
+        "two_gets",
+    ];
+    // The book names `requests`' functions bare; they are checked above by their paths.
+    let in_order: Vec<&str> = in_order
+        .iter()
+        .copied()
+        .chain(["posted", "chosen", "queued"])
+        .collect();
     assert_eq!(
         sorted(
             &chapter
@@ -800,6 +828,27 @@ fn cert_lists_each_region() {
         "not certified: guessed: fetch_left (line 48), fetch_right (line 49), \
          commit (no complete fact) (line 49)"
     );
+    // HTTP by RFC 9110: two literal GETs are reads, and the certificate says it rests on that.
+    // A POST through the builder, a method from a variable and a send to another task are ordered
+    // writes, so the schedule the names gave (`fetch` reads) is refuted. Mutant: without the
+    // driver's rules, the requests had no effects and all four certified.
+    assert_eq!(row("requests.rs", "two_gets"), "certified: safe");
+    for unsafe_ in ["posted", "chosen", "queued"] {
+        assert_eq!(
+            row("requests.rs", unsafe_),
+            "unsafe: psync's schedule is not equivalent (check = false)"
+        );
+    }
+    let lean = std::fs::read_to_string(dir.join("Certs.lean")).expect("certificates");
+    let premise_of = |function: &str| {
+        let start = lean
+            .find(&format!("requests.rs: `{function}`"))
+            .unwrap_or_else(|| panic!("{function}'s certificate"));
+        let end = start + lean[start..].find("-/").expect("its comment's end");
+        lean[start..end].contains("RFC 9110, trusted and not checked")
+    };
+    assert!(premise_of("two_gets") && premise_of("queued"), "{lean}");
+    assert!(!premise_of("posted") && !premise_of("chosen"), "{lean}");
     assert!(
         row("lib.rs", "stash_both").starts_with("unsafe:"),
         "{table}"
@@ -818,11 +867,15 @@ fn fix_inserts_seq_hints_until_clean() {
     let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 19 `#[psync::seq]` hint(s)"),
+        fixed.contains("inserted 22 `#[psync::seq]` hint(s) in 2 file(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");
     assert_eq!(source.matches("#[psync::seq]").count(), 19);
+    // The other three: a POST through the builder, a method from a variable, a send to another
+    // task. Each is an ordered write the compiler's facts find, whatever the callee's name says.
+    let requests = std::fs::read_to_string(work.join("app/src/requests.rs")).expect("source");
+    assert_eq!(requests.matches("#[psync::seq]").count(), 3, "{requests}");
     assert!(
         source.contains("#[psync::seq]\n    for d in dirs"),
         "{source}"

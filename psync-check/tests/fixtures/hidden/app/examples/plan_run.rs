@@ -89,6 +89,36 @@ fn main() {
             "read_then_log",
             Box::new(|| format!("{:?}", block_on(app::gated::read_then_log(src, dst)))),
         ),
+        (
+            "two_gets",
+            Box::new(|| format!("{:?}", block_on(app::requests::two_gets(&app::requests::Api)))),
+        ),
+        (
+            "posted",
+            Box::new(|| format!("{:?}", block_on(app::requests::posted(&app::requests::Api)))),
+        ),
+        (
+            "chosen",
+            Box::new(|| {
+                let api = app::requests::Api;
+                format!(
+                    "{:?}",
+                    block_on(app::requests::chosen(&api, http::Method::GET, http::Method::POST))
+                )
+            }),
+        ),
+        (
+            "queued",
+            Box::new(|| {
+                let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+                let out = block_on(app::requests::queued(&app::requests::Queue(tx)));
+                let mut sent = Vec::new();
+                while let Some(r) = rx.try_recv() {
+                    sent.push(r.uri().to_string());
+                }
+                format!("{out:?} sent {sent:?}")
+            }),
+        ),
         ("counted", Box::new(|| format!("{:?}", app::counted()))),
         ("journaled", Box::new(|| format!("{:?}", app::journaled()))),
         ("nested", Box::new(|| format!("{:?}", app::nested()))),
