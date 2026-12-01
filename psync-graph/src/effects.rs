@@ -2002,6 +2002,129 @@ fn built_by_rewrite(e: &Expr) -> bool {
 const PANICKING_METHODS: &[&str] = &["unwrap", "expect", "unwrap_err", "expect_err"];
 
 /// Macros that panic on purpose.
+/// Macros whose arguments are expressions, evaluated where the macro is: format strings and
+/// their arguments, values, conditions. Log's and tracing's (`info!(target: "t", key = %v, ..)`)
+/// once their keys and sigils are stripped.
+const EXPR_MACROS: &[&str] = &[
+    "format",
+    "format_args",
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "write",
+    "writeln",
+    "panic",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "unreachable",
+    "todo",
+    "unimplemented",
+    "vec",
+    "dbg",
+    "trace",
+    "debug",
+    "info",
+    "warn",
+    "error",
+    "log",
+    "event",
+    // sqlx: the statement's text decides its effect (`query!("INSERT ..", a)`); the rest are
+    // parameters.
+    "query",
+    "query_as",
+    "query_scalar",
+    "query_unchecked",
+    "query_as_unchecked",
+    "query_scalar_unchecked",
+];
+
+/// Macros the compiler evaluates: nothing of theirs runs.
+const COMPILE_TIME_MACROS: &[&str] = &[
+    "concat",
+    "stringify",
+    "include_str",
+    "include_bytes",
+    "env",
+    "option_env",
+    "line",
+    "column",
+    "file",
+    "module_path",
+    "cfg",
+    "compile_error",
+];
+
+/// A macro's arguments, split at top-level `,` and `;` (`vec![x; n]`), each an expression once a
+/// leading key (`target:`, `name =`, `a.b =`) and a tracing sigil (`%`, `?`) are stripped. `None`
+/// if one does not parse.
+fn macro_args(tokens: TokenStream) -> Option<Vec<Expr>> {
+    use proc_macro2::{Spacing, TokenTree};
+    let mut segments: Vec<Vec<TokenTree>> = vec![Vec::new()];
+    for tt in tokens {
+        match &tt {
+            TokenTree::Punct(p) if matches!(p.as_char(), ',' | ';') => segments.push(Vec::new()),
+            _ => segments.last_mut().expect("one").push(tt),
+        }
+    }
+    let mut out = Vec::new();
+    for mut seg in segments {
+        if seg.is_empty() {
+            continue;
+        }
+        // `key: value` (not `a::b`).
+        if let [TokenTree::Ident(_), TokenTree::Punct(p), ..] = seg.as_slice()
+            && p.as_char() == ':'
+            && p.spacing() == Spacing::Alone
+        {
+            seg.drain(..2);
+        }
+        // `key = value`, `a.b = value` (not `a == b`, `a <= b`).
+        let eq = seg.iter().position(|t| {
+            matches!(t, TokenTree::Punct(p) if p.as_char() == '=' && p.spacing() == Spacing::Alone)
+        });
+        if let Some(k) = eq
+            && k > 0
+            && seg[..k].iter().enumerate().all(|(j, t)| match t {
+                TokenTree::Ident(_) => j % 2 == 0,
+                TokenTree::Punct(p) => p.as_char() == '.' && j % 2 == 1,
+                _ => false,
+            })
+            && k % 2 == 1
+        {
+            seg.drain(..=k);
+        }
+        if let Some(TokenTree::Punct(p)) = seg.first()
+            && matches!(p.as_char(), '%' | '?')
+        {
+            seg.remove(0);
+        }
+        out.push(syn::parse2::<Expr>(seg.into_iter().collect()).ok()?);
+    }
+    Some(out)
+}
+
+/// `matches!(scrutinee, pattern if guard)`: the scrutinee and the guard (a pattern runs nothing).
+fn matches_args(tokens: TokenStream) -> Option<Vec<Expr>> {
+    use proc_macro2::TokenTree;
+    let tts: Vec<TokenTree> = tokens.into_iter().collect();
+    let comma = tts
+        .iter()
+        .position(|t| matches!(t, TokenTree::Punct(p) if p.as_char() == ','))?;
+    let mut out = vec![syn::parse2::<Expr>(tts[..comma].iter().cloned().collect()).ok()?];
+    if let Some(k) = tts[comma..]
+        .iter()
+        .position(|t| matches!(t, TokenTree::Ident(i) if i == "if"))
+    {
+        out.push(syn::parse2::<Expr>(tts[comma + k + 1..].iter().cloned().collect()).ok()?);
+    }
+    Some(out)
+}
+
 const PANICKING_MACROS: &[&str] = &[
     "panic",
     "assert",
@@ -2154,6 +2277,32 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             )
         {
             self.unclassified(format!("{name}!"));
+        }
+        // What runs inside the macro is what its arguments do: parse them and look. A macro
+        // psync does not know, or whose arguments do not parse, may do anything: it keeps its
+        // order (never "no effect").
+        if COMPILE_TIME_MACROS.contains(&name.as_str()) {
+            return;
+        }
+        let args = match name.as_str() {
+            "matches" => matches_args(m.tokens.clone()),
+            n if EXPR_MACROS.contains(&n) => macro_args(m.tokens.clone()),
+            _ => None,
+        };
+        let Some(args) = args else {
+            let op = format!("{name}!: its arguments are not seen");
+            self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+            self.found.unclassified.push(op);
+            return;
+        };
+        // `write!(w, ..)`: `w` may be a file, a socket or a string; what writing to it does is
+        // not known from the tokens.
+        if matches!(name.as_str(), "write" | "writeln") {
+            let op = format!("{name}!: writes to its first argument");
+            self.push(Domain::Unknown, Kind::Write, Target::Any, op, true);
+        }
+        for e in &args {
+            self.visit_expr(e);
         }
     }
 
