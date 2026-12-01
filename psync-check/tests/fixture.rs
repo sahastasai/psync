@@ -815,7 +815,17 @@ fn cert_lists_each_region() {
             .unwrap()
             .to_string()
     };
-    assert_eq!(row("exit_at.rs", "peek_both"), "certified: safe");
+    // Each certified row says what it rests on: `peek_both` declares `calls = read`, `probed`
+    // declares nothing and its facts use no shipped premise. Mutant: dropping `declared` from the
+    // rows reports every certificate as resting on the compiler's facts alone.
+    assert_eq!(
+        row("exit_at.rs", "peek_both"),
+        "certified: safe, resting on declarations or shipped premises"
+    );
+    assert_eq!(
+        row("lib.rs", "probed"),
+        "certified: safe but for observed state, from the compiler's facts alone"
+    );
     assert_eq!(
         row("guessed.rs", "both"),
         "not certified: guessed: fetch_left (line 18), fetch_right (line 19)"
@@ -832,7 +842,10 @@ fn cert_lists_each_region() {
     // A POST through the builder, a method from a variable and a send to another task are ordered
     // writes, so the schedule the names gave (`fetch` reads) is refuted. Mutant: without the
     // driver's rules, the requests had no effects and all four certified.
-    assert_eq!(row("requests.rs", "two_gets"), "certified: safe");
+    assert_eq!(
+        row("requests.rs", "two_gets"),
+        "certified: safe, resting on declarations or shipped premises"
+    );
     for unsafe_ in ["posted", "chosen", "queued"] {
         assert_eq!(
             row("requests.rs", unsafe_),

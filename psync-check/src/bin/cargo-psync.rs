@@ -358,15 +358,26 @@ fn cert(args: &[String]) -> ExitCode {
     let _ = std::fs::write(cert_dir.join("Certs.lean"), &out.lean);
     let mut table = String::new();
     let (mut certified, mut unsafe_, mut not) = (0usize, 0usize, 0usize);
+    // Of the certified: how many rest on declarations or shipped premises, not on the compiler's
+    // facts alone.
+    let mut resting = 0usize;
+    let basis = |row: &psync_graph::cert::Row| {
+        if row.declared {
+            ", resting on declarations or shipped premises"
+        } else {
+            ", from the compiler's facts alone"
+        }
+    };
     for row in &out.rows {
+        resting += usize::from(row.certified() && row.declared);
         let verdict = match &row.verdict {
             Verdict::Safe => {
                 certified += 1;
-                "certified: safe".to_string()
+                format!("certified: safe{}", basis(row))
             }
             Verdict::SafeButObserved => {
                 certified += 1;
-                "certified: safe but for observed state".to_string()
+                format!("certified: safe but for observed state{}", basis(row))
             }
             Verdict::Unsafe => {
                 unsafe_ += 1;
@@ -388,8 +399,10 @@ fn cert(args: &[String]) -> ExitCode {
     }
     let _ = std::fs::write(cert_dir.join("table.tsv"), table);
     eprintln!(
-        "psync cert: {certified} region(s) certified, {unsafe_} unsafe, {not} not certified, in {} \
+        "psync cert: {certified} region(s) certified ({} from the compiler's facts alone, {resting} \
+         resting on declarations or shipped premises), {unsafe_} unsafe, {not} not certified, in {} \
          file(s); certificates in {}",
+        certified - resting,
         files.len(),
         cert_dir.join("Certs.lean").display()
     );

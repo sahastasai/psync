@@ -221,7 +221,8 @@ a `&dyn Remote` that has no implementation in the library. The compiler's facts 
 names decide: `fetch_left` and `fetch_right` read, and run at once. The region is validated, and
 its certificate checks (`c51_ok`), because the certificate lists only what the names say. A name
 can lie, so the region is `not certified: guessed: fetch_left (line 18), fetch_right (line 19)`.
-With the qualification removed (a mutant), the row reads `certified: safe`.
+With the qualification removed (a mutant), the row reads `certified: safe, from the compiler's
+facts alone`.
 
 `guessed::committed` shows that a guess stays a guess when the macro renames a value. In
 `open(ledger, remote.fetch_right().await).commit()`, the awaited value becomes one of psync's own
@@ -271,7 +272,7 @@ cargo psync cert -p kube-client
 
 ```text
 psync check: 2 concurrent level(s) and 3 prefetched loop(s) checked in 1 crate(s): 5 warning(s), 0 note(s)
-psync cert: 1 region(s) certified, 1 unsafe, 5 not certified, in 3 file(s)
+psync cert: 1 region(s) certified (0 from the compiler's facts alone, 1 resting on declarations or shipped premises), 1 unsafe, 5 not certified, in 3 file(s)
 ```
 
 The table, `target/psync/cert/table.tsv`, for the library:
@@ -281,7 +282,7 @@ The table, `target/psync/cert/table.tsv`, for the library:
 | `query_apis` | loop at line 98 | not certified: the facts keep it in order (`list_api_group_resources` writes `channel tokio::sync::mpsc`) |
 | `query_core` | loop at line 118 | not certified: the facts keep it in order (`list_core_api_resources`, the same) |
 | `run` | loop at line 121 | not certified: the facts keep it in order (`query_apis`, the same) |
-| `run` | region 1 | certified: safe |
+| `run` | region 1 | certified: safe, resting on declarations or shipped premises |
 | `run_aggregated` | region 0 | unsafe: `list_api_groups_aggregated` and `list_core_api_versions_aggregated` both write the channel, in an order the schedule changes |
 
 The compiler's facts now decide every call; none is guessed. Here is what they say about
@@ -301,7 +302,11 @@ knowing whether an earlier item ends the loop, and `run_aggregated` overlaps two
 cannot show that the order of two GETs on that channel does not matter. Only the receiving task
 decides that, and it is not followed yet. `run`'s region 1 never overlaps two requests, and it
 certifies. Its certificate prints the two shipped specs it rests on, both trusted and not checked:
-RFC 9110 for the GETs, and the `log` facade's contract.
+RFC 9110 for the GETs, and the `log` facade's contract. That is why its row, and the summary, say
+it rests on premises: `cargo psync cert` counts a certificate as *from the compiler's facts alone*
+only when nothing it relies on is declared (`effects(..)`, `calls = ..`) or shipped (RFC 9110,
+the `log` facade). The two numbers sit side by side so that the quick one (with declarations)
+is never read as the checked one. For kube, it is 0 from facts alone, 1 resting on premises.
 
 A declaration does not change this. With
 `#[psync::graph(effects(read(list_api_groups, query_apis, list_core_api_versions, query_core)))]`
