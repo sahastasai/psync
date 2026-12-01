@@ -2767,13 +2767,17 @@ impl<'tcx> Analyzer<'tcx> {
         }
         out.calls = self.call_facts();
         let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join(format!(
-            "{}-{:?}.json",
-            out.crate_name,
-            tcx.stable_crate_id(LOCAL_CRATE)
-        ));
+        let name = summary_name(tcx, LOCAL_CRATE);
+        // Cargo's mark that this crate is a library, for the crates that call it: no mark, the
+        // user's code (see `is_registry`).
+        let mark = dir.join(format!("{name}.library"));
+        if self.library {
+            let _ = std::fs::write(&mark, "");
+        } else {
+            let _ = std::fs::remove_file(&mark);
+        }
         if let Ok(json) = serde_json::to_string(&out) {
-            let _ = std::fs::write(file, json);
+            let _ = std::fs::write(dir.join(format!("{name}.json")), json);
         }
         // Next to the summaries: `target/psync/pdg`, for `cargo psync pdg`.
         if let Some(parent) = dir.parent() {
@@ -2917,12 +2921,62 @@ fn returns_future(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
     }
 }
 
-/// Whether `def_id` is defined in a crate from crates.io or a git dependency, rather than in the
-/// user's workspace or a path dependency.
-fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+/// Whether `def_id` is defined in a published library (a crates.io or git package) rather than
+/// in the user's code (the workspace and path dependencies).
+///
+/// Reading the user's code as a library is the unsafe direction: a library's summaries keep no
+/// hidden state, no `dyn` calls of other crates' traits, no panics and no verbs, so effects would
+/// be dropped. Reading a library as the user's code only costs time and memory. So a crate is a
+/// library only when cargo marks it so ([`is_library_session`]), which each crate's driver run
+/// records next to its summaries; a crate summarized without that mark is the user's. A crate
+/// with no summary (a driver run outside cargo) falls back to where its source is.
+pub(crate) fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+    if def_id.is_local() {
+        return *LOCAL_LIBRARY.get_or_init(|| {
+            let file = tcx.sess.source_map().span_to_filename(tcx.def_span(def_id));
+            is_library_session(tcx.sess, &format!("{file:?}"))
+        });
+    }
+    if let Some(dir) = std::env::var_os(env::SUMMARIES).map(PathBuf::from) {
+        let name = summary_name(tcx, def_id.krate);
+        if dir.join(format!("{name}.json")).is_file() {
+            return dir.join(format!("{name}.library")).is_file();
+        }
+    }
     let file = tcx.sess.source_map().span_to_filename(tcx.def_span(def_id));
-    let name = format!("{file:?}");
+    registry_path(&format!("{file:?}"))
+}
+
+/// The crate being compiled is a library: set once per driver run.
+static LOCAL_LIBRARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Whether the crate this session compiles is a published library. Only a crate cargo marks as
+/// external three ways is one: the user did not select it (no `CARGO_PRIMARY_PACKAGE`), cargo
+/// capped its lints (`--cap-lints allow`, which cargo passes to registry and git packages and
+/// never to path ones), and cargo unpacked it (its `.cargo-ok`, in the package's directory or the
+/// git checkout's). Any doubt leaves it the user's. Outside cargo, `source`'s path decides.
+pub(crate) fn is_library_session(sess: &rustc_session::Session, source: &str) -> bool {
+    if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some() {
+        return false;
+    }
+    let Some(dir) = std::env::var_os("CARGO_MANIFEST_DIR") else {
+        return registry_path(source);
+    };
+    let capped = sess.opts.lint_cap.is_some_and(|l| l.as_str() == "allow");
+    capped
+        && std::path::Path::new(&dir)
+            .ancestors()
+            .any(|a| a.join(".cargo-ok").is_file())
+}
+
+/// The fallback without cargo: cargo's default home's registry and git checkouts.
+fn registry_path(name: &str) -> bool {
     name.contains("/.cargo/registry/") || name.contains("/.cargo/git/")
+}
+
+/// A crate's summaries file name, without its extension.
+fn summary_name(tcx: TyCtxt<'_>, krate: rustc_hir::def_id::CrateNum) -> String {
+    format!("{}-{:?}", tcx.crate_name(krate), tcx.stable_crate_id(krate))
 }
 
 /// Glue that is neither I/O nor an API call: conversions, builders, iterators, formatting.

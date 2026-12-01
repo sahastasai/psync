@@ -1066,6 +1066,53 @@ fn loop_prefixes_that_write_one_object_conflict() {
     assert!(kept, "{:#?}", looper.validated);
 }
 
+/// Which crates the driver reads as published libraries. Reading the user's code as one drops
+/// effects (library summaries keep no hidden state), so only a crate cargo marks as external is
+/// one, whatever the paths. Under a non-default `CARGO_HOME` (the corpus's warm cache, where a
+/// path test missed every dependency), `itoa` from crates.io is a library; `helper`, a path
+/// dependency outside the workspace, is not; nor is the user's crate, though it sits under
+/// `.cargo/registry/src/`. Mutant: the old rule (`/.cargo/registry/` in the path) gets the first
+/// and the last wrong.
+#[test]
+fn libraries_are_what_cargo_marks_not_where_they_sit() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/libmark/ws");
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let target = tmp.join("fixture-libmark");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_HOME", tmp.join("cargo-home-libmark"))
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let dir = target.join("psync/summaries");
+    let files: Vec<String> = std::fs::read_dir(&dir)
+        .expect("summaries")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    let summarized = |krate: &str| {
+        files
+            .iter()
+            .any(|f| f.starts_with(&format!("{krate}-")) && f.ends_with(".json"))
+    };
+    let library = |krate: &str| {
+        files
+            .iter()
+            .any(|f| f.starts_with(&format!("{krate}-")) && f.ends_with(".library"))
+    };
+    for krate in ["app", "helper", "itoa"] {
+        assert!(summarized(krate), "{krate} was not summarized: {files:?}");
+    }
+    assert!(library("itoa"), "{files:?}");
+    assert!(!library("helper"), "{files:?}");
+    assert!(!library("app"), "{files:?}");
+}
+
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
 /// compiled code does not run its plan, and `cargo psync check` fails on it.
 #[test]
