@@ -200,8 +200,10 @@ finding's source lines.
        n1 -> n2 (reads `first`)
        n1 -> n4 (reads `first`)
        n3 -> n4 (reads `second`)
-       level 0: n0 || n1 || n3
-       level 1: n2 || n4
+       level 0: n0
+       level 1: n1 || n3
+       level 2: n2
+       level 3: n4
        relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
      unclassified (ordered writes to anything): rank
    ```
@@ -220,15 +222,17 @@ finding's source lines.
 <details>
 <summary>Answers</summary>
 
-1. 1. `first` and `second`, in level 0. `rank` comes later, in level 1.
+1. 1. `first` and `second`, in level 1. `seen = 0` never waits, so it runs first, alone, in
+      level 0. `rank` comes later, in level 3.
    2. A chain needs an edge from a node with exactly one successor, and `n1` has two (`n2` and
-      `n4`). Neither edge fuses, so both `n2` and `n4` are in level 1.
+      `n4`). Neither edge fuses. Both could run after level 1, but `n2` never waits, so it runs
+      alone first (level 2), then `n4` (level 3).
    3. `fetch` is a read verb, so it gets an effect: a read of `api` with the target `ids [0]`.
       `rank` says nothing about what it does, so psync takes it as an ordered write to anything
       and lists it so that you can declare what it really does. Here that costs nothing: `rank`
       already waits for both requests.
    4. `"chains": [[0], [1], [2], [3], [4]]`, one chain per node, and
-      `"levels": [[0, 1, 3], [2, 4]]`, indices into `chains`.
+      `"levels": [[0], [1, 3], [2], [4]]`, indices into `chains`.
 2. The edge disappears, and the level becomes `n0 || n1 || n2`. The write is now to `db`
    `"sales"` and the read to `db` `"orders"`. Two different literal targets in the same domain
    are taken to be different things ([Side effects](../safety/effects.md)).
