@@ -376,6 +376,10 @@ pub struct Row {
     /// The certificate's name in the Lean module, if one was written.
     pub id: Option<String>,
     pub verdict: Verdict,
+    /// Whether the verdict rests on more than the compiler's facts: on what the function declares
+    /// (`effects(..)`, `calls = ..`) or on a shipped premise (RFC 9110, the `log` facade), each
+    /// trusted and not checked.
+    pub declared: bool,
 }
 
 impl Row {
@@ -831,6 +835,7 @@ pub fn certify(input: &Input) -> Output {
                             "a prefetched loop that the compiler's facts would keep in order: {}",
                             f.reason
                         )),
+                        declared: declared.is_some(),
                     });
                     continue;
                 }
@@ -876,6 +881,7 @@ pub fn certify(input: &Input) -> Output {
                     what: format!("loop at line {line}"),
                     id,
                     verdict,
+                    declared: declared.is_some(),
                 });
             }
             for (r, region) in report.regions.iter().enumerate() {
@@ -899,6 +905,7 @@ pub fn certify(input: &Input) -> Output {
                             "not validated: no record that its compiled code runs the plan `{}` (P5)",
                             region.plan
                         )),
+                        declared: declared.is_some(),
                     });
                     continue;
                 }
@@ -1084,6 +1091,7 @@ pub fn certify(input: &Input) -> Output {
                     what: format!("region {r}"),
                     id: Some(id.clone()),
                     verdict,
+                    declared: declared.is_some(),
                 });
                 match (strict, visible) {
                     (Ok(()), _) => {
@@ -1182,8 +1190,10 @@ pub fn certify(input: &Input) -> Output {
         }
     }
     out.push_str("\nend PsyncCerts\n");
+    let resting = rows.iter().filter(|r| r.certified() && r.declared).count();
+    let from_facts = rows.iter().filter(|r| r.certified()).count() - resting;
     let summary = format!(
-        "psync-cert: {count} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
+        "psync-cert: {count} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; certified: {from_facts} from the compiler's facts alone, {resting} resting on declarations or shipped premises; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
         files.len(),
         match facts {
             Some(t) => format!(" ({} call facts)", t.len()),
