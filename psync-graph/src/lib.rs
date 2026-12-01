@@ -1080,6 +1080,150 @@ fn suggestion(call: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    /// The dependence edges of the function's first region, as `(from, to, why)`.
+    fn edges_of(mut f: syn::ItemFn) -> Vec<(usize, usize, String)> {
+        transform_fn(&mut f, &Options::default()).regions[0]
+            .edges
+            .clone()
+    }
+
+    fn edge(edges: &[(usize, usize, String)], from: usize, to: usize) -> Option<&str> {
+        edges
+            .iter()
+            .find(|(a, b, _)| (*a, *b) == (from, to))
+            .map(|(.., why)| why.as_str())
+    }
+
+    /// A format string's implicit arguments are reads: `println!("{n}")` waits for `n += 1`.
+    #[test]
+    fn a_format_capture_waits_for_the_write() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let mut n: u32 = 0;
+                let a = api.get_a().await?;
+                n += 1;
+                let b = api.get_b().await?;
+                println!("{n}");
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 2, 4), Some("writes `n`"), "{e:?}");
+    }
+
+    /// Width and precision parameters are reads too, also where nothing else orders the two
+    /// statements (`format!` writes no output). Mutant: the old scan read `v` and not `w`, and the
+    /// two statements overlapped.
+    #[test]
+    fn a_width_parameter_waits_for_the_write() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api, v: u32) -> Result<(), E> {
+                let mut w = 0usize;
+                let a = api.get_a().await?;
+                w = a.len();
+                let b = api.get_b().await?;
+                let s = format!("{v:w$}");
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 2, 4), Some("writes `w`"), "{e:?}");
+    }
+
+    /// A value passed whole to a call may be moved: a borrow of it elsewhere keeps its order
+    /// (iggy's connectors runtime). Mutant: a move counted as a read, the two overlapped, and the
+    /// borrow checker rejected the generated code.
+    #[test]
+    fn a_move_waits_for_a_borrow() {
+        let e = edges_of(syn::parse_quote! {
+            async fn run(api: &Api) -> Result<(), E> {
+                let config_path = std::env::var("X").unwrap_or_else(|_| String::new());
+                println!("loading configuration from: {config_path}...");
+                let config = Provider::config_provider(config_path).load_config().await.expect("x");
+                let s = api.get_s().await?;
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 1, 2), Some("moves `config_path`"), "{e:?}");
+        // Two moves (or copies) of one value need no order between them.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api, id: u64) -> Result<(), E> {
+                let a = api.get_a(id).await?;
+                let b = api.get_b(id).await?;
+                Ok(())
+            }
+        });
+        assert!(e.is_empty(), "{e:?}");
+    }
+
+    /// A call inside a macro's arguments has its effect: `format!` reading a file waits for the
+    /// write of that file, and so does a `vec!` element. Mutant: macro arguments were not looked
+    /// at, and both overlapped.
+    #[test]
+    fn calls_in_macro_arguments_have_their_effects() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let w = tokio::fs::write("a", "x").await?;
+                let a = api.get_a().await?;
+                let s = format!("{}", std::fs::read_to_string("a").unwrap());
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 0, 2).is_some_and(|why| why.starts_with("write file")),
+            "{e:?}"
+        );
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a(vec![std::fs::remove_file("a")]).await?;
+                let b = api.get_b(std::fs::read("a")).await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 0, 1).is_some_and(|why| why.contains("remove_file")),
+            "{e:?}"
+        );
+    }
+
+    /// A macro psync does not know may do anything: it keeps its order. Mutant: unknown macros
+    /// had no effect, and `my_effect!` overlapped the calls after it.
+    #[test]
+    fn an_unknown_macro_keeps_its_order() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                my_effect!(a);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 1, 2)
+                .is_some_and(|why| why.contains("my_effect!: its arguments are not seen")),
+            "{e:?}"
+        );
+        // A known macro whose arguments do not parse is the same.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                info!(a b c);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(edge(&e, 1, 2).is_some(), "{e:?}");
+        // Log's and tracing's keys and sigils are stripped, and the values read.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                tracing::info!(target: "t", user = %a.name, ?a, "got {}", a.id);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(edge(&e, 1, 2).is_none(), "{e:?}");
+    }
+
     /// The code carries the plan it was generated from, and names each statement of the region
     /// where it runs, for `cargo psync check` to compare the two.
     #[test]

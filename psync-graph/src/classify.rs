@@ -802,6 +802,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     acc.wpaths
         .retain(|p| !inner.contains(crate::access::root(p)));
     acc.writes.retain(|w| !inner.contains(w));
+    acc.moved.retain(|m, _| !inner.contains(m));
     // `#[psync::fresh]` bindings are re-created for each node, so using one is no conflict.
     acc.wpaths
         .retain(|p| !scope.fresh.contains_key(crate::access::root(p)));

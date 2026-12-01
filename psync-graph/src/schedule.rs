@@ -62,6 +62,15 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         return Some(format!("may exit before `{op}` runs"));
     }
     // ANCHOR_END: hint_edges
+    // A move and another use of the same value: they cannot overlap (the borrow checker rejects
+    // it). Passing a name whole to a call may move it; whether its type is `Copy` is not known
+    // from the tokens, so two such statements keep their order. Two moves need no edge: of a value
+    // that is not `Copy` they would not compile in sequence either.
+    for (m, o) in [(a, b), (b, a)] {
+        if let Some(x) = m.acc.moves().find(|x| o.acc.uses_otherwise(x)) {
+            return Some(format!("moves `{x}`"));
+        }
+    }
     // Ordinary statements keep their order relative to each other. A binding or await may still
     // run ahead of one that might leave the block: that is the speculation the attribute allows,
     // and the exit is still performed in program order.
