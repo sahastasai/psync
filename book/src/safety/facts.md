@@ -58,16 +58,19 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   function pointer, or a trait with no implementation in the build. The macro then applies the
   compiler's effects *and* the name's guess.
 
-The test fixture shows all of it. Without facts, `cargo psync check` reports 23 warnings in 19
-functions. With facts, the macro produces a schedule with none. Fourteen functions are kept in
+The test fixture shows all of it. Without facts, `cargo psync check` reports 26 warnings in 22
+functions. With facts, the macro produces a schedule with none. Seventeen functions are kept in
 order: `start`, `login`, `snapshot`, `tour` (its `visit` writes a file through a mutual
 recursion), `release` (its `fs::copy` writes its second path), `boot` (its `parse_config` may
-panic before a write), the `sync_dirs` loop, `stash_same` and `keep_same` (one file twice), and
-`shared`, `counted`, `journaled`, `nested` and `appended` (hidden state that two chains share).
-Five gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
-(their helpers write the paths they are given, now compared at run time), and `hit_and_miss` and
-`probed` (two statics, or observed state). `psync-check/tests/fixture.rs` reads this paragraph:
-the counts, and the functions named outside parentheses, must be what the fixture gives.
+panic before a write), the `sync_dirs` loop, `stash_same` and `keep_same` (one file twice),
+`shared`, `counted`, `journaled`, `nested` and `appended` (hidden state that two chains share),
+and `posted`, `chosen` and `queued` (an HTTP request set through `.method(..)` with a POST or with
+a method from a variable, and a request handed to another task over a channel: each an ordered
+write). Six gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
+(their helpers write the paths they are given, now compared at run time), `hit_and_miss` and
+`probed` (two statics, or observed state), and `two_gets` (two literal `Request::get`s, reads
+under RFC 9110). `psync-check/tests/fixture.rs` reads this paragraph: the counts, and the
+functions named outside parentheses, must be what the fixture gives.
 
 ## On real code
 

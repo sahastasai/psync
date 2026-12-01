@@ -186,6 +186,27 @@ impl FactTable {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
+    /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
+    pub fn reads_service(
+        &self,
+        file: &str,
+        lines: std::ops::RangeInclusive<usize>,
+        domain: &str,
+    ) -> bool {
+        let want = format!("type:{domain}");
+        self.0.iter().any(|(site, fact)| {
+            let mut parts = site.rsplitn(3, ':');
+            let (_, line, path) = (parts.next(), parts.next(), parts.next());
+            path == Some(file)
+                && line
+                    .and_then(|l| l.parse::<usize>().ok())
+                    .is_some_and(|l| lines.contains(&l))
+                && fact.effects.iter().any(|e| {
+                    !e.writes() && matches!(&e.domain, Domain::Service(Some(d)) if *d == want)
+                })
+        })
+    }
 }
 
 #[cfg(feature = "cli")]

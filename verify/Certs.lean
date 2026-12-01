@@ -2119,4 +2119,88 @@ def c52 : Cert where
 The schedule psync generated for `committed` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 4 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
 theorem c52_ok : check c52 = true := by decide
 
+/-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `two_gets`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c53 : Cert where
+  nodes := [
+    { reads := [[0, 266], [3, 266], [4, 5, 266, 110, 144, 12, 3, 127, 136, 111], [4, 5]], writes := [[0, 12]] },
+    { reads := [[0, 266], [3, 266], [4, 5, 266, 110, 144, 12, 3, 127, 111], [4, 5]], writes := [[0, 15]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c53}) = \mathsf{true}$$
+
+The schedule psync generated for `two_gets` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
+theorem c53_ok : check c53 = true := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `posted`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c54 : Cert where
+  nodes := [
+    { reads := [[0, 266], [3, 266], [4, 5, 266, 110, 144, 12, 111]], writes := [[0, 12], [4, 5]] },
+    { reads := [[0, 266], [3, 266], [4, 5, 266, 110, 144, 15, 111]], writes := [[0, 15], [4, 5]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c54}) = \mathsf{false}$$
+
+The schedule psync generated for `posted` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc; reads n/api, p/api, w/svc/api/t///a/\$end) and n1 (writes n/b, w/svc; reads n/api, p/api, w/svc/api/t///b/\$end). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c54_rejected : check c54 = false := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `chosen`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c55 : Cert where
+  nodes := [
+    { reads := [[0, 266], [0, 267], [3, 266], [3, 267], [4, 5, 266]], writes := [[0, 12], [4, 5]] },
+    { reads := [[0, 266], [0, 268], [3, 266], [3, 268], [4, 5, 266]], writes := [[0, 15], [4, 5]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c55}) = \mathsf{false}$$
+
+The schedule psync generated for `chosen` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc; reads n/api, n/first, p/api, p/first, w/svc/api) and n1 (writes n/b, w/svc; reads n/api, n/second, p/api, p/second, w/svc/api). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c55_rejected : check c55 = false := by decide
+
+/-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `queued`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c56 : Cert where
+  nodes := [
+    { reads := [[0, 269], [3, 269], [4, 5, 269, 110, 144, 12, 3, 127, 136, 111], [4, 5]], writes := [[0, 12], [4, 5]] },
+    { reads := [[0, 269], [3, 269], [4, 5, 269, 110, 144, 12, 3, 127, 111], [4, 5]], writes := [[0, 15], [4, 5]] }]
+  levels := [[[0], [1]]]
+
+/-- $$\operatorname{check}(\mathtt{c56}) = \mathsf{false}$$
+
+The schedule psync generated for `queued` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc; reads n/queue, p/queue, w/svc/queue/t///a/p/i/s/\$end, w/svc) and n1 (writes n/b, w/svc; reads n/queue, p/queue, w/svc/queue/t///a/p/i/\$end, w/svc). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+theorem c56_rejected : check c56 = false := by decide
+
 end PsyncCerts
