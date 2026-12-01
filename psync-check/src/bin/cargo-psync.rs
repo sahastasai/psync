@@ -361,15 +361,22 @@ fn cert(args: &[String]) -> ExitCode {
     // Of the certified: how many rest on declarations or shipped premises, not on the compiler's
     // facts alone.
     let mut resting = 0usize;
+    // Of the rest: how many rest on library opacity (a library's summary decided a call).
+    let mut opaque = 0usize;
     let basis = |row: &psync_graph::cert::Row| {
-        if row.declared {
-            ", resting on declarations or shipped premises"
-        } else {
-            ", from the compiler's facts alone"
+        let libraries = row.opaque_libraries.join(", ");
+        match (row.declared, row.opaque_libraries.is_empty()) {
+            (true, true) => ", resting on declarations or shipped premises".to_string(),
+            (true, false) => format!(
+                ", resting on declarations or shipped premises, and library opacity ({libraries})"
+            ),
+            (false, false) => format!(", given library opacity ({libraries})"),
+            (false, true) => ", from the compiler's facts alone".to_string(),
         }
     };
     for row in &out.rows {
         resting += usize::from(row.certified() && row.declared);
+        opaque += usize::from(row.certified() && !row.declared && !row.opaque_libraries.is_empty());
         let verdict = match &row.verdict {
             Verdict::Safe => {
                 certified += 1;
@@ -400,9 +407,9 @@ fn cert(args: &[String]) -> ExitCode {
     let _ = std::fs::write(cert_dir.join("table.tsv"), table);
     eprintln!(
         "psync cert: {certified} region(s) certified ({} from the compiler's facts alone, {resting} \
-         resting on declarations or shipped premises), {unsafe_} unsafe, {not} not certified, in {} \
-         file(s); certificates in {}",
-        certified - resting,
+         resting on declarations or shipped premises, {opaque} given library opacity), {unsafe_} \
+         unsafe, {not} not certified, in {} file(s); certificates in {}",
+        certified - resting - opaque,
         files.len(),
         cert_dir.join("Certs.lean").display()
     );

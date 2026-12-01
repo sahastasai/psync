@@ -1697,6 +1697,23 @@ impl<'tcx> Analyzer<'tcx> {
         let summarized = self
             .summarized
             .contains(&format!("{:?}", tcx.stable_crate_id(resolved.krate)));
+        // A library's summary leaves out its internal state, `dyn` calls and panics (see
+        // `Statics::static_of`): whatever rests on this call rests on that, a premise `cert`
+        // prints, named by the crate. A read of a service of its own, so it orders nothing.
+        if !library && !use_verb && is_registry(tcx, resolved) && (summarized || external.is_some())
+        {
+            summary.add(
+                Effect {
+                    domain: Domain::Service(format!("{LIBRARY_SERVICE}{krate}")),
+                    access: Access::Read,
+                    target: None,
+                    via: vec![path.clone()],
+                    arg: None,
+                    passed: false,
+                },
+                span,
+            );
+        }
         match external {
             // Summarized, without effects.
             None if summarized && !use_verb => {}
@@ -2946,6 +2963,10 @@ pub(crate) fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
     let file = tcx.sess.source_map().span_to_filename(tcx.def_span(def_id));
     registry_path(&format!("{file:?}"))
 }
+
+/// The service a call into a library reads, by crate (`library:object_store`): its opacity, a
+/// premise of what rests on it (psync-graph's `cert`).
+const LIBRARY_SERVICE: &str = "library:";
 
 /// The crate being compiled is a library: set once per driver run.
 static LOCAL_LIBRARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

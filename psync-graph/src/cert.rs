@@ -50,6 +50,17 @@ ordered write";
 pub const LOG_PREMISE: &str = "the `log` facade, trusted and not checked: the program's logger's \
 `Log::enabled` only reads its settings, and `Log::log` and `Log::flush` write the output in order";
 
+/// The premise of a certificate whose facts used a library's summary: library mode leaves out a
+/// published crate's internal state, `dyn` calls and panics. `crates` names them.
+pub fn library_premise(crates: &[String]) -> String {
+    let list = crates.join(", ");
+    format!(
+        "library opacity, trusted and not checked: inside {list}, internal state (statics, \
+         runtime contexts, caches), `dyn` calls and panics do not change what the program computes \
+         (library-opaque({list}))"
+    )
+}
+
 /// The function's own declarations that decide calls, trusted and not checked: `effects(..)` and
 /// `calls = ..`. `None` when it declares none.
 fn declared_premise(c: &crate::effects::Config) -> Option<String> {
@@ -380,6 +391,8 @@ pub struct Row {
     /// (`effects(..)`, `calls = ..`) or on a shipped premise (RFC 9110, the `log` facade), each
     /// trusted and not checked.
     pub declared: bool,
+    /// The library crates whose opacity the verdict rests on ([`library_premise`]), sorted.
+    pub opaque_libraries: Vec<String>,
 }
 
 impl Row {
@@ -791,11 +804,26 @@ pub fn certify(input: &Input) -> Output {
                         .join(";\n- "),
                 ),
             };
-            let region_plan_run = match &declared {
+            // Library crates whose summaries decided calls of the function: their opacity is a
+            // premise too, kept apart from `declared` so the row can say which it rests on.
+            let opaque_libraries: Vec<String> = facts
+                .map(|t| t.services_read(&file_key, lines.clone(), "library:"))
+                .unwrap_or_default();
+            let printed = match (&declared, opaque_libraries.is_empty()) {
+                (d, true) => d.clone(),
+                (d, false) => Some(
+                    d.iter()
+                        .cloned()
+                        .chain([library_premise(&opaque_libraries)])
+                        .collect::<Vec<_>>()
+                        .join(";\n- "),
+                ),
+            };
+            let region_plan_run = match &printed {
                 Some(d) => format!("{d};\n- {}", input.plan_run),
                 None => input.plan_run.clone(),
             };
-            let loop_plan_run = match &declared {
+            let loop_plan_run = match &printed {
                 Some(d) => format!("{d}.\n\n{}", input.plan_run),
                 None => input.plan_run.clone(),
             };
@@ -836,6 +864,7 @@ pub fn certify(input: &Input) -> Output {
                             f.reason
                         )),
                         declared: declared.is_some(),
+                        opaque_libraries: opaque_libraries.clone(),
                     });
                     continue;
                 }
@@ -882,6 +911,7 @@ pub fn certify(input: &Input) -> Output {
                     id,
                     verdict,
                     declared: declared.is_some(),
+                    opaque_libraries: opaque_libraries.clone(),
                 });
             }
             for (r, region) in report.regions.iter().enumerate() {
@@ -906,6 +936,7 @@ pub fn certify(input: &Input) -> Output {
                             region.plan
                         )),
                         declared: declared.is_some(),
+                        opaque_libraries: opaque_libraries.clone(),
                     });
                     continue;
                 }
@@ -1092,6 +1123,7 @@ pub fn certify(input: &Input) -> Output {
                     id: Some(id.clone()),
                     verdict,
                     declared: declared.is_some(),
+                    opaque_libraries: opaque_libraries.clone(),
                 });
                 match (strict, visible) {
                     (Ok(()), _) => {
@@ -1191,9 +1223,13 @@ pub fn certify(input: &Input) -> Output {
     }
     out.push_str("\nend PsyncCerts\n");
     let resting = rows.iter().filter(|r| r.certified() && r.declared).count();
-    let from_facts = rows.iter().filter(|r| r.certified()).count() - resting;
+    let opaque = rows
+        .iter()
+        .filter(|r| r.certified() && !r.declared && !r.opaque_libraries.is_empty())
+        .count();
+    let from_facts = rows.iter().filter(|r| r.certified()).count() - resting - opaque;
     let summary = format!(
-        "psync-cert: {count} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; certified: {from_facts} from the compiler's facts alone, {resting} resting on declarations or shipped premises; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
+        "psync-cert: {count} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; certified: {from_facts} from the compiler's facts alone, {resting} resting on declarations or shipped premises, {opaque} given library opacity; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
         files.len(),
         match facts {
             Some(t) => format!(" ({} call facts)", t.len()),

@@ -1113,6 +1113,55 @@ fn libraries_are_what_cargo_marks_not_where_they_sit() {
     assert!(!library("app"), "{files:?}");
 }
 
+/// A library's summary leaves out its internal state, `dyn` calls and panics: a certificate whose
+/// calls a library's summary decided rests on that, and says so, naming the crate. `labels`
+/// calls `itoa`: certified given library opacity, its premise printed. `doubled` stays in the
+/// user's code: the compiler's facts alone. Mutant: without the driver's mark at the library
+/// boundary, `labels` reads "from the compiler's facts alone".
+#[test]
+fn library_opacity_is_a_printed_premise() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/opaque");
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let target = tmp.join("fixture-opaque");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "cert"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_HOME", tmp.join("cargo-home-opaque"))
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let dir = target.join("psync/cert");
+    let table = std::fs::read_to_string(dir.join("table.tsv")).expect("table");
+    let row = |function: &str| -> String {
+        table
+            .lines()
+            .find(|l| l.split('\t').nth(1) == Some(function))
+            .unwrap_or_else(|| panic!("no row for {function}:\n{table}"))
+            .rsplit('\t')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        row("labels"),
+        "certified: safe, given library opacity (itoa)"
+    );
+    assert_eq!(
+        row("doubled"),
+        "certified: safe, from the compiler's facts alone"
+    );
+    assert!(
+        stderr.contains("1 from the compiler's facts alone, 0 resting on declarations or shipped premises, 1 given library opacity"),
+        "{stderr}"
+    );
+    let lean = std::fs::read_to_string(dir.join("Certs.lean")).expect("certificates");
+    assert!(lean.contains("library-opaque(itoa)"), "{lean}");
+}
+
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
 /// compiled code does not run its plan, and `cargo psync check` fails on it.
 #[test]

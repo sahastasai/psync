@@ -188,6 +188,38 @@ impl FactTable {
     }
     /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
     /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
+    /// The names after `prefix` of the services read by calls on `lines` of `file`
+    /// (`library:` gives the library crates the facts trusted to be opaque), sorted.
+    pub fn services_read(
+        &self,
+        file: &str,
+        lines: std::ops::RangeInclusive<usize>,
+        prefix: &str,
+    ) -> Vec<String> {
+        let want = format!("type:{prefix}");
+        let mut out: Vec<String> = self
+            .0
+            .iter()
+            .filter(|(site, _)| {
+                let mut parts = site.rsplitn(3, ':');
+                let (_, line, path) = (parts.next(), parts.next(), parts.next());
+                path == Some(file)
+                    && line
+                        .and_then(|l| l.parse::<usize>().ok())
+                        .is_some_and(|l| lines.contains(&l))
+            })
+            .flat_map(|(_, fact)| fact.effects.iter())
+            .filter(|e| !e.writes())
+            .filter_map(|e| match &e.domain {
+                Domain::Service(Some(d)) => d.strip_prefix(&want).map(str::to_string),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     pub fn reads_service(
         &self,
         file: &str,
