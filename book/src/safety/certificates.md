@@ -271,8 +271,8 @@ cargo psync cert -p kube-client
 ```
 
 ```text
-psync check: 2 concurrent level(s) and 3 prefetched loop(s) checked in 1 crate(s): 5 warning(s), 0 note(s)
-psync cert: 1 region(s) certified (0 from the compiler's facts alone, 1 resting on declarations or shipped premises), 1 unsafe, 5 not certified, in 3 file(s)
+psync check: 1 concurrent level(s) and 3 prefetched loop(s) checked in 1 crate(s): 8 warning(s), 0 note(s)
+psync cert: 0 region(s) certified (0 from the compiler's facts alone, 0 resting on declarations or shipped premises), 1 unsafe, 4 not certified, in 3 file(s)
 ```
 
 The table, `target/psync/cert/table.tsv`, for the library:
@@ -282,7 +282,6 @@ The table, `target/psync/cert/table.tsv`, for the library:
 | `query_apis` | loop at line 98 | not certified: the facts keep it in order (`list_api_group_resources` writes `channel tokio::sync::mpsc`) |
 | `query_core` | loop at line 118 | not certified: the facts keep it in order (`list_core_api_resources`, the same) |
 | `run` | loop at line 121 | not certified: the facts keep it in order (`query_apis`, the same) |
-| `run` | region 1 | certified: safe, resting on declarations or shipped premises |
 | `run_aggregated` | region 0 | unsafe: `list_api_groups_aggregated` and `list_core_api_versions_aggregated` both write the channel, in an order the schedule changes |
 
 The compiler's facts now decide every call; none is guessed. Here is what they say about
@@ -300,24 +299,29 @@ The compiler's facts now decide every call; none is guessed. Here is what they s
 The channel write is what holds the rows back. The loops would send later items' requests before
 knowing whether an earlier item ends the loop, and `run_aggregated` overlaps two sends. The facts
 cannot show that the order of two GETs on that channel does not matter. Only the receiving task
-decides that, and it is not followed yet. `run`'s region 1 never overlaps two requests, and it
-certifies. Its certificate prints the two shipped specs it rests on, both trusted and not checked:
-RFC 9110 for the GETs, and the `log` facade's contract. That is why its row, and the summary, say
-it rests on premises: `cargo psync cert` counts a certificate as *from the compiler's facts alone*
+decides that, and it is not followed yet.
+
+`run` had a second region, which used to certify. It never overlapped two requests: it joined one
+request with statements that never wait, which gains nothing, so psync now leaves it as written
+and there is nothing to certify. Its certificate, while it existed, rested on the two shipped specs,
+both trusted and not checked: RFC 9110 for the GETs, and the `log` facade's contract. So the
+summary said `1 region(s) certified (0 from the compiler's facts alone, 1 resting on declarations
+or shipped premises)`. `cargo psync cert` counts a certificate as *from the compiler's facts alone*
 only when nothing it relies on is declared (`effects(..)`, `calls = ..`) or shipped (RFC 9110,
 the `log` facade). The two numbers sit side by side so that the quick one (with declarations)
-is never read as the checked one. For kube, it is 0 from facts alone, 1 resting on premises.
+is never read as the checked one.
 
 A declaration does not change this. With
 `#[psync::graph(effects(read(list_api_groups, query_apis, list_core_api_versions, query_core)))]`
-on `run`, and the like on the other three, the result is the same: 1 certified, 1 unsafe, 5 not
-certified. A declaration decides calls whose facts are not complete. These facts are complete, and
+on `run`, and the like on the other three, the result was the same as without (measured while
+`run`'s second region still certified: 1 certified, 1 unsafe, 5 not certified).
+A declaration decides calls whose facts are not complete. These facts are complete, and
 they include the channel write. (Before the facts saw through the request path, `tracing`'s log
 bridge and a function pointer in `bytes` left them incomplete, and the same declaration certified
 all five rows. Those facts did not show the channel write at all.)
 
-The two other rows are the `dynamic_api` example's, which `-p kube-client` does not build. They are
-not validated, so they are not certified.
+The other row is the `dynamic_api` example's loop, which `-p kube-client` does not build. It is
+not validated, so it is not certified.
 
 Plan = run is not tested for this crate, since no suite of kube-rs runs under psync's `trace`
 feature. So rustc is trusted (P16) to run the compiled code as validated.
