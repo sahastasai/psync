@@ -1239,6 +1239,19 @@ impl Rewriter<'_> {
         if inner.is_empty() {
             return None;
         }
+        // The guard runs the prefix ahead of the statement, so a value it may move (`f(x)`,
+        // `return retain(x).await`) is moved on a path rustc cannot see always leaves: a later use
+        // of `x` fails to compile (E0382). Such a branch stays whole.
+        let own: Set = inner
+            .iter()
+            .flat_map(|n| n.defs.iter().map(|(d, _)| d.to_string()))
+            .collect();
+        if inner
+            .iter()
+            .any(|n| n.acc.moves().any(|x| !own.contains(x)))
+        {
+            return None;
+        }
         let mut bound_by_cond = Vec::new();
         if let Expr::Let(l) = &*i.cond {
             pat_idents(&l.pat, &mut bound_by_cond);
