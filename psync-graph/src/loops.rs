@@ -1231,6 +1231,10 @@ impl Rewriter<'_> {
         let Stmt::Expr(Expr::If(i), semi) = stmt else {
             return None;
         };
+        // `#[cfg(x)] if c { .. }`: a guard run ahead of the `if` would not carry the attribute.
+        if hoist::has_foreign_attrs(stmt) {
+            return None;
+        }
         let cond = Exits::of(&i.cond);
         if cond.awaits || cond.exits || cond.blocker.is_some() || yields_value(&i.then_branch) {
             return None;
