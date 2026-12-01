@@ -14,6 +14,28 @@ fn awaits(e: &Expr) -> bool {
     Exits::of(e).awaits
 }
 
+/// The part of an `if` condition that can be bound on its own: the scrutinee of `if let p = e`,
+/// or the whole of a boolean condition. A let chain (`if let p = a && let q = b.await`) has none:
+/// its `let`s bind names the branch uses, and the chain is not an expression a `let` can hold
+/// (`let s = let p = a && ..;` does not parse). `None` keeps the statement whole.
+fn if_slot(cond: &mut Box<Expr>) -> Option<&mut Box<Expr>> {
+    fn has_let(e: &Expr) -> bool {
+        match e {
+            Expr::Let(_) => true,
+            Expr::Binary(b) => has_let(&b.left) || has_let(&b.right),
+            Expr::Paren(p) => has_let(&p.expr),
+            _ => false,
+        }
+    }
+    if !matches!(**cond, Expr::Let(_)) {
+        return (!has_let(cond)).then_some(cond);
+    }
+    match &mut **cond {
+        Expr::Let(l) => Some(&mut l.expr),
+        _ => None,
+    }
+}
+
 /// Split `match e.await {..}`, `if let p = e.await {..}`, `if e.await {..}`, the same forms as a
 /// `let` initializer, and `let p = e.await else {..}` into `let __psync_sN = e.await;` and the
 /// statement reading `__psync_sN`.
@@ -22,10 +44,7 @@ pub(crate) fn scrutinee(stmt: &Stmt, n: usize) -> Option<(Stmt, Stmt)> {
     let take = |e: &mut Expr| -> Option<Expr> {
         let slot = match e {
             Expr::Match(m) => &mut m.expr,
-            Expr::If(i) => match &mut *i.cond {
-                Expr::Let(l) => &mut l.expr,
-                _ => &mut i.cond,
-            },
+            Expr::If(i) => if_slot(&mut i.cond)?,
             _ => return None,
         };
         awaits(slot).then(|| std::mem::replace(&mut **slot, syn::parse_quote!(#name)))
@@ -70,10 +89,7 @@ pub(crate) fn condition(stmt: &Stmt, n: usize) -> Option<(Stmt, Stmt)> {
     let mut e = e.clone();
     let slot = match &mut e {
         Expr::Match(m) => &mut m.expr,
-        Expr::If(i) => match &mut *i.cond {
-            Expr::Let(l) => &mut l.expr,
-            _ => &mut i.cond,
-        },
+        Expr::If(i) => if_slot(&mut i.cond)?,
         _ => return None,
     };
     if awaits(slot) || is_pure(slot) {

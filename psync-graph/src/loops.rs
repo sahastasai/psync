@@ -1239,6 +1239,23 @@ impl Rewriter<'_> {
         if inner.is_empty() {
             return None;
         }
+        // The guard runs the prefix ahead of the statement, so a value it may move on a path that
+        // leaves (`return retain(x).await`) is moved on a path rustc cannot see always leaves: a
+        // later use of `x` fails to compile (E0382). Such a branch stays whole. A move on a path
+        // that does not leave is of a `Copy` value if `x` is used after it (`Ok(d)`, then `d`), or
+        // the code would not compile as written either.
+        let own: Set = inner
+            .iter()
+            .flat_map(|n| n.defs.iter().map(|(d, _)| d.to_string()))
+            .collect();
+        let leaves =
+            |n: &Node| mentions_keyword(n.stmt.to_token_stream(), &["return", "break", "continue"]);
+        if inner
+            .iter()
+            .any(|n| leaves(n) && n.acc.moves().any(|x| !own.contains(x)))
+        {
+            return None;
+        }
         let mut bound_by_cond = Vec::new();
         if let Expr::Let(l) = &*i.cond {
             pat_idents(&l.pat, &mut bound_by_cond);
@@ -1279,6 +1296,15 @@ impl Rewriter<'_> {
         };
         Some((guard, Stmt::Expr(rewritten, *semi)))
     }
+}
+
+/// Whether `tokens` contain one of `keywords`, at any depth.
+fn mentions_keyword(tokens: proc_macro2::TokenStream, keywords: &[&str]) -> bool {
+    tokens.into_iter().any(|tt| match tt {
+        proc_macro2::TokenTree::Ident(i) => keywords.iter().any(|k| i == k),
+        proc_macro2::TokenTree::Group(g) => mentions_keyword(g.stream(), keywords),
+        _ => false,
+    })
 }
 
 // ANCHOR: total-methods

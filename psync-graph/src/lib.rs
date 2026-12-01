@@ -1737,8 +1737,11 @@ mod tests {
                 Ok(filter(manifests, known))
             }
         };
+        // psync's default orders the read after the loop too (an unknown write against the
+        // loop's reads of `store`). It used to join `Vec::new()` with `store.list()`, which gains
+        // nothing: a chain that never waits runs to completion on its first poll.
         assert!(
-            report(Options::default(), f.clone())
+            !report(Options::default(), f.clone())
                 .regions
                 .iter()
                 .any(|r| r.changed)

@@ -95,7 +95,9 @@ does not wait for `posts` or `friends`. Two more cases fuse too:
 Chains are then grouped into **levels**. A chain's level is one past the deepest chain it waits for.
 All chains in a level run at the same time, joined together. When the level is done, its bindings
 are handed back in program order, and the next level starts. `n0->n2 || n1 || n3` is one level of
-three concurrent chains.
+three concurrent chains. A chain that never waits (no `.await`, nothing that blocks), and cannot
+exit or panic, is not joined: it would run to completion on its first poll, so joining it gains
+nothing. It runs first, as written, in a level of its own.
 
 Chains matter. Without them, a per-item pipeline would be held back by its slowest sibling.
 Here is the `chains` test from `tests/graph.rs`:
@@ -142,15 +144,16 @@ async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
     n0 -> n4 (reads `lens`)
     n2 -> n4 (writes `lens`)
     n3 -> n4 (reads `__psync_s3`)
-    level 0: n0 || n1 || n3
-    level 1: n2
-    level 2: n4
+    level 0: n0
+    level 1: n1 || n3
+    level 2: n2
+    level 3: n4
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 psync first moved both awaits into their own bindings (`__psync_h2`, `__psync_s3`). This step
 keeps the evaluation order, and [Exposing hidden awaits](../internals/hoisting.md) explains how. The
-two requests now run together in level 0. The two `push`es still happen in their original order.
+two requests now run together in level 1, after `Vec::new()`, which never waits. The two `push`es still happen in their original order.
 
 ## Regions and barriers
 
@@ -192,14 +195,15 @@ async fn with_lock(state: &Mutex<State>, api: &Api) -> u32 {
     n2: b = two() [await] {read `api` (two)}
     n3: c = three() [await] {read `api` (three)}
     n0 -> n1 (writes `guard.count`)
-    level 0: n0->n1 || n2 || n3
+    level 0: n0->n1
+    level 1: n2 || n3
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
   barrier: line 4: `let mut guard = state . lock () . await ;`: awaits `lock`, whose position is meaningful
 ```
 
 `a` is alone in the region before the lock, so there is nothing for it to overlap with. The lock
-stays where it is. After it, `b` and `c` run together. (The `guard.count += 1; drop(guard);` chain
-completes on its first poll, so the guard is released as early as before.)
+stays where it is. After it, the `guard.count += 1; drop(guard);` chain never waits, so it runs
+first, as written, and releases the guard as early as before. Then `b` and `c` run together.
 
 A lock acquired *inside* a nested block, and released there, does not make the statement a
 barrier:
