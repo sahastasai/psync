@@ -722,6 +722,14 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     if seq(attrs) {
         return Class::Barrier(describe("marked #[psync::seq]"));
     }
+    // A conditionally compiled statement may not exist: moved into a join branch it would hand
+    // back a name that is not bound, or carry its work away from the `cfg` that removes it.
+    if attrs
+        .iter()
+        .any(|a| a.path().is_ident("cfg") || a.path().is_ident("cfg_attr"))
+    {
+        return Class::Barrier(describe("conditionally compiled (#[cfg])"));
+    }
     // A `#[psync::fresh]` binding stays where it is; nodes re-create it instead of sharing it.
     if attrs.iter().any(|a| is_psync_attr(a, "fresh")) {
         return Class::Barrier(None);
