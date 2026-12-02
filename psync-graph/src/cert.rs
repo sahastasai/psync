@@ -540,6 +540,14 @@ fn overlap(holes: &BTreeSet<usize>, a: &[usize], b: &[usize]) -> bool {
     true
 }
 
+/// Whether two places overlap, as the checker decides (`overlap`), for tests of the place model.
+#[cfg(test)]
+pub(crate) fn places_overlap(a: &[String], b: &[String]) -> bool {
+    let mut interner = Interner(HashMap::new(), BTreeSet::new());
+    let (a, b) = (interner.ids(a), interner.ids(b));
+    overlap(&interner.1, &a, &b)
+}
+
 fn any_overlap(
     holes: &BTreeSet<usize>,
     xs: &[Vec<usize>],
@@ -1283,6 +1291,53 @@ mod tests {
         };
         let v = emit_loop(&mut out, &mut interner, "l1", "t", &l, cert, "", false);
         (v, out)
+    }
+
+    /// The guard of GOALS §2(s), as in loco's `doctor::run_all`: the tokens overlap two calls
+    /// (here reads of two different files, so that their guesses touch no service), and the
+    /// compiler finds that both write a database, one through sea_orm and one through sqlx. Two
+    /// API types may reach one server, so the schedule is unsafe. Against standard output (a
+    /// resource of the process, apart from every external one) it is certified. Mutant: an
+    /// external service's place per type (`w/svc/ext/<type>`) certifies the first.
+    #[test]
+    fn two_writes_through_two_api_types_of_one_backend_are_not_certified() {
+        let dir = std::env::temp_dir().join(format!("psync-cert-services-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doctor.rs");
+        let src = "#[psync::graph]\npub async fn run_all() -> Result<(), E> {\n    \
+                   let a = tokio::fs::read_to_string(\"a.txt\").await;\n    \
+                   let b = tokio::fs::read_to_string(\"b.txt\").await;\n    Ok(())\n}\n";
+        std::fs::write(&path, src).unwrap();
+        let file = std::fs::canonicalize(&path).unwrap().display().to_string();
+        let function: syn::ItemFn = syn::parse_str(src).unwrap();
+        let report = crate::transform_fn(&mut function.clone(), &crate::Options::default());
+        let region = report.regions.first().expect("a region");
+        assert!(
+            region.changed,
+            "the tokens overlap the reads: {}",
+            region.plan
+        );
+        let verdict = |second: &str| {
+            let db = "svc:<sea_orm::DatabaseConnection as ConnectionTrait>\x1fw\x1f";
+            let out = certify(&Input {
+                files: vec![file.clone()],
+                facts: format!(
+                    "{file}:3:13\tread_to_string\t0\t0\t{db}\n\
+                     {file}:4:13\tread_to_string\t0\t0\t{second}\n"
+                ),
+                validated: format!("{file}\trun_all\t{}\ttokens\n", region.plan),
+                ..Input::default()
+            });
+            out.rows
+                .into_iter()
+                .find(|r| r.what == "region 0")
+                .map(|r| r.verdict)
+        };
+        let sqlx = verdict("svc:sqlx::query::Query::<'q, DB, A>\x1fw\x1f");
+        let stdout = verdict("output\x1fw\x1f");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(sqlx, Some(Verdict::Unsafe));
+        assert_eq!(stdout, Some(Verdict::Safe));
     }
 
     #[test]

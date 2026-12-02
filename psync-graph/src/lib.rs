@@ -1185,6 +1185,47 @@ mod tests {
         );
     }
 
+    /// With the compiler's facts, two writes through two API types of external resources stay in
+    /// order (they may reach one server: loco's `check_db` through sea_orm and `check_queue`
+    /// through sqlx); a write of standard output does not order against them; and a library's
+    /// opacity marker orders nothing (DataFusion's `refresh`: `library:futures_util` against
+    /// `self.factory`). Mutant: the old rule, two typed services alias only if equal, overlaps
+    /// the two checks.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn typed_services_with_facts_order_by_class() {
+        let edges = |first: &str, first_fact: &str, second: &str, second_fact: &str| {
+            let src = format!(
+                "async fn f(db: &Db, q: &Queue) -> Result<(), E> {{\n    let a = {first};\n    \
+                 let b = {second};\n    Ok(())\n}}"
+            );
+            let f: syn::ItemFn = syn::parse_str(&src).unwrap();
+            let text =
+                format!("t.rs:2:13\t{first_fact}\nt.rs:3:13\tcheck_queue\t0\t0\t{second_fact}\n");
+            crate::facts::use_facts(Some((crate::facts::FactTable::parse(&text), "t.rs".into())));
+            let e = edges_of(f);
+            crate::facts::use_facts(None);
+            e
+        };
+        let (db, queue) = ("check_db(db).await", "check_queue(q).await");
+        let db_fact =
+            "check_db\t0\t0\tsvc:<sea_orm::DatabaseConnection as ConnectionTrait>\x1fw\x1f";
+        let e = edges(
+            db,
+            db_fact,
+            queue,
+            "svc:sqlx::query::Query::<'q, DB, A>\x1fw\x1f",
+        );
+        assert!(edge(&e, 0, 1).is_some_and(|w| w.contains("sqlx")), "{e:?}");
+        let e = edges(db, db_fact, queue, "output\x1fw\x1f");
+        assert!(edge(&e, 0, 1).is_none(), "{e:?}");
+        // `load`'s fact is only the marker; `self.factory.create` writes by its verb.
+        let marker = "load\t0\t0\tsvc:library:futures_util\x1fr\x1f";
+        let factory = r#"self.factory.create("t").await"#;
+        let e = edges("load(db).await", marker, factory, "");
+        assert!(edge(&e, 0, 1).is_none(), "{e:?}");
+    }
+
     /// A macro psync does not know may do anything: it keeps its order. Mutant: unknown macros
     /// had no effect, and `my_effect!` overlapped the calls after it.
     #[test]
