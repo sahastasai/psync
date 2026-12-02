@@ -285,7 +285,10 @@ std::fs::write`).
 
 Summaries are written to `target/psync/summaries/<crate>-<id>.json` for every crate in the build,
 dependencies included. Crates are compiled in dependency order, so a crate's callees in other
-crates already have summaries when it is analyzed.
+crates already have summaries when it is analyzed; each crate reads only the files of the crates it
+depends on. A caller's chain is its callee's with one more call in front, so chains share their
+tails, in memory and in the file, which writes each distinct tail once (a table of calls at the
+top of the file).
 
 ### 3. Checks
 
