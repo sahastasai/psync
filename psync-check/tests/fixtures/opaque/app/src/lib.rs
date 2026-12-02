@@ -2,6 +2,8 @@
 //! certificate rests on that. `doubled` stays in the user's code: the compiler's facts alone.
 //! `shared` clones a `bytes::Bytes`, which calls through its vtable's function pointer inside
 //! `bytes`: under the same premise, as a `dyn` call there would be, not an unknown call.
+//! `remaining` calls `bytes::Buf::remaining` in the user's generic `read_left`: a library's trait,
+//! resolved over its implementations in the build (all in `bytes`), so under the premise too.
 
 use psync::graph;
 
@@ -36,5 +38,16 @@ pub async fn doubled() -> u64 {
 pub async fn shared(b: bytes::Bytes) -> usize {
     let x = read_shared(&b).await;
     let y = read_shared(&b).await;
+    x + y
+}
+
+async fn read_left(b: impl bytes::Buf) -> usize {
+    b.remaining()
+}
+
+#[graph]
+pub async fn remaining(b: &[u8]) -> usize {
+    let x = read_left(&b[..]).await;
+    let y = read_left(&b[1..]).await;
     x + y
 }

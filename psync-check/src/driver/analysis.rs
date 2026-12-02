@@ -1504,7 +1504,9 @@ impl<'tcx> Analyzer<'tcx> {
             .flatten();
         let resolved = instance.map(|i| i.def_id()).unwrap_or(callee);
         // A trait method called through `dyn`, or on a generic the compiler cannot resolve here:
-        // its implementations may be anywhere in the build, so the link step resolves it.
+        // its implementations may be anywhere in the build, so the link step resolves it. A
+        // library's trait too (`sqlx::SqlSafeStr`, called in the user's generic wrapper): its
+        // implementations in libraries rest on their opacity, which the link step records.
         let unresolved = match instance {
             Some(i) => matches!(i.def, InstanceKind::Virtual(..)),
             None => true,
@@ -1512,8 +1514,12 @@ impl<'tcx> Analyzer<'tcx> {
         if unresolved
             && let Some(trait_id) = tcx.trait_of_assoc(callee)
             && !self.library
-            && !is_registry(tcx, trait_id)
             && !OPAQUE_STD.contains(&tcx.crate_name(trait_id.krate).as_str())
+            && log_effect(
+                tcx.crate_name(trait_id.krate).as_str(),
+                tcx.opt_item_name(callee),
+            )
+            .is_none()
         {
             let key = format!("{:?}", tcx.def_path_hash(callee));
             let path = display_path(tcx, callee);
@@ -1539,8 +1545,7 @@ impl<'tcx> Analyzer<'tcx> {
             }
             return;
         }
-        // Through `dyn` or a generic, a trait of another published crate (`AsyncWrite`,
-        // `tower::Service`) may be implemented by anything: unknown, not "no effects".
+        // The `log` facade's trait, through `dyn` (the rest were deferred above).
         if unresolved
             && !self.library
             && let Some(trait_id) = tcx.trait_of_assoc(callee)
@@ -2758,6 +2763,7 @@ impl<'tcx> Analyzer<'tcx> {
         let mut out = CrateSummaries {
             crate_name: tcx.crate_name(LOCAL_CRATE).to_string(),
             crate_id: format!("{:?}", tcx.stable_crate_id(LOCAL_CRATE)),
+            library: self.library,
             ..Default::default()
         };
         let owners: Vec<LocalDefId> = tcx.hir_body_owners().collect();

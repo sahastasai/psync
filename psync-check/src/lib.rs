@@ -225,6 +225,10 @@ pub struct CrateSummaries {
     /// Call sites in `#[psync::graph]` functions, by `file:line:column` of the callee's name.
     #[serde(default)]
     pub calls: BTreeMap<String, CallFact>,
+    /// Cargo marks the crate as a library (see the driver's `is_registry`): its summaries leave
+    /// out internals, under the library-opacity premise.
+    #[serde(default)]
+    pub library: bool,
 }
 
 /// The effects of a deferred trait method: the union over its implementations in the build.
@@ -247,6 +251,8 @@ pub struct Resolved {
 pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
     let mut functions: BTreeMap<&str, &FnSummary> = BTreeMap::new();
     let mut impls: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Implementations in a library, by key: the library's name.
+    let mut in_library: BTreeMap<&str, &str> = BTreeMap::new();
     for c in crates {
         for (k, f) in &c.functions {
             functions.insert(k, f);
@@ -256,6 +262,11 @@ pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
                 .entry(t)
                 .or_default()
                 .extend(is.iter().map(String::as_str));
+            if c.library {
+                for i in is {
+                    in_library.insert(i, &c.crate_name);
+                }
+            }
         }
     }
     let mut out: BTreeMap<String, Resolved> = BTreeMap::new();
@@ -281,6 +292,20 @@ pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
             }
             for i in impls.get(t).into_iter().flatten() {
                 resolved.impls += 1;
+                // Its summary leaves out the library's internals: the call rests on that.
+                if let Some(krate) = in_library.get(i) {
+                    let e = Effect {
+                        domain: Domain::Service(format!("library:{krate}")),
+                        access: Access::Read,
+                        target: None,
+                        via: Vec::new(),
+                        arg: None,
+                        passed: false,
+                    };
+                    if !resolved.effects.iter().any(|x| same_effect(x, &e)) {
+                        resolved.effects.push(e);
+                    }
+                }
                 // An implementation without a summary has no effects (summaries omit those).
                 let Some(f) = functions.get(i) else { continue };
                 resolved.panics |= f.panics;

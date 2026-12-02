@@ -1159,8 +1159,13 @@ fn library_opacity_is_a_printed_premise() {
         row("shared"),
         "certified: safe, given library opacity (bytes)"
     );
+    // A library's trait in the user's generic code: resolved over its implementations.
+    assert_eq!(
+        row("remaining"),
+        "certified: safe, given library opacity (bytes)"
+    );
     assert!(
-        stderr.contains("1 from the compiler's facts alone, 0 resting on declarations or shipped premises, 2 given library opacity"),
+        stderr.contains("1 from the compiler's facts alone, 0 resting on declarations or shipped premises, 3 given library opacity"),
         "{stderr}"
     );
     let lean = std::fs::read_to_string(dir.join("Certs.lean")).expect("certificates");
