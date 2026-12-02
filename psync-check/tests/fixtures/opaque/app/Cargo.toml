@@ -7,3 +7,4 @@ publish = false
 [dependencies]
 psync = { path = "../../../../..", default-features = false, features = ["std"] }
 itoa = "1"
+bytes = "1"
