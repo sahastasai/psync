@@ -1209,6 +1209,45 @@ fn a_dyn_call_through_an_opaque_implementation_is_unknown() {
     assert!(row.contains("not certified: guessed"), "{row}");
 }
 
+/// A `dyn` call runs the body of whichever implementation it reaches, and an implementation that
+/// does not override a provided method runs the trait's default. In the `dyndefault` fixture `Mem`
+/// overrides `Store::count` with a body that touches nothing and `Disk` keeps the default, which
+/// writes `total.txt`: the call's fact has that write, and `totals` (which reads `total.txt` beside
+/// it) is unsafe as the names schedule it. Without the default body, it was certified "from the
+/// compiler's facts alone".
+#[test]
+fn a_dyn_call_reaches_the_default_body() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dyndefault");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-dyndefault");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "cert"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    // An unsafe region fails `cert`.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    let facts = std::fs::read_to_string(target.join("psync/facts.tsv")).expect("facts");
+    let fetch: Vec<&str> = facts
+        .lines()
+        .find(|l| l.split('\t').nth(1) == Some("fetch_count"))
+        .unwrap_or_else(|| panic!("no fact for `fetch_count`:\n{facts}"))
+        .split('\t')
+        .collect();
+    // `site name panics opaque effects`: the default's write, seen through (not opaque).
+    assert_eq!(fetch[3], "0", "{facts}");
+    assert!(fetch[4].contains("fs\x1fw\x1ftotal.txt"), "{facts}");
+    let table = std::fs::read_to_string(target.join("psync/cert/table.tsv")).expect("table");
+    let row = table
+        .lines()
+        .find(|l| l.split('\t').nth(1) == Some("totals"))
+        .unwrap_or_else(|| panic!("no row for `totals`:\n{table}"));
+    assert!(row.contains("unsafe"), "{row}");
+}
+
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
 /// compiled code does not run its plan, and `cargo psync check` fails on it.
 #[test]
