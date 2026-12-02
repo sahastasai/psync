@@ -234,6 +234,11 @@ pub struct Resolved {
     pub panics: bool,
     /// Implementations found.
     pub impls: usize,
+    /// Some implementation, or a trait method it reaches through `dyn` in turn, calls what could
+    /// not be seen through (a function pointer, a trait with no implementation in the build): its
+    /// effects are a lower bound, not the whole story.
+    #[serde(default)]
+    pub opaque: bool,
 }
 
 /// Link-time resolution of `dyn` and generic trait calls over the whole build (closed world):
@@ -264,15 +269,22 @@ pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
         let mut resolved = Resolved::default();
         let mut stack = vec![t];
         let mut seen = std::collections::BTreeSet::new();
+        let root = t;
         while let Some(t) = stack.pop() {
             if !seen.insert(t) {
                 continue;
+            }
+            // A trait reached from an implementation with none in the build: one may exist
+            // outside it. (The root's case is `impls == 0`, which `resolve_call` reads.)
+            if t != root && impls.get(t).is_none_or(|is| is.is_empty()) {
+                resolved.opaque = true;
             }
             for i in impls.get(t).into_iter().flatten() {
                 resolved.impls += 1;
                 // An implementation without a summary has no effects (summaries omit those).
                 let Some(f) = functions.get(i) else { continue };
                 resolved.panics |= f.panics;
+                resolved.opaque |= !f.opaque.is_empty();
                 for e in &f.effects {
                     // A parameter of the implementation, not of the call site: unknown here.
                     let e = Effect {
@@ -306,7 +318,8 @@ pub fn resolve_call(
     let mut opaque = fact.opaque;
     for t in &fact.deferred {
         // No implementation in the build: one may exist outside it.
-        opaque |= linked.get(t).is_none_or(|r| r.impls == 0);
+        // An implementation that calls what could not be seen through: unknown too.
+        opaque |= linked.get(t).is_none_or(|r| r.impls == 0 || r.opaque);
         if let Some(r) = linked.get(t) {
             panics |= r.panics;
             for e in &r.effects {
@@ -548,5 +561,61 @@ mod tests {
             &api(Access::Write),
             &fx(Domain::Service("s3".into()), Access::Write, None)
         ));
+    }
+
+    /// A `dyn` call whose implementation calls through a function pointer is unknown: the
+    /// implementation's effects are a lower bound. Before, `link` kept the effects and dropped
+    /// the opacity, so the call read as fully known (none of its effects seen, none feared).
+    #[test]
+    fn an_opaque_implementation_keeps_a_dyn_call_unknown() {
+        let summary = |opaque: &[&str], deferred: &[&str]| FnSummary {
+            path: "x".into(),
+            effects: vec![fx(Domain::Fs, Access::Read, Some("a"))],
+            opaque: opaque.iter().map(|s| s.to_string()).collect(),
+            panics: false,
+            deferred: deferred.iter().map(|s| s.to_string()).collect(),
+        };
+        let krate =
+            |functions: Vec<(&str, FnSummary)>, impls: Vec<(&str, Vec<&str>)>| CrateSummaries {
+                functions: functions
+                    .into_iter()
+                    .map(|(k, f)| (k.to_string(), f))
+                    .collect(),
+                impls: impls
+                    .into_iter()
+                    .map(|(t, is)| (t.to_string(), is.iter().map(|i| i.to_string()).collect()))
+                    .collect(),
+                ..Default::default()
+            };
+        let call = |t: &str| CallFact {
+            deferred: vec![t.into()],
+            ..Default::default()
+        };
+        let opaque_of =
+            |crates: &[CrateSummaries], t: &str| resolve_call(&call(t), &link(crates)).2;
+        // `Saver::save`, implemented once, through a function pointer.
+        let pointer = krate(
+            vec![(
+                "Disk::save",
+                summary(&["call through a function pointer in Disk::save"], &[]),
+            )],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        assert!(opaque_of(&[pointer], "Saver::save"));
+        // Seen through, one level down: an implementation that calls a trait with no
+        // implementation in the build.
+        let nested = krate(
+            vec![("Disk::save", summary(&[], &["Sink::put"]))],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        assert!(opaque_of(&[nested], "Saver::save"));
+        // Everything seen: known, with the implementation's effects.
+        let seen = krate(
+            vec![("Disk::save", summary(&[], &[]))],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        let (effects, _, opaque) = resolve_call(&call("Saver::save"), &link(&[seen]));
+        assert!(!opaque);
+        assert_eq!(effects.len(), 1);
     }
 }

@@ -1523,6 +1523,13 @@ impl<'tcx> Analyzer<'tcx> {
                     summary.add(e, span);
                 }
                 summary.panics |= r.panics;
+                // An implementation calls what could not be seen through: its effects are a
+                // lower bound (see `Resolved::opaque`).
+                if r.opaque {
+                    summary
+                        .opaque
+                        .push(format!("dyn {path}: an implementation is not seen through"));
+                }
             }
             if !summary.deferred.contains(&key) {
                 summary.deferred.push(key);

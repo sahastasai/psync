@@ -1162,6 +1162,42 @@ fn library_opacity_is_a_printed_premise() {
     assert!(lean.contains("library-opaque(itoa)"), "{lean}");
 }
 
+/// A `dyn` call is resolved over its implementations in the build; one that calls through a
+/// function pointer leaves the call unknown. Before, the link step kept the implementation's
+/// effects (a read of `count.txt`) and dropped its opacity, so `totals`, whose two reads the
+/// macro overlaps, was certified from the compiler's facts alone, although the pointer may write
+/// what the second reads.
+#[test]
+fn a_dyn_call_through_an_opaque_implementation_is_unknown() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dynptr");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-dynptr");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "cert"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let facts = std::fs::read_to_string(target.join("psync/facts.tsv")).expect("facts");
+    let fetch: Vec<&str> = facts
+        .lines()
+        .find(|l| l.split('\t').nth(1) == Some("fetch_count"))
+        .unwrap_or_else(|| panic!("no fact for `fetch_count`:\n{facts}"))
+        .split('\t')
+        .collect();
+    // `site name panics opaque effects`: opaque.
+    assert_eq!(fetch[3], "1", "{facts}");
+    let table = std::fs::read_to_string(target.join("psync/cert/table.tsv")).expect("table");
+    let row = table
+        .lines()
+        .find(|l| l.split('\t').nth(1) == Some("totals"))
+        .unwrap_or_else(|| panic!("no row for `totals`:\n{table}"));
+    assert!(row.contains("not certified: guessed"), "{row}");
+}
+
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
 /// compiled code does not run its plan, and `cargo psync check` fails on it.
 #[test]
