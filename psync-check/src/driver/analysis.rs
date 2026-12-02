@@ -2,7 +2,7 @@
 
 use psync_check::{
     Access, CallFact, CrateFindings, CrateSummaries, Domain, Effect, Finding, FnSummary, Resolved,
-    Severity, conflict, env, files_may_alias,
+    Severity, Via, conflict, env, files_may_alias,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 #[path = "validate.rs"]
 mod validate;
@@ -56,7 +57,7 @@ impl Summary {
         &mut self,
         other: &Summary,
         span: Span,
-        via: Option<&str>,
+        via: Option<&Arc<str>>,
         srcs: Option<&[Src]>,
         idents: Option<&[Ident]>,
     ) {
@@ -65,7 +66,7 @@ impl Summary {
                 continue;
             };
             if let Some(v) = via {
-                effect.via.insert(0, v.to_string());
+                effect.via.push_front(v.clone());
             }
             self.add(effect, span);
         }
@@ -948,7 +949,7 @@ pub struct Edge {
     idents: Vec<Ident>,
     span: Span,
     /// The callee's path, recorded in the effects' call chains (`None` for nested bodies).
-    via: Option<String>,
+    via: Option<Arc<str>>,
 }
 
 /// One body's own effects (everything but its calls of local bodies), and those calls.
@@ -1133,7 +1134,7 @@ pub struct Analyzer<'tcx> {
     memo: HashMap<DefId, Rc<Summary>>,
     /// Each body's own effects and its calls of local bodies, read from MIR once.
     locals: HashMap<DefId, Rc<Local>>,
-    external: Option<HashMap<String, FnSummary>>,
+    external: Option<HashMap<String, Rc<FnSummary>>>,
     /// Stable ids of crates the driver summarized.
     summarized: HashSet<String>,
     summary_dir: Option<PathBuf>,
@@ -1246,7 +1247,7 @@ impl<'tcx> Analyzer<'tcx> {
                 access,
                 target: None,
                 arg,
-                via: vec![path.to_string()],
+                via: Via::one(path),
                 passed: false,
             });
         }
@@ -1331,16 +1332,18 @@ impl<'tcx> Analyzer<'tcx> {
             let mut changed = false;
             for (m, local) in members.iter().zip(&locals) {
                 for edge in &local.calls {
-                    let callee = match self.memo.get(&edge.callee) {
-                        Some(done) => (**done).clone(),
-                        None => current.get(&edge.callee).cloned().unwrap_or_default(),
+                    // A finished callee is shared, not copied; a member of this component is
+                    // copied, since `summary` below may be the same entry.
+                    let callee: Rc<Summary> = match self.memo.get(&edge.callee) {
+                        Some(done) => done.clone(),
+                        None => Rc::new(current.get(&edge.callee).cloned().unwrap_or_default()),
                     };
                     let summary = current.get_mut(m).expect("member");
                     let before = summary.size();
                     summary.absorb(
                         &callee,
                         edge.span,
-                        edge.via.as_deref(),
+                        edge.via.as_ref(),
                         Some(&edge.srcs),
                         Some(&edge.idents),
                     );
@@ -1397,7 +1400,7 @@ impl<'tcx> Analyzer<'tcx> {
                             access: Access::Write,
                             target: None,
                             arg: None,
-                            via: vec![path],
+                            via: Via::one(path),
                             passed: false,
                         },
                         c.span,
@@ -1524,11 +1527,12 @@ impl<'tcx> Analyzer<'tcx> {
             let key = format!("{:?}", tcx.def_path_hash(callee));
             let path = display_path(tcx, callee);
             if let Some(r) = self.linked.get(&key) {
+                let hop: Arc<str> = Arc::from(path.as_str());
                 for e in &r.effects {
                     let Some(mut e) = at_call(e, None, None) else {
                         continue;
                     };
-                    e.via.insert(0, path.clone());
+                    e.via.push_front(hop.clone());
                     summary.add(e, span);
                 }
                 summary.panics |= r.panics;
@@ -1562,7 +1566,7 @@ impl<'tcx> Analyzer<'tcx> {
                         domain,
                         access,
                         target: None,
-                        via: vec![display_path(tcx, callee)],
+                        via: Via::one(display_path(tcx, callee)),
                         arg: None,
                         passed: false,
                     },
@@ -1607,7 +1611,7 @@ impl<'tcx> Analyzer<'tcx> {
                     domain,
                     access,
                     target,
-                    via: vec![path.clone()],
+                    via: Via::one(path.as_str()),
                     arg,
                     passed: false,
                 },
@@ -1688,11 +1692,12 @@ impl<'tcx> Analyzer<'tcx> {
                     srcs: srcs.to_vec(),
                     idents: idents.to_vec(),
                     span,
-                    via: Some(path.clone()),
+                    via: Some(Arc::from(path.as_str())),
                 }),
                 _ => {
                     let inner = self.summarize(resolved);
-                    summary.absorb(&inner, span, Some(&path), Some(srcs), Some(idents));
+                    let hop: Arc<str> = Arc::from(path.as_str());
+                    summary.absorb(&inner, span, Some(&hop), Some(srcs), Some(idents));
                 }
             }
             if !self.has_body(resolved) && !library {
@@ -1722,7 +1727,7 @@ impl<'tcx> Analyzer<'tcx> {
                     domain: Domain::Service(format!("{LIBRARY_SERVICE}{krate}")),
                     access: Access::Read,
                     target: None,
-                    via: vec![path.clone()],
+                    via: Via::one(path.as_str()),
                     arg: None,
                     passed: false,
                 },
@@ -1733,18 +1738,19 @@ impl<'tcx> Analyzer<'tcx> {
             // Summarized, without effects.
             None if summarized && !use_verb => {}
             Some(s) if !use_verb => {
-                for effect in s.effects {
-                    let Some(mut effect) = at_call(&effect, Some(srcs), Some(idents)) else {
+                let hop: Arc<str> = Arc::from(path.as_str());
+                for effect in &s.effects {
+                    let Some(mut effect) = at_call(effect, Some(srcs), Some(idents)) else {
                         continue;
                     };
-                    effect.via.insert(0, path.clone());
+                    effect.via.push_front(hop.clone());
                     summary.add(effect, span);
                 }
-                summary.opaque.extend(s.opaque);
+                summary.opaque.extend(s.opaque.iter().cloned());
                 summary.panics |= s.panics;
-                for d in s.deferred {
-                    if !summary.deferred.contains(&d) {
-                        summary.deferred.push(d);
+                for d in &s.deferred {
+                    if !summary.deferred.contains(d) {
+                        summary.deferred.push(d.clone());
                     }
                 }
             }
@@ -1787,7 +1793,7 @@ impl<'tcx> Analyzer<'tcx> {
                 domain: Domain::Service(domain.to_string()),
                 access,
                 target,
-                via: vec![path.to_string()],
+                via: Via::one(path),
                 arg: None,
                 passed: false,
             },
@@ -1795,13 +1801,23 @@ impl<'tcx> Analyzer<'tcx> {
         );
     }
 
-    fn external(&mut self) -> &HashMap<String, FnSummary> {
+    fn external(&mut self) -> &HashMap<String, Rc<FnSummary>> {
         if self.external.is_none() {
             let mut map = HashMap::new();
+            // Only the crates this one depends on: a call into another crate resolves to one of
+            // them. The directory also holds every other crate of the build (and this crate's
+            // own summary from the last pass), which this crate cannot call.
             if let Some(dir) = &self.summary_dir {
-                for krate in psync_check::read_all::<CrateSummaries>(dir) {
+                for &cnum in self.tcx.crates(()) {
+                    let file = dir.join(format!("{}.json", summary_name(self.tcx, cnum)));
+                    let Some(krate) = std::fs::read_to_string(&file)
+                        .ok()
+                        .and_then(|t| CrateSummaries::from_json(&t).ok())
+                    else {
+                        continue;
+                    };
                     self.summarized.insert(krate.crate_id.clone());
-                    map.extend(krate.functions);
+                    map.extend(krate.functions.into_iter().map(|(k, f)| (k, Rc::new(f))));
                 }
             }
             self.external = Some(map);
@@ -2815,7 +2831,7 @@ impl<'tcx> Analyzer<'tcx> {
         } else {
             let _ = std::fs::remove_file(&mark);
         }
-        if let Ok(json) = serde_json::to_string(&out) {
+        if let Ok(json) = out.to_json() {
             let _ = std::fs::write(dir.join(format!("{name}.json")), json);
         }
         // Next to the summaries: `target/psync/pdg`, for `cargo psync pdg`.

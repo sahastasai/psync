@@ -154,8 +154,8 @@ The `via` chain is the path through the call graph that the effect came along.
 
 A crate is compiled before the crates that depend on it, and the crate graph has no cycles. So
 the driver writes each crate's summaries to a file, `target/psync/summaries/<crate>-<id>.json`.
-When it compiles a dependent crate, it reads those files and looks callees up by their
-`DefPathHash`. The crate graph is a DAG, so no fixed point is needed across crates. Cargo's build
+When it compiles a dependent crate, it reads the files of the crates it depends on and looks
+callees up by their `DefPathHash`. The crate graph is a DAG, so no fixed point is needed across crates. Cargo's build
 order is already "callees first". You can print any crate's summaries:
 
 ```text
