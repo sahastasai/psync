@@ -2783,6 +2783,12 @@ impl<'tcx> Analyzer<'tcx> {
                     .or_default()
                     .push(key.clone());
             }
+            // A provided method (a trait's default body) runs for every implementation that does
+            // not override it, and those leave no method of their own to record: the default
+            // body is an implementation of itself.
+            if tcx.def_kind(def_id) == DefKind::AssocFn && tcx.trait_of_assoc(def_id).is_some() {
+                out.impls.entry(key.clone()).or_default().push(key.clone());
+            }
             let s = self.summarize(def_id);
             if s.effects.is_empty() && s.opaque.is_empty() && !s.panics && s.deferred.is_empty() {
                 continue;

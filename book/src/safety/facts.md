@@ -107,9 +107,12 @@ see the implementation from the call.
 So the driver defers those calls:
 
 1. A call to a trait method through `dyn`, or on a generic the compiler cannot resolve, is
-   recorded as *deferred*, keyed by the trait method's stable definition hash. This applies when the
-   trait belongs to the user's workspace. Traits of crates.io crates are opaque instead.
-2. Every crate also records which of its methods implement which trait methods.
+   recorded as *deferred*, keyed by the trait method's stable definition hash. A library's trait
+   called in the user's code is deferred too; its implementations inside libraries rest on library
+   opacity, which the certificate prints as a premise.
+2. Every crate also records which of its methods implement which trait methods. A trait's default
+   body (a provided method) counts as an implementation of itself: it is what runs for every type
+   that does not override it, and such a type has no method of its own to record.
 3. After the build, the link step takes the union over every implementation in the build,
    transitively: an implementation may defer further calls. This is class-hierarchy analysis over a
    closed world, the build itself.
