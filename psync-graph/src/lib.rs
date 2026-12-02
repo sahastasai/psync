@@ -1234,17 +1234,20 @@ mod tests {
     #[test]
     fn an_unknown_macro_takes_the_compilers_fact() {
         // `note!` is at line 3, column 5.
-        let edges = |second: &str, arg: &str, opaque: u8| {
+        let edges_with = |second: &str, arg: &str, opaque: u8, panics: u8, effects: &str| {
             let src = format!(
                 "async fn f(api: &Api) -> Result<(), E> {{\n    let a = api.get_a().await?;\n    \
                  note!({arg});\n    {second}\n    Ok(())\n}}"
             );
             let f: syn::ItemFn = syn::parse_str(&src).unwrap();
-            let text = format!("t.rs:3:5\tnote!\t0\t{opaque}\tfs\x1fw\x1flog.txt\n");
+            let text = format!("t.rs:3:5\tnote!\t{panics}\t{opaque}\t{effects}\n");
             crate::facts::use_facts(Some((crate::facts::FactTable::parse(&text), "t.rs".into())));
             let e = edges_of(f);
             crate::facts::use_facts(None);
             e
+        };
+        let edges = |second: &str, arg: &str, opaque: u8| {
+            edges_with(second, arg, opaque, 0, "fs\x1fw\x1flog.txt")
         };
         let service = "let b = api.get_b().await?;";
         let file = r#"let b = tokio::fs::read_to_string("log.txt").await?;"#;
@@ -1261,6 +1264,13 @@ mod tests {
         assert!(edge(&e, 0, 1).is_some(), "{e:?}");
         assert!(unseen(edge(&edges(service, r#""hello""#, 1), 1, 2)));
         assert!(unseen(edge(&edges(service, "a", 0), 1, 2)));
+        // An expansion that may panic is an exit: a write after it waits for it. Mutant: the
+        // fact's panic dropped, and the write ran beside the macro.
+        let write = r#"tokio::fs::write("out.txt", "x").await?;"#;
+        let e = edges_with(write, r#""hello""#, 0, 0, "");
+        assert!(edge(&e, 1, 2).is_none(), "{e:?}");
+        let e = edges_with(write, r#""hello""#, 0, 1, "");
+        assert!(edge(&e, 1, 2).is_some_and(|w| w.contains("exit")), "{e:?}");
     }
 
     /// A macro psync does not know may do anything: it keeps its order. Mutant: unknown macros

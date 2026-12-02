@@ -1283,6 +1283,24 @@ fn a_macros_expansion_has_a_fact() {
     let fail = row("fail!").unwrap_or_else(|| panic!("no fact for `fail!`:\n{facts}"));
     assert_eq!(fail[3], "1", "{facts}");
     assert!(row("inner!").is_none(), "{facts}");
+    // A static changed without a call of the user's: a write of it (or of any state) in the
+    // fact, or an opaque fact. `bump!` is both (`COUNTER += 1` writes through a pointer).
+    for (name, state) in [
+        ("bump!", "state:app::COUNTER"),
+        ("tick!", "state:"),
+        ("hit!", "state:"),
+    ] {
+        let r = row(name).unwrap_or_else(|| panic!("no fact for `{name}`:\n{facts}"));
+        assert!(
+            r[3] == "1" || r[4].contains(&format!("{state}\x1fw\x1f")),
+            "`{name}` neither writes {state} nor is opaque:\n{facts}"
+        );
+    }
+    // An expansion that may panic is an exit, as a call that may panic is.
+    for name in ["boom!", "must!"] {
+        let r = row(name).unwrap_or_else(|| panic!("no fact for `{name}`:\n{facts}"));
+        assert!(r[2] == "1" || r[3] == "1", "`{name}` may panic:\n{facts}");
+    }
 }
 
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its

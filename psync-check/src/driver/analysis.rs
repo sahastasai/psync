@@ -2025,7 +2025,13 @@ impl<'tcx> Analyzer<'tcx> {
                         let one =
                             self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
                         let m = entry(&mut macros, at);
-                        m.effects.extend(one.effects.into_iter().map(|l| l.effect));
+                        // An argument of a call in the expansion is not one of the invocation's:
+                        // the effect is on whatever that argument is (`TICKS.fetch_add(..)`
+                        // writes some state).
+                        m.effects.extend(one.effects.into_iter().map(|l| Effect {
+                            arg: None,
+                            ..l.effect
+                        }));
                         m.panics |= one.panics;
                         m.opaque |= !one.opaque.is_empty();
                         for d in one.deferred {

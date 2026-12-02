@@ -60,7 +60,8 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
 - **Macros the tokens cannot see into.** Without facts, a macro psync does not know is an
   ordered write of anything (`internal_err!: its arguments are not seen`). The driver writes a
   fact for each invocation, keyed at the macro's name (`internal_err!`): the effects of every call
-  its expansion makes. The macro uses that fact only when the macro is given literals alone. Two
+  its expansion makes, the `static mut`s it names as writes, and whether it may panic (`panic!`,
+  `unwrap`), which makes it an exit. The macro uses that fact only when the macro is given literals alone. Two
   rules make that safe. First, only a `macro_rules!` macro defined outside the function gets a
   fact. Hygiene keeps its expansion from naming the function's locals, except through its tokens,
   and literals pass none; names a format string captures (`"bad {a}"`) still count as reads.
