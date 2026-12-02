@@ -1464,6 +1464,9 @@ impl<'tcx> Analyzer<'tcx> {
                     // Named by the function whose body makes it, so that a reader (and a
                     // shipped rule) can tell one function pointer from another.
                     None if PURE_FN_POINTERS.contains(&tcx.def_path_str(def_id).as_str()) => {}
+                    // In a library, as its `dyn` calls: under the library-opacity premise that
+                    // `cert` prints for every call from the user's code into it.
+                    None if self.library => {}
                     None => own.opaque.push(format!(
                         "call through a function pointer in {}",
                         tcx.def_path_str(def_id)

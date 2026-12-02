@@ -55,9 +55,9 @@ pub const LOG_PREMISE: &str = "the `log` facade, trusted and not checked: the pr
 pub fn library_premise(crates: &[String]) -> String {
     let list = crates.join(", ");
     format!(
-        "library opacity, trusted and not checked: inside {list}, internal state (statics, \
-         runtime contexts, caches), `dyn` calls and panics do not change what the program computes \
-         (library-opaque({list}))"
+        "library opacity, trusted and not checked: inside {list} and the libraries they call, \
+         internal state (statics, runtime contexts, caches), `dyn` calls, calls through function \
+         pointers and panics do not change what the program computes (library-opaque({list}))"
     )
 }
 

@@ -1154,12 +1154,18 @@ fn library_opacity_is_a_printed_premise() {
         row("doubled"),
         "certified: safe, from the compiler's facts alone"
     );
+    // A function pointer inside a library, as a `dyn` call there: the premise, not unknown.
+    assert_eq!(
+        row("shared"),
+        "certified: safe, given library opacity (bytes)"
+    );
     assert!(
-        stderr.contains("1 from the compiler's facts alone, 0 resting on declarations or shipped premises, 1 given library opacity"),
+        stderr.contains("1 from the compiler's facts alone, 0 resting on declarations or shipped premises, 2 given library opacity"),
         "{stderr}"
     );
     let lean = std::fs::read_to_string(dir.join("Certs.lean")).expect("certificates");
     assert!(lean.contains("library-opaque(itoa)"), "{lean}");
+    assert!(lean.contains("library-opaque(bytes)"), "{lean}");
 }
 
 /// A `dyn` call is resolved over its implementations in the build; one that calls through a
