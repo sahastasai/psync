@@ -1596,6 +1596,30 @@ impl Finder<'_> {
         !fact.opaque
     }
 
+    /// A macro psync does not know, given only literals, with the compiler's fact for its
+    /// invocation (`cargo psync`): what its expansion's calls do, when the compiler saw all of it.
+    /// The fact exists only for a `macro_rules!` macro defined outside the function, whose
+    /// expansion hygiene keeps from the caller's locals except through its tokens; literals pass
+    /// none, and the names a format string captures are reads (`access`). An expansion that may
+    /// return, wait, or write through a pointer has an opaque fact: the macro stays unknown.
+    fn macro_fact(&mut self, m: &syn::Macro, name: &str) -> bool {
+        use syn::parse::Parser;
+        let Ok(args) = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
+            .parse2(m.tokens.clone())
+        else {
+            return false;
+        };
+        if !args.iter().all(|a| matches!(a, Expr::Lit(_))) {
+            return false;
+        }
+        let span = match (&m.path.leading_colon, m.path.segments.first()) {
+            (Some(c), _) => c.spans[0],
+            (None, Some(s)) => s.ident.span(),
+            (None, None) => return false,
+        };
+        self.fact_full(span, &format!("{name}!"), &[]) == Some(true)
+    }
+
     /// Like [`Self::fact`], but distinguishes "no fact" (`None`) from "opaque fact"
     /// (`Some(false)`).
     fn fact_full(&mut self, span: proc_macro2::Span, ident: &str, args: &[&Expr]) -> Option<bool> {
@@ -2342,6 +2366,9 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             _ => None,
         };
         let Some(args) = args else {
+            if self.macro_fact(m, &name) {
+                return;
+            }
             let op = format!("{name}!: its arguments are not seen");
             self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
             self.found.unclassified.push(op);

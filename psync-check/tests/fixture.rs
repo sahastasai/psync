@@ -1248,6 +1248,43 @@ fn a_dyn_call_reaches_the_default_body() {
     assert!(row.contains("unsafe"), "{row}");
 }
 
+/// A macro given literals has the compiler's fact for its invocation: `note!` writes `log.txt`,
+/// `oops!` (an error value, as datafusion's `internal_err!`) is seen through, `fail!` returns
+/// (opaque), and `inner!`, defined in the function, has none. Mutant: without the facts, each of
+/// them is an unknown write in the facts plan.
+#[test]
+fn a_macros_expansion_has_a_fact() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/macrofact");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-macrofact");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "cert"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let facts = std::fs::read_to_string(target.join("psync/facts.tsv"))
+        .unwrap_or_else(|e| panic!("facts: {e}\n{stderr}"));
+    let row = |name: &str| -> Option<Vec<String>> {
+        facts
+            .lines()
+            .find(|l| l.split('\t').nth(1) == Some(name))
+            .map(|l| l.split('\t').map(str::to_string).collect())
+    };
+    // `site name panics opaque effects`.
+    let note = row("note!").unwrap_or_else(|| panic!("no fact for `note!`:\n{facts}"));
+    assert_eq!(note[3], "0", "{facts}");
+    assert!(note[4].contains("fs\x1fw\x1flog.txt"), "{facts}");
+    let oops = row("oops!").unwrap_or_else(|| panic!("no fact for `oops!`:\n{facts}"));
+    assert_eq!(oops[3], "0", "{facts}");
+    assert!(!oops[4].contains("\x1fw\x1f"), "{facts}");
+    let fail = row("fail!").unwrap_or_else(|| panic!("no fact for `fail!`:\n{facts}"));
+    assert_eq!(fail[3], "1", "{facts}");
+    assert!(row("inner!").is_none(), "{facts}");
+}
+
 /// P5 for loops, the mutant: `plan_kept` with a statement of the rest run inside the prefix. Its
 /// compiled code does not run its plan, and `cargo psync check` fails on it.
 #[test]
