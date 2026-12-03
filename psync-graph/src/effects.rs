@@ -1827,6 +1827,11 @@ impl Finder<'_> {
                     self.guess_by(&last);
                     self.push(Domain::Service(None), kind, target_of(arg0), op, ordered)
                 }
+                // psync's own rewrite (a prefetched loop's `__private::join_all_bounded_caught`)
+                // runs only the user code it is handed, whose effects are taken from the arguments
+                // as they are visited. Unclassified, it was an ordered write to anything, and every
+                // await after a rewritten loop waited for the whole loop.
+                None if generated(c) => {}
                 None => self.unclassified(op),
             }
             return true;
