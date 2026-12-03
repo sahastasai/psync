@@ -174,8 +174,10 @@ pub async fn profile_page_by_hand(api: &Api, user_id: u64) -> Result<Page, Error
     })
 }
 
-/// Step 3: the same function as step 1, with the attribute. It generates step 2.
-#[psync::graph]
+/// Step 3: the same function as step 1, with the attribute. It generates step 2. The `Api`
+/// methods' names say nothing about what they do (`user`, not `get_user`), so the attribute
+/// declares that they only read; without it, psync keeps every unknown call in order.
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
 pub async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     let user = api.user(user_id).await?;
     let posts = api.posts(user_id).await?;

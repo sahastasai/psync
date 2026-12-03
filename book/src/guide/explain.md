@@ -15,7 +15,7 @@ prints JSON, together with the generated code. Both come from the same `Report`.
 ## `explain`
 
 ```rust,ignore
-#[psync::graph(explain)]
+#[psync::graph(effects(read(user, posts, avatar, friends)), explain)]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> { /* ... */ }
 ```
 
@@ -31,6 +31,7 @@ psync::graph `profile_page`:
     n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Line by line:
@@ -52,6 +53,9 @@ Line by line:
   [resource spec](./specs.md), or `cargo psync check`, which reads the compiled callee. Until
   2026-11-28 psync assumed such calls read, which a call that really writes made wrong.
 - **`level L: chain || chain`** lists chains (`n0->n2`) that run concurrently in level `L`.
+- **`relies on P11a for `api``** names the one premise psync cannot check from your code: no
+  other program depends on the order of these calls. [The shared world](../safety/shared-world.md)
+  explains it, and how `snapshot(..)` or `consistency = strict` remove the reliance.
 - **`loop `for x in xs`: prefetch [labels], N at a time`** names a rewritten loop. A loop that was
   left alone shows the reason instead.
 - **`barrier: line L: `stmt`: reason`** is an await-containing statement kept in place, or a

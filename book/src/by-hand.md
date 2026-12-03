@@ -236,12 +236,16 @@ Read it against your drawing:
 - `n0 -> n2 (reads `user`)` is the arrow you drew.
 - `level 0: …` is the schedule. `->` joins the statements of one chain, and `||` separates chains
   that run at the same time: your `chain0`, `chain1` and `chain2`.
-- The last line is psync being honest. It knows many library calls (`reqwest`, `tokio::fs`,
-  `std::process`, …) and what they touch outside the program. Your `Api` methods are not among
-  them, so psync *assumes* they only read, and says so. If `api.posts` wrote something that
-  `api.user` read, that assumption would be wrong. [Hints](./guide/hints.md) and
-  [Side effects](./safety/effects.md) show how to tell psync, and `strict` makes it treat every
-  unknown call as a write.
+- `{read `api` …}` is what each call does to the outside world. psync knows many library calls
+  (`reqwest`, `tokio::fs`, `std::process`, …) and what they touch. Your `Api` methods are not
+  among them, and their names do not say (`user`, not `get_user`). So
+  `effects(read(user, posts, avatar, friends))` in the attribute declares that they only read.
+  Without it, psync would treat each as a write to anything, keep all four in order, and the
+  function would take 400 ms again. If `api.posts` really wrote something that `api.user` read,
+  the declaration would be wrong, and so would the schedule. [Resource specs](./guide/specs.md)
+  shows the other ways to say what a call does.
+- The last line is psync being honest about the one thing it cannot check: other programs using
+  the same API at the same time ([The shared world](./safety/shared-world.md)).
 
 [Generated code](./internals/codegen.md) shows the code behind this report, and it is version 2:
 an `async` block per chain, a `poll_fn` join, and the errors re-raised in source order. The only
