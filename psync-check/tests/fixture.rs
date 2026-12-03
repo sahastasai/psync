@@ -1352,7 +1352,13 @@ fn what_runs_after_a_send_or_spawn_stays_after() {
         .iter()
         .find(|c| c.crate_name == "app")
         .unwrap_or_else(|| panic!("app was not checked: {stderr}"));
-    for sequential in ["relayed", "spawned_writer", "spawned_unseen"] {
+    for sequential in [
+        "relayed",
+        "spawned_writer",
+        "spawned_unseen",
+        "relayed_file",
+        "relayed_state",
+    ] {
         assert!(
             !app.functions.contains_key(sequential),
             "{sequential}: {:?}",

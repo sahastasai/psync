@@ -73,8 +73,10 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   after the call that starts or feeds them. A database read followed by a send must not overlap
   it: the receiver could write the database before the read completes. A spawn of a closure or
   async block in your code adds that body's effects and nothing more. Any other spawn, and every
-  send, may reach any external service (a database, a server), so it keeps its place against
-  them. Files and the program's own state are not included.
+  send, runs code psync does not see, which may do anything: reach any external service (a
+  database, a server), write any file, or change any of the program's own state (a static, a
+  shared cell). It keeps its place against all of them. A receiver loop in your code is not
+  followed either, since it may hand the message on through shared memory.
 
 The test fixture shows all of it. Without facts, `cargo psync check` reports 26 warnings in 22
 functions. With facts, the macro produces a schedule with none. Seventeen functions are kept in

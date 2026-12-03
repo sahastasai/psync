@@ -8,12 +8,21 @@
 //! - `spawned_unseen`: a read, then a spawn of a future psync cannot see into: kept in order.
 //! - `spawned_quiet`: a read, then a spawn of an async block that only counts: its body is seen
 //!   and touches no external service: the two overlap.
+//!
+//! Code psync does not see may do anything, not only reach external services:
+//! - `relayed_file`: a read of `totals.csv`, then a send to `file_writer`, which writes it: kept
+//!   in order.
+//! - `relayed_state`: a read of the static `TOTAL`, then a send to `state_writer`, which writes
+//!   it: kept in order.
 
 use http::Request;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// A total the program keeps in memory.
+pub static TOTAL: AtomicUsize = AtomicUsize::new(0);
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 
 /// A database behind an HTTP API.
@@ -86,4 +95,42 @@ pub async fn spawned_quiet(db: &Db, count: Arc<AtomicUsize>) -> usize {
     let n = db.rows().await;
     let started = launch_counter(count).await;
     n + usize::from(started)
+}
+
+/// The receiving loop: every message is written to `totals.csv`.
+pub async fn file_writer(mut rx: Receiver<usize>) {
+    while let Some(n) = rx.recv().await {
+        let _ = std::fs::write("totals.csv", n.to_string());
+    }
+}
+
+/// The receiving loop: every message is added to `TOTAL`.
+pub async fn state_writer(mut rx: Receiver<usize>) {
+    while let Some(n) = rx.recv().await {
+        TOTAL.fetch_add(n, Ordering::Relaxed);
+    }
+}
+
+/// Reads `totals.csv`.
+pub async fn read_totals() -> usize {
+    std::fs::read_to_string("totals.csv").map_or(0, |s| s.len())
+}
+
+/// Reads `TOTAL`.
+pub async fn total() -> usize {
+    TOTAL.load(Ordering::Relaxed)
+}
+
+#[psync::graph]
+pub async fn relayed_file(tx: &Sender<usize>) -> usize {
+    let n = read_totals().await;
+    let sent = tx.send(7).await.is_ok();
+    n + usize::from(sent)
+}
+
+#[psync::graph]
+pub async fn relayed_state(tx: &Sender<usize>) -> usize {
+    let n = total().await;
+    let sent = tx.send(7).await.is_ok();
+    n + usize::from(sent)
 }

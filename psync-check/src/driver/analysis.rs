@@ -1634,8 +1634,11 @@ impl<'tcx> Analyzer<'tcx> {
         // first: a database read followed by a send could otherwise see the receiver's write.
         // - A spawn of a closure or async block whose body is here (the user's code) adds that
         //   body's effects, and nothing more (a task's panic stays in the task).
-        // - Any other spawn, and every send, may reach any external resource: an ordered write
-        //   of `downstream of <kind>`, a service of the external class (`psync_graph`'s `typed`).
+        // - Any other spawn, and every send, runs code psync does not see, which may do
+        //   anything: an ordered write of `downstream of <kind>`, a service of the external class
+        //   (`psync_graph`'s `typed`), and a write of any file and of any state (`State("")`
+        //   without `arg`). A receiver loop in the analysed code is not followed: no send in the
+        //   corpus has one, and its receiver may hand the message on through shared memory.
         if let Some((domain, access)) = transport_effect(krate, &path, &name) {
             let kind = match &domain {
                 Domain::Service(kind) => kind.clone(),
@@ -1655,17 +1658,27 @@ impl<'tcx> Analyzer<'tcx> {
                 Vec::new()
             };
             if spawned.is_empty() {
-                summary.add(
-                    Effect {
-                        domain: Domain::Service(format!("{DOWNSTREAM}{kind}")),
-                        access: Access::Ordered,
-                        target: None,
-                        via: Via::one(path.as_str()),
-                        arg: None,
-                        passed: false,
-                    },
-                    span,
-                );
+                let anything = [
+                    (
+                        Domain::Service(format!("{DOWNSTREAM}{kind}")),
+                        Access::Ordered,
+                    ),
+                    (Domain::Fs, Access::Write),
+                    (Domain::State(String::new()), Access::Write),
+                ];
+                for (domain, access) in anything {
+                    summary.add(
+                        Effect {
+                            domain,
+                            access,
+                            target: None,
+                            via: Via::one(path.as_str()),
+                            arg: None,
+                            passed: false,
+                        },
+                        span,
+                    );
+                }
             }
             let mut calls = calls;
             for body in spawned {
