@@ -99,13 +99,26 @@ impl Domain {
             (State(s), Unknown) | (Unknown, State(s)) => !s.observed,
             (State(_), _) | (_, State(_)) => false,
             (Process | Unknown, _) | (_, Process | Unknown) => true,
-            (Service(a), Service(b)) => match (a, b) {
-                // A service the compiler named by its type (`type:kube::Api::<K>`) may be behind
-                // any receiver variable; two types are the same service only if equal.
-                (Some(a), Some(b)) if a.starts_with("type:") != b.starts_with("type:") => true,
-                (Some(a), Some(b)) => overlaps(a, b),
-                _ => true,
-            },
+            (Service(a), Service(b)) => {
+                use Typed::*;
+                match (a.as_deref().and_then(typed), b.as_deref().and_then(typed)) {
+                    // A library's opacity, a premise marker: a read of its own, which nothing
+                    // else touches.
+                    (Some(Library(x)), Some(Library(y))) => x == y,
+                    (Some(Library(_)), _) | (_, Some(Library(_))) => false,
+                    // An API type is not a resource: two types (sea_orm over sqlx, two clients of
+                    // one HTTP server) may reach one backend.
+                    (Some(External), Some(External)) => true,
+                    (Some(InProcess(x)), Some(InProcess(y))) => overlaps(x, y),
+                    (Some(_), Some(_)) => false,
+                    // A typed service may be behind any receiver variable.
+                    (Some(_), None) | (None, Some(_)) => true,
+                    (None, None) => match (a, b) {
+                        (Some(a), Some(b)) => overlaps(a, b),
+                        _ => true,
+                    },
+                }
+            }
             (a, b) => a == b,
         }
     }
@@ -133,6 +146,33 @@ impl Domain {
             }
         }
     }
+}
+
+/// What a service the compiler named by its type (`type:X`, from a fact) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Typed<'a> {
+    /// `library:<crate>`: the premise that a library's summary leaves nothing out, read by the
+    /// calls that rest on it. Not a resource.
+    Library(&'a str),
+    /// A resource of this process, different from every other class and from every external
+    /// resource: standard output, the `log` facade's settings, the task spawner, a channel
+    /// kind. Named as the driver names them (`analysis.rs`).
+    InProcess(&'a str),
+    /// Anything else, reached through an API type: a database, an HTTP server, a file or
+    /// socket (`io <type>`). Two of them may be one resource.
+    External,
+}
+
+/// The class of a typed service; `None` for a service named by its receiver, or by nothing.
+pub(crate) fn typed(service: &str) -> Option<Typed<'_>> {
+    let t = service.strip_prefix("type:")?;
+    Some(if let Some(krate) = t.strip_prefix("library:") {
+        Typed::Library(krate)
+    } else if matches!(t, "stdout" | "log" | "task") || t.starts_with("channel ") {
+        Typed::InProcess(service)
+    } else {
+        Typed::External
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,16 +514,9 @@ impl Effect {
     /// The place this effect touches, for certificates: `w/<domain>/<target..>`. Places overlap
     /// by prefix, so where `conflict` is finer than a prefix (string-prefix and computed targets,
     /// services named by type, ordered writes that conflict on any target), the place is cut
-    /// short, which only adds conflicts.
+    /// short, which only adds conflicts. Places first differing at a `$hole:` segment overlap.
     pub fn place(&self) -> Vec<String> {
         let mut place = vec!["w".to_string()];
-        let svc = |r: &str| -> Vec<String> {
-            let mut v = vec!["svc".to_string()];
-            if !r.starts_with("type:") {
-                v.extend(r.split('.').map(str::to_string));
-            }
-            v
-        };
         match &self.domain {
             // Hidden state: `h/<static path>`, `n/<binding>/$state` (overlapping every use of the
             // binding), or `h` (any).
@@ -507,13 +540,32 @@ impl Effect {
                 place.push("svc".into());
                 place.push("$hole:receiver".into());
             }
-            Domain::Service(Some(r)) => {
-                // A service is the receiver; a typed service may be behind any receiver.
-                place.extend(svc(r));
-                if r.starts_with("type:") {
+            // Typed services, by class (see `Domain::may_alias`), cut at the class: every
+            // external one overlaps every other (`w/svc/ext`), in-process ones only their own
+            // (`w/svc/proc/<class>`), and a library marker nothing but itself and unknown calls
+            // (`w/lib/<crate>`, outside `w/svc`).
+            Domain::Service(Some(r)) => match typed(r) {
+                Some(Typed::Library(krate)) => {
+                    place.extend(["lib".to_string(), krate.to_string()]);
                     return place;
                 }
-            }
+                Some(Typed::InProcess(class)) => {
+                    place.extend(["svc".to_string(), "proc".to_string()]);
+                    place.extend(class.split('.').map(str::to_string));
+                    return place;
+                }
+                Some(Typed::External) => {
+                    place.extend(["svc".to_string(), "ext".to_string()]);
+                    return place;
+                }
+                // A service is its receiver, after a hole that overlaps every typed class (a
+                // typed service may be behind any receiver). Receivers share the hole, so two
+                // of them still compare segment by segment.
+                None => {
+                    place.extend(["svc".to_string(), "$hole:named".to_string()]);
+                    place.extend(r.split('.').map(str::to_string));
+                }
+            },
         }
         if self.ordered {
             return place;
@@ -2674,6 +2726,104 @@ mod tests {
 
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects
+    }
+
+    /// Services the compiler named by type: two external ones may be one resource (loco's
+    /// `check_db` through sea_orm and `check_queue` through sqlx reach one Postgres), in-process
+    /// classes are apart from them, and a library marker touches nothing but unknown calls. For
+    /// every pair, a conflict is an overlap of their places too: the certificate never has fewer
+    /// conflicts. Mutants: `External` vs `External` by type equality (as before) loses the
+    /// sea_orm/sqlx conflict; an external place per type (`w/svc/ext/<type>`) certifies it.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn typed_services_conflict_by_class_and_their_places_agree() {
+        let svc = |s: &str| Domain::Service(Some(s.to_string()));
+        let domains = [
+            svc("type:<sea_orm::DatabaseConnection as ConnectionTrait>"),
+            svc("type:sqlx::query::Query::<'q, DB, A>"),
+            svc("type:HTTP"),
+            svc("type:io tokio::net::TcpStream"),
+            svc("type:stdout"),
+            svc("type:log"),
+            svc("type:task"),
+            svc("type:channel tokio::sync::mpsc"),
+            svc("type:channel std::sync::mpsc"),
+            svc("type:library:futures_util"),
+            svc("type:library:tokio"),
+            svc("self.factory"),
+            svc("self.factory.inner"),
+            svc("api"),
+            svc("stdout"),
+            Domain::Service(None),
+            Domain::Fs,
+            Domain::Unknown,
+            Domain::Process,
+        ];
+        let write = |domain: &Domain| Effect {
+            domain: domain.clone(),
+            kind: Kind::Write,
+            target: Target::Any,
+            op: "op".into(),
+            ordered: false,
+            source: None,
+            source_tokens: None,
+            origin: None,
+            commutes: false,
+            shared: Shared::default(),
+        };
+        let conflicts = |a: &Domain, b: &Domain| conflict(&write(a), &write(b)).is_some();
+        let overlap = |a: &Domain, b: &Domain| {
+            crate::cert::places_overlap(&write(a).place(), &write(b).place())
+        };
+        for a in &domains {
+            for b in &domains {
+                if conflicts(a, b) {
+                    assert!(
+                        overlap(a, b),
+                        "{a:?} and {b:?} conflict, but their places {:?} and {:?} do not overlap",
+                        write(a).place(),
+                        write(b).place()
+                    );
+                }
+            }
+        }
+        let [
+            db,
+            queue,
+            http,
+            io,
+            stdout,
+            log,
+            task,
+            mpsc,
+            std_mpsc,
+            futures,
+            tokio,
+            factory,
+            ..,
+        ] = &domains;
+        // External resources: each may be any other.
+        for (a, b) in [(db, queue), (db, http), (queue, io), (http, io)] {
+            assert!(conflicts(a, b), "{a:?} vs {b:?}");
+        }
+        // In-process classes: apart from external ones and from each other.
+        for a in [stdout, log, task, mpsc] {
+            for b in [db, queue, http, io] {
+                assert!(!conflicts(a, b) && !overlap(a, b), "{a:?} vs {b:?}");
+            }
+        }
+        assert!(!conflicts(stdout, task) && !overlap(stdout, task));
+        assert!(!conflicts(mpsc, std_mpsc) && !overlap(mpsc, std_mpsc));
+        assert!(conflicts(mpsc, mpsc));
+        // A library marker: only itself and what may do anything.
+        for b in [factory, db, stdout, tokio, &Domain::Service(None)] {
+            assert!(!conflicts(futures, b) && !overlap(futures, b), "{b:?}");
+        }
+        assert!(conflicts(futures, &Domain::Unknown));
+        // A typed service may be behind any receiver.
+        for a in [db, stdout, mpsc] {
+            assert!(conflicts(a, factory) && conflicts(a, &Domain::Service(None)));
+        }
     }
 
     /// Two expansions on one thread: the first's tokens are dropped when it ends (later, outside
