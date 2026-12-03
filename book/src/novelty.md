@@ -32,7 +32,7 @@ Almost every *single* idea in psync has been done before, often decades ago:
 - **Predicting a speedup from a dependency graph.** WebProphet does it for web pages.
 
 Measured on the same 16 real-world functions, scheduling them by ReSynchronizer's rules gives a
-geometric mean of **1.21×**, and psync **2.66×**
+geometric mean of **1.21×**, and psync **2.77×**
 ([details below](#measured-the-same-functions-under-resynchronizers-rules)).
 
 What psync adds is the **combination**, and a few specific differences in each idea that the
@@ -116,22 +116,24 @@ functions. Instead, psync can schedule a function *by ReSynchronizer's rules*, w
 - no run-time checks, and none of psync's hints (`speculate`, `independent`).
 
 `cargo run --example graph_suite --no-default-features -- --brief --resync` times each of the 16
-functions three ways: as written, by these rules, and by psync. Two runs agreed to 0.02×, and a
-run on 2026-11-29, on the code of this book, gave the same 1.21× and 2.66×.
+functions three ways: as written, by these rules, and by psync. Two runs on 2026-12-03 gave 1.21×
+and 2.77×, then 1.22× and 2.80×; the figure and the table are the first.
 
 {{#include figures/vs-resync.svg}}
 
 | | Functions | ReSynchronizer's rules | psync |
 |---|---|---|---|
-| all | 16 | **1.21×** | **2.66×** |
-| without a scheduling hint (`speculate`, `independent`) | 11 | 1.31× | 2.42× |
-| loops (P2, P3) | 9 | 1.00× | 3.23× |
-| straight-line code (P1, P4) | 7 | 1.54× | 2.07× |
+| all | 16 | **1.21×** | **2.77×** |
+| without a scheduling hint (`speculate`, `independent`) | 11 | 1.31× | 2.56× |
+| loops (P2, P3) | 9 | 1.00× | 3.36× |
+| straight-line code (P1, P4) | 7 | 1.54× | 2.17× |
 
 Both columns use psync's effect analysis, and since 2026-11-28 it takes a call whose name has no
 verb as an ordered write. Five functions call such helpers, and both columns lost them: the
 figures were 1.28× and 3.79× when those helpers were assumed to read. With the helpers' effects
-declared, they come back.
+declared, they come back. (From 2026-11-28 to 12-03, psync's own call that joins a prefetched
+loop counted as such a helper too, and psync's column was 2.66×: see
+[the suite](./case-studies/graph-suite.md#results).)
 
 Read the figure row by row and the differences have three causes:
 
@@ -139,8 +141,8 @@ Read the figure row by row and the differences have three causes:
    nothing moves across a loop test. psync prefetches the items, with a check per item (seven of
    the nine; lemmy's mention lookups and quickwit's splits call helpers psync now orders).
 2. **Moving past a loop or a branch.** zed reads the database after a loop over S3 manifests, and
-   the read needs nothing from the loop. psync starts it before the loop: 1.75× (2.50× when its
-   verb-less helpers were assumed to read). By the rules it must wait: 1.00×.
+   the read needs nothing from the loop. psync starts it before the loop: 2.51×. By the rules it
+   must wait: 1.00×.
 3. **Targets, and hints.** matrix-rust-sdk makes eight PUTs to distinct account-data event types;
    greptimedb uploads a Parquet file that does not need the index it builds first. By the rules
    every write is "the network", so each waits for the one before: 1.00×. psync compares the
@@ -201,7 +203,7 @@ Asynchronizer tools for Android and C#; Rudra's paper.
 
 - Which of psync's ideas are its own, and which it took: the short version lists them.
 - How much the combination adds over the closest earlier tool, on these shapes: 1.21× against
-  2.66×, almost all of it in loops and in moving past branches.
+  2.77×, almost all of it in loops and in moving past branches.
 - What psync does not claim, and so what you should not cite it for.
 
 ## Where to start reading
