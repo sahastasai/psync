@@ -2164,14 +2164,14 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c54 : Cert where
   nodes := [
-    { reads := [[0, 242], [3, 242], [4, 5, 110, 242, 111, 145, 12, 3, 128, 137, 112], [4, 5, 239]], writes := [[0, 12], [4, 5, 243, 244]] },
-    { reads := [[0, 242], [3, 242], [4, 5, 110, 242, 111, 145, 12, 3, 128, 112], [4, 5, 239]], writes := [[0, 15], [4, 5, 243, 244]] }]
+    { reads := [[0, 242], [3, 242], [4, 5, 110, 242, 111, 145, 12, 3, 128, 137, 112], [4, 5, 239]], writes := [[0, 12], [4, 5, 243, 244], [4, 5, 239]] },
+    { reads := [[0, 242], [3, 242], [4, 5, 110, 242, 111, 145, 12, 3, 128, 112], [4, 5, 239]], writes := [[0, 15], [4, 5, 243, 244], [4, 5, 239]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
 /-- $$\operatorname{check}(\mathtt{c54}) = \mathsf{false}$$
 
-The schedule psync generated for `queued` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc/proc/type:channel tokio::sync::mpsc; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/s/\$end, w/svc/ext) and n1 (writes n/b, w/svc/proc/type:channel tokio::sync::mpsc; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/\$end, w/svc/ext). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
+The schedule psync generated for `queued` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc/proc/type:channel tokio::sync::mpsc, w/svc/ext; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/s/\$end, w/svc/ext) and n1 (writes n/b, w/svc/proc/type:channel tokio::sync::mpsc, w/svc/ext; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/\$end, w/svc/ext). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c54_rejected : check c54 = false := by decide
 
 end PsyncCerts

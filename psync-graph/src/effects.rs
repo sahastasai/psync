@@ -159,7 +159,9 @@ pub(crate) enum Typed<'a> {
     /// kind. Named as the driver names them (`analysis.rs`).
     InProcess(&'a str),
     /// Anything else, reached through an API type: a database, an HTTP server, a file or
-    /// socket (`io <type>`). Two of them may be one resource.
+    /// socket (`io <type>`). Two of them may be one resource. So is what runs after a send or a
+    /// spawn whose code is not seen (`downstream of channel tokio::sync::mpsc`, `downstream of
+    /// task`): it may reach any of them.
     External,
 }
 
@@ -2850,6 +2852,21 @@ mod tests {
         // A typed service may be behind any receiver.
         for a in [db, stdout, mpsc] {
             assert!(conflicts(a, factory) && conflicts(a, &Domain::Service(None)));
+        }
+        // What runs after a send or spawn whose code is not seen may reach any external
+        // resource, and nothing in-process.
+        let downstream = svc("type:downstream of channel tokio::sync::mpsc");
+        for b in [db, queue, http, io] {
+            assert!(
+                conflicts(&downstream, b) && overlap(&downstream, b),
+                "{b:?}"
+            );
+        }
+        for b in [stdout, log, task, mpsc] {
+            assert!(
+                !conflicts(&downstream, b) && !overlap(&downstream, b),
+                "{b:?}"
+            );
         }
     }
 

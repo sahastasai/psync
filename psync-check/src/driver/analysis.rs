@@ -1628,11 +1628,65 @@ impl<'tcx> Analyzer<'tcx> {
             summary.panics = true;
             return;
         }
-        // A message to another task, or a new task: what the receiver does with it is not seen
-        // here, so it is an ordered write of the channel (never "no effect"). In libraries too:
-        // an HTTP client's requests reach its connection task this way.
+        // A message to another task, or a new task: an ordered write of the channel (or task)
+        // domain, in libraries too (an HTTP client's requests reach its connection task this
+        // way). What runs downstream runs after the call, so it must not move before what came
+        // first: a database read followed by a send could otherwise see the receiver's write.
+        // - A spawn of a closure or async block whose body is here (the user's code) adds that
+        //   body's effects, and nothing more (a task's panic stays in the task).
+        // - Any other spawn, and every send, may reach any external resource: an ordered write
+        //   of `downstream of <kind>`, a service of the external class (`psync_graph`'s `typed`).
         if let Some((domain, access)) = transport_effect(krate, &path, &name) {
+            let kind = match &domain {
+                Domain::Service(kind) => kind.clone(),
+                _ => String::new(),
+            };
             add(domain, access, (None, None));
+            let spawned: Vec<DefId> = if kind == "task" && !library {
+                tys.iter()
+                    .filter_map(|t| {
+                        tcx.try_normalize_erasing_regions(typing_env, ty::Unnormalized::new(*t))
+                            .ok()
+                            .and_then(coroutine_of)
+                    })
+                    .filter(|d| self.has_body(*d))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if spawned.is_empty() {
+                summary.add(
+                    Effect {
+                        domain: Domain::Service(format!("{DOWNSTREAM}{kind}")),
+                        access: Access::Ordered,
+                        target: None,
+                        via: Via::one(path.as_str()),
+                        arg: None,
+                        passed: false,
+                    },
+                    span,
+                );
+            }
+            let mut calls = calls;
+            for body in spawned {
+                match calls.as_deref_mut() {
+                    // Its captures are not the call's arguments: no parameter is passed.
+                    Some(calls) => calls.push(Edge {
+                        callee: body,
+                        srcs: Vec::new(),
+                        idents: Vec::new(),
+                        span,
+                        via: None,
+                    }),
+                    None => {
+                        let inner = self.summarize(body);
+                        let hop: Arc<str> = Arc::from(path.as_str());
+                        let panics = summary.panics;
+                        summary.absorb(&inner, span, Some(&hop), Some(&[]), Some(&[]));
+                        summary.panics = panics;
+                    }
+                }
+            }
             return;
         }
         // An HTTP request made with the `http` crate: RFC 9110's safe methods, as literal
@@ -3220,6 +3274,11 @@ pub(crate) fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
 /// The service a call into a library reads, by crate (`library:object_store`): its opacity, a
 /// premise of what rests on it (psync-graph's `cert`).
 const LIBRARY_SERVICE: &str = "library:";
+
+/// The service that what runs after a send or spawn may reach, when its code is not seen
+/// (`downstream of channel tokio::sync::mpsc`): of the external class, so it may be any database
+/// or server the program uses.
+const DOWNSTREAM: &str = "downstream of ";
 
 /// The crate being compiled is a library: set once per driver run.
 static LOCAL_LIBRARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
