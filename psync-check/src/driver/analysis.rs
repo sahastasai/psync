@@ -1924,14 +1924,57 @@ impl<'tcx> Analyzer<'tcx> {
     fn call_facts(&mut self) -> BTreeMap<String, CallFact> {
         let tcx = self.tcx;
         let mut out = BTreeMap::new();
-        let mut bodies = self.annotated();
+        // Each body with the annotated function it is in (itself, or the one its closure is in).
+        let mut bodies: Vec<(DefId, DefId)> =
+            self.annotated().into_iter().map(|d| (d, d)).collect();
         let mut seen = HashSet::new();
-        while let Some(def_id) = bodies.pop() {
+        let mut macros: BTreeMap<String, MacroFact> = BTreeMap::new();
+        while let Some((def_id, root)) = bodies.pop() {
             if !seen.insert(def_id) || !self.has_body(def_id) {
                 continue;
             }
             let body = tcx.optimized_mir(def_id);
             let typing_env = TypingEnv::post_analysis(tcx, def_id);
+            // What a macro invocation's expansion does besides calls: `return`, `?`, `.await`, ..
+            // (from the source), `static mut`s it names, writes through pointers, inline asm.
+            if let Some(local) = def_id.as_local() {
+                let mut exits = ExpansionExits {
+                    tcx,
+                    root,
+                    within: None,
+                    found: Vec::new(),
+                };
+                rustc_hir::intravisit::Visitor::visit_body(
+                    &mut exits,
+                    tcx.hir_body_owned_by(local),
+                );
+                for (at, why) in exits.found {
+                    let m = entry(&mut macros, at);
+                    if let Some(why) = why {
+                        m.block(why);
+                    }
+                }
+            }
+            for c in constants(body) {
+                if let Some(at) = invocation(tcx, root, c.span)
+                    && let Some(def) = self.static_of(c, 0)
+                    && tcx.static_mutability(def) == Some(rustc_hir::Mutability::Mut)
+                {
+                    let path = self.static_path(def);
+                    entry(&mut macros, at).effects.push(Effect {
+                        domain: if self.is_observed(def) {
+                            Domain::Observed(path.clone())
+                        } else {
+                            Domain::State(path.clone())
+                        },
+                        access: Access::Write,
+                        target: None,
+                        arg: None,
+                        via: Via::one(path),
+                        passed: false,
+                    });
+                }
+            }
             for data in body.basic_blocks.iter() {
                 for stmt in &data.statements {
                     if let StatementKind::Assign(assign) = &stmt.kind
@@ -1940,10 +1983,23 @@ impl<'tcx> Analyzer<'tcx> {
                         | AggregateKind::Coroutine(nested, _)
                         | AggregateKind::CoroutineClosure(nested, _) = **kind
                     {
-                        bodies.push(nested);
+                        bodies.push((nested, root));
+                    }
+                    // A write through a reference or pointer: to what, the expansion does not
+                    // say (a captured local of an `async fn` is one too: conservative).
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && assign.0.is_indirect()
+                        && let Some(at) = invocation(tcx, root, stmt.source_info.span)
+                    {
+                        entry(&mut macros, at).block("a write through a reference");
                     }
                 }
                 let terminator = data.terminator();
+                if let TerminatorKind::InlineAsm { .. } = &terminator.kind
+                    && let Some(at) = invocation(tcx, root, terminator.source_info.span)
+                {
+                    entry(&mut macros, at).block("inline assembly");
+                }
                 let TerminatorKind::Call {
                     func,
                     args,
@@ -1954,9 +2010,36 @@ impl<'tcx> Analyzer<'tcx> {
                     continue;
                 };
                 let Some((callee, gargs)) = func.const_fn_def() else {
+                    if let Some(at) = invocation(tcx, root, *fn_span) {
+                        entry(&mut macros, at).block("a call through a function pointer");
+                    }
                     continue;
                 };
-                if fn_span.from_expansion() || tcx.crate_name(callee.krate).as_str() == "psync" {
+                if tcx.crate_name(callee.krate).as_str() == "psync" {
+                    continue;
+                }
+                // A call the expansion of a macro written in the function makes: the macro's.
+                if fn_span.from_expansion() {
+                    if let Some(at) = invocation(tcx, root, *fn_span) {
+                        let args: Vec<&Operand<'tcx>> = args.iter().map(|a| &a.node).collect();
+                        let one =
+                            self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
+                        let m = entry(&mut macros, at);
+                        // An argument of a call in the expansion is not one of the invocation's:
+                        // the effect is on whatever that argument is (`TICKS.fetch_add(..)`
+                        // writes some state).
+                        m.effects.extend(one.effects.into_iter().map(|l| Effect {
+                            arg: None,
+                            ..l.effect
+                        }));
+                        m.panics |= one.panics;
+                        m.opaque |= !one.opaque.is_empty();
+                        for d in one.deferred {
+                            if !m.deferred.contains(&d) {
+                                m.deferred.push(d);
+                            }
+                        }
+                    }
                     continue;
                 }
                 let Some(site) = site_key(tcx, *fn_span) else {
@@ -1980,6 +2063,18 @@ impl<'tcx> Analyzer<'tcx> {
                     },
                 );
             }
+        }
+        // Macro invocations, at the start of each (its name's first character), unless a call
+        // fact holds that key: the macro then has none, and stays unknown to the macro.
+        for (site, m) in macros {
+            out.entry(site).or_insert(CallFact {
+                callee: format!("macro {}!", m.name),
+                name: format!("{}!", m.name),
+                effects: m.effects,
+                panics: m.panics,
+                deferred: m.deferred,
+                opaque: m.opaque || m.blocked.is_some(),
+            });
         }
         out
     }
@@ -2914,6 +3009,126 @@ fn seq_fix(tcx: TyCtxt<'_>, span: Span, enclosing_loop: bool) -> Option<psync_ch
         offset: start,
         insert: format!("#[psync::seq]\n{indent}"),
     })
+}
+
+/// What psync knows of one macro invocation's expansion, for its call fact.
+#[derive(Default)]
+struct MacroFact {
+    name: String,
+    effects: Vec<Effect>,
+    panics: bool,
+    deferred: Vec<String>,
+    opaque: bool,
+    /// Why it may do more than its calls show (an exit, an await, a write through a pointer):
+    /// its fact is then opaque.
+    blocked: Option<&'static str>,
+}
+
+impl MacroFact {
+    fn block(&mut self, why: &'static str) {
+        self.blocked.get_or_insert(why);
+    }
+}
+
+fn entry(
+    macros: &mut BTreeMap<String, MacroFact>,
+    (site, name): (String, String),
+) -> &mut MacroFact {
+    let m = macros.entry(site).or_default();
+    m.name = name;
+    m
+}
+
+/// The invocation, written in the source of the annotated function `root`, of the macro whose
+/// expansion made `span`: its site key and name. Only for a `macro_rules!` macro (or `macro`)
+/// defined outside `root`: hygiene keeps its expansion from naming `root`'s locals, except
+/// through the tokens it is given. A proc macro (any of a macros-only crate), a macro defined in
+/// `root`'s body, std's and the compiler's built-in ones have none (they stay unknown).
+fn invocation(tcx: TyCtxt<'_>, root: DefId, mut span: Span) -> Option<(String, String)> {
+    for _ in 0..256 {
+        if !span.from_expansion() {
+            return None;
+        }
+        let data = span.ctxt().outer_expn_data();
+        let call_site = data.call_site;
+        if call_site.from_expansion() {
+            span = call_site;
+            continue;
+        }
+        let rustc_span::ExpnKind::Macro(rustc_span::MacroKind::Bang, name) = data.kind else {
+            return None;
+        };
+        let def = data.macro_def_id?;
+        if OPAQUE_STD.contains(&tcx.crate_name(def.krate).as_str()) {
+            return None;
+        }
+        match def.as_local() {
+            None if tcx.crate_dep_kind(def.krate).macros_only() => return None,
+            None => {}
+            Some(_) => {
+                let local = root.as_local()?;
+                let whole = tcx.hir_span_with_body(tcx.local_def_id_to_hir_id(local));
+                if whole.contains(tcx.def_span(def)) {
+                    return None;
+                }
+            }
+        }
+        if psync_generated(tcx, span) {
+            return None;
+        }
+        return Some((site_key(tcx, call_site)?, name.to_string()));
+    }
+    None
+}
+
+/// The macro invocations in a body (`found`, each once per expression it made), with what in
+/// their expansions may do more than calls: leave the function or a loop (`return`, `?`,
+/// `break`, `continue`), wait (`.await`, `yield`), or run code from another file (`include!`).
+struct ExpansionExits<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    root: DefId,
+    /// The invocation the expression being visited is in.
+    within: Option<(String, String)>,
+    found: Vec<((String, String), Option<&'static str>)>,
+}
+
+impl<'tcx> rustc_hir::intravisit::Visitor<'tcx> for ExpansionExits<'tcx> {
+    fn visit_expr(&mut self, e: &'tcx rustc_hir::Expr<'tcx>) {
+        use rustc_hir::{ExprKind, MatchSource};
+        let at = invocation(self.tcx, self.root, e.span);
+        let saved = self.within.clone();
+        match &at {
+            Some(at) => {
+                let why = match e.kind {
+                    ExprKind::Ret(_) | ExprKind::Become(_) => Some("`return`"),
+                    ExprKind::Break(..) | ExprKind::Continue(_) => Some("`break` or `continue`"),
+                    ExprKind::Yield(..) => Some("`yield` or `.await`"),
+                    ExprKind::Match(_, _, MatchSource::TryDesugar(_)) => Some("`?`"),
+                    ExprKind::Match(_, _, MatchSource::AwaitDesugar) => Some("`.await`"),
+                    _ => None,
+                };
+                self.found.push((at.clone(), why));
+                self.within = Some(at.clone());
+            }
+            // Source of the user's, in the expansion: the macro's arguments, or code from
+            // another file (`include!`).
+            None if !e.span.from_expansion() => {
+                if let Some(w) = &self.within
+                    && let Some(local) = self.root.as_local()
+                    && !self
+                        .tcx
+                        .hir_span_with_body(self.tcx.local_def_id_to_hir_id(local))
+                        .contains(e.span)
+                {
+                    self.found.push((w.clone(), Some("code from another file")));
+                }
+                self.within = None;
+            }
+            None => {}
+        }
+        rustc_hir::intravisit::walk_expr(self, e);
+        self.within = saved;
+    }
 }
 
 /// `/abs/path/file.rs:line:column` of a span's start (column counted in characters, from 1), the
