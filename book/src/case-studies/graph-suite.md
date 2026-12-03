@@ -29,35 +29,41 @@ cargo run --example graph_suite --no-default-features -- kube     # matching exa
 
 ## Results
 
-From one run (`--brief`). A run on 2026-11-29, on the code of this book, gave the same
-geometric mean (2.66×), and every speedup within 0.02×:
+From one run (`--brief`, 2026-12-03). A second run gave 2.78×, with every speedup within 0.08×
+but kube's (5.60×: its rewrite took 48.2 ms instead of 45.3 ms):
 
 ```text
 pattern                                           initial    rewrite  predicted  speedup  origin
-P1 independent awaits                            205.6 ms    60.1 ms    60.2 ms    3.42x  anza-xyz/agave
-P1 independent awaits                            271.3 ms    60.3 ms    60.3 ms    4.50x  matrix-org/matrix-rust-sdk
-P1 independent awaits                             55.3 ms    55.3 ms    55.3 ms    1.00x  loco-rs/loco
-P1 independent awaits                             48.9 ms     8.2 ms     8.2 ms    5.97x  LemmyNet/lemmy
-P2 await in a loop                               241.7 ms    40.4 ms    40.3 ms    5.98x  delta-io/delta-rs
-P2 await in a loop                               302.1 ms    50.5 ms    50.4 ms    5.99x  apache/datafusion
-P2 await in a loop                               226.0 ms   225.9 ms   225.8 ms    1.00x  LemmyNet/lemmy
-P2 await in a loop (fission)                     210.9 ms    60.4 ms    60.3 ms    3.49x  jdx/mise
-P2 await in a loop (while-loop fission, hinted)   270.7 ms    45.2 ms    45.5 ms    5.99x  launchbadge/sqlx
-P2 await in a loop (fission)                     160.7 ms    40.2 ms    40.1 ms    4.00x  apache/iggy
-P3 per-item chains                               266.8 ms    65.5 ms    65.5 ms    4.07x  kube-rs/kube
-P3 per-item chains                               603.7 ms   191.2 ms   191.3 ms    3.16x  neondatabase/neon
-P3 per-item chains                               347.0 ms   347.2 ms   347.1 ms    1.00x  quickwit-oss/quickwit
-P4 late start                                    110.6 ms   110.4 ms   110.4 ms    1.00x  GreptimeTeam/greptimedb
-P4 late start                                    200.7 ms   200.6 ms   200.6 ms    1.00x  sigp/lighthouse
-P4 late start                                    176.0 ms   100.5 ms   100.5 ms    1.75x  zed-industries/zed
-geometric mean speedup over 16 examples: 2.66x
+P1 independent awaits                            205.4 ms    60.1 ms    60.3 ms    3.42x  anza-xyz/agave
+P1 independent awaits                            273.0 ms    60.2 ms    60.3 ms    4.53x  matrix-org/matrix-rust-sdk
+P1 independent awaits                             55.2 ms    55.2 ms    55.2 ms    1.00x  loco-rs/loco
+P1 independent awaits                             48.7 ms     8.1 ms     8.2 ms    5.99x  LemmyNet/lemmy
+P2 await in a loop                               241.2 ms    40.3 ms    40.2 ms    5.99x  delta-io/delta-rs
+P2 await in a loop                               301.4 ms    50.2 ms    50.2 ms    6.00x  apache/datafusion
+P2 await in a loop                               225.5 ms   225.6 ms   225.6 ms    1.00x  LemmyNet/lemmy
+P2 await in a loop (fission)                     210.7 ms    60.3 ms    60.2 ms    3.49x  jdx/mise
+P2 await in a loop (while-loop fission, hinted)   270.6 ms    45.1 ms    47.9 ms    6.00x  launchbadge/sqlx
+P2 await in a loop (fission)                     163.5 ms    40.1 ms    41.1 ms    4.08x  apache/iggy
+P3 per-item chains                               270.7 ms    45.3 ms    49.5 ms    5.97x  kube-rs/kube
+P3 per-item chains                               605.5 ms   194.5 ms   197.3 ms    3.11x  neondatabase/neon
+P3 per-item chains                               349.1 ms   350.8 ms   348.2 ms    1.00x  quickwit-oss/quickwit
+P4 late start                                    110.3 ms   110.3 ms   111.6 ms    1.00x  GreptimeTeam/greptimedb
+P4 late start                                    200.5 ms   200.4 ms   200.5 ms    1.00x  sigp/lighthouse
+P4 late start                                    176.0 ms    70.4 ms    70.5 ms    2.50x  zed-industries/zed
+geometric mean speedup over 16 examples: 2.79x
 ```
 
 Since 2026-11-28 a call with no verb in its name is an ordered write, not a read, so the five
 functions whose helpers have such names (loco, lemmy's mentions, quickwit, greptimedb, lighthouse)
-now run as written, and kube and zed overlap less. Before, the geometric mean was 3.79×, with
-those helpers assumed to read. Declaring what the helpers do (a [resource spec](../guide/specs.md)
-or `effects(read(..))`) brings the speedups back, and is the next step for the suite.
+now run as written. Before, the geometric mean was 3.79×, with those helpers assumed to read.
+Declaring what the helpers do (a [resource spec](../guide/specs.md) or `effects(read(..))`) brings
+the speedups back, and is the next step for the suite.
+
+The same change also hit kube and zed, by mistake, until 2026-12-03: the call that joins a
+prefetched loop's items is psync's own, and having no verb, it too counted as a write to anything.
+Every await after a prefetched loop waited for the whole loop. kube fell to 4.07× and zed to 1.75×,
+and the mean to 2.66×. Now psync's own calls add no effect of their own (the code they run is
+analysed where it is written), and both are back.
 
 {{#include ../figures/graph-suite.svg}}
 
