@@ -1,0 +1,16 @@
+<figure class="psync-figure">
+<svg viewBox="0 0 602 184" role="img" aria-label="psync&#x27;s dependence graph of related_guessed" style="max-width:602px;width:100%;font-family:var(--mono-font,monospace);font-size:13px">
+<defs><marker id="psync-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="12" y="24" fill="currentColor" font-size="13" opacity="1">region (runs as written)</text>
+<text x="12" y="64" fill="currentColor" font-size="11" opacity="0.7">level 0</text>
+<rect x="76" y="38" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="56" fill="currentColor">n0: posts = posts()?</text>
+<text x="84" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (posts)</text>
+<rect x="76" y="128" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="146" fill="currentColor">n1: related = post_search()?</text>
+<text x="84" y="163" fill="currentColor" opacity="0.7" font-size="11">write api &quot;rust&quot; (post_search)</text>
+<line x1="196" y1="82" x2="196" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
+<text x="202" y="97" fill="currentColor" font-size="11">write api &quot;rust&quot; (post_search) vs read api user_id (posts)</text>
+</svg>
+<figcaption><code>related_guessed</code>: <code>post_search</code> has no verb, so it is a write and waits.</figcaption>
+</figure>

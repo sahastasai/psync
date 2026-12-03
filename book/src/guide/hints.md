@@ -66,6 +66,12 @@ and if `user` fails, the sequential code never records the visit. With `#[psync:
 say that recording a visit for a page that then fails is harmless, and all three calls overlap.
 psync cannot know that from the tokens; this chapter is about the facts only you can supply.
 
+The two graphs psync built, drawn from its reports. Without the hint, an edge holds the write until `user`'s `?` has passed; with it, the write is dashed (speculated) and has no edge:
+
+{{#include ../figures/graph-visit.svg}}
+
+{{#include ../figures/graph-visit_speculated.svg}}
+
 ## Definitions
 
 - A **hint** is an attribute on one statement or loop inside a `#[psync::graph]` function. It

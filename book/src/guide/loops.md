@@ -48,6 +48,10 @@ As written, the four `api.user` calls run one after another. psync runs them tog
 pushes the names in order, so `names` is the same list. The rest of this chapter explains when
 that is allowed.
 
+The graph psync built for it, drawn from its report. The loop is one node of the function's region; below, how psync runs its items:
+
+{{#include ../figures/graph-friend_names.svg}}
+
 ## Definitions
 
 - An **iteration** is one run of the loop body, for one **item** of what the loop iterates over.

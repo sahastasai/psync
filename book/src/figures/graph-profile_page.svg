@@ -1,0 +1,22 @@
+<figure class="psync-figure">
+<svg viewBox="0 0 861 184" role="img" aria-label="psync&#x27;s dependence graph of profile_page" style="max-width:861px;width:100%;font-family:var(--mono-font,monospace);font-size:13px">
+<defs><marker id="psync-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="12" y="24" fill="currentColor" font-size="13" opacity="1">region</text>
+<text x="12" y="64" fill="currentColor" font-size="11" opacity="0.7">level 0</text>
+<rect x="76" y="38" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="56" fill="currentColor">n0: user = user()?</text>
+<text x="84" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (user)</text>
+<rect x="343" y="38" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="351" y="56" fill="currentColor">n1: posts = posts()?</text>
+<text x="351" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (posts)</text>
+<rect x="76" y="128" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="146" fill="currentColor">n2: avatar = avatar()?</text>
+<text x="84" y="163" fill="currentColor" opacity="0.7" font-size="11">read api user.avatar_url (avatar)</text>
+<rect x="610" y="38" width="239" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="618" y="56" fill="currentColor">n3: friends = friends()?</text>
+<text x="618" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (friends)</text>
+<line x1="196" y1="82" x2="196" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
+<text x="202" y="97" fill="currentColor" font-size="11">reads user</text>
+</svg>
+<figcaption>psync's dependence graph of <code>profile_page</code>: three chains in one level.</figcaption>
+</figure>
