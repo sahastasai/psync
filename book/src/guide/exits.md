@@ -127,7 +127,9 @@ later ordinary statement waits for it (`effect order`).
 For reads this is harmless. For writes it is not, so psync does not speculate the writes it
 recognizes: an awaited `delete`, `put`, `upload`, `create`, a file write or a process waits for
 every earlier statement that may exit. So does an awaited call psync could *not* classify: it is
-an ordered write to anything. What you still assert is what you declared: a call you declared a
+an ordered write to anything. So does an ordinary statement that may change something, such as
+`audit.push(id)` or `println!(..)`: the caller would see the push even though the function
+returned an error before reaching it. What you still assert is what you declared: a call you declared a
 read (`effects(read(..))`, `calls = read`, a [spec](./specs.md)) may run speculatively.
 
 These tools keep speculation away from code that must not speculate:
