@@ -163,6 +163,43 @@ recipes for the most common changes:
   included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
   name of the chapter that measured them: change both together, then run the script.
 
+## Exercises
+
+For each situation, name the file you would open first, and the command that shows your fix
+works. Answer from the two "life of" lists above.
+
+1. A user reports that psync treats `client.head(url).await` as a write, so it never overlaps
+   with anything.
+2. `psync-expand` prints the schedule you expect, but `cargo psync check` warns about the same
+   function.
+3. In a chain where two statements both fail, the caller sees the second statement's error
+   instead of the first's.
+4. You changed how one kind of effect is described in reports. CI fails, but no Rust test fails.
+5. `cargo psync build` checked a schedule, yet the binary behaves as if it was built without the
+   compiler's facts.
+
+<details>
+<summary>Answers</summary>
+
+1. `psync-graph/src/effects.rs`: the verb tables (`READ_VERBS` already lists `head`, so look at
+   how the call was classified: `#[psync::graph(explain)]` or `psync-expand` shows the effect and
+   where it came from). Check with `cargo test -p psync-graph --features cli --lib`, adding a unit
+   test for the call.
+2. The driver: `psync-check/src/driver/analysis.rs`, `Checker::run`, which compares the macro's
+   markers with what MIR says. It builds with the pinned nightly, so check with
+   `(cd psync-check && cargo test)`.
+3. `psync-graph/src/exits.rs`, which records exits and replays them in program order, and the `?`
+   plumbing in `src/graph_rt.rs` (`Branch`, `Rethrow`). The test that states the rule is
+   `errors_are_replayed_in_program_order` in `tests/sync.rs`, and
+   `cargo test --no-default-features` runs it.
+4. The book. Reports shown in it are compared with what psync prints, so the chapter that shows
+   that effect needs the new output. Run `./scripts/check-book-examples.py` to see which.
+5. Step 5 of the life of `cargo psync build`, in `psync-check/src/bin/cargo-psync.rs`: the last
+   plain `cargo build` must see the same `PSYNC_FACTS` as the check pass. Otherwise the macro
+   schedules without facts, and the binary gets a schedule nobody checked.
+
+</details>
+
 ## What you can now decide yourself
 
 - Which crate a change belongs in, and which toolchain builds it.
