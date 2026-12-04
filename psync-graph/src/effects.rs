@@ -2025,7 +2025,10 @@ const REWRITE_METHODS: &[(&str, &[&str])] = &[
     ("out", &["unwrap"]),
     ("gout", &["unwrap"]),
     ("r", &["unwrap"]),
-    ("f", &["take", "take_caught", "poll_step"]),
+    (
+        "f",
+        &["take", "take_caught", "take_caught_or", "poll_step", "cut"],
+    ),
     ("at", &["load", "store"]),
     ("panic", &["take"]),
     ("gate", &["wait", "opener"]),

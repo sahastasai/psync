@@ -17,7 +17,8 @@ use core::{
 /// One branch of a concurrent join: a boxed future, its output, its panic, or nothing (taken).
 ///
 /// A chain that panics is caught (wherever a panic can unwind: see `catch`), so the join runs every other chain of the level to
-/// its end, and the generated code resumes the panic at the statement that raised it, in program
+/// its end (except chains that only read and lie wholly after it, which it cuts: see
+/// [`MaybeDone::cut`]), and the generated code resumes the panic at the statement that raised it, in program
 /// order among the exits: the first panic or exit sequential code would hit wins. Unwinding out
 /// of the join instead would cancel the other chains halfway, including writes that come
 /// *before* the panicking statement in the program and that sequential code had finished.
@@ -25,6 +26,9 @@ pub enum MaybeDone<F: Future + Unpin> {
     Pending(F),
     Done(F::Output),
     Panicked(Payload),
+    /// Dropped unfinished: an earlier chain's exit decided the result first (see
+    /// [`MaybeDone::cut`]).
+    Cut,
     Taken,
 }
 
@@ -101,6 +105,29 @@ impl<F: Future + Unpin> MaybeDone<F> {
         match self.take_caught() {
             Ok(output) => output,
             Err(payload) => resume(payload),
+        }
+    }
+    /// Drop the chain's future if it has not finished. The join calls this on a chain that only
+    /// reads once a chain wholly before it in the program has exited or panicked: sequential code
+    /// would never run the chain's statements, and nothing uses what it read. A dropped read is
+    /// harmless; the join never cuts a chain that writes.
+    pub fn cut(&mut self) {
+        if let MaybeDone::Pending(_) = self {
+            *self = MaybeDone::Cut;
+        }
+    }
+    /// [`MaybeDone::take_caught`], or `cut()`'s output for a chain that was cut (every slot
+    /// empty: the code that would read them is never reached).
+    pub fn take_caught_or(
+        &mut self,
+        cut: impl FnOnce() -> F::Output,
+    ) -> Result<F::Output, Payload> {
+        match self {
+            MaybeDone::Cut => {
+                *self = MaybeDone::Taken;
+                Ok(cut())
+            }
+            _ => self.take_caught(),
         }
     }
     /// Take the output, or the chain's panic, for the generated code to resume in program order.

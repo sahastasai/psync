@@ -579,6 +579,60 @@ pub(crate) fn plan_text(plan: &Plan, positions: &[usize], gates: &[crate::gates:
     format!("{levels} gates {gates}")
 }
 
+/// For each chain of `level` (level number `l`), the chains of the level that may **cut** it: once
+/// one of them has exited or panicked, the join drops the chain instead of awaiting it.
+///
+/// A chain `c` can be cut by a chain `i` when
+/// - every statement of `c` comes after every statement of `i` in the program, so sequential
+///   code, leaving at `i`'s exit, never runs any of `c`;
+/// - `i` may exit (or panic on purpose), and its exits are replayed right after this join
+///   (`release[i] == l`), so the function leaves before anything reads `c`'s output;
+/// - `c` only reads: no write, no call psync could not classify, nothing blocking. Dropping a read
+///   halfway is harmless; a write is always run to its end, as written.
+///
+/// Synchronous jobs are never cut: a job runs to its end on its thread.
+pub(crate) fn cuts(
+    level: &[usize],
+    l: usize,
+    plan: &Plan,
+    nodes: &[Node],
+    positions: &[usize],
+    sync: bool,
+) -> std::collections::BTreeMap<usize, Vec<usize>> {
+    let span = |c: usize| {
+        let p = plan.chains[c].iter().map(|&v| positions[v]);
+        (p.clone().min().unwrap_or(0), p.max().unwrap_or(0))
+    };
+    let reads_only = |c: usize| {
+        plan.chains[c].iter().all(|&v| {
+            let n = &nodes[v];
+            !n.blocks && n.unclassified.is_empty() && n.effects.iter().all(|e| !e.writes())
+        })
+    };
+    let exits = |i: usize| {
+        plan.chains[i]
+            .iter()
+            .any(|&v| nodes[v].exits || nodes[v].panics)
+    };
+    level
+        .iter()
+        .map(|&c| {
+            let by = if sync || !reads_only(c) {
+                Vec::new()
+            } else {
+                level
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        i != c && plan.release[i] == l && exits(i) && span(i).1 < span(c).0
+                    })
+                    .collect()
+            };
+            (c, by)
+        })
+        .collect()
+}
+
 /// Generate a region's statements from its plan. `positions` are the nodes' statement indices
 /// in the block and `mentions` what each statement of the block mentions.
 #[allow(clippy::too_many_arguments)]
@@ -654,6 +708,9 @@ pub(crate) fn emit(
         }
         let mut futures = Vec::new();
         let mut takes = Vec::new();
+        let cuts = cuts(level, l, plan, &nodes, positions, sync);
+        // Each chain's output, as the join takes it.
+        let mut outputs = Vec::new();
         *ids += 1;
         let level_id = proc_macro2::Literal::usize_unsuffixed(*ids);
         let gate_of = |c: usize| format_ident!("__psync_gate{}_{}", *ids, c);
@@ -714,6 +771,16 @@ pub(crate) fn emit(
             let spec = members.iter().any(|n| n.speculate);
             let indep = members.iter().any(|n| n.independent);
             let slot_idents = code.slot_idents();
+            let f_k = format_ident!("__psync_f{}", k);
+            outputs.push(if cuts[&c].is_empty() {
+                quote!(#f_k.take_caught())
+            } else {
+                // A cut chain's output: every slot empty, as `cut_checks` below explains.
+                let nones = slot_idents
+                    .iter()
+                    .map(|_| quote!(::core::option::Option::None));
+                quote!(#f_k.take_caught_or(|| (#(#nones,)* ::core::option::Option::None)))
+            });
             let taken = format_ident!("__psync_taken{}", k);
             // Gated: wait for an earlier chain whose targets turned out to overlap this one's,
             // and let later chains waiting for this one go when it ends.
@@ -831,6 +898,31 @@ pub(crate) fn emit(
             .collect();
         let fs: Vec<Ident> = fs.collect();
         let taken = (0..level.len()).map(|k| format_ident!("__psync_taken{}", k));
+        // A chain the join may cut: dropped once a chain before it has exited, its output then
+        // every slot empty.
+        let cut_checks = level
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !cuts[c].is_empty())
+            .map(|(k, c)| {
+                let (f, d) = (&fs[k], &done[k]);
+                let exited = cuts[c].iter().map(|i| {
+                let fi = &fs[level.iter().position(|x| x == i).unwrap()];
+                quote! {
+                    ::core::matches!(
+                        &#fi,
+                        #krate::__private::MaybeDone::Panicked(_)
+                            | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
+                    )
+                }
+            });
+                quote! {
+                    if !#d && (false #(|| #exited)*) {
+                        #f.cut();
+                        #d = true;
+                    }
+                }
+            });
         let progress: Vec<Ident> = (chain_no - level.len()..chain_no)
             .map(|c| format_ident!("__psync_at{}", c))
             .collect();
@@ -871,11 +963,12 @@ pub(crate) fn emit(
                     #(let #progress = ::core::sync::atomic::AtomicUsize::new(0);)*
                     #(#futures)*
                     ::core::future::poll_fn(|__psync_cx| {
-                        #(let #done = #fs.poll_step(__psync_cx);)*
+                        #(#[allow(unused_mut)] let mut #done = #fs.poll_step(__psync_cx);)*
+                        #(#cut_checks)*
                         if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
                     }).await;
                     (#((
-                        #fs.take_caught(),
+                        #outputs,
                         #progress.load(::core::sync::atomic::Ordering::Relaxed),
                     ),)*)
                 };
