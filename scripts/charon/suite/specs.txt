@@ -1,0 +1,4 @@
+# What each stand-in's real library call does, in psync's spec form (`[spec]` in psync.toml).
+# matrix-rust-sdk: account data is keyed by its event type (argument 0).
+Client::get_account_data = read(target = 0)
+Client::set_account_data = write(target = 0)

@@ -555,8 +555,8 @@ What the fragment leaves out, and so stays assumed for real Rust:
 ## The generated certificates against compiled code
 
 `CharonDrain.lean` is one crate written for the purpose. The 57 region certificates in `Certs.lean` are
-psync's real output for the tests, the driver fixture and `graph_suite`. Nothing yet ties any of
-them to compiled code. This section says why, and how it will be done.
+psync's real output for the tests, the driver fixture and `graph_suite`. Four of them are tied to
+compiled code so far. This section says why the rest are not yet, and how they will be.
 
 ### Deciding `hind`, not comparing names
 
@@ -592,11 +592,11 @@ Every node mixes three kinds of places:
 | c22–c30, c32, c34, c36, c37 | fixture: `start`, `login`, `sizes`, `shared`, `snapshot`, `walk_then_read`, `tour`, `release`, `boot`, `stash_same`, `keep_same`, `gated::read_then_write`, `gated::read_then_log` | No: `async fn`, plus `dyn` (c26), mutual recursion through `Box::pin` (c27, c28), and other crates' functions (c24) | the planted files and the panic, and `shared`'s `RefCell`: refuted, except `sizes` and `gated::read_then_write` |
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
-| c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
+| c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | c45 (`disable`): yes, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`). The others: not yet. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
 
-Three of the 52 are now tied to compiled code: c31 and c35 are proved against it under the
-premise `files = "distinct"` (as built, they are refuted), and c32 is refuted (see [the
-route](#the-route)). The others do not fit the fragment yet. What changed is
+Four are now tied to compiled code: c31 and c35 are proved against it under the premise
+`files = "distinct"` (as built, they are refuted), c32 is refuted, and c45, a real function's
+schedule, is proved under its library's specs (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
 false for them in the strict sense, and nothing said so. Now every certificate lists the state
 the driver found, and Lean decides each one with it (see [What this changed](#what-this-changed)):
@@ -627,15 +627,42 @@ from compiled code, that the places are complete.
    cells behind references are places, c25 (`shared`) and c38–c41 are refuted, and the tests that
    measure concurrency are proved with their observed state hidden (`Cert.hiding`). Extracting
    it needs models of `Cell::set`, `Mutex::lock` and `LocalKey::with` as writes to such places.
-3. **Coroutines.** The Phase I functions need an extractor that handles `async fn`. Either
-   Charon's support for coroutines, or `psync-driver`, which already reads the coroutines'
-   MIR for `cargo psync check`, exporting bodies in the fragment. A statement `let a = f().await`
-   is then the call of `f`'s coroutine body to completion. Its footprint is `f`'s summary, and the
-   link check stays as it is.
+3. **Coroutines, by erasure, and libraries, by specs** (c45): done for matrix-rust-sdk's
+   `Recovery::disable`. Charon does not translate coroutines. But awaits only sequence a body,
+   so `scripts/charon/erase.py` writes the example with `async` and `.await` removed, on its own
+   source lines: the same calls, in the same order. The stand-ins for the library move to a crate
+   of their own, so Charon sees them without a body, and a resource spec, in the form psync
+   already reads from `psync.toml`, says what each does:
+
+   ```text
+   Client::get_account_data = read(target = 0)
+   Client::set_account_data = write(target = 0)
+   ```
+
+   `scripts/charon/suite2lean.py` models a call by its spec. The service is a place; the target
+   argument's text extends it one character at a time, closed by an end mark when the whole text
+   is a constant, so two different event types never overlap, and left open for
+   `format!("m.secret_storage.key.{key_id}")`, which overlaps every type with that prefix. A
+   node's early return writes its own exit slot, as psync's exits do (`Exits.lean`). Lean then
+   decides `c45_hindB` and gives `c45_sound`: psync's schedule for the compiled `disable` equals
+   its statements in order. Three things made this work, and each is checked rather than
+   trusted. Charon nests the rest of a block inside each `?`, so a node is cut by structure. A
+   continuation it copies into both arms of an `if let` is kept once. And the red check: with
+   `set_account_data = write`, a spec without a target, Lean refutes `hindB`, because then every
+   write may touch every key.
+4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
+   not depend on where it is suspended. To drop that assumption, an extractor has to handle
+   `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the
+   coroutines' MIR for `cargo psync check`, exporting bodies in the fragment. A statement
+   `let a = f().await` is then the call of `f`'s coroutine body to completion. Its footprint is
+   `f`'s summary, and the link check stays as it is.
 
 What stays assumed on every step: that the extraction is faithful to the compiled code, the
-models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of the fragment
-(references stored in memory, `unsafe`, unwinding).
+models of functions without a body (`fs::write`, `Mutex::lock`, and the specs of library calls),
+and the gaps of the fragment (references stored in memory, `unsafe`, unwinding). The specs are
+the same claim the graph suite checks at run time (see [Checked against a
+run](./effects.md#checked-against-a-run)): there each call's real footprint is compared with
+psync's effect list, here the effect list's model is proved enough.
 
 ## What a certificate does not cover
 
