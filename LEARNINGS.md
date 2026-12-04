@@ -47,7 +47,7 @@ functions look faster than was safe.
 **Rule.** The graph suite's simulated services log every call they receive. The run checks that
 each one is covered by psync's effect list, and CI fails if any is not.
 
-**Where.** `psync-graph/src/touches.rs` and `examples/graph_suite/runtime.rs`.
+**Where.** `psync-graph/src/touches.rs` and `examples/graph_suite/runtime.rs` (branch `claude/psync-effects-log`, awaiting merge).
 
 ## Book reports are tests
 
