@@ -1674,6 +1674,40 @@ theorem l11_ok : PsyncLoop.checkLoop (l11.hiding l11_observed) = true := by deci
 /-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
 theorem l11_strict : PsyncLoop.checkLoop l11 = false := by decide
 
+/-- examples/graph_suite/chains.rs: `run`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `0;1|3,4;2;5` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 1, 2, 5.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): 4;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c44 : Cert where
+  nodes := [
+    { reads := [[0, 184], [3, 184, 63]], writes := [[3, 184, 63], [21]] },
+    { reads := [[0, 184], [3, 184, 57], [4, 5, 110, 184, 57]], writes := [[0, 191], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 192], [0, 50], [0, 193], [0, 97], [0, 194], [0, 195], [0, 51], [0, 196], [0, 197], [0, 60], [0, 61], [0, 198], [0, 199], [0, 200], [0, 52], [0, 191], [0, 183], [0, 53], [0, 184], [0, 201], [0, 48], [0, 202], [0, 203], [0, 204], [0, 59], [0, 205], [0, 206], [0, 207], [0, 3], [0, 54], [0, 208], [0, 62], [0, 209], [0, 41], [3, 31], [3, 49], [3, 33], [3, 192], [3, 50], [3, 193], [3, 97], [3, 194], [3, 195], [3, 51], [3, 196], [3, 197], [3, 60], [3, 61], [3, 198], [3, 199], [3, 200], [3, 52], [3, 191], [3, 183], [3, 53], [3, 184, 57], [3, 184, 63], [3, 184, 58], [3, 201], [3, 48], [3, 202], [3, 203], [3, 204], [3, 59], [3, 205], [3, 206], [3, 207], [3, 3], [3, 54], [3, 208], [3, 62], [3, 209], [3, 41], [4, 5, 110, 184, 57], [13, 16]], writes := [[3, 192], [3, 184, 63], [13, 18], [21], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 210], [3, 210]], writes := [[0, 211]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 212], [0, 52], [0, 53], [0, 213], [0, 211], [0, 184], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 212], [3, 52], [3, 53], [3, 213], [3, 211], [3, 184, 57], [3, 184, 58], [3, 54], [3, 41], [4, 5, 110, 184, 57]], writes := [[0, 214], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 22]] },
+    { reads := [[0, 50], [0, 212], [0, 214], [0, 215], [0, 213], [0, 211], [0, 184], [0, 54], [0, 62], [3, 50], [3, 212], [3, 214], [3, 215], [3, 213], [3, 211], [3, 184, 63], [3, 54], [3, 62], [13, 16], [13, 18], [13, 22]], writes := [[3, 184, 63], [13, 24], [21]] }]
+  levels := [[[0]], [[1], [3, 4]], [[2]], [[5]]]
+  holes := [110]
+
+/-- The places of `c44` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c44_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c44})) = \mathsf{true}$$
+
+The schedule psync generated for `run` (examples/graph_suite/chains.rs, region 0): 6 statements in 4 level(s). Every concurrent execution of it equals running the 6 statements in program order, on everything but the observed state. -/
+theorem c44_ok : check (c44.hiding c44_observed) = true := by decide
+
+/-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{false}$$
+
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c44_strict : check c44 = false := by decide
+
 /-- examples/graph_suite/chains.rs: `tenant_scan_remote_handler`, loop at line 147
 
 Validated (P5): `cargo psync check` found the compiled code running the loop plan `loop prefix 1 rest 1 exits 0`: each item's prefix runs its statements in order in the body the bounded join runs, the join comes before the rest, and each recorded exit is replayed before its item's rest. Premises, not read from the compiled code: the join's futures are that body applied to each item in order, and the rest runs as written after its marker.
@@ -1685,11 +1719,11 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l12 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 191], [0, 192], [0, 193, 42], [3, 191], [3, 192], [3, 193, 42]], writes := [[0, 194, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 195], [0, 194, 42], [3, 195], [3, 194, 42], [13, 42]], writes := [[3, 195]] }
+  pre := { reads := [[0, 216], [0, 217], [0, 218, 42], [3, 216], [3, 217], [3, 218, 42]], writes := [[0, 219, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  rest := { reads := [[0, 220], [0, 219, 42], [3, 220], [3, 219, 42], [13, 42]], writes := [[3, 220]] }
   item := 42
-  own := [[0, 194, 42], [13, 42]]
-  holes := [6]
+  own := [[0, 219, 42], [13, 42]]
+  holes := [110]
   exits := true
 
 /-- The places of `l12` that hold state measured on purpose. -/
@@ -1712,11 +1746,11 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l13 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 191, 42], [0, 192], [3, 191, 42], [3, 192]], writes := [[0, 196, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 195, 42], [0, 194, 42], [0, 191, 42], [0, 192], [0, 193, 42], [0, 196, 42], [3, 195, 42], [3, 194, 42], [3, 191, 42], [3, 192], [3, 193, 42], [3, 196, 42], [0, 197, 42], [0, 198], [3, 197, 42], [3, 198], [13, 42]], writes := [[0, 195, 42], [3, 195, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [0, 197, 42], [3, 198]] }
+  pre := { reads := [[0, 216, 42], [0, 217], [3, 216, 42], [3, 217]], writes := [[0, 221, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  rest := { reads := [[0, 220, 42], [0, 219, 42], [0, 216, 42], [0, 217], [0, 218, 42], [0, 221, 42], [3, 220, 42], [3, 219, 42], [3, 216, 42], [3, 217], [3, 218, 42], [3, 221, 42], [0, 222, 42], [0, 223], [3, 222, 42], [3, 223], [13, 42]], writes := [[0, 220, 42], [3, 220, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [0, 222, 42], [3, 223]] }
   item := 42
-  own := [[0, 196, 42], [13, 42]]
-  holes := [6]
+  own := [[0, 221, 42], [13, 42]]
+  holes := [110]
   exits := true
 
 /-- The places of `l13` that hold state measured on purpose. -/
@@ -1739,11 +1773,11 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l14 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 199], [0, 59, 42], [3, 199], [3, 59, 42]], writes := [[0, 197, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 197, 42], [0, 200], [3, 197, 42], [3, 200], [13, 42]], writes := [[3, 200]] }
+  pre := { reads := [[0, 224], [0, 59, 42], [3, 224], [3, 59, 42]], writes := [[0, 222, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  rest := { reads := [[0, 222, 42], [0, 225], [3, 222, 42], [3, 225], [13, 42]], writes := [[3, 225]] }
   item := 42
-  own := [[0, 197, 42], [13, 42]]
-  holes := [6]
+  own := [[0, 222, 42], [13, 42]]
+  holes := [110]
   exits := true
 
 /-- The places of `l14` that hold state measured on purpose. -/
@@ -1754,6 +1788,38 @@ theorem l14_ok : PsyncLoop.checkLoop (l14.hiding l14_observed) = true := by deci
 
 /-- With the observed state counted, the loop is rejected (pp, deadOK): the order across items changes that state as sequential code would not. -/
 theorem l14_strict : PsyncLoop.checkLoop l14 = false := by decide
+
+/-- examples/graph_suite/late_start.rs: `fetch_extensions_from_blob_store`, region 0
+
+Validated (P5): `cargo psync check` found the compiled code running the plan `1;0|3;2` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): 0, 2, 3.
+
+Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
+- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
+- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
+- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
+- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
+-/
+def c45 : Cert where
+  nodes := [
+    { reads := [[0, 224], [3, 224], [4, 5, 110, 224, 111, 21, 13, 111, 21, 0, 137, 128, 125, 0, 137, 145, 112]], writes := [[0, 226], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 64], [3, 64]], writes := [[0, 225]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 192], [0, 50], [0, 193], [0, 97], [0, 227], [0, 228], [0, 89], [0, 196], [0, 197], [0, 198], [0, 199], [0, 200], [0, 52], [0, 224], [0, 53], [0, 201], [0, 202], [0, 203], [0, 204], [0, 59], [0, 226], [0, 205], [0, 206], [0, 207], [0, 222], [0, 225], [0, 3], [0, 54], [0, 208], [0, 62], [0, 209], [0, 41], [3, 31], [3, 49], [3, 33], [3, 192], [3, 50], [3, 193], [3, 97], [3, 227], [3, 228], [3, 89], [3, 196], [3, 197], [3, 198], [3, 199], [3, 200], [3, 52], [3, 224], [3, 53], [3, 201], [3, 202], [3, 203], [3, 204], [3, 59], [3, 226], [3, 205], [3, 206], [3, 207], [3, 222], [3, 225], [3, 3], [3, 54], [3, 208], [3, 62], [3, 209], [3, 41], [4, 5, 110, 224], [13, 14]], writes := [[3, 192], [3, 225], [13, 18], [21], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 229], [3, 229], [4, 5, 110, 229]], writes := [[0, 230], [13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+  levels := [[[1]], [[0], [3]], [[2]]]
+  holes := [110]
+
+/-- The places of `c45` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c45_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c45})) = \mathsf{true}$$
+
+The schedule psync generated for `fetch_extensions_from_blob_store` (examples/graph_suite/late_start.rs, region 0): 4 statements in 3 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
+theorem c45_ok : check (c45.hiding c45_observed) = true := by decide
+
+/-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{false}$$
+
+With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
+theorem c45_strict : check c45 = false := by decide
 
 /-- examples/graph_suite/loops.rs: `check_files_available`, loop at line 59
 
@@ -1766,11 +1832,11 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l15 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 201, 42], [0, 134], [3, 201, 42], [3, 134], [0, 31], [0, 202], [0, 33], [0, 203], [0, 97], [0, 21, 42], [0, 204, 42], [0, 205], [3, 31], [3, 202], [3, 33], [3, 203], [3, 97], [3, 21, 42], [3, 204, 42], [3, 205]], writes := [[0, 204, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 201, 42], [0, 134], [3, 201, 42], [3, 134], [0, 31], [0, 231], [0, 33], [0, 232], [0, 97], [0, 21, 42], [0, 233, 42], [0, 234], [3, 31], [3, 231], [3, 33], [3, 232], [3, 97], [3, 21, 42], [3, 233, 42], [3, 234]], writes := [[0, 233, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
-  own := [[0, 204, 42], [13, 42]]
-  holes := [6]
+  own := [[0, 233, 42], [13, 42]]
+  holes := [110]
   exits := true
 
 /-- The places of `l15` that hold state measured on purpose. -/
@@ -1793,11 +1859,11 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l16 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 134], [0, 206, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 134], [3, 206, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 54, 42], [0, 207], [3, 54, 42], [3, 207], [0, 208, 42], [0, 209], [3, 208, 42], [3, 209], [13, 42]], writes := [[0, 208, 42], [3, 209]] }
+  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 134], [0, 235, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 134], [3, 235, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  rest := { reads := [[0, 54, 42], [0, 236], [3, 54, 42], [3, 236], [0, 237, 42], [0, 238], [3, 237, 42], [3, 238], [13, 42]], writes := [[0, 237, 42], [3, 238]] }
   item := 42
   own := [[0, 54, 42], [13, 42]]
-  holes := [6]
+  holes := [110]
   exits := true
 
 /-- The places of `l16` that hold state measured on purpose. -/
@@ -1824,12 +1890,12 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l17 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 210, 42], [0, 57], [0, 211, 42], [3, 210, 42], [3, 57], [3, 211, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 239, 42], [0, 57], [0, 240, 42], [3, 239, 42], [3, 57], [3, 240, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
-  own := [[13, 42], [0, 210, 42]]
-  carried := { reads := [[0, 79], [0, 211, 42], [3, 79], [3, 211, 42]], writes := [[0, 210, 42], [3, 79]] }
-  holes := [6]
+  own := [[13, 42], [0, 239, 42]]
+  carried := { reads := [[0, 79], [0, 240, 42], [3, 79], [3, 240, 42]], writes := [[0, 239, 42], [3, 79]] }
+  holes := [110]
   exits := true
   speculate := true
 
@@ -1857,15 +1923,15 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l18 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 212], [0, 132, 42], [0, 213, 42], [3, 212], [3, 132, 42], [3, 213, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 241], [0, 132, 42], [0, 242, 42], [3, 241], [3, 132, 42], [3, 242, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
   rest := { reads := [[0, 132, 42], [0, 81], [3, 132, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
-  own := [[13, 42], [0, 215, 42], [0, 132, 42]]
-  carried := { reads := [[0, 49, 42], [0, 50], [0, 126, 42], [0, 213, 42], [0, 214], [3, 49, 42], [3, 50], [3, 126, 42], [3, 213, 42], [3, 214], [0, 215, 42], [3, 215, 42]], writes := [[0, 215, 42], [3, 214], [0, 132, 42]] }
-  holes := [6]
+  own := [[13, 42], [0, 244, 42], [0, 132, 42]]
+  carried := { reads := [[0, 49, 42], [0, 50], [0, 126, 42], [0, 242, 42], [0, 243], [3, 49, 42], [3, 50], [3, 126, 42], [3, 242, 42], [3, 243], [0, 244, 42], [3, 244, 42]], writes := [[0, 244, 42], [3, 243], [0, 132, 42]] }
+  holes := [110]
   exits := true
   speculate := true
-  dead := [[3, 214]]
+  dead := [[3, 243]]
 
 /-- The places of `l18` that hold state measured on purpose. -/
 def l18_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
@@ -1886,27 +1952,27 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c44 : Cert where
+def c46 : Cert where
   nodes := [
-    { reads := [[0, 216], [3, 216], [4, 5, 110, 216]], writes := [[0, 217], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 216], [3, 216], [4, 5, 110, 216]], writes := [[0, 218], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 216], [3, 216], [4, 5, 110, 216]], writes := [[0, 219], [13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 216], [3, 216], [4, 5, 110, 216]], writes := [[0, 220], [13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 246], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 247], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 248], [13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 249], [13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
   levels := [[[0], [1], [2], [3]]]
   holes := [110]
 
-/-- The places of `c44` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c44_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+/-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c46_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c44})) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
 
 The schedule psync generated for `process_show_validators` (examples/graph_suite/sequential_awaits.rs, region 0): 4 statements in 1 level(s). Every concurrent execution of it equals running the 4 statements in program order, on everything but the observed state. -/
-theorem c44_ok : check (c44.hiding c44_observed) = true := by decide
+theorem c46_ok : check (c46.hiding c46_observed) = true := by decide
 
-/-- $$\operatorname{check}(\mathtt{c44}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c46}) = \mathsf{false}$$
 
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c44_strict : check c44 = false := by decide
+theorem c46_strict : check c46 = false := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `disable`, region 0
 
@@ -1918,33 +1984,33 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c45 : Cert where
+def c47 : Cert where
   nodes := [
-    { reads := [[0, 57], [3, 57], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112]], writes := [[0, 221], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 57], [3, 57], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112]], writes := [[0, 250], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
     { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 221], [0, 134], [0, 222], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 221], [3, 134], [3, 222], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 72, 21, 35, 153, 223, 112], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 18]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 250], [0, 134], [0, 251], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 250], [3, 134], [3, 251], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 72, 21, 35, 153, 252, 112], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 18]] },
     { reads := [[0, 50], [0, 89], [0, 92], [0, 95], [0, 54], [0, 62], [3, 50], [3, 89], [3, 92], [3, 95], [3, 54], [3, 62]], writes := [[13, 20], [21]] },
     { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 112], [13, 22], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
     { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 125, 54, 48, 153, 126, 12, 111, 54, 128, 13, 153, 17, 127, 137, 111, 125, 126, 153, 15, 12, 17, 72, 127, 3, 97, 19, 128, 137, 12, 15, 160, 21, 19, 112], [13, 24], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
     { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 126, 12, 137, 111, 21, 54, 112], [13, 26], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 137, 21, 160, 23, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 224], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 127, 137, 21, 54, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 225], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 153, 72, 21, 35, 112], [13, 226], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 137, 21, 160, 23, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 253], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 127, 137, 21, 54, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 254], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 153, 72, 21, 35, 112], [13, 255], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
   levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
-  holes := [110, 223]
+  holes := [110, 252]
 
-/-- The places of `c45` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c45_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+/-- The places of `c47` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c47_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c45})) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c47})) = \mathsf{true}$$
 
 The schedule psync generated for `disable` (examples/graph_suite/sequential_awaits.rs, region 0): 10 statements in 2 level(s). Every concurrent execution of it equals running the 10 statements in program order, on everything but the observed state. -/
-theorem c45_ok : check (c45.hiding c45_observed) = true := by decide
+theorem c47_ok : check (c47.hiding c47_observed) = true := by decide
 
-/-- $$\operatorname{check}(\mathtt{c45}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c47}) = \mathsf{false}$$
 
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c45_strict : check c45 = false := by decide
+theorem c47_strict : check c47 = false := by decide
 
 /-- examples/graph_suite/sequential_awaits.rs: `check_notifications_allowed`, region 0
 
@@ -1956,29 +2022,29 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c46 : Cert where
+def c48 : Cert where
   nodes := [
-    { reads := [[0, 227], [0, 69], [0, 228], [0, 229], [3, 227], [3, 228], [3, 229], [4, 5, 6]], writes := [[13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 227], [0, 69], [0, 228], [0, 229], [3, 227], [3, 228], [3, 229], [4, 5, 6]], writes := [[13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 227], [0, 69], [0, 228], [0, 229], [3, 227], [3, 228], [3, 229], [4, 5, 6]], writes := [[13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 227], [0, 69], [0, 228], [0, 229], [3, 227], [3, 228], [3, 229], [4, 5, 6]], writes := [[13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 227], [0, 69], [0, 230], [0, 229], [3, 227], [3, 230], [3, 229], [4, 5, 6]], writes := [[0, 231], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 22]] },
-    { reads := [[0, 227], [0, 69], [0, 230], [0, 229], [3, 227], [3, 230], [3, 229], [4, 5, 6]], writes := [[0, 232], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 24]] }]
+    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
+    { reads := [[0, 256], [0, 69], [0, 259], [0, 258], [3, 256], [3, 259], [3, 258], [4, 5, 6]], writes := [[0, 260], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 22]] },
+    { reads := [[0, 256], [0, 69], [0, 259], [0, 258], [3, 256], [3, 259], [3, 258], [4, 5, 6]], writes := [[0, 261], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 24]] }]
   levels := [[[0], [1], [2], [3], [4], [5]]]
   holes := [6]
 
-/-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c46_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+/-- The places of `c48` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
+def c48_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
 
-/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c48})) = \mathsf{true}$$
 
 The schedule psync generated for `check_notifications_allowed` (examples/graph_suite/sequential_awaits.rs, region 0): 6 statements in 1 level(s). Every concurrent execution of it equals running the 6 statements in program order, on everything but the observed state. -/
-theorem c46_ok : check (c46.hiding c46_observed) = true := by decide
+theorem c48_ok : check (c48.hiding c48_observed) = true := by decide
 
-/-- $$\operatorname{check}(\mathtt{c46}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c48}) = \mathsf{false}$$
 
 With the observed state counted, the schedule is not equivalent: it changes that state as sequential code would not. -/
-theorem c46_strict : check c46 = false := by decide
+theorem c48_strict : check c48 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/exit_at.rs: `peek_both`, region 0
 
@@ -1991,31 +2057,31 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c47 : Cert where
+def c49 : Cert where
   nodes := [
-    { reads := [[0, 233], [3, 233], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 168]] },
+    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 168]] },
     { reads := [[0, 168], [3, 168]], writes := [[13, 16], [21]] },
-    { reads := [[0, 233], [3, 233], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 169]] },
+    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 169]] },
     { reads := [[0, 169], [3, 169]], writes := [[13, 20], [21]] }]
   levels := [[[0, 1], [2]], [[3]]]
   holes := [6]
 
-/-- $$\operatorname{check}(\mathtt{c47}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c49}) = \mathsf{true}$$
 
 The schedule psync generated for `peek_both` (psync-check/tests/fixtures/hidden/app/src/exit_at.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
-theorem c47_ok : check c47 = true := by decide
+theorem c49_ok : check c49 = true := by decide
 
-/-- `c47` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c47` cuts the files no gate compares back to `w/fs`. -/
-def c47_files_distinct : Cert where
+/-- `c49` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c49` cuts the files no gate compares back to `w/fs`. -/
+def c49_files_distinct : Cert where
   nodes := [
-    { reads := [[0, 233], [3, 233], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136, 111, 17, 153, 154, 137, 125, 0, 145]], writes := [[0, 168]] },
+    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136, 111, 17, 153, 154, 137, 125, 0, 145]], writes := [[0, 168]] },
     { reads := [[0, 168], [3, 168]], writes := [[13, 16], [21]] },
-    { reads := [[0, 233], [3, 233], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136, 111, 19, 153, 154, 137, 125, 0, 145]], writes := [[0, 169]] },
+    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136, 111, 19, 153, 154, 137, 125, 0, 145]], writes := [[0, 169]] },
     { reads := [[0, 169], [3, 169]], writes := [[13, 20], [21]] }]
   levels := [[[0, 1], [2]], [[3]]]
   holes := [6]
 
-theorem c47_files_distinct_ok : check c47_files_distinct = true := by decide
+theorem c49_files_distinct_ok : check c49_files_distinct = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/urls.rs: `get_then_put`, region 0
 
@@ -2028,17 +2094,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c48 : Cert where
+def c50 : Cert where
   nodes := [
-    { reads := [[0, 234], [0, 12], [0, 57], [3, 234], [3, 12], [3, 57], [4, 5, 110, 57, 111, 122, 12, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112]], writes := [[0, 130], [13, 14]] },
-    { reads := [[0, 235], [0, 15], [0, 57], [3, 235], [3, 15], [3, 57]], writes := [[4, 5, 110, 57, 111, 122, 15, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112], [13, 16]] }]
+    { reads := [[0, 263], [0, 12], [0, 57], [3, 263], [3, 12], [3, 57], [4, 5, 110, 57, 111, 122, 12, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112]], writes := [[0, 130], [13, 14]] },
+    { reads := [[0, 264], [0, 15], [0, 57], [3, 264], [3, 15], [3, 57]], writes := [[4, 5, 110, 57, 111, 122, 15, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c48}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c50}) = \mathsf{true}$$
 
 The schedule psync generated for `get_then_put` (psync-check/tests/fixtures/hidden/app/src/urls.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c48_ok : check c48 = true := by decide
+theorem c50_ok : check c50 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/guessed.rs: `both`, region 0
 
@@ -2050,17 +2116,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c49 : Cert where
+def c51 : Cert where
   nodes := [
-    { reads := [[0, 236], [3, 236], [4, 5, 110, 236]], writes := [[0, 12]] },
-    { reads := [[0, 236], [3, 236], [4, 5, 110, 236]], writes := [[0, 15]] }]
+    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 12]] },
+    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 15]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c49}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c51}) = \mathsf{true}$$
 
 The schedule psync generated for `both` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c49_ok : check c49 = true := by decide
+theorem c51_ok : check c51 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/guessed.rs: `committed`, region 0
 
@@ -2072,19 +2138,19 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c50 : Cert where
+def c52 : Cert where
   nodes := [
-    { reads := [[0, 236], [3, 236], [4, 5, 110, 236]], writes := [[0, 12]] },
-    { reads := [[0, 236], [3, 236], [4, 5, 110, 236]], writes := [[0, 68]] },
-    { reads := [[0, 68], [0, 237], [0, 238], [3, 68], [3, 237], [3, 238]], writes := [[0, 67], [21]] },
+    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 12]] },
+    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 68]] },
+    { reads := [[0, 68], [0, 266], [0, 267], [3, 68], [3, 266], [3, 267]], writes := [[0, 67], [21]] },
     { reads := [[0, 67], [3, 67]], writes := [[0, 15], [3, 67], [21]] }]
   levels := [[[0], [1, 2]], [[3]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c50}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c52}) = \mathsf{true}$$
 
 The schedule psync generated for `committed` (psync-check/tests/fixtures/hidden/app/src/guessed.rs, region 0): 4 statements in 2 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 4 statements in program order. -/
-theorem c50_ok : check c50 = true := by decide
+theorem c52_ok : check c52 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `two_gets`, region 0
 
@@ -2096,17 +2162,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c51 : Cert where
+def c53 : Cert where
   nodes := [
-    { reads := [[0, 239], [3, 239], [4, 5, 110, 239, 111, 145, 12, 3, 128, 137, 112], [4, 5, 240]], writes := [[0, 12]] },
-    { reads := [[0, 239], [3, 239], [4, 5, 110, 239, 111, 145, 12, 3, 128, 112], [4, 5, 240]], writes := [[0, 15]] }]
+    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12]] },
+    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c51}) = \mathsf{true}$$
+/-- $$\operatorname{check}(\mathtt{c53}) = \mathsf{true}$$
 
 The schedule psync generated for `two_gets` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0): 2 statements in 1 level(s). By `PsyncCert.check_sound`, every concurrent execution of it equals running the 2 statements in program order. -/
-theorem c51_ok : check c51 = true := by decide
+theorem c53_ok : check c53 = true := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `posted`, region 0
 
@@ -2118,17 +2184,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c52 : Cert where
+def c54 : Cert where
   nodes := [
-    { reads := [[0, 239], [3, 239], [4, 5, 110, 239, 111, 145, 12, 112]], writes := [[0, 12], [4, 5, 240]] },
-    { reads := [[0, 239], [3, 239], [4, 5, 110, 239, 111, 145, 15, 112]], writes := [[0, 15], [4, 5, 240]] }]
+    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 112]], writes := [[0, 12], [4, 5, 269]] },
+    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 15, 112]], writes := [[0, 15], [4, 5, 269]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c52}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c54}) = \mathsf{false}$$
 
 The schedule psync generated for `posted` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc/ext; reads n/api, p/api, w/svc/\$hole:named/api/t///a/\$end) and n1 (writes n/b, w/svc/ext; reads n/api, p/api, w/svc/\$hole:named/api/t///b/\$end). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c52_rejected : check c52 = false := by decide
+theorem c54_rejected : check c54 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `chosen`, region 0
 
@@ -2140,17 +2206,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c53 : Cert where
+def c55 : Cert where
   nodes := [
-    { reads := [[0, 239], [0, 241], [3, 239], [3, 241], [4, 5, 110, 239]], writes := [[0, 12], [4, 5, 240]] },
-    { reads := [[0, 239], [0, 242], [3, 239], [3, 242], [4, 5, 110, 239]], writes := [[0, 15], [4, 5, 240]] }]
+    { reads := [[0, 268], [0, 270], [3, 268], [3, 270], [4, 5, 110, 268]], writes := [[0, 12], [4, 5, 269]] },
+    { reads := [[0, 268], [0, 271], [3, 268], [3, 271], [4, 5, 110, 268]], writes := [[0, 15], [4, 5, 269]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c53}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c55}) = \mathsf{false}$$
 
 The schedule psync generated for `chosen` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc/ext; reads n/api, n/first, p/api, p/first, w/svc/\$hole:named/api) and n1 (writes n/b, w/svc/ext; reads n/api, n/second, p/api, p/second, w/svc/\$hole:named/api). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c53_rejected : check c53 = false := by decide
+theorem c55_rejected : check c55 = false := by decide
 
 /-- psync-check/tests/fixtures/hidden/app/src/requests.rs: `queued`, region 0
 
@@ -2162,26 +2228,26 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 - in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
 - plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
 -/
-def c54 : Cert where
+def c56 : Cert where
   nodes := [
-    { reads := [[0, 243], [3, 243], [4, 5, 110, 243, 111, 145, 12, 3, 128, 137, 112], [4, 5, 240]], writes := [[0, 12], [4, 5, 244, 245], [4, 5, 240], [4, 136], [7]] },
-    { reads := [[0, 243], [3, 243], [4, 5, 110, 243, 111, 145, 12, 3, 128, 112], [4, 5, 240]], writes := [[0, 15], [4, 5, 244, 245], [4, 5, 240], [4, 136], [7]] }]
+    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12], [4, 5, 273, 274], [4, 5, 269], [4, 136], [7]] },
+    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15], [4, 5, 273, 274], [4, 5, 269], [4, 136], [7]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-/-- $$\operatorname{check}(\mathtt{c54}) = \mathsf{false}$$
+/-- $$\operatorname{check}(\mathtt{c56}) = \mathsf{false}$$
 
 The schedule psync generated for `queued` (psync-check/tests/fixtures/hidden/app/src/requests.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, w/svc/proc/type:channel tokio::sync::mpsc, w/svc/ext, w/fs, h; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/s/\$end, w/svc/ext) and n1 (writes n/b, w/svc/proc/type:channel tokio::sync::mpsc, w/svc/ext, w/fs, h; reads n/queue, p/queue, w/svc/\$hole:named/queue/t///a/p/i/\$end, w/svc/ext). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c54_rejected : check c54 = false := by decide
+theorem c56_rejected : check c56 = false := by decide
 
-/-- `c54` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c54` cuts the files no gate compares back to `w/fs`. -/
-def c54_files_distinct : Cert where
+/-- `c56` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c56` cuts the files no gate compares back to `w/fs`. -/
+def c56_files_distinct : Cert where
   nodes := [
-    { reads := [[0, 243], [3, 243], [4, 5, 110, 243, 111, 145, 12, 3, 128, 137, 112], [4, 5, 240]], writes := [[0, 12], [4, 5, 244, 245], [4, 5, 240], [7]] },
-    { reads := [[0, 243], [3, 243], [4, 5, 110, 243, 111, 145, 12, 3, 128, 112], [4, 5, 240]], writes := [[0, 15], [4, 5, 244, 245], [4, 5, 240], [7]] }]
+    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12], [4, 5, 273, 274], [4, 5, 269], [7]] },
+    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15], [4, 5, 273, 274], [4, 5, 269], [7]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
-theorem c54_files_distinct_rejected : check c54_files_distinct = false := by decide
+theorem c56_files_distinct_rejected : check c56_files_distinct = false := by decide
 
 end PsyncCerts
