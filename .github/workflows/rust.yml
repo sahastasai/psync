@@ -31,6 +31,8 @@ jobs:
       run: |
         cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated verify/validated.tsv --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs psync-check/tests/fixtures/hidden/app/src/exit_at.rs psync-check/tests/fixtures/hidden/app/src/urls.rs psync-check/tests/fixtures/hidden/app/src/guessed.rs psync-check/tests/fixtures/hidden/app/src/requests.rs --table verify/certified.tsv > verify/Certs.lean
         git diff --exit-code verify/Certs.lean verify/certified.tsv
+    - name: The book names every theorem in verify/ (book/src/safety/proved.md)
+      run: python3 scripts/theorems.py --check
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
     - name: Install mdBook
