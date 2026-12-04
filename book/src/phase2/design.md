@@ -110,7 +110,9 @@ task is not.
    says so. The driver can see it: a summary that reaches `LocalKey::with` gets a new effect,
    *thread*, which conflicts with every other thread effect and makes the call stay on the
    calling thread. Without facts, the macro cannot see thread-locals. This is a documented
-   assumption, and the reason the remote class is the only default.
+   assumption, and the reason the remote class is the only default: a network request or a
+   child process rarely depends on the calling thread's own state, and it gains milliseconds,
+   where a local call would gain microseconds for the same risk.
 3. **Panics.** `std::thread::scope` re-panics with a generic message, and a panicking chain would
    win over an earlier `?` that sequential code would have taken first. Each job instead runs
    under `catch_unwind`, and a panic is recorded like any other exit and replayed in program
@@ -202,7 +204,7 @@ of this work.
 3. Nothing: the macro cannot see thread-locals, so the call may run on a pool thread and see an
    empty cache. That is a documented assumption. It is why only the remote class runs on threads
    by default: network and process calls rarely depend on thread-local state, and they gain
-   milliseconds. With `cargo psync build`, the driver gives such a callee the *thread* effect and
+   milliseconds (see the hazards above). With `cargo psync build`, the driver gives such a callee the *thread* effect and
    it stays on the calling thread.
 4. Each job runs under `catch_unwind`. The first job's `Err(a)` is recorded as its exit, the
    second's panic as its exit. After the level, exits are replayed in program order: the first

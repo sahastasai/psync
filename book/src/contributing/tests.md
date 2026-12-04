@@ -52,7 +52,10 @@ fn files_and_services_order_conflicting_awaits() {
 }
 ```
 
-`report` and `edges` are helpers in the `tests` module of `lib.rs`. The report has everything
+`report` and `edges` are helpers in the `tests` module of `lib.rs`, with two shorter ones for
+the first region: `edges_of(f: syn::ItemFn) -> Vec<(usize, usize, String)>` (each edge as
+`(from, to, reason)`, statements counted from 0) and `edge(&edges, from, to) -> Option<&str>`
+(the reason of one edge, if there is one). The report has everything
 `explain` prints: regions with nodes, edges and their reasons, levels, barriers with reasons, and
 loops with refusals.
 

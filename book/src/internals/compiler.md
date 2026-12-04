@@ -256,7 +256,9 @@ When cargo compiles `app`, `helpers` was compiled before it, by the same driver,
 need it to generate code: generic functions, which are compiled anew for each type they are used
 with, and `#[inline]` functions, whose body is copied into the caller. An ordinary function is
 compiled once, in its own crate, and only linked. Even for a generic callee, the driver reads the
-callee's summary rather than its MIR, so that every crate is analysed once. The driver looks
+callee's summary rather than its MIR, so that every crate is analysed once, and because the
+summary already holds what the callee's own callees do, which may be in crates with no MIR
+available either. The driver looks
 the call up instead:
 
 ```text
