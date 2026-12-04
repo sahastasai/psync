@@ -67,6 +67,12 @@ the *idea* behind the schedule is right, whatever the program.
 | [Dynamic dispatch and class hierarchies](./dispatch.md) | traits, `dyn`, monomorphization; closed-world resolution | the link step, `facts.rs` |
 | [Proofs](./proofs.md) | what a proof assistant checks; reading Lean | `verify/Schedule.lean` |
 
+The path from zero runs through three projects. [Project: concurrency by
+hand](../by-hand.md) comes before this part: you rewrite one function yourself, with no compiler
+words. This part gives you the words. [How psync works](../internals/overview.md) then applies
+them stage by stage, and ends with [Project: the compiler by hand](../internals/by-hand.md), where
+you run every stage of psync on paper and compare your answers with the macro's output.
+
 ## psync's vocabulary, in brief
 
 The chapters use a few words from psync itself. Each is defined in full in
