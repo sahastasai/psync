@@ -202,7 +202,7 @@ workspace on its own. A crate gets no single verdict. Each region is in one of t
   certificate's comment.
 - **unsafe**: `check cN = false` with the places found. Exit status 1.
 - **not certified**, with the reason: not validated, or a call that a guess decided. A guess is
-  any of three things: a name's verb (`fetch_*` reads), an unclassified call taken as a read, or
+  any of three things: a name's verb (`fetch_*` reads), an unclassified call taken as a read under `guess`, or
   a call the facts do not describe completely (an opaque `dyn` call, a callee whose body the
   driver could not see).
 

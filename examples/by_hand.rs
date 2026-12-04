@@ -191,18 +191,25 @@ pub async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
     })
 }
 
-fn timed<T>(name: &str, future: impl Future<Output = T>) -> T {
+fn timed<T>(name: &str, future: impl Future<Output = T>) -> (T, u128) {
     let start = Instant::now();
     let value = block_on(future);
-    println!("{name:<12} {:>4} ms", start.elapsed().as_millis());
-    value
+    let ms = start.elapsed().as_millis();
+    println!("{name:<12} {ms:>4} ms");
+    (value, ms)
 }
 
 fn main() {
     let api = Api;
-    let a = timed("sequential", profile_page_sequential(&api, 7)).unwrap();
-    let b = timed("by hand", profile_page_by_hand(&api, 7)).unwrap();
-    let c = timed("psync", profile_page(&api, 7)).unwrap();
+    let (a, sequential) = timed("sequential", profile_page_sequential(&api, 7));
+    let (b, _) = timed("by hand", profile_page_by_hand(&api, 7));
+    let (c, psync) = timed("psync", profile_page(&api, 7));
+    let (a, b, c) = (a.unwrap(), b.unwrap(), c.unwrap());
+    // Two round trips instead of four: well under three quarters of the sequential time.
+    assert!(
+        psync * 4 < sequential * 3,
+        "psync took {psync} ms, sequential {sequential} ms"
+    );
     assert_eq!(format!("{a:?}"), format!("{b:?}"));
     assert_eq!(format!("{a:?}"), format!("{c:?}"));
     println!("all three pages are equal");
