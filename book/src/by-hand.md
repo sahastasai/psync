@@ -204,7 +204,10 @@ Ok(Page { user, posts, avatar, friends })
 
 ## Version 3: the macro
 
-Now put the attribute on the original function, and ask it to explain itself:
+Now put the attribute on the original function, and ask it to explain itself. One thing has to
+be said: psync knows many library calls, but not your `Api`'s methods, and a call it cannot
+classify is an ordered write to anything. `effects(read(..))` declares the four calls reads. It is
+the same knowledge you used in version 2 when you let them overlap:
 
 ```rust,ignore
 #[psync::graph(effects(read(user, posts, avatar, friends)), explain)]
@@ -236,12 +239,14 @@ Read it against your drawing:
 - `n0 -> n2 (reads `user`)` is the arrow you drew.
 - `level 0: …` is the schedule. `->` joins the statements of one chain, and `||` separates chains
   that run at the same time: your `chain0`, `chain1` and `chain2`.
-- The last line is psync being honest. It knows many library calls (`reqwest`, `tokio::fs`,
-  `std::process`, …) and what they touch outside the program. Your `Api` methods are not among
-  them, so psync *assumes* they only read, and says so. If `api.posts` wrote something that
-  `api.user` read, that assumption would be wrong. [Hints](./guide/hints.md) and
-  [Side effects](./safety/effects.md) show how to tell psync, and `strict` makes it treat every
-  unknown call as a write.
+- `{read `api` `user_id` (user)}` is what each statement touches: it reads `api` and `user_id`,
+  and its call reads a service named `user`, as you declared. Without the declaration it would say
+  `write unknown (user)`, every pair of calls would be ordered, and the report would end with
+  `unclassified (ordered writes to anything): user, posts, avatar, friends`. Try it.
+- The last line is psync being honest about a premise. The three chains call one service at once,
+  which is correct only if no other client depends on the order of those calls
+  ([The shared world](./safety/shared-world.md)). [Side effects](./safety/effects.md) and
+  [Resource specs](./guide/specs.md) show other ways to tell psync what a call does.
 
 [Generated code](./internals/codegen.md) shows the code behind this report, and it is version 2:
 an `async` block per chain, a `poll_fn` join, and the errors re-raised in source order. The only

@@ -137,7 +137,8 @@ These tools keep speculation away from code that must not speculate:
 - Effects that psync recognizes as writes (file writes, service writes such as `delete` or
   `upload`, processes) wait for earlier exits. See
   [Side effects: files, network and processes](../safety/effects.md).
-- `#[psync::graph(strict)]` treats unclassified awaited calls as writes.
+- An awaited call psync cannot classify is an ordered write to anything (the default since
+  2026-11-28; `#[psync::graph(strict)]` keeps it so even under `guess`).
 - [`#[psync::seq]`](./hints.md) on a statement keeps it exactly in place.
 - A lock, transaction or permit around the critical part is a barrier.
 

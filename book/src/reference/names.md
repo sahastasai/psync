@@ -35,8 +35,9 @@ word `delete`, a write verb; `try_send` has `send`, an ordered verb; `list_objec
 An HTTP method (`Method::GET`) and an SQL statement or Redis command given as a literal decide
 before any of these.
 
-A name in none of them is **unclassified**: the call is taken as a read, or as a write with
-`strict` or `calls = write`, and the explanation lists it. In a method chain, the first verb decides
+A name in none of them is **unclassified**: the call is taken as an ordered write to anything,
+and the explanation lists it. `calls = read` takes every unclassified call of the function as a
+read; `guess` does too, as psync did before 2026-11-28, with a warning at every build. In a method chain, the first verb decides
 (`client.get(url).header(..).send()` reads).
 
 The other lists match a method or macro name exactly, except the read prefixes, which match the
