@@ -13,6 +13,41 @@ for key in keys {
 psync rewrites `for` loops so that the awaited work at the front of each iteration runs *ahead*,
 up to `bound` iterations at a time. The rest of each body still runs in order.
 
+## Run it first
+
+The guide's running example is `profile_page` from [Project: concurrency by hand](../by-hand.md),
+grown one chapter at a time in
+[`examples/profile.rs`](https://github.com/sahastasai/psync/blob/main/examples/profile.rs). It runs
+each function as written (`#[psync::graph(off)]`) and with psync, and checks that both return the
+same value. Every API call takes 100 ms. Here, it fetches a name for every friend:
+
+```sh
+cargo run --example profile --no-default-features -- loops
+```
+
+```text
+loops: friend_names(7), four friends
+  as written                  501 ms  5 calls
+  psync                       200 ms  5 calls
+```
+
+```rust,ignore
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
+async fn friend_names(api: &Api, user_id: u64) -> Result<Vec<String>, Error> {
+    let friends = api.friends(user_id).await?;
+    let mut names = Vec::new();
+    for id in friends {
+        let friend = api.user(id).await?;
+        names.push(friend.name);
+    }
+    Ok(names)
+}
+```
+
+As written, the four `api.user` calls run one after another. psync runs them together, then
+pushes the names in order, so `names` is the same list. The rest of this chapter explains when
+that is allowed.
+
 ## Definitions
 
 - An **iteration** is one run of the loop body, for one **item** of what the loop iterates over.
