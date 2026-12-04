@@ -1849,6 +1849,25 @@ mod tests {
         assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
     }
 
+    /// A read after a rewritten loop overlaps it when the two are independent: the loop's join is
+    /// psync's own call, and only the user code inside it has effects. Mutant: the join was an
+    /// unclassified call, an ordered write to anything, and `posts` waited for every friend.
+    #[test]
+    fn a_read_after_a_rewritten_loop_overlaps_it() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api, ids: Vec<u64>, me: u64) -> Result<(Vec<String>, Vec<String>), E> {
+                let mut names = Vec::new();
+                for id in ids {
+                    let friend = api.get_user(id).await?;
+                    names.push(friend);
+                }
+                let posts = api.get_posts(me).await?;
+                Ok((names, posts))
+            }
+        });
+        assert_eq!(edge(&e, 1, 2), None, "{e:?}");
+    }
+
     fn edges(r: &Report) -> Vec<String> {
         r.regions
             .iter()
