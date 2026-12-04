@@ -1,0 +1,17 @@
+[package]
+name = "psync-play"
+version = "0.1.0"
+edition = "2024"
+description = "The book's playground: psync-graph compiled to WebAssembly"
+publish = false
+
+[lib]
+# `cdylib` for the browser (`wasm32-unknown-unknown`), `rlib` for the native tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+psync-graph = { path = "../psync-graph", features = ["cli"] }
+prettyplease = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+syn = { version = "2", features = ["full"] }
