@@ -72,6 +72,39 @@ pub(crate) struct Node {
     pub end_line: usize,
 }
 
+impl Node {
+    /// An ordinary statement that may change something: it writes a path, or calls a function,
+    /// method or macro that is not known to be pure (`audit.push(id)`, `println!(..)`,
+    /// `price(&order)`). A guard such as `if stop { return Ok(0); }` changes nothing; only its
+    /// exit matters, and exits are replayed in program order anyway.
+    pub(crate) fn may_write(&self) -> bool {
+        struct Calls(bool);
+        impl<'ast> Visit<'ast> for Calls {
+            fn visit_expr(&mut self, e: &'ast Expr) {
+                match e {
+                    // Their bodies run only when called, and the call is what counts.
+                    Expr::Closure(_) | Expr::Async(_) => {}
+                    Expr::Call(_) | Expr::MethodCall(_) | Expr::Macro(_) if !is_pure(e) => {
+                        self.0 = true;
+                    }
+                    _ => syn::visit::visit_expr(self, e),
+                }
+            }
+            fn visit_stmt_macro(&mut self, m: &'ast syn::StmtMacro) {
+                let e = Expr::Macro(syn::ExprMacro {
+                    attrs: Vec::new(),
+                    mac: m.mac.clone(),
+                });
+                self.visit_expr(&e);
+            }
+            fn visit_item(&mut self, _: &'ast syn::Item) {}
+        }
+        let mut calls = Calls(false);
+        calls.visit_stmt(&self.stmt);
+        self.effect && (!self.acc.wpaths.is_empty() || calls.0)
+    }
+}
+
 /// The outcome of classifying one statement.
 pub(crate) enum Class {
     Node(Box<Node>),

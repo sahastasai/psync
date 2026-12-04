@@ -61,6 +61,13 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         let op = w.op.strip_suffix(", per the compiler").unwrap_or(&w.op);
         return Some(format!("may exit before `{op}` runs"));
     }
+    // Nor is an ordinary statement that may change something: psync cannot see what it changes,
+    // and memory outside the function (`audit.push(id)` on a `&mut` parameter, a global, standard
+    // output) outlives the exit just as a file does.
+    if (a.exits || a.panics) && b.may_write() && !b.speculate {
+        let op = b.label.trim_end_matches(';').trim_end();
+        return Some(format!("may exit before `{op}` runs"));
+    }
     // ANCHOR_END: hint_edges
     // A move and another use of the same value: they cannot overlap (the borrow checker rejects
     // it). Passing a name whole to a call may move it; whether its type is `Copy` is not known
@@ -354,7 +361,7 @@ pub(crate) fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
             if n.exits || n.panics {
                 c.writes.push(one("x", &[&j.to_string()]));
             }
-            if !n.speculate && n.effects.iter().any(|e| e.real_write()) {
+            if !n.speculate && (n.may_write() || n.effects.iter().any(|e| e.real_write())) {
                 for (i, m) in nodes[..j].iter().enumerate() {
                     if m.exits || m.panics {
                         c.reads.push(one("x", &[&i.to_string()]));
