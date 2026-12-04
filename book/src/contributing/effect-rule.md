@@ -161,6 +161,47 @@ Users can also extend the verbs without changing psync, with
 `#[psync::graph(effects(read(..), write(..), ordered(..)))]`. A rule belongs in psync itself when
 it holds for everyone who uses that API.
 
+## Exercises
+
+1. Predict psync's plan for this function: each statement's effects, the edges and the levels.
+   Then check with `psync-expand FILE LINE`.
+
+   ```rust,ignore
+   #[psync::graph]
+   async fn publish() -> std::io::Result<String> {
+       tokio::fs::rename("draft.html", "site.html").await?;
+       let old = tokio::fs::read_to_string("draft.html").await?;
+       let page = tokio::fs::read_to_string("site.html").await?;
+       let other = tokio::fs::read_to_string("about.html").await?;
+       tokio::fs::remove_dir_all("cache").await?;
+       let hit = tokio::fs::read_to_string("cache/index.json").await?;
+       Ok(old + &page + &other + &hit)
+   }
+   ```
+
+2. `remove_dir_all("cache")` and `read_to_string("cache/index.json")` name different strings.
+   Why does psync still order them, and which line of the rule decides it?
+3. A contributor fixes the driver's `copy(from, to)` so that it reports only `write to`. Is the
+   rule sound now? What would you ask them to add?
+
+<details>
+<summary>Answers</summary>
+
+1. `rename` writes both paths: `write file "draft.html"; write file "site.html"`. The three
+   reads read their file, `remove_dir_all` writes `"cache"`. Edges: the rename before each read
+   of a path it writes (`n0 -> n1`, `n0 -> n2`); `remove_dir_all` after every earlier statement,
+   with the reason "may exit before `fs::remove_dir_all` runs" (each `?` may return, and then
+   the directory must not be gone); and the read of `cache/index.json` after it. Levels:
+   `n0 || n3`, then `n1 || n2`, then `n4 -> n5`. The read of `about.html` runs beside the
+   rename, because its path is neither of the rename's.
+2. A file target includes the files under it: `cache` is a prefix of `cache/index.json` at a
+   `/`, so the two may name the same file, and one of them writes. That is the conflict rule's
+   "the targets may name the same thing", for paths.
+3. Not sound: `copy` reads `from`, and a concurrent write of `from` (say, a `rename` onto it)
+   would change what is copied. The rule must report `read from` as well. Reporting `write from`
+   instead would also be sound, only less concurrent.
+</details>
+
 ## What you can now decide yourself
 
 - Which half a rule belongs in: the macro for what tokens show, the driver for what only the

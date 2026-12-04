@@ -142,6 +142,49 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+## Exercises
+
+1. Which suite answers each question? (a) A new hint should remove one edge. (b) A rewritten
+   function must return the first error when two statements fail. (c) The driver misses a write
+   inside a dependency. (d) A real project's loop should now run 4× faster.
+2. A test of a rewrite only checks `assert_eq!(seq, par)`. Name a wrong rewrite it would pass.
+   What would you add to catch it?
+3. Write a `psync-graph` unit test that `tokio::fs::rename("draft.html", "site.html")` orders a
+   later read of `site.html` after it, and leaves a read of `about.html` free. Use the helpers
+   `edges_of` and `edge` from `lib.rs`'s `tests` module.
+
+<details>
+<summary>Answers</summary>
+
+1. (a) a unit test in `psync-graph`, on the report's edges; (b) `tests/graph.rs`, with several
+   failing statements and the error compared; (c) the fixture, a new case in `hidden` and an
+   assertion in `psync-check/tests/fixture.rs`; (d) `graph_suite`, with an `example!` cited to
+   the project.
+2. The identity: a rewrite that changes nothing returns the same result. So does one that runs
+   two writes in the wrong order, if the result does not show it. Assert the concurrency (peak
+   in flight, polls taken) to catch the first, and compare a log of side effects to catch the
+   second.
+3. Indices count the statements of the region from 0:
+
+   ```rust,ignore
+   #[test]
+   fn a_rename_orders_reads_of_both_paths() {
+       let e = edges_of(syn::parse_quote! {
+           async fn publish() -> std::io::Result<String> {
+               tokio::fs::rename("draft.html", "site.html").await?;
+               let page = tokio::fs::read_to_string("site.html").await?;
+               let other = tokio::fs::read_to_string("about.html").await?;
+               Ok(page + &other)
+           }
+       });
+       assert!(edge(&e, 0, 1).is_some_and(|why| why.contains("site.html")), "{e:?}");
+       assert_eq!(edge(&e, 0, 2), None, "{e:?}");
+   }
+   ```
+
+   It passes as written (checked when this exercise was added).
+</details>
+
 ## What you can now decide yourself
 
 - Which suite a test belongs in: the question it answers picks it.

@@ -116,6 +116,29 @@ fires everywhere is worse than none. This one counts only explicit panics in you
 driver does not count panics inside libraries, nor bounds or overflow checks), so it fires
 rarely, and only where the fix is warranted.
 
+## Exercises
+
+1. In `boot`, mark the second statement `#[psync::speculate]`. Does `cargo psync check` still
+   warn? Point to the line of `check_level` that decides.
+2. Change `parse_config` to `let n = parse_config().await?;` (it returns a `Result` now and has
+   no `unwrap`). Which message does the warning give, and why does the `panics` branch not apply?
+3. `parse_config` reads the file into a buffer and returns `buf[3]`, which panics on a short
+   file. Does the check fire? What would it take to make it fire, and what would that cost?
+
+<details>
+<summary>Answers</summary>
+
+1. No: the condition includes `!later.spec`. `speculate` is the user saying the write may run
+   before an earlier exit, so there is nothing to warn about.
+2. "exits early": the earlier chain contains a `?`, so the macro tags it `EXITS`, and
+   `panics = !earlier.exits && ..` is false. The message names the exit the macro already
+   knows, and the panic branch only covers what the tokens cannot show.
+3. No. The driver counts explicit panics in your own code (`panic!`, `unwrap`, `expect`, ..),
+   not bounds or overflow checks. Counting those too would make almost every chain "may panic",
+   so the check would fire on nearly every write after other work, and a check that fires
+   everywhere gets ignored. The fix would be a separate, opt-in kind.
+</details>
+
 ## Checklist for a new check
 
 - Can the problem be seen from the markers and the summaries? If the check needs a fact the
