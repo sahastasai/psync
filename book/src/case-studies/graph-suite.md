@@ -82,7 +82,9 @@ behaviour. For real networks, see [kube-rs and DataFusion](./kube-datafusion.md)
   - mise dedupes blob digests before uploading;
   - iggy takes each table's batch out of a routing map before writing;
   - sqlx reserves connection slots in a `while` loop before connecting, which needs
-    `#[psync::independent]`.
+    `#[psync::independent]`, and `#[psync::speculate]` on the connect: starting a connection
+    creates a session on the server, a write, and fission has run every early return before any
+    connect starts.
 - **P3, per-item chains.** Each item's requests depend on each other, but items do not.
   - kube's `Discovery::run` lists API groups, then queries each queryable group.
   - neon's tenant scan runs list, then index parts, then the manifest, for each shard.

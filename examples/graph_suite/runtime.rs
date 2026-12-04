@@ -147,3 +147,42 @@ pub fn time<T: 'static>(future: impl Future<Output = T> + 'static) -> (T, Durati
         ThreadPark.park();
     }
 }
+
+/// What each simulated call does in the real library, logged as it is made: the outside world's
+/// side of `psync_graph::touches` (main checks every touch against psync's effect list). A
+/// measurement: what the stubs return does not depend on it, so it is observed state.
+#[psync::observed]
+static TOUCHES: Mutex<Vec<psync_graph::touches::Touch>> = Mutex::new(Vec::new());
+
+/// Log a call to a service, made from the caller's line. `write`: the real call changes the
+/// service's state (an upload, a `PUT`); otherwise it only reads (a listing, a `GET`, a `SELECT`).
+#[track_caller]
+pub fn touch_service(op: &'static str, write: bool) {
+    let line = std::panic::Location::caller().line() as usize;
+    TOUCHES.lock().unwrap().push(psync_graph::touches::Touch {
+        line,
+        domain: psync_graph::touches::TouchDomain::Service,
+        write,
+        op: op.into(),
+        target: String::new(),
+    });
+}
+
+/// Log a write to a local file whose path the code does not spell (an index the call builds on
+/// disk), made from the caller's line.
+#[track_caller]
+pub fn touch_file_write() {
+    let line = std::panic::Location::caller().line() as usize;
+    TOUCHES.lock().unwrap().push(psync_graph::touches::Touch {
+        line,
+        domain: psync_graph::touches::TouchDomain::File,
+        write: true,
+        op: String::new(),
+        target: String::new(),
+    });
+}
+
+/// The touches logged since the last call.
+pub fn take_touches() -> Vec<psync_graph::touches::Touch> {
+    std::mem::take(&mut TOUCHES.lock().unwrap())
+}

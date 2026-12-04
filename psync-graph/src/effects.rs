@@ -835,7 +835,6 @@ const READ_VERBS: &[&str] = &[
     "canonicalize",
     "verify",
     "validate",
-    "connect",
     "probe",
     "discover",
 ];
@@ -844,6 +843,7 @@ const READ_VERBS: &[&str] = &[
 // ANCHOR: write-verbs
 /// First words of names that write.
 const WRITE_VERBS: &[&str] = &[
+    "connect",
     "create",
     "insert",
     "put",

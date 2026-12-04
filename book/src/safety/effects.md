@@ -359,6 +359,31 @@ pub async fn two_queries(pool: &mut Pool) -> u32 {
 `guess = none` is the planned default, once psync's own benchmarks declare their specs (today
 they would lose every speedup: 2.66× falls to 1.00× without declarations).
 
+## Checked against a run
+
+An effect list is a claim about what a statement may do. The graph suite tests the claim. Each of
+its stand-ins for a real library logs what the call it replaces really does (a listing or a `GET`
+reads, an upload or a `PUT` writes, an index build writes a local file), with the source line of
+the call. After each example runs, as written and rewritten, every logged call must be allowed by
+an effect psync lists for the innermost statement on that line: the same domain, the same call for
+a service, a write where the run wrote, and a target that includes what was touched
+(`psync_graph::touches`). The suite fails otherwise.
+
+```text
+footprints: 268 calls, 0 outside psync's effect list
+```
+
+The first run found one call outside its list. `connect` was a read verb, and sqlx's pool
+`connect` starts a database session: the server's connection count changes, and another client
+can see it. A read must change nothing (`reads_pure`, the premise of `conflict_sound` in
+`verify/Conflict.lean`), so `connect` on a service client is now a write verb. `TcpStream::connect` keeps its own rule in the
+network table above. The sqlx example keeps its speedup with `#[psync::speculate]` on the connect,
+which is safe there because fission runs every early return of the loop before any connect.
+
+What this does not check: the stand-ins are written from each library's documentation, so the
+check is as good as that reading; and it sees only the calls a run makes, not every call a
+statement could make.
+
 ## Marking a whole function
 
 `calls = ..` says, for the whole function, what you know about its calls:

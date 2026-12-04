@@ -77,6 +77,7 @@ mod profile;
 mod rewrite;
 mod schedule;
 mod specs;
+pub mod touches;
 
 use classify::{Scope, is_psync_attr, pat_idents};
 pub use effects::Config as EffectConfig;
