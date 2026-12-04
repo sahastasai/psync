@@ -1325,3 +1325,50 @@ fn a_loop_whose_code_is_not_its_plan_is_not_validated() {
         "{stderr}"
     );
 }
+
+/// What runs after a send or a spawn must not move before what came first (the `downstream`
+/// fixture, its database an HTTP server). A read followed by a send to a receiver psync does not
+/// follow, or by a spawn of a future it cannot see into, stays in order: that code may write the
+/// database. A spawn of an async block whose body is seen adds that body's effects and nothing
+/// more: one that writes the database stays in order, one that only counts overlaps the read.
+/// Mutant: sends and spawns only write their in-process channel or task, and `relayed` and
+/// `spawned_unseen` overlap.
+#[test]
+fn what_runs_after_a_send_or_spawn_stays_after() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/downstream");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-downstream");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "check", "--facts"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync check --facts");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let crates: Vec<CrateFindings> = psync_check::read_all(&target.join("psync").join("findings"));
+    let app = crates
+        .iter()
+        .find(|c| c.crate_name == "app")
+        .unwrap_or_else(|| panic!("app was not checked: {stderr}"));
+    for sequential in [
+        "relayed",
+        "spawned_writer",
+        "spawned_unseen",
+        "relayed_file",
+        "relayed_state",
+    ] {
+        assert!(
+            !app.functions.contains_key(sequential),
+            "{sequential}: {:?}",
+            app.functions
+        );
+    }
+    assert_eq!(
+        app.functions.get("spawned_quiet"),
+        Some(&(1, 0)),
+        "{:?}",
+        app.functions
+    );
+}

@@ -69,6 +69,14 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   the function or a loop (`return`, `?`, `break`), wait (`.await`), write through a pointer, call
   through a function pointer, run inline assembly, or include another file's code. Proc macros,
   std's and the compiler's built-in macros, and macros defined inside the function get no fact.
+- **What runs after a send or spawn stays after.** A task's code and a channel's receiver run
+  after the call that starts or feeds them. A database read followed by a send must not overlap
+  it: the receiver could write the database before the read completes. A spawn of a closure or
+  async block in your code adds that body's effects and nothing more. Any other spawn, and every
+  send, runs code psync does not see, which may do anything: reach any external service (a
+  database, a server), write any file, or change any of the program's own state (a static, a
+  shared cell). It keeps its place against all of them. A receiver loop in your code is not
+  followed either, since it may hand the message on through shared memory.
 
 The test fixture shows all of it. Without facts, `cargo psync check` reports 26 warnings in 22
 functions. With facts, the macro produces a schedule with none. Seventeen functions are kept in

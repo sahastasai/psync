@@ -6,7 +6,7 @@
 //!   caller's name says (`fetch_posted` reads, by its verb): kept in order;
 //! - `chosen`: a method from a variable is not known to be safe: an ordered write, kept in order;
 //! - `queued`: a GET handed to another task over a channel: what that task does is out of sight,
-//!   so the send is an ordered write of the channel, kept in order (never "no effect").
+//!   so the send is an ordered write that may reach any external service: kept in order.
 
 use http::{Method, Request};
 
