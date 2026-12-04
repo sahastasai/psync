@@ -243,6 +243,85 @@ has no `break` (which would end only the inner loop), and the outer pattern is a
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
 
+## Exercises
+
+Every function below carries `#[psync::graph(effects(read(get), write(delete)))]`, takes
+`api: &Api` and `names: Vec<u64>`, and returns a `Result`. For each, say what the loop's prefix
+holds, or why the loop is not prefetched, then check with `psync-expand` (the `loop` line of the
+report, and the expanded code).
+
+1. ```rust,ignore
+   for name in names {
+       let v = api.get(name).await?;
+       api.delete(name).await?;
+   }
+   ```
+   What changes with `#[psync::speculate]` on the loop?
+2. ```rust,ignore
+   let mut total = 0;
+   for name in names {
+       let v = api.get(name).await?;
+       total += v;
+   }
+   ```
+   And with `api.get(total)` instead of `api.get(name)`?
+3. ```rust,ignore
+   for name in names {
+       if name % 2 == 0 {
+           continue;
+       }
+       let v = api.get(name).await?;
+       out.push(v);
+   }
+   ```
+4. ```rust,ignore
+   let mut next = 0;
+   for name in names {
+       let id = next + name;
+       next += 1;
+       let v = api.get(id).await?;
+       out.push(v);
+   }
+   ```
+5. ```rust,ignore
+   for g in groups {
+       for k in kinds(g) {
+           let v = api.get(k).await?;
+           out.push(v);
+       }
+   }
+   ```
+   with `groups: Vec<u64>`. What if `groups` were a `Vec<String>`?
+
+<details>
+<summary>Answers</summary>
+
+1. `prefetch [v = get()?], 16 at a time`. The `delete` stays in the rest, in order. The loop
+   terminates (`?`), and the delete writes outside the program, so refusal 1 keeps it out of the
+   prefix: run ahead, item 3's delete could happen before item 2's `get` fails and ends the loop.
+   With `#[psync::speculate]` on the loop, you accept that risk, and the report says
+   `prefetch [v = get()?, delete()?], 16 at a time`.
+2. `prefetch [v = get()?], 16 at a time`. `total` is carried, but only the rest touches it, and the
+   rest runs item by item, in order. With `api.get(total)` the prefix would read carried state, so
+   the loop is refused: ``reads `total`, which the loop body writes`` (refusal 5). Item 2's request
+   needs item 1's sum, so there is nothing to run ahead.
+3. `prefetch [__psync_g2 = get()], 16 at a time`. The `if .. { continue }` guard has a pure
+   condition, so `invert_guard` turns the prefix into `let __psync_g2 = if name % 2 == 0 { None }
+   else { Some(..) }`, where `Some` holds the request run as a chain. Skipped items send no
+   request. A failed `get` is not raised in the prefix: its error is recorded in a slot and
+   replayed in the rest, after the original guard, at the item where sequential code meets it.
+4. Still `prefetch [v = get()?], 16 at a time`, but through fission: the expanded code has a
+   `__psync_first` loop. `next` is carried, so a prefix that computed `id` itself would read it. The
+   first loop runs every statement before the first await, item by item, computing `id` and
+   advancing `next`. The second loop prefetches `get(id)` over the collected ids.
+5. The loops are flattened into one loop over `(g, k)` pairs (`flat_map` in the expanded code), and
+   that loop is prefetched: `prefetch [v = get()?], 16 at a time`. Every `get` of every group can
+   be in flight together, up to the bound. With `Vec<String>`, `g` is copied into every pair, so
+   the expansion fails to compile (`String` is not `Copy`) rather than changing what the loop
+   means.
+
+</details>
+
 ## What you can now decide yourself
 
 - Whether a loop's prefix can run ahead: the five refusals, in order, say why not.
