@@ -233,4 +233,134 @@ theorem exits_need_specsafe :
     exact h write0 List.mem_cons_self 0 rfl
   · simp [runAll, seqX, exitNow, write0, nop, set0]
 
+/-!
+## Dropping work past an exit
+
+`replay_correct` lets the join run every statement and replay the first exit in program order.
+When an exit fires early, the join does not have to wait for the rest: once a chain has exited,
+it drops the later chains that only read, half run or not run at all (`MaybeDone::cut`). This
+section proves that sound.
+
+`cut_correct`: if an exit fires among the first `n` statements in program order, the join may run
+those `n` statements, interleaved with any of the later statements (each run or dropped, in any
+order), and replay the first `n` outcomes followed by anything for the dropped ones. The state
+and the exit are sequential execution's. Under `SpecSafe` nothing after the first exit writes
+(`specSafe_after`), so what was dropped had nothing to leave behind.
+
+`cut_needs_exit_first` shows why only statements *after* the exit may be dropped: dropping one
+before it, which might exit first, replays the wrong exit. A write that `#[psync::speculate]`
+lets run past the exit is not dropped either: psync's statements are not atomic, and dropping
+one halfway could leave half a write, which this model (atomic operations) cannot say.
+-/
+
+/-- $$\mathrm{firstExit}(a) \ne \mathsf{none} \implies \mathrm{firstExit}(a \mathbin{+\!\!+} b) = \mathrm{firstExit}(a)$$
+
+Once an exit is recorded, what comes after it is never read by the replay. -/
+theorem firstExit_append (a b : List (Option E)) (h : firstExit a ≠ none) :
+    firstExit (a ++ b) = firstExit a := by
+  induction a with
+  | nil => exact absurd rfl h
+  | cons o a ih =>
+    cases o with
+    | some e => rfl
+    | none => exact ih h
+
+/-- $$\mathrm{outcomes}(a \mathbin{+\!\!+} b, s) = \mathrm{outcomes}(a, s) \mathbin{+\!\!+} \mathrm{outcomes}(b, [\![ \mathrm{op}(a) ]\!](s))$$ -/
+theorem outcomes_append (a b : List (XOp Loc Val E)) (s : State Loc Val) :
+    outcomes (a ++ b) s = outcomes a s ++ outcomes b (runAll (a.map XOp.op) s) := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons x a ih => exact congrArg (x.exit s :: ·) (ih (x.op.run s))
+
+/-- $$\mathrm{SpecSafe}(xs, s) \wedge \mathrm{firstExit}(\mathrm{outcomes}(xs_{<n}, s)) \ne \mathsf{none} \implies \forall y \in xs_{\ge n},\ \forall l,\ \neg\, W_y(l)$$
+
+Past an exit among the first `n` statements, no statement writes. -/
+theorem specSafe_after (xs : List (XOp Loc Val E)) (n : Nat) (s : State Loc Val)
+    (h : SpecSafe xs s) (hx : firstExit (outcomes (xs.take n) s) ≠ none) :
+    ∀ y ∈ xs.drop n, ∀ l, ¬ y.op.W l := by
+  induction xs generalizing n s with
+  | nil => intro y hy; simp at hy
+  | cons x xs ih =>
+    cases n with
+    | zero => exact absurd rfl hx
+    | succ n =>
+      simp only [SpecSafe] at h
+      simp only [List.take_succ_cons, outcomes, List.drop_succ_cons] at hx ⊢
+      cases he : x.exit s with
+      | some e =>
+        rw [he] at h
+        intro y hy l
+        exact h y (List.mem_of_mem_drop hy) l
+      | none =>
+        rw [he] at h hx
+        exact ih n _ h hx
+
+/-- $$(\forall o \in b,\ \forall l,\ \neg\, W_o(l)) \wedge m \in a \parallel b \implies [\![ m ]\!](s) = [\![ a ]\!](s)$$
+
+Operations that write nothing, interleaved anywhere, leave the run's state as it was. -/
+theorem interleave_readonly {a b m : List (Op Loc Val)} (hm : Interleave a b m)
+    (hb : ∀ o ∈ b, ∀ l, ¬ o.W l) (s : State Loc Val) : runAll m s = runAll a s := by
+  induction hm generalizing s with
+  | nil => rfl
+  | @left x a b m _ ih => exact ih hb (x.run s)
+  | @right y a b m _ ih =>
+    show runAll m (y.run s) = runAll a s
+    have : y.run s = s := funext fun l => y.frame s l (hb y List.mem_cons_self l)
+    rw [this]
+    exact ih (fun o ho => hb o (List.mem_cons_of_mem _ ho)) s
+
+/-- $$\mathrm{SpecSafe}(xs, s) \wedge \mathrm{firstExit}(\mathrm{outcomes}(xs_{<n}, s)) \ne \mathsf{none} \wedge m \in \mathrm{op}(xs_{<n}) \parallel k \wedge k \subseteq \mathrm{op}(xs_{\ge n}) \implies \bigl([\![ m ]\!](s),\ \mathrm{firstExit}(\mathrm{outcomes}(xs_{<n}, s) \mathbin{+\!\!+} j)\bigr) = \mathrm{seq}_X(xs, s)$$
+
+**Dropping work past an exit is sound.** If an exit fires among the first `n` statements, a run
+of those `n`, interleaved with any of the later statements (`kept`: the parts of dropped chains
+that did run, in any order), with the outcomes of the first `n` replayed and anything (`junk`) in
+the dropped statements' slots, ends in sequential execution's state with its exit. -/
+theorem cut_correct (xs : List (XOp Loc Val E)) (n : Nat) (s : State Loc Val)
+    (h : SpecSafe xs s) (hx : firstExit (outcomes (xs.take n) s) ≠ none)
+    (kept : List (Op Loc Val)) (hk : ∀ o ∈ kept, ∃ y ∈ xs.drop n, o = y.op)
+    (m : List (Op Loc Val)) (hm : Interleave ((xs.take n).map XOp.op) kept m)
+    (junk : List (Option E)) :
+    (runAll m s, firstExit (outcomes (xs.take n) s ++ junk)) = seqX xs s := by
+  have hw := specSafe_after xs n s h hx
+  have hkw : ∀ o ∈ kept, ∀ l, ¬ o.W l := by
+    intro o ho l
+    obtain ⟨y, hy, rfl⟩ := hk o ho
+    exact hw y hy l
+  rw [← replay_correct xs s h]
+  have hdrop : runAll ((xs.drop n).map XOp.op) (runAll ((xs.take n).map XOp.op) s) =
+      runAll ((xs.take n).map XOp.op) s :=
+    speculation_harmless _ (by
+      intro o ho l
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp ho
+      exact hw y hy l) _
+  have hall : runAll (xs.map XOp.op) s = runAll ((xs.take n).map XOp.op) s := by
+    conv => lhs; rw [← List.take_append_drop n xs]
+    rw [List.map_append, runAll_append, hdrop]
+  have hout : firstExit (outcomes xs s) = firstExit (outcomes (xs.take n) s) := by
+    conv => lhs; rw [← List.take_append_drop n xs]
+    rw [outcomes_append, firstExit_append _ _ hx]
+  rw [interleave_readonly hm hkw, hall, hout, firstExit_append _ _ hx]
+
+
+
+/-- Does nothing, and exits with `e`. -/
+def exitAs (e : Nat) : XOp Nat Nat Nat where
+  op := nop
+  exit _ := some e
+  exit_dep _ _ _ := rfl
+
+/-- $$\mathrm{firstExit}(\mathrm{outcomes}([x_1], 0)) \ne \mathrm{seq}_X([x_0, x_1], 0).2$$
+
+**Only work after the exit may be dropped.** Two statements that both exit, with 0 and with 1.
+Dropping the first, which comes before the second's exit, replays exit 1; sequential code exits
+with 0. -/
+theorem cut_needs_exit_first :
+    firstExit (outcomes [exitAs 1] (fun _ => 0)) ≠ (seqX [exitAs 0, exitAs 1] (fun _ => 0)).2 := by
+  simp [outcomes, firstExit, seqX, exitAs]
+
 end Psync
+
+/-! ## Axiom audit -/
+
+#print axioms Psync.cut_correct
+#print axioms Psync.cut_needs_exit_first

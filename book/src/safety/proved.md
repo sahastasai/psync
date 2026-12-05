@@ -163,10 +163,16 @@ each service, and the four facts, match the real service. That comes from the se
 | `specSafe_of_noexit`, `seqX_noexit` | With no exit, nothing is waived, and sequential code with exits is plain sequential code. |
 | `exits_free` | Without exits, a reordering's state is exactly the sequential state. |
 | `exits_need_specsafe` | Counterexample: if a statement after the first exit writes, the result differs. |
+| `firstExit_append`, `outcomes_append`, `specSafe_after` | Once an exit is recorded, later outcomes are never replayed, and no statement after it writes. |
+| `interleave_readonly` | Operations that write nothing, interleaved anywhere in a run, leave its state as it was. |
+| `cut_correct` | **Dropping work past an exit is sound.** If an exit fires among the first statements, running those, with any part of the later ones in any order, and replaying the first statements' outcomes, gives sequential code's state and exit. |
+| `cut_needs_exit_first` | Counterexample: dropping a statement before the exit, which might exit first, replays the wrong exit. |
 
 **What it means:** `?`, `return`, `break` and `continue` inside concurrent chains behave as in the
 code as written. The first exit in program order wins, and the state is right everywhere except
-the outcome slots, which the generated code drops. **Premise:** nothing after a possible exit
+the outcome slots, which the generated code drops. Once a chain has exited, the join may also drop
+the later chains that only read, unfinished ([A lost bet is
+dropped](../guide/exits.md#a-lost-bet-is-dropped)): `cut_correct`. **Premise:** nothing after a possible exit
 writes before the exit is decided. That is the rule *exit before a write* in
 [Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
 
