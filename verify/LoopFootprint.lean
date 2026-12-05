@@ -324,6 +324,7 @@ theorem overlapPl_instK {Ls : List Nat} {H A K i j : Nat} (hij : i ≠ j) {p q :
 def apartK (Ls : List Nat) (H A K : Nat) (ws ts : List Pl) : Bool :=
   ws.all fun p => ts.all fun q => !overlapK Ls H A K p q
 
+/-- $$\mathrm{apartK}(ws, ts) \wedge i \ne j \implies \mathrm{apartB}(ws_i, ts_j)$$ -/
 theorem apartB_instK {Ls : List Nat} {H A K i j : Nat} (hij : i ≠ j) {ws ts : List Pl}
     (h : apartK Ls H A K ws ts = true) :
     apartB (ws.map (plK Ls H A K i)) (ts.map (plK Ls H A K j)) = true := by
