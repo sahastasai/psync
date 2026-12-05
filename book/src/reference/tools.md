@@ -99,11 +99,33 @@ are not seen. See [The audit](../phase2/audit.md).
 ## `psync-cert`
 
 ```sh
-cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD FILE... > verify/Certs.lean
+cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD \
+    [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE] [--table FILE] FILE... > verify/Certs.lean
 ```
 
 `RECORD` is the `validated.tsv` that `cargo psync check` writes: a region it has no record of gets
-no certificate (see [Certificates](../safety/certificates.md#running-it)).
+no certificate (see [Certificates](../safety/certificates.md#running-it)). The other options:
+
+| Option | Meaning |
+|---|---|
+| `--facts FACTS` | what the compiler found the calls really touch (`verify/facts.tsv`, from `scripts/cert-facts.sh`): callees' file and service effects, hidden state, panics |
+| `--expect-unsafe PREFIX` | a schedule in a file under `PREFIX` that is unsafe gets a theorem `check cN = false` instead of failing the run (the driver fixture plants such schedules on purpose) |
+| `--table FILE` | one tab-separated row per rewritten region and prefetched loop: certified, or why not (`verify/certified.tsv`) |
+| `--index FILE` | JSON: where each certificate's statements are in the source, for tools that find them in compiled code (`scripts/charon/suite2lean.py`) |
+
+An `--index` entry for a region is `{id, file, function, region, lines}`, with `lines` one
+`[first, last]` per statement. For a prefetched loop it is `{id, file, function, loop, prefix,
+prefix_cols, fission, flattened}`:
+
+- `loop` is the loop's first and last line.
+- `prefix` lists the lines run ahead for each item. A guard psync hoists out of an `if` gives only
+  its condition's and awaited statements' lines, not the whole `if`, whose rest stays in the body.
+- `prefix_cols` lists, for each await hoisted out of a statement's operands, the awaited
+  expression's `[line, column, end line, end column]` (0-based columns). In
+  `x += f().await`, `f()` runs ahead and the `+=` stays.
+- `fission` says whether the loop was split.
+- `flattened` says whether it was a loop directly inside a loop, rewritten as one loop over the
+  pairs.
 
 Writes a Lean module with a certificate for every concurrent region of every `#[psync::graph]`
 function in the files (and every `example!` of `graph_suite`), each with a theorem
@@ -198,6 +220,8 @@ A loop:
 | `label` | string | the loop header |
 | `line`, `end_line` | number | its first and last line |
 | `prefetched[]`, `prefetched_lines[]` | strings, `[first, last]` | the statements run ahead for each item, and their lines |
+| `prefetched_cols[]` | `[line, column, end line, end column]` | of those, the awaits hoisted out of a statement's operands, with columns; omitted when there are none |
+| `flattened` | bool | a loop directly inside a loop, run as one loop over the pairs; omitted when false |
 | `bound` | number | how many items may be in flight |
 | `changed` | bool | it was prefetched |
 | `reason` | string | why it was left alone (empty when prefetched) |

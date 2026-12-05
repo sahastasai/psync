@@ -1,0 +1,7 @@
+# The stand-ins as the macro declares them: `#[graph(effects(read(io, hit, lock_buffer, logged, op,
+# record)))]`. psync trusts that declaration, and so does this model. `io` is a timer standing in for a
+# read; its body touches only the observed counters (ACTIVE, PEAK, TICKS), which the certificates
+# hide. `record` (l10) also pushes to the log it is given: the declaration says read, and the proof
+# holds relative to it, as psync's schedule does.
+io = read
+record = read

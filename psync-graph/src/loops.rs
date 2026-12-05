@@ -594,6 +594,8 @@ impl Rewriter<'_> {
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
+                    prefetched_cols: std::mem::take(&mut self.loop_cols),
+                    flattened: flat.is_some(),
                     relies: std::mem::take(&mut self.loop_relies),
                     plan: std::mem::take(&mut self.loop_plan),
                     guessed: std::mem::take(&mut self.loop_guessed),
@@ -643,6 +645,8 @@ impl Rewriter<'_> {
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
+                    prefetched_cols: std::mem::take(&mut self.loop_cols),
+                    flattened: false,
                     relies: std::mem::take(&mut self.loop_relies),
                     plan: std::mem::take(&mut self.loop_plan),
                     guessed: std::mem::take(&mut self.loop_guessed),
@@ -837,7 +841,41 @@ impl Rewriter<'_> {
             }},
         };
         let prefetched = prefix.iter().map(|n| n.label.clone()).collect();
-        self.loop_lines = prefix.iter().map(|n| (n.line, n.end_line)).collect();
+        // A hoisted guard runs ahead only its condition and awaited statements: those lines.
+        let guard_of = |n: &Node| {
+            n.defs.iter().find_map(|(d, _)| {
+                d.to_string()
+                    .strip_prefix("__psync_g")
+                    .and_then(|k| k.parse::<usize>().ok())
+                    .and_then(|k| self.guard_lines.get(&k).cloned())
+            })
+        };
+        self.loop_cols = prefix
+            .iter()
+            .flat_map(|n| n.defs.iter())
+            .filter_map(|(d, _)| self.hoisted_spans.get(&d.to_string()).copied())
+            .collect();
+        self.loop_lines = prefix
+            .iter()
+            .flat_map(|n| {
+                // A condition built by an earlier hoist has no position of its own: its line is
+                // then the `if`'s first.
+                guard_of(n).map_or_else(
+                    || vec![(n.line, n.end_line)],
+                    |ls| {
+                        ls.into_iter()
+                            .map(|(a, b)| {
+                                if n.line <= a && b <= n.end_line {
+                                    (a, b)
+                                } else {
+                                    (n.line, n.line)
+                                }
+                            })
+                            .collect()
+                    },
+                )
+            })
+            .collect();
         // Iterations' prefetched calls run at once with each other's.
         let effects: Vec<Effect> = prefix.iter().flat_map(|n| n.effects.clone()).collect();
         self.loop_relies.clear();
@@ -1148,6 +1186,14 @@ impl Rewriter<'_> {
             .flat_map(|s| mentions(s.to_token_stream()))
             .collect();
         let k = self.next();
+        // What the guard runs ahead: its condition and the awaited statements it took; the
+        // original `if c { ..; continue }` stays in the body.
+        let mut lines = vec![(
+            crate::classify::line_of(cond.span()),
+            crate::classify::end_line_of(cond.span()),
+        )];
+        lines.extend(inner.iter().map(|n| (n.line, n.end_line)));
+        self.guard_lines.insert(k, lines);
         let krate = self.options.krate.clone();
         let members: Vec<&Node> = inner.iter().collect();
         let code = chain_code(&krate, &self.scope.fresh, &members, &needed, k, &[]);
@@ -1202,6 +1248,17 @@ impl Rewriter<'_> {
             return Some((vec![node], Some(rewritten)));
         }
         if let Some((values, rewritten)) = hoist::operands(stmt, &mut self.fresh) {
+            for v in &values {
+                if let Stmt::Local(l) = v
+                    && let syn::Pat::Ident(p) = &l.pat
+                    && let Some(init) = &l.init
+                {
+                    self.hoisted_spans.insert(
+                        p.ident.to_string(),
+                        crate::classify::span_of(init.expr.span()),
+                    );
+                }
+            }
             let nodes: Option<Vec<Node>> = values
                 .iter()
                 .map(|v| movable(classify(v, &self.scope, true)))
@@ -1269,6 +1326,12 @@ impl Rewriter<'_> {
             .flat_map(|s| mentions(s.to_token_stream()))
             .collect();
         let k = self.next();
+        let mut lines = vec![(
+            crate::classify::line_of(i.cond.span()),
+            crate::classify::end_line_of(i.cond.span()),
+        )];
+        lines.extend(inner.iter().map(|n| (n.line, n.end_line)));
+        self.guard_lines.insert(k, lines);
         let krate = self.options.krate.clone();
         let members: Vec<&Node> = inner.iter().collect();
         let code = chain_code(

@@ -157,6 +157,12 @@ matched. A task that moves to another thread after a region started cannot be tr
 statement it runs there is reported as "untraceable here", its run is never compared, and the
 script fails. For the runs the tests do not make, rustc's code generation is trusted (P16).
 
+To see what the trace compared, set `PSYNC_TRACE_LOG=FILE` when running a build with the `trace`
+feature. Each instance appends one tab-separated line: `same`, `differs` or `ended early`, or
+`untraceable here` once per statement run on another thread. The line also gives the function's
+`file:line:name` and the plan it was compared with. The driver fixture's example runs this way:
+`PSYNC_TRACE_LOG=trace.log cargo run --example plan_run --features trace -- DIR`.
+
 Each certificate's comment names the plan that was validated and lists what it still takes on
 trust. Which chains can end the function early is checked. A chain's `?`, `return` or `break`
 is recorded as data, and the function replays it after the join. Each replay names the statement
@@ -402,7 +408,7 @@ All 53 certificates were regenerated with the facts. No schedule changed. With t
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
 decides each one: 34 hold outright or but for state marked observed, and the 18 in the fixture
-are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
+are refuted. (An earlier version expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
 ### Two spellings in the certificates
@@ -593,6 +599,8 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
+| l1–l10 | `tests/graph.rs`: `fan_out`, `let_else_and_continue`, `Discovery::run`, `deduplicated`, `dedupe_then_upload`, `take_then_write`, `fill_pool`, `guard_then_search`, `nested`, `tail_await_loop` (loops) | all but l4: yes, with the helpers as the macro declares them, `read(io, record)` (`verify/CharonGraph.lean`). Not l4: refuted, as it should be; its items read the cache that other items write, and only `#[psync::independent]` says that is harmless | `ACTIVE`, `PEAK`, `TICKS` (observed) |
+| l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
 Six are now tied to compiled code: c31 and c35 are proved against it under the premise
@@ -666,6 +674,50 @@ from compiled code, that the places are complete.
    `#[psync::fresh]` hint, one pooled connection per statement, is erased with the other hints:
    the compiled code shares one `pool`, which no call writes under the specs, so the proof does
    not rest on the hint. The red check: with `read_block = write`, Lean refutes `c46_hindB`.
+
+   **A loop** (l15, delta-rs's `check_files_available`, one HEAD per data file). A prefetched
+   loop's premise is about every pair of different items, which no finite check of the whole
+   loop can enumerate. `verify/LoopFootprint.lean` decides it on the body, compiled once: item
+   `i`'s copy reads the item as element `i` of the collection and the locals bound in the body
+   as its own (each item's prefix runs in a future of its own), and `loopHindB` compares two
+   copies symbolically. `suite2lean.py` finds the compiled loop (`next`, the `Some(file)`
+   binding), cuts its body into prefix and rest by the lines `psync-cert --index` records, and
+   writes `verify/CharonLoops.lean`, where Lean decides `l15_loopHindB` and builds `l15_region`,
+   the loop as a step of the lane, from it and `l15_ok`. Each item's early return writes its own
+   exit slot. The red check: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`.
+   DataFusion's `infer_schema` (l16) followed: its rest pushes each schema into a vector outside
+   the loop, which only the rest touches, so the prefixes (one GET each) still run ahead. Lean
+   decides `l16_loopHindB`; with `get = write`, it refutes it.
+
+   mise's `commit` (l17) and iggy's `route_data` (l18) are loops psync splits (fission): the
+   carried part (`published.insert(..)`, `table_to_message.remove(..)`) runs for every item first.
+   Each item then writes a service at a key that is the item itself (`put_blob(upload)`,
+   `write_data(table_name, ..)`). Different items have different keys: that is premise P3a again,
+   now inside a path. `LoopFootprint.lean` models it with a key mark in the template body, which
+   item `i`'s copy reads as its own key, so two items' keys never meet while the whole service
+   still overlaps each (`loopHindK`). Lean decides `l17_loopHindB` and `l18_loopHindB`; with the
+   targets dropped from the specs, it refutes both.
+
+   zed's `fetch_extensions_from_blob_store` (l14) and neon's `tenant_scan_remote_handler`, a loop
+   over shards with a loop over timelines inside (l13 and l12), followed. kube-rs's
+   `Discovery::run` (l11) hoists a guard: psync runs the condition and the query ahead and leaves
+   the map insert behind, on the same statement. The index records the guard's own lines, so the
+   cut keeps the insert in the rest, where it belongs.
+
+   The loops of `tests/graph.rs` call its timers `io` and `record`, which the macro declares
+   `read`. The model takes that declaration as the spec, as psync does: `record` also pushes to
+   the log it is given, and the proof holds relative to the declaration. Three more pieces of
+   psync's rewriting show in the cut. `written += io(T, batch).await` runs the `io` call ahead and
+   leaves the `+=`, on one line (l6), so the index gives the hoisted await's span with columns. An
+   inverted guard, `if c { ..; continue }` followed by awaited work (l8), runs its condition and
+   the work ahead, and the index gives those lines. And a call to the crate's own function in the
+   body puts the callee's locals in a frame of each item's own, since a frame is fresh on every
+   call. A split `while` loop (l7) has no item, but psync's first half collects each
+   iteration's carried binding into a vector that the prefetched half runs over, so that binding
+   is the item. Likewise, a loop in a loop that psync flattens into one loop over pairs (l9)
+   runs the inner body once per pair, element n of psync's vector of pairs. l4 is refuted, and should be: its items read the cache that later items write, which is
+   harmless only because writing the same value twice changes nothing. A footprint cannot see
+   that; `#[psync::independent]` asserts it.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the
@@ -743,6 +795,57 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
 
 </details>
 
+The next five are about [the route](#the-route): a loop certificate decided on the compiled body.
+Predict the answer, then check it against `verify/CharonGraph.lean` and `scripts/charon/README.md`.
+
+6. ```rust,ignore
+   #[psync::independent]
+   for k in keys {
+       if !cache.contains_key(&k) {
+           let v = io(T, k * 2).await;
+           cache.insert(k, v);
+       }
+   }
+   ```
+   Does Lean decide `loopHindK` for this loop's compiled body? If not, is the program wrong?
+7. `written += io(T, batch).await;` is one line. psync runs `io` ahead and leaves the `+=`
+   behind. What goes wrong if the cut into prefix and rest is made by source line, and what does
+   the index give to avoid it?
+8. With `CasClient::put_blob = write(target = 0)`, the loop `for upload in uploads {
+   cas.put_blob(upload).await?; }` is proved. With `CasClient::put_blob = write`, it is refuted.
+   Why?
+9. Charon put the `StorageLive` of a temporary holding `item * 2` before the loop. Under what
+   condition may the model still give each item its own copy of that temporary?
+10. With `io = write` in the specs, every `tests/graph.rs` loop should be refuted. One, a loop
+    nested in a loop, was still "proved". What does that say about its model?
+
+<details>
+<summary>Answers</summary>
+
+6. No. The prefix reads `cache` (`contains_key`) and the rest writes it (`insert`), so item 2's
+   prefix, run ahead, can miss item 1's insert. The program is still right: with a repeated key,
+   both items compute and insert the same value. That idempotence is invisible to footprints, and
+   `#[psync::independent]` is the programmer's word for it. The refutation is the correct
+   verdict on the footprints.
+7. The `+=` lands in the prefix, so every item's prefix writes `written`, and two items conflict.
+   psync's code does not do that. `psync-cert --index` gives `prefix_cols`, the span of the
+   hoisted `io(T, batch).await` with columns. A compiled statement on that line is in the prefix
+   only if its span lies inside, so the call is prefix and the `+=` is rest.
+8. A target makes the write's place the item's key: in the loop body, a mark that item `i`'s copy
+   reads as its own key, so two items' writes never meet. Without a target, each call writes the
+   whole service, and two items' writes overlap.
+9. When nothing outside the loop names it, and every read of it in the body comes after a write in
+   the same iteration. Then no value can pass from one iteration to the next, or out of the loop.
+   If either fails, it stays shared, which can only make a proof fail.
+10. The model did not contain the call: its prefix was empty. psync had flattened the two loops
+    into one over pairs, and the cut of the outer loop's body found none of the prefix, which was
+    inside the inner loop. A proof about an empty model is vacuous. The generator now refuses an
+    empty prefix, and a prefix inside a nested loop. A red check, which must fail, is what found
+    it. The loop is now modelled as psync runs it: the index says it was flattened, and the
+    template is the inner body, once per pair.
+
+</details>
+
 ## What you can now decide yourself
 
 - What a certified schedule guarantees, and what it takes as given: the places, and any premise
@@ -751,6 +854,8 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
   `cargo build` compiles.
 - Where a proof stops at assumed models (`fs::write`, `Mutex::lock`), and so what is left to
   check by other means.
+- Whether a loop certificate proved against compiled code says what you think: what the specs
+  declare, how the body was cut, which locals are each item's own, and whether a red check fails.
 
 ## Where to start reading
 

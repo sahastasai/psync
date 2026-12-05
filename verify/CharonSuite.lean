@@ -1,5 +1,6 @@
 import Certs
 import Footprint
+import LoopFootprint
 
 /-!
 # graph_suite certificates, against compiled code, with library specs
@@ -15,7 +16,7 @@ text is known, so two different texts never overlap; `format!("lit{..}")` makes 
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`997.k`: 0 = 'm.secret_storage.default_key', 1 = '{}', 2 = 'm.megolm_backup.v1', 3 = 'm.org.matrix.custom.backup_disabled', 4 = '{"disabled":true}', 5 = 'm.cross_signing.master', 6 = 'm.cross_signing.self_signing', 7 = 'm.cross_signing.user_signing', 8 = 'm.megolm_backup.v1.key', 9 = 'all', 10 = 'mute').
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`) read their arguments into their result and touch nothing else; indexing an array is a reference to the whole array; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`, `into_iter`, `to_string`, `Vec::with_capacity`) read their arguments into their result and touch nothing else; indexing an array and `trim_start_matches` are a reference to their argument; `Vec::push` writes its vector; `Iterator::next` reads and writes its iterator; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
@@ -30,7 +31,7 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
 
 /-- The body of `disable`, from LLBC. -/
 def body0 : Stmt :=
-  (.seq (.assign (4, []) (fun a _ => a) (.place (996, [0, 109, 46, 115, 101, 99, 114, 101, 116, 95, 115, 116, 111, 114, 97, 103, 101, 46, 100, 101, 102, 97, 117, 108, 116, 95, 107, 101, 121, 1114112])) (.const 0))
+  (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [0, 109, 46, 115, 101, 99, 114, 101, 116, 95, 115, 116, 111, 114, 97, 103, 101, 46, 100, 101, 102, 97, 117, 108, 116, 95, 107, 101, 121, 1114112])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
         (.seq (.assign (10, []) (fun a _ => a) (.place (3, [0])) (.const 0))
@@ -152,22 +153,22 @@ def sum0 : Fp := ([(0, []), (2, []), (3, []), (4, []), (8, []), (9, []), (10, []
 
 /-- The body of `process_show_validators`, from LLBC. -/
 def body1 : Stmt :=
-  (.seq (.assign (4, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+  (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
         (.seq (.assign (8, []) (fun a _ => a) (.place (3, [0])) (.const 0))
           (.seq (.assign (2, []) (fun a _ => a) (.place (8, [])) (.const 0))
-            (.seq (.assign (11, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+            (.seq (.assign (11, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
               (.seq (.assign (10, []) (fun a _ => a) (.place (11, [])) (.const 0))
                 (.ite (10, [])
                   (.seq (.assign (15, []) (fun a _ => a) (.place (10, [0])) (.const 0))
                     (.seq (.assign (9, []) (fun a _ => a) (.place (15, [])) (.const 0))
-                      (.seq (.assign (18, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+                      (.seq (.assign (18, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
                         (.seq (.assign (17, []) (fun a _ => a) (.place (18, [])) (.const 0))
                           (.ite (17, [])
                             (.seq (.assign (22, []) (fun a _ => a) (.place (17, [0])) (.const 0))
                               (.seq (.assign (16, []) (fun a _ => a) (.place (22, [])) (.const 0))
-                                (.seq (.assign (25, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+                                (.seq (.assign (25, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
                                   (.seq (.assign (24, []) (fun a _ => a) (.place (25, [])) (.const 0))
                                     (.ite (24, [])
                                       (.seq (.assign (29, []) (fun a _ => a) (.place (24, [0])) (.const 0))
@@ -202,46 +203,52 @@ def sum1 : Fp := ([(0, []), (2, []), (3, []), (4, []), (6, []), (7, []), (8, [])
 
 /-- The body of `check_notifications_allowed`, from LLBC. -/
 def body2 : Stmt :=
-  (.seq (.assign (5, []) (fun a _ => a) (.place (996, [2])) (.const 0))
+  (.seq (.assign (5, []) (fun a b => a + b) (.place (996, [2])) (.const 0))
     (.seq (.assign (10, []) (fun a _ => a) (.place (2, [])) (.const 0))
       (.seq (.assign (12, []) (fun a _ => a) (.const 0) (.const 0))
         (.seq (.assign (11, []) (fun a _ => a) (.place (3, [])) (.const 0))
-          (.seq (.assign (8, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+          (.seq (.seq (.assign (8, []) (fun a b => a + b) (.place (996, [3])) (.place (10, [])))
+            (.assign (8, []) (fun a b => a + b) (.place (8, [])) (.place (11, []))))
             (.seq (.assign (7, []) (fun a _ => a) (.place (8, [])) (.const 0))
               (.ite (7, [])
                 (.seq (.assign (15, []) (fun a _ => a) (.place (7, [0])) (.const 0))
                   (.seq (.assign (19, []) (fun a _ => a) (.place (2, [])) (.const 0))
                     (.seq (.assign (21, []) (fun a _ => a) (.const 1) (.const 0))
                       (.seq (.assign (20, []) (fun a _ => a) (.place (3, [])) (.const 0))
-                        (.seq (.assign (17, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+                        (.seq (.seq (.assign (17, []) (fun a b => a + b) (.place (996, [3])) (.place (19, [])))
+                          (.assign (17, []) (fun a b => a + b) (.place (17, [])) (.place (20, []))))
                           (.seq (.assign (16, []) (fun a _ => a) (.place (17, [])) (.const 0))
                             (.ite (16, [])
                               (.seq (.assign (24, []) (fun a _ => a) (.place (16, [0])) (.const 0))
                                 (.seq (.assign (28, []) (fun a _ => a) (.place (2, [])) (.const 0))
                                   (.seq (.assign (30, []) (fun a _ => a) (.const 2) (.const 0))
                                     (.seq (.assign (29, []) (fun a _ => a) (.place (3, [])) (.const 0))
-                                      (.seq (.assign (26, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+                                      (.seq (.seq (.assign (26, []) (fun a b => a + b) (.place (996, [3])) (.place (28, [])))
+                                        (.assign (26, []) (fun a b => a + b) (.place (26, [])) (.place (29, []))))
                                         (.seq (.assign (25, []) (fun a _ => a) (.place (26, [])) (.const 0))
                                           (.ite (25, [])
                                             (.seq (.assign (33, []) (fun a _ => a) (.place (25, [0])) (.const 0))
                                               (.seq (.assign (37, []) (fun a _ => a) (.place (2, [])) (.const 0))
                                                 (.seq (.assign (39, []) (fun a _ => a) (.const 3) (.const 0))
                                                   (.seq (.assign (38, []) (fun a _ => a) (.place (3, [])) (.const 0))
-                                                    (.seq (.assign (35, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+                                                    (.seq (.seq (.assign (35, []) (fun a b => a + b) (.place (996, [3])) (.place (37, [])))
+                                                      (.assign (35, []) (fun a b => a + b) (.place (35, [])) (.place (38, []))))
                                                       (.seq (.assign (34, []) (fun a _ => a) (.place (35, [])) (.const 0))
                                                         (.ite (34, [])
                                                           (.seq (.assign (42, []) (fun a _ => a) (.place (34, [0])) (.const 0))
                                                             (.seq (.assign (48, []) (fun a _ => a) (.place (2, [])) (.const 0))
                                                               (.seq (.assign (50, []) (fun a _ => a) (.const 0) (.const 0))
                                                                 (.seq (.assign (49, []) (fun a _ => a) (.place (3, [])) (.const 0))
-                                                                  (.seq (.assign (46, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+                                                                  (.seq (.seq (.assign (46, []) (fun a b => a + b) (.place (996, [3])) (.place (48, [])))
+                                                                    (.assign (46, []) (fun a b => a + b) (.place (46, [])) (.place (49, []))))
                                                                     (.seq (.assign (45, []) (fun a b => a + b) (.place (46, [])) (.const 0))
                                                                       (.seq (.assign (44, []) (fun a b => a + b) (.place (45, [])) (.const 0))
                                                                         (.seq (.assign (43, []) (fun a b => a + b) (.place (44, [])) (.place (997, [9])))
                                                                           (.seq (.assign (58, []) (fun a _ => a) (.place (2, [])) (.const 0))
                                                                             (.seq (.assign (60, []) (fun a _ => a) (.const 3) (.const 0))
                                                                               (.seq (.assign (59, []) (fun a _ => a) (.place (3, [])) (.const 0))
-                                                                                (.seq (.assign (56, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+                                                                                (.seq (.seq (.assign (56, []) (fun a b => a + b) (.place (996, [3])) (.place (58, [])))
+                                                                                  (.assign (56, []) (fun a b => a + b) (.place (56, [])) (.place (59, []))))
                                                                                   (.seq (.assign (55, []) (fun a b => a + b) (.place (56, [])) (.const 0))
                                                                                     (.seq (.assign (54, []) (fun a b => a + b) (.place (55, [])) (.const 0))
                                                                                       (.seq (.assign (53, []) (fun a b => a + b) (.place (54, [])) (.place (997, [9])))
@@ -290,7 +297,7 @@ theorem prog_valid : prog.validB = true := by decide
 
 /-- The compiled statements of `process_show_validators`'s certificate nodes (lines [[56, 56], [57, 57], [58, 58], [59, 59]]). -/
 def st_c44 : List Stmt := [
-  (.seq (.assign (4, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+  (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
         (.seq (.assign (8, []) (fun a _ => a) (.place (3, [0])) (.const 0))
@@ -298,7 +305,7 @@ def st_c44 : List Stmt := [
         (.seq (.assign (6, []) (fun a _ => a) (.place (3, [0])) (.const 0))
           (.seq (.assign (7, []) (fun a _ => a) (.place (6, [])) (.const 0))
             (.assign (0, [0]) (fun a _ => a) (.place (7, [])) (.const 0))))))),
-  (.seq (.assign (11, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+  (.seq (.assign (11, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (10, []) (fun a _ => a) (.place (11, [])) (.const 0))
       (.ite (10, [])
         (.seq (.assign (15, []) (fun a _ => a) (.place (10, [0])) (.const 0))
@@ -306,7 +313,7 @@ def st_c44 : List Stmt := [
         (.seq (.assign (13, []) (fun a _ => a) (.place (10, [0])) (.const 0))
           (.seq (.assign (14, []) (fun a _ => a) (.place (13, [])) (.const 0))
             (.assign (0, [1]) (fun a _ => a) (.place (14, [])) (.const 0))))))),
-  (.seq (.assign (18, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+  (.seq (.assign (18, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (17, []) (fun a _ => a) (.place (18, [])) (.const 0))
       (.ite (17, [])
         (.seq (.assign (22, []) (fun a _ => a) (.place (17, [0])) (.const 0))
@@ -314,7 +321,7 @@ def st_c44 : List Stmt := [
         (.seq (.assign (20, []) (fun a _ => a) (.place (17, [0])) (.const 0))
           (.seq (.assign (21, []) (fun a _ => a) (.place (20, [])) (.const 0))
             (.assign (0, [2]) (fun a _ => a) (.place (21, [])) (.const 0))))))),
-  (.seq (.assign (25, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+  (.seq (.assign (25, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (24, []) (fun a _ => a) (.place (25, [])) (.const 0))
       (.ite (24, [])
         (.seq (.assign (29, []) (fun a _ => a) (.place (24, [0])) (.const 0))
@@ -345,7 +352,7 @@ theorem c44_sound (n : Nat) {ms : List (List Stmt)}
 
 /-- The compiled statements of `disable`'s certificate nodes (lines [[104, 104], [105, 105], [106, 108], [1, 1], [109, 109], [110, 110], [111, 111], [112, 112], [113, 113], [114, 114]]). -/
 def st_c45 : List Stmt := [
-  (.seq (.assign (4, []) (fun a _ => a) (.place (996, [0, 109, 46, 115, 101, 99, 114, 101, 116, 95, 115, 116, 111, 114, 97, 103, 101, 46, 100, 101, 102, 97, 117, 108, 116, 95, 107, 101, 121, 1114112])) (.const 0))
+  (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [0, 109, 46, 115, 101, 99, 114, 101, 116, 95, 115, 116, 111, 114, 97, 103, 101, 46, 100, 101, 102, 97, 117, 108, 116, 95, 107, 101, 121, 1114112])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
         (.seq (.assign (10, []) (fun a _ => a) (.place (3, [0])) (.const 0))
@@ -445,7 +452,8 @@ def st_c46 : List Stmt := [
   (.seq (.assign (10, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (12, []) (fun a _ => a) (.const 0) (.const 0))
       (.seq (.assign (11, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (8, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (8, []) (fun a b => a + b) (.place (996, [3])) (.place (10, [])))
+          (.assign (8, []) (fun a b => a + b) (.place (8, [])) (.place (11, []))))
           (.seq (.assign (7, []) (fun a _ => a) (.place (8, [])) (.const 0))
             (.ite (7, [])
               (.assign (15, []) (fun a _ => a) (.place (7, [0])) (.const 0))
@@ -455,7 +463,8 @@ def st_c46 : List Stmt := [
   (.seq (.assign (19, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (21, []) (fun a _ => a) (.const 1) (.const 0))
       (.seq (.assign (20, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (17, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (17, []) (fun a b => a + b) (.place (996, [3])) (.place (19, [])))
+          (.assign (17, []) (fun a b => a + b) (.place (17, [])) (.place (20, []))))
           (.seq (.assign (16, []) (fun a _ => a) (.place (17, [])) (.const 0))
             (.ite (16, [])
               (.assign (24, []) (fun a _ => a) (.place (16, [0])) (.const 0))
@@ -465,7 +474,8 @@ def st_c46 : List Stmt := [
   (.seq (.assign (28, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (30, []) (fun a _ => a) (.const 2) (.const 0))
       (.seq (.assign (29, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (26, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (26, []) (fun a b => a + b) (.place (996, [3])) (.place (28, [])))
+          (.assign (26, []) (fun a b => a + b) (.place (26, [])) (.place (29, []))))
           (.seq (.assign (25, []) (fun a _ => a) (.place (26, [])) (.const 0))
             (.ite (25, [])
               (.assign (33, []) (fun a _ => a) (.place (25, [0])) (.const 0))
@@ -475,7 +485,8 @@ def st_c46 : List Stmt := [
   (.seq (.assign (37, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (39, []) (fun a _ => a) (.const 3) (.const 0))
       (.seq (.assign (38, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (35, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (35, []) (fun a b => a + b) (.place (996, [3])) (.place (37, [])))
+          (.assign (35, []) (fun a b => a + b) (.place (35, [])) (.place (38, []))))
           (.seq (.assign (34, []) (fun a _ => a) (.place (35, [])) (.const 0))
             (.ite (34, [])
               (.assign (42, []) (fun a _ => a) (.place (34, [0])) (.const 0))
@@ -485,14 +496,16 @@ def st_c46 : List Stmt := [
   (.seq (.assign (48, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (50, []) (fun a _ => a) (.const 0) (.const 0))
       (.seq (.assign (49, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (46, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (46, []) (fun a b => a + b) (.place (996, [3])) (.place (48, [])))
+          (.assign (46, []) (fun a b => a + b) (.place (46, [])) (.place (49, []))))
           (.seq (.assign (45, []) (fun a b => a + b) (.place (46, [])) (.const 0))
             (.seq (.assign (44, []) (fun a b => a + b) (.place (45, [])) (.const 0))
               (.assign (43, []) (fun a b => a + b) (.place (44, [])) (.place (997, [9]))))))))),
   (.seq (.assign (58, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (60, []) (fun a _ => a) (.const 3) (.const 0))
       (.seq (.assign (59, []) (fun a _ => a) (.place (3, [])) (.const 0))
-        (.seq (.assign (56, []) (fun a _ => a) (.place (996, [3])) (.const 0))
+        (.seq (.seq (.assign (56, []) (fun a b => a + b) (.place (996, [3])) (.place (58, [])))
+          (.assign (56, []) (fun a b => a + b) (.place (56, [])) (.place (59, []))))
           (.seq (.assign (55, []) (fun a b => a + b) (.place (56, [])) (.const 0))
             (.seq (.assign (54, []) (fun a b => a + b) (.place (55, [])) (.const 0))
               (.assign (53, []) (fun a b => a + b) (.place (54, [])) (.place (997, [9])))))))))]

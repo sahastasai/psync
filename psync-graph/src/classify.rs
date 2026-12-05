@@ -620,6 +620,20 @@ pub(crate) fn end_line_of(span: Span) -> usize {
     }
 }
 
+/// A span's first line and column and last line and column (0 without locations, as `line_of`).
+pub(crate) fn span_of(span: Span) -> (usize, usize, usize, usize) {
+    #[cfg(feature = "cli")]
+    {
+        let (a, b) = (span.start(), span.end());
+        (a.line, a.column, b.line, b.column)
+    }
+    #[cfg(not(feature = "cli"))]
+    {
+        let _ = span;
+        (0, 0, 0, 0)
+    }
+}
+
 /// Source line of a span; only known when proc-macro2 tracks locations (the `cli` feature).
 pub(crate) fn line_of(span: Span) -> usize {
     #[cfg(feature = "cli")]

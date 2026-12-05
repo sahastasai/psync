@@ -895,6 +895,16 @@ pub fn certify(input: &Input) -> Output {
                     (true, Some(cert)) => {
                         loops += 1;
                         let id = format!("l{loops}");
+                        index.push(serde_json::json!({
+                            "id": id,
+                            "file": file,
+                            "function": name,
+                            "loop": [l.line, l.end_line],
+                            "prefix": l.prefetched_lines,
+                            "prefix_cols": l.prefetched_cols,
+                            "flattened": l.flattened,
+                            "fission": cert.fission,
+                        }));
                         let verdict = emit_loop(
                             &mut out,
                             &mut interner,

@@ -28,7 +28,10 @@ PURE_INTRINSICS = {"wrapping_add": "(· + ·)", "wrapping_sub": "(· - ·)", "wr
 BINOPS = {"Add": "(· + ·)", "Sub": "(· - ·)", "Mul": "(· * ·)",
           "Eq": "(fun a b => if a = b then 1 else 0)", "Ne": "(fun a b => if a ≠ b then 1 else 0)",
           "Lt": "(fun a b => if a < b then 1 else 0)", "Le": "(fun a b => if a ≤ b then 1 else 0)",
-          "Gt": "(fun a b => if a > b then 1 else 0)", "Ge": "(fun a b => if a ≥ b then 1 else 0)"}
+          "Gt": "(fun a b => if a > b then 1 else 0)", "Ge": "(fun a b => if a ≥ b then 1 else 0)",
+          # Unsigned `/` and `%`: Rust panics on a zero divisor, where `Nat` gives 0 and `a`; the
+          # model then goes on, doing more than the program, which only adds effects.
+          "Div": "(· / ·)", "Rem": "(· % ·)"}
 # A callee's own locals at call site k live in the caller's frame region: local j at FRAME.k.j,
 # and the callee's frame region at FRAME.k. Summaries widen every frame place to FRAME, which
 # covers them all (covering is by prefix), so summaries of recursive functions stay finite.
@@ -174,6 +177,16 @@ class Fn:
                 if op not in BINOPS:
                     raise Unsupported(f"binary operator {op}")
                 return ("assign", d, BINOPS[op], self.operand(a), self.operand(b))
+            if "UnaryOp" in rv:
+                op, a = rv["UnaryOp"]
+                # A cast to an unsigned integer of w bits keeps the value mod 2^w (values are
+                # naturals: unsigned). No other unary operator yet.
+                to = op.get("Cast", {}).get("Scalar", {}).get("Integer", {}).get("Unsigned") \
+                    if isinstance(op, dict) else None
+                bits = {"U8": 8, "U16": 16, "U32": 32, "U64": 64, "U128": 128}.get(to)
+                if bits is None:
+                    raise Unsupported(f"unary operator {op}")
+                return ("assign", d, f"(fun a _ => a % {2 ** bits})", self.operand(a), ("const", 0))
             raise Unsupported(f"rvalue {list(rv)}")
         if "Call" in kind:
             call = kind["Call"]
@@ -234,6 +247,9 @@ def fp(S, s):
     if tag == "ite":
         r1, w1 = fp(S, s[2]); r2, w2 = fp(S, s[3])
         return [s[1]] + r1 + r2, w1 + w2
+    if tag == "while":
+        r, w = fp(S, s[2])
+        return [s[1]] + r, w
     if tag == "call":
         _, f, sigma, site = s
         r, w = S[f]
@@ -292,6 +308,8 @@ def lstmt(s, ind="  "):
         return f"(.seq {lstmt(s[1], ind)}\n{ind}  {lstmt(s[2], ind + '  ')})"
     if tag == "ite":
         return f"(.ite {lpl(s[1])}\n{ind}  {lstmt(s[2], ind + '  ')}\n{ind}  {lstmt(s[3], ind + '  ')})"
+    if tag == "while":
+        return f"(.while {lpl(s[1])}\n{ind}  {lstmt(s[2], ind + '  ')})"
     if tag == "call":
         _, f, sigma, site = s
         return f"(.call {f} {lsigma(sigma, site)})"

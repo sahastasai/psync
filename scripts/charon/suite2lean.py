@@ -37,6 +37,7 @@ Lean then decides `hindB` for the certificate as `psync-cert` wrote it against t
 statements of its nodes, and the link check, without trusting this script.
 """
 import json
+import os
 import re
 import sys
 
@@ -49,13 +50,15 @@ END = 0x110000
 
 
 def parse_specs(path):
-    """`Type::method = read|write[(target = N)]` per line: {method: (type, kind, target)}."""
+    """`Type::method = read|write[(target = N)]|pure` per line: {method: (type, kind, target)}.
+    `pure`: a function of its receiver and arguments, touching nothing else (no service). A free
+    function is named alone (`io = read`): type `None`, its own service, and no receiver."""
     out = {}
     for line in open(path):
         line = line.split("#")[0].strip()
         if not line:
             continue
-        m = re.fullmatch(r"(\w+)::(\w+)\s*=\s*(read|write)(?:\(\s*target\s*=\s*(\d+)\s*\))?", line)
+        m = re.fullmatch(r"(?:(\w+)::)?(\w+)\s*=\s*(read|write|pure)(?:\(\s*target\s*=\s*(\d+)\s*\))?", line)
         if not m:
             sys.exit(f"bad spec: {line}")
         ty, method, kind, target = m.groups()
@@ -72,12 +75,55 @@ PURE_LIBRARY = {
     ("option", "unwrap_or"),
     ("cmp", "impls", "eq"),
     ("cmp", "impls", "ne"),
+    # Iterating: `into_iter` makes an iterator from the collection it reads.
+    ("vec", "into_iter"),
+    ("slice", "iter"),
+    # Making values: `to_string` copies what it reads; `Vec::with_capacity` makes an empty vector.
+    ("string", "to_string"),
+    ("vec", "with_capacity"),
+    ("set", "new"),
+    ("set", "len"),
+    ("clone", "clone"),
+    ("string", "clone"),
+    ("Iterator", "collect"),
+    ('vec', 'new'),
+    ('Iterator', 'filter'),
+    ('string', 'from'),
+    ("map", "len"),
+    ("cmp", "impls", "max"),
+    ("map", "new"),
+    ("map", "contains_key"),
+    ("map", "into_iter"),
+    ("array", "iter", "into_iter"),
+}
+
+# Library functions that update the collection their first argument refers to.
+WRITE_LIBRARY = {
+    ("vec", "push"),
+    ("set", "insert"),
+    ("map", "remove"),
+    ("map", "insert"),
+    ("map", "clear"),
+    ("vec", "clear"),
+}
+
+# Library functions returning a reference into their first argument (a part of it): the result
+# names the argument's place, as indexing does.
+REF_LIBRARY = {
+    ("str", "trim_start_matches"),
+    ("vec", "deref"),
 }
 
 
 class Fn(F.Fn):
     def __init__(self, decl, ids, ctx):
         super().__init__(decl, ids, ctx)
+        self.next_dests, self.items = set(), set()
+        self.keying = False  # a loop's template body: keys that are the item use the key mark
+        self.collections = {}  # iterator local -> the collection's place
+        self.iterated = {}  # `next`'s destination -> the iterator's place
+        self.item_coll = {}  # `next`'s destination -> the collection's place
+        self.item_of = {}  # item local -> `next`'s destination
         self.texts = {}  # place -> ("lit" | "prefix", text)
         self.field_refs = {}  # (local, field) -> the place a reference stored there points to
 
@@ -118,9 +164,25 @@ class Fn(F.Fn):
                 name = path[-1]
                 spec = self.ctx["specs"].get(name)
                 if path[0] == "stubs" and spec:
-                    return self.spec_call(spec, args, dest)
+                    return self.spec_call(spec, args, dest, name)
                 if path[-2:] == ["string", "deref"] and len(args) == 1:
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
+                    self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
+                    return None
+                if tuple(path[-2:]) in WRITE_LIBRARY and args and self.is_ref_operand(args[0]):
+                    # A collection's update (`push`, `insert`, `remove`, `clear`): writes the
+                    # collection, from itself and the other arguments (a reference argument by the
+                    # place it names), and its result is read from the collection.
+                    v = self.ref_operand(args[0])
+                    st = None
+                    for a in args[1:] or [None]:
+                        x = ("const", 0) if a is None else (
+                            ("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a))
+                        u = ("assign", v, "(fun a b => a + b)", ("place", v), x)
+                        st = u if st is None else ("seq", st, u)
+                    return ("seq", st,
+                            ("assign", self.place(dest), "(fun a _ => a)", ("place", v), ("const", 0)))
+                if tuple(path[-2:]) in REF_LIBRARY and args and self.is_ref_operand(args[0]):
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
                 if path[-2:] == ["array", "index"] and len(args) == 2 and self.is_ref_operand(args[0]):
@@ -128,6 +190,26 @@ class Fn(F.Fn):
                     # whole array (any element), like `Deref`.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
+                if name == "next" and any("iter" in seg for seg in path) and len(args) == 1 \
+                        and self.is_ref_operand(args[0]):
+                    # `Iterator::next(&mut it)`: advances the iterator (reads and writes it) and
+                    # reads it into the next item.
+                    it = self.ref_operand(args[0])
+                    self.next_dests.add(dest["kind"]["Local"])
+                    self.iterated[dest["kind"]["Local"]] = it
+                    # The collection is the one the latest `into_iter` read, before this loop.
+                    if self.collections:
+                        self.item_coll[dest["kind"]["Local"]] = list(self.collections.values())[-1]
+                    return ("seq",
+                            ("assign", self.place(dest), "(fun a _ => a)", ("place", it), ("const", 0)),
+                            ("assign", it, "(fun a _ => a + 1)", ("place", it), ("const", 0)))
+                if (tuple(path[-2:]) in (("vec", "into_iter"), ("slice", "iter"))
+                        or tuple(path[-3:]) == ("array", "iter", "into_iter")) and len(args) == 1:
+                    # The collection a `for` loop iterates over: what the iterator reads (by
+                    # reference, or the vector itself, moved in).
+                    o = args[0]
+                    self.collections[dest["kind"]["Local"]] = (
+                        self.ref_operand(o) if self.is_ref_operand(o) else self.operand(o)[1])
                 if any(tuple(path[-len(k):]) == k for k in PURE_LIBRARY):
                     # A library function with no effect: its result is computed from its arguments
                     # (a reference argument by the place it names), and it touches nothing else.
@@ -153,6 +235,22 @@ class Fn(F.Fn):
                     return ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
         if isinstance(kind, dict) and "Assign" in kind:
             dst, rv = kind["Assign"]
+            if ("Use" in rv and "Local" in dst["kind"]
+                    and "Projection" in json.dumps(rv["Use"][0])[:40]):
+                # The item of a `for` loop: the reference in `Some(x)` of what `next` returned. It
+                # names the item itself, a place of its own, `x` (`LoopFootprint.lean` reads it
+                # as element i of the collection in item i's copy).
+                o = rv["Use"][0]
+                (_, pl), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
+                pl = pl[0] if isinstance(pl, list) else pl
+                pk = pl["kind"]
+                if ("Projection" in pk and "Local" in pk["Projection"][0]["kind"]
+                        and pk["Projection"][0]["kind"]["Local"] in self.next_dests):
+                    d = dst["kind"]["Local"]
+                    self.refs[d] = (d, [])
+                    self.items.add(d)
+                    self.item_of[d] = pk["Projection"][0]["kind"]["Local"]
+                    return None
             if ("Use" in rv and "Local" in dst["kind"] and self.is_ref(dst["kind"]["Local"])
                     and "Read" in rv["Use"][0] and "Global" in rv["Use"][0]["Read"]["kind"]):
                 # A reference to a string constant (`unwrap_or("all")`): it names the string's place.
@@ -193,7 +291,7 @@ class Fn(F.Fn):
     def arms(self, sw):
         return [self.block_stmts(b) for b in sw["branches"]]
 
-    def node(self, stmts, lines, line_of):
+    def node(self, stmts, lines, line_of, pick=None):
         """The compiled statements of the certificate node on source lines `lines`.
 
         Charon nests the rest of a block inside the arm of each `?` that continues, and gives the
@@ -203,13 +301,15 @@ class Fn(F.Fn):
         passed through. A continuation Charon copied into both arms compiles the same in each and
         is kept once; if the arms differ and both hold some of the node, it is an `ite` on the
         scrutinee."""
-        inside = lambda s: lines[0] <= line_of(s) <= lines[1]
+        inside = pick or (lambda s: lines[0] <= line_of(s) <= lines[1])
 
         def collect(ss):
             out, prev_inside = [], False
             for s in ss:
                 kind = s["kind"]
-                if kind == "Return":
+                if kind == "Return" or isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                    # Leaving the branch: by `return`, or by `break`/`continue` (in a loop in a
+                    # loop, Charon reaches a `?`'s return by breaking out of both).
                     break
                 if isinstance(kind, dict) and "Switch" in kind:
                     sw = kind["Switch"]
@@ -251,6 +351,9 @@ class Fn(F.Fn):
                 for a in self.arms(kind["Switch"]):
                     self.setup(a)
                 continue
+            if isinstance(kind, dict) and "Loop" in kind:
+                self.setup(self.block_stmts(kind["Loop"]))
+                continue
             try:
                 self.statement(kind) if kind != "Return" else None
             except L.Unsupported:
@@ -271,6 +374,8 @@ class Fn(F.Fn):
             raise L.Unsupported(f"global {gid} is not a string constant")
 
     def is_ref_operand(self, o):
+        if not any(k in o for k in ("Copy", "Move")):
+            return False  # a constant
         (_, p), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
         p = p[0] if isinstance(p, list) else p
         return "Local" in p["kind"] and self.is_ref_local(p["kind"]["Local"])
@@ -289,21 +394,48 @@ class Fn(F.Fn):
                 return (base[0], base[1] + [proj["Field"][1]])
         raise L.Unsupported(f"reference to {json.dumps(p)[:80]}")
 
-    def spec_call(self, spec, args, dest):
+    def reads_into(self, dest, ops):
+        """`dest` computed from every operand in `ops`: what a call reads into its result."""
+        ops = list(ops) + [("const", 0)] * max(0, 2 - len(ops))
+        d = self.place(dest)
+        st = ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
+        for o in ops[2:]:
+            st = ("seq", st, ("assign", d, "(fun a b => a + b)", ("place", d), o))
+        return st
+
+    def arg_ops(self, args):
+        """Each argument as data: a reference by the place it names."""
+        # A constant (`io(T, ..)`, `T` a `const`) reads no place.
+        return [("const", 0) if not any(k in a for k in ("Copy", "Move")) else
+                ("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
+                for a in args]
+
+    def spec_call(self, spec, args, dest, name):
         ty, kind, target = spec
-        svc = self.service(ty)
+        if kind == "pure":
+            # Reads every argument, the receiver included, into the result.
+            return self.reads_into(dest, self.arg_ops(args))
+        svc = self.service(ty if ty is not None else name)
         place = (SVC, [svc])
-        rest = args[1:]  # after the receiver
+        rest = args[1:] if ty is not None else args  # after the receiver, if any
         if target is not None:
-            text = self.text_of(self.ref_operand(rest[target]))
-            if text is not None:
+            tp = self.ref_operand(rest[target])
+            text = self.text_of(tp)
+            if self.keying and tp[0] in self.items and not tp[1]:
+                # The key is the loop's item: in the loop's template body, the key mark, which
+                # item i's copy reads as its own key (`LoopFootprint.lean`, `segK`). Elsewhere
+                # (the function's summary), the whole service.
+                place = (SVC, [svc, KEY])
+            elif text is not None:
                 # A whole text ends with END, so two different texts never overlap; a `format!`
                 # prefix stays open and overlaps every text that starts with it.
                 place = (SVC, [svc] + [ord(c) for c in text[1]] + ([END] if text[0] == "lit" else []))
         if kind == "read":
-            return ("assign", self.place(dest), "(fun a _ => a)", ("place", place), ("const", 0))
-        data = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
-                for i, a in enumerate(rest) if i != target]
+            # The result is read from the service and from every other argument (`io(T, value)`
+            # returns `value`; an argument that is carried state is read, not just the service).
+            return self.reads_into(dest, [("place", place)] +
+                                   self.arg_ops([a for i, a in enumerate(rest) if i != target]))
+        data = self.arg_ops([a for i, a in enumerate(rest) if i != target])
         data += [("const", 0), ("const", 0)]
         return ("assign", place, "(fun a b => a + b)", data[0], data[1])
 
@@ -314,6 +446,7 @@ def main():
     raw, ctx, ids, local, line_of = F.load(llbc)
     ctx["crate"] = raw["crate_name"]
     ctx["specs"] = parse_specs(specs_path)
+    CTX.update(ids=ids, specs=ctx["specs"])
     ctx["services"] = {}
     # `format!` calls: the literal before the first `{`, from their source line on.
     ctx["format_prefix"] = {}
@@ -346,28 +479,47 @@ def main():
     SOURCE.extend(lib[0]["contents"].split("\n"))
     scan(local)
     fns = [Fn(f, ids, ctx) for f in local]
-    bodies = []
-    for fn in fns:
+    bodies, skipped = [], []
+    for k, fn in enumerate(fns):
         try:
             body, _ = fn.translate(fn.block_stmts(fn.block))
         except L.Unsupported as e:
-            sys.exit(f"{L.name_of(fn.decl)}: unsupported: {e}")
+            if L.name_of(fn.decl) in ("call", "call_mut", "call_once"):
+                # A closure passed to an iterator adapter (`filter(|m| ..)`), which the model of
+                # the adapter does not run: left out, provided no translated body calls it.
+                skipped.append((k, f"{e}"))
+                body = ("nop",)
+            else:
+                sys.exit(f"{L.name_of(fn.decl)}: unsupported: {e}")
         bodies.append(body)
+
+    def calls(x):
+        if isinstance(x, tuple) and x and x[0] == "call":
+            yield x[1]
+        if isinstance(x, tuple):
+            for y in x[1:]:
+                yield from calls(y)
+    called = {f for b in bodies for f in calls(b)}
+    if any(k in called for k, _ in skipped):
+        sys.exit("a closure left out of the model is called by a translated body")
+    ctx["skipped"] = [k for k, _ in skipped]
     S = L.summaries(bodies)
     names = [L.name_of(f) for f in local]
     index = {c["id"]: c for c in json.load(open(index_path))}
-    specs = "; ".join(f"`{t}::{m} = {k}{'' if a is None else f'(target = {a})'}`"
+    specs = "; ".join(f"`{'' if t is None else t + '::'}{m} = {k}{'' if a is None else f'(target = {a})'}`"
                       for m, (t, k, a) in ctx["specs"].items())
     services = ", ".join(f"{i} = `{t}`" for t, i in ctx["services"].items())
+    ns = os.environ.get("SUITE_NAMESPACE", "Suite")
     print(f"""import Certs
 import Footprint
+import LoopFootprint
 
 /-!
 # graph_suite certificates, against compiled code, with library specs
 
 Generated by `scripts/charon/suite2lean.py` from Charon's LLBC of the examples with `async`
 erased (`scripts/charon/erase.py`: the same calls in the same order, on the same source lines).
-Do not edit. Functions: {', '.join(f'{i} = `{n}`' for i, n in enumerate(names))}.
+Do not edit. Functions: {', '.join(f'{i} = `{n}`' for i, n in enumerate(names))}.{"" if not ctx["skipped"] else chr(10) + chr(10) + "Closures left out (`.nop`), which no translated body calls: the iterator adapters they are passed to are modelled as functions of their arguments, so a closure's own effects are not in the model: " + ", ".join(f"{k}" for k in ctx["skipped"]) + "."}
 
 Models of what has no body (the script's, and so assumed). The library calls, by their specs:
 {specs}. A service is a place of its own, `{SVC}.i` ({services}); a target
@@ -376,7 +528,7 @@ text is known, so two different texts never overlap; `format!("lit{{..}}")` make
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`{F.STR}.k`: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'}).
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`) read their arguments into their result and touch nothing else; indexing an array is a reference to the whole array; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`, `into_iter`, `to_string`, `Vec::with_capacity`) read their arguments into their result and touch nothing else; indexing an array and `trim_start_matches` are a reference to their argument; `Vec::push` writes its vector; `Iterator::next` reads and writes its iterator; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
@@ -385,7 +537,7 @@ disjoint real footprints. With the link check and `check`, `cert_schedule_sound`
 theorem for the compiled code.
 -/
 
-namespace PsyncCharon.Suite
+namespace PsyncCharon.{ns}
 
 open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
 """)
@@ -394,6 +546,16 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
         print(f"/-- The summary of `{n}`. -/\ndef sum{i} : Fp := {L.lfp(S[i])}\n")
     print("def prog : Program := ⟨[" + ", ".join(f"(body{i}, sum{i})" for i in range(len(bodies))) + "]⟩\n")
     print("/-- $$\\mathrm{validB}(\\mathrm{prog}) = \\mathsf{true}$$\n\n**The link check passes** on the compiled examples. -/\ntheorem prog_valid : prog.validB = true := by decide\n")
+    loops = [cid for cid in ids_wanted if "loop" in index[cid]]
+    ids_wanted = [cid for cid in ids_wanted if cid not in loops]
+    if loops:
+        print(f"""/-- $$\\mathrm{{noKeyB}}_{{{KEY}}}(\\mathrm{{prog}}) = \\mathsf{{true}}$$
+
+No summary uses the key mark `{KEY}`, so a loop's keys are only its items' (`Program.noKey`). -/
+theorem prog_noKey : prog.noKeyB {KEY} = true := by decide
+""")
+    for cid in loops:
+        emit_loop(cid, index[cid], names, fns, line_of, certs_text)
     for cid in ids_wanted:
         c = index[cid]
         k = names.index(c["function"])
@@ -436,7 +598,421 @@ theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
       (memSys (prog.valid prog_valid) n).runAll ((List.range {cert}.nodes.length).map (stmtAt st_{cid})) m :=
   cert_schedule_sound (prog.valid prog_valid) n {cert} st_{cid} {cid}_hindB {cid}_ok hx m
 """)
-    print("end PsyncCharon.Suite")
+    print(f"end PsyncCharon.{ns}")
+
+
+# The exit slot of a loop item: a local of its own, outside the compiled function's numbering, so
+# each item's exit is its own (the generated code records it per item).
+EXIT = 9999
+# psync's vector of a split loop's carried bindings, which the prefetched loop runs over: no local
+# of the compiled function, so a place of its own.
+COLLECTED = 99998
+# psync's vector of a flattened loop's pairs.
+PAIRS = 99997
+
+# The key mark: in a loop's template body, the segment standing for the item's key.
+KEY = 99999
+
+
+def find_loops(stmts):
+    for st in stmts:
+        k = st["kind"]
+        if isinstance(k, dict) and "Loop" in k:
+            yield st
+            yield from find_loops(k["Loop"]["statements"])
+        if isinstance(k, dict):
+            for v in k.values():
+                if isinstance(v, dict) and "branches" in v:
+                    for b in v["branches"]:
+                        yield from find_loops(b["statements"])
+
+
+def spec_call_in(x):
+    """Some call in `x`, at any depth, is of a library function with a spec (an await)."""
+    if isinstance(x, dict):
+        k = x.get("kind")
+        if isinstance(k, dict) and "Call" in k:
+            func = k["Call"]["call"]["func"]["Regular"]["kind"]
+            if "Fun" in func:
+                t = CTX["ids"]["by_id"][func["Fun"]]
+                name = [list(y.values())[0][0] for y in t["item_meta"]["name"] if "Ident" in y][-1]
+                if name in CTX["specs"] and CTX["specs"][name][1] != "pure" \
+                        and "Structured" not in (t.get("body") or {}):
+                    return True
+        return any(spec_call_in(y) for y in x.values())
+    if isinstance(x, list):
+        return any(spec_call_in(y) for y in x)
+    return False
+
+
+CTX = {}
+
+
+def storage_live(stmts, nested=True):
+    """The locals made live in these statements, at any depth: the ones scoped to them. With
+    `nested=False`, not inside a nested loop."""
+    out = set()
+    def walk(x):
+        if isinstance(x, dict):
+            k = x.get("kind")
+            if not nested and isinstance(k, dict) and "Loop" in k:
+                return
+            if isinstance(k, dict) and "StorageLive" in k:
+                out.add(k["StorageLive"])
+            for y in x.values():
+                walk(y)
+        elif isinstance(x, list):
+            for y in x:
+                walk(y)
+    walk(stmts)
+    return out
+
+
+def mentions(x, skip=None):
+    """The locals named in places in `x`, outside the statement `skip` and storage markers."""
+    out = set()
+    def walk(y):
+        if y is skip:
+            return
+        if isinstance(y, dict):
+            k = y.get("kind")
+            if isinstance(k, dict) and ("StorageLive" in k or "StorageDead" in k):
+                return
+            if isinstance(k, dict) and "Local" in k and isinstance(k["Local"], int):
+                out.add(k["Local"])
+            for v in y.values():
+                walk(v)
+        elif isinstance(y, list):
+            for v in y:
+                walk(v)
+    walk(x)
+    return out
+
+
+def walk_stmts(ss):
+    """Every statement in `ss`, at any depth."""
+    for st in ss:
+        yield st
+        k = st.get("kind")
+        if isinstance(k, dict):
+            for v in k.values():
+                for y in (v if isinstance(v, list) else [v]):
+                    if isinstance(y, dict):
+                        for z in y.values():
+                            if isinstance(z, list) and z and isinstance(z[0], dict) and "kind" in z[0]:
+                                yield from walk_stmts(z)
+
+
+def any_effect(x):
+    """Whether a translated statement does anything (is not all `.nop`)."""
+    return isinstance(x, tuple) and bool(x) and x[0] != "nop" and (
+        x[0] != "seq" or any_effect(x[1]) or any_effect(x[2]))
+
+
+def whole_writes(x):
+    """The locals a translated statement assigns whole (`_k := ..`)."""
+    if not isinstance(x, tuple) or not x:
+        return set()
+    if x[0] == "assign":
+        return {x[1][0]} if not x[1][1] else set()
+    return set().union(*(whole_writes(y) for y in x[1:] if isinstance(y, tuple)))
+
+
+def reads_of(x):
+    """The locals a translated statement reads, by their root."""
+    if not isinstance(x, tuple) or not x:
+        return set()
+    if x[0] == "place":
+        return {x[1][0]}
+    if x[0] == "ite":
+        return {x[1][0]} | reads_of(x[2]) | reads_of(x[3])
+    if x[0] == "call":
+        return {q[0] for j, q in x[2].items() if j != 0}
+    return set().union(*(reads_of(y) for y in x[1:] if isinstance(y, tuple)))
+
+
+def any_call(x):
+    return isinstance(x, tuple) and bool(x) and (x[0] == "call" or any(any_call(y) for y in x[1:]))
+
+
+def fresh_locals(stmts, loop, fn, whole):
+    """Locals that are each item's own though not made live in the body (Charon may put a
+    temporary's `StorageLive` before the loop): named nowhere in the function outside the loop,
+    and in the compiled body (`whole`: the carried part, prefix and rest, in program order), read
+    only after being wholly written. No value
+    then flows from one iteration to another or out of the loop. A local this misses stays
+    shared, which can only make a proof fail."""
+    arity = fn.decl["body"]["Structured"]["locals"]["arg_count"]
+    outside = mentions(stmts, skip=loop) | set(range(arity + 1))  # the return slot, parameters
+    cand = mentions(fn.block_stmts(loop["kind"]["Loop"])) - outside
+    bad = set()
+
+    def root(p):
+        return p[0]
+
+    def read(o, d):
+        if o[0] == "place" and root(o[1]) in cand and root(o[1]) not in d:
+            bad.add(root(o[1]))
+
+    def go(x, d):
+        tag = x[0]
+        if tag == "nop":
+            return d
+        if tag == "assign":
+            _, dst, _, o1, o2 = x
+            read(o1, d); read(o2, d)
+            return d | {dst[0]} if not dst[1] else d
+        if tag == "seq":
+            return go(x[2], go(x[1], d))
+        if tag == "ite":
+            read(("place", x[1]), d)
+            return go(x[2], d) & go(x[3], d)
+        if tag == "while":
+            read(("place", x[1]), d)
+            go(x[2], d)
+            return d
+        if tag == "call":
+            sigma = x[2]
+            for j, q in sigma.items():
+                if j != 0:
+                    read(("place", q), d)
+            q = sigma.get(0)
+            return d | {q[0]} if q is not None and not q[1] else d
+        raise L.Unsupported(f"statement {tag} in a loop body")
+
+    go(whole, set())
+    return cand - bad
+
+
+def emit_loop(cid, c, names, fns, line_of, certs_text):
+    """A loop certificate: the compiled body's prefix and rest (by source line), the item, the
+    collection and the locals bound in the body, and `loopHindB` decided on them."""
+    fn = fns[names.index(c["function"])]
+    fn.refs, fn.texts, fn.field_refs, fn.sites = {}, {}, {}, 100
+    fn.next_dests, fn.items, fn.collections, fn.iterated = set(), set(), {}, {}
+    fn.item_coll, fn.item_of = {}, {}
+    stmts = fn.block_stmts(fn.block)
+    fn.setup(stmts)
+    fn.keying = True
+    (lo, hi) = c["loop"]
+    # Charon gives a loop statement no line: a loop is dated by its first statement with one (the
+    # `next()` of its `for`, on the `for` line), which is the certificate's first line.
+    def loop_line(st):
+        return next((line_of(x) for x in st["kind"]["Loop"]["statements"] if line_of(x) > 1), 0)
+    cands = [st for st in find_loops(stmts) if loop_line(st) == lo]
+    if len(cands) != 1:
+        sys.exit(f"{cid}: {len(cands)} compiled loops on lines {lo}-{hi}")
+    loop = cands[0]
+    body = fn.block_stmts(loop["kind"]["Loop"])
+    items = [h for h in fn.items if h in storage_live(body, nested=False)]
+    carried_item = not items and c.get("fission")
+    if c.get("flattened"):
+        # psync rewrote `for a in xs { for b in f(a) { body } }` as one loop over the pairs
+        # `(a, b)`, collected into a vector: each pair runs the inner body. So the template is the
+        # inner loop's body, and its item `b` is pair n's, read as element n of a pseudo-local,
+        # PAIRS, for psync's vector. The outer item `a` is the pair's other half, which this model
+        # does not map: the inner body must not name it.
+        inner = list(find_loops(body))
+        if len(inner) != 1:
+            sys.exit(f"{cid}: a flattened loop with {len(inner)} inner loops")
+        outer_items = items
+        loop = inner[0]
+        body = fn.block_stmts(loop["kind"]["Loop"])
+        items = [h for h in fn.items if h in storage_live(body, nested=False)]
+        if len(items) != 1:
+            sys.exit(f"{cid}: a flattened loop whose inner loop has items {items}")
+        if set(outer_items) & mentions(body):
+            sys.exit(f"{cid}: the inner body names the outer item {outer_items}, not modelled")
+        H, A, apath = items[0], PAIRS, []
+    elif carried_item:
+        # A split `while` loop (fission) has no item of its own: psync's first loop collects each
+        # iteration's carried binding into a vector, and the second, prefetched loop runs over its
+        # elements. The item is that binding (found below, once the carried part is translated),
+        # element i of the vector, which the pseudo-local COLLECTED stands for.
+        H, A, apath = None, COLLECTED, []
+    elif len(items) != 1 or fn.item_of.get(items[0]) not in fn.item_coll:
+        sys.exit(f"{cid}: expected one item and its collection, got {items} and {fn.item_coll}")
+    else:
+        H = items[0]
+        A, apath = fn.item_coll[fn.item_of[H]]
+    if apath:
+        sys.exit(f"{cid}: the collection is a projection {apath}, which LoopFootprint does not model")
+    live = storage_live(body)
+    prefix = [tuple(r) for r in c["prefix"]]
+    covered = {x for a, b in prefix for x in range(a, b + 1)}
+    rest_lines, run = [], None
+    for x in range(lo + 1, hi):
+        if x in covered:
+            run = None
+        elif run is None:
+            run = [x, x]; rest_lines.append(run)
+        else:
+            run[1] = x
+
+    def part(ranges):
+        out = []
+        for r in ranges:
+            fn.node_index = 0
+            out.append(fn.node(body, list(r), line_of))
+        return relocate(L.seq(out))
+
+    def relocate(x):
+        """The return place `0.0.…` (exit slot of node 0) as the item's own exit slot."""
+        if isinstance(x, tuple) and len(x) == 2 and x[0] == 0 and isinstance(x[1], list):
+            return (EXIT, x[1][1:])
+        if isinstance(x, tuple):
+            return tuple(relocate(y) for y in x)
+        return x
+
+    carried = L.seq([])
+    if c.get("fission"):
+        # Fission (`loops.md`): the first loop is every statement before the first await, and a
+        # leading `if` whose branch awaits contributes only its condition. By line: the body's
+        # lines before the prefix; and on the prefix's first line, the statements before an `if`
+        # there (its condition), which leave the prefix.
+        p0 = min(a for a, _ in prefix)
+        cond = []
+
+        def find(ss):
+            for i, st in enumerate(ss):
+                k = st["kind"]
+                if isinstance(k, dict) and "Switch" in k:
+                    if (line_of(st) == p0 or any(line_of(x) == p0 for x in ss[:i])) \
+                            and spec_call_in(k["Switch"]["branches"]):
+                        cond.extend(x for x in ss[:i] if line_of(x) == p0)
+                        return True
+                    for b in fn.arms(k["Switch"]):
+                        if find(b):
+                            return True
+            return False
+
+        find(body)
+        cut = {id(x) for x in cond}
+
+        def without(ss):
+            out = []
+            for st in ss:
+                if id(st) in cut:
+                    continue
+                k = st["kind"]
+                if isinstance(k, dict) and "Switch" in k:
+                    sw = dict(k["Switch"])
+                    sw["branches"] = [dict(b, statements=without(b["statements"])) for b in sw["branches"]]
+                    st = dict(st, kind={"Switch": sw})
+                out.append(st)
+            return out
+
+        parts = [part([(lo + 1, p0 - 1)])] if p0 > lo + 1 else []
+        parts.append(relocate(L.seq([x for x in (fn.statement(st["kind"]) for st in cond) if x is not None])))
+        carried = L.seq(parts)
+        body = without(body)
+        rest_lines = [r for r in rest_lines if r[0] > p0]
+    if c.get("flattened"):
+        # The inner `for` line advances the inner iterator, which the loop over pairs has not.
+        head = loop_line(loop)
+        cut = []
+        for a, b in rest_lines:
+            if a <= head <= b:
+                cut += [r for r in ([a, head - 1], [head + 1, b]) if r[0] <= r[1]]
+            else:
+                cut.append([a, b])
+        rest_lines = cut
+    # Each line is cut once: the prefix's and the rest's lines never meet (a line split by columns
+    # is handled below, by span).
+    if covered & {x for a, b in rest_lines for x in range(a, b + 1)}:
+        sys.exit(f"{cid}: prefix and rest share lines")
+    cols = [tuple(x) for x in c.get("prefix_cols", [])]
+    if cols:
+        # An await hoisted out of a statement's operands (`written += io(..).await`): on its
+        # lines, the prefix is the compiled statements inside the awaited expression's span, and
+        # the rest the others (the `+=`). Elsewhere, lines decide, as before.
+        split = {x for a, _, b, _ in cols for x in range(a, b + 1)}
+        span = line_of.span
+
+        def in_cols(s):
+            l0, c0, l1, c1 = span(s)
+            return any((a, b) <= (l0, c0) and (l1, c1) <= (e, f) for a, b, e, f in cols)
+
+        rest_cover = {x for a, b in rest_lines for x in range(a, b + 1)}
+
+        def pick_pre(s):
+            l = line_of(s)
+            return in_cols(s) if l in split else l in covered
+
+        def pick_rest(s):
+            l = line_of(s)
+            return not in_cols(s) if l in split else l in rest_cover
+
+        def picked(pick):
+            fn.node_index = 0
+            return relocate(fn.node(body, None, line_of, pick))
+
+        pre, rest = picked(pick_pre), picked(pick_rest)
+        rest_lines = sorted(rest_lines + [[x, x] for x in sorted(split)])
+    else:
+        pre, rest = part(prefix), part(rest_lines)
+    # Guards against a vacuous model. A prefix line inside a nested loop: psync flattened the
+    # loops into one over pairs (`for a in xs { for b in f(a) { .. } }`), which the per-item model
+    # of the outer loop does not describe. And an empty prefix: the cut found none of it.
+    inner = [x for st in find_loops(body) for x in [st]]
+    inner_lines = {line_of(x) for st in inner for x in walk_stmts(st["kind"]["Loop"]["statements"])}
+    if inner_lines & covered:
+        sys.exit(f"{cid}: prefix lines inside a nested loop (a flattened loop over pairs), not modelled")
+    if not any_effect(pre):
+        sys.exit(f"{cid}: the compiled prefix is empty")
+    if carried_item:
+        # The item: the one body local the carried part wholly writes and the prefix reads.
+        bound = sorted((whole_writes(carried) & reads_of(pre)) & live)
+        if len(bound) != 1:
+            sys.exit(f"{cid}: a split loop carrying {bound}, not one binding")
+        H = bound[0]
+    whole = L.seq([carried, pre, rest])
+    # A call's callee locals live in the frame region (`FRAME.site.j`): fresh on every call (Rust
+    # initializes them before use, and borrowck keeps none past the call), so each item's own.
+    frames = {L.FRAME} if any_call(whole) else set()
+    Ls = sorted((live | fresh_locals(stmts, loop, fn, whole) | frames) - {H}) + [EXIT]
+    if f"theorem {cid}_ok : PsyncLoop.checkLoop ({cid}.hiding {cid}_observed) = true" in certs_text:
+        cert, note = f"({cid}.hiding {cid}_observed)", (
+            f" `{cid}` is certified safe but for observed state: its check runs without the places\n"
+            f"`{cid}_observed`, which the compiled model, under the specs, does not have.")
+    elif f"theorem {cid}_ok : PsyncLoop.checkLoop {cid} = true" in certs_text:
+        cert, note = cid, ""
+    else:
+        sys.exit(f"{cid}: Certs.lean proves no `checkLoop` for it")
+    coll = ("psync's vector of the pairs of a loop in a loop, which the flattened loop runs over"
+            if c.get("flattened") else
+            "psync's vector of the carried binding, which the split loop's first half fills and "
+            "its prefetched half runs over" if carried_item else "the collection")
+    tex = cert.strip("()").replace(" ", "\\ ").replace("_", "\\_")
+    print(f"""/-- The compiled prefix of `{c['function']}`'s loop (lines {c['prefix']}): one item's. -/
+def pre_{cid} : Stmt :=
+  {L.lstmt(pre)}
+
+/-- The compiled rest of the loop (lines {rest_lines or 'none'}). -/
+def rest_{cid} : Stmt :=
+  {L.lstmt(rest)}
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_{cid} : Stmt :=
+  {L.lstmt(carried)}
+
+/-- The locals bound in the loop's body, each item's own; `{EXIT}` is the item's exit slot. -/
+def locals_{cid} : List Nat := {Ls}
+
+/-- $$\\mathrm{{loopHindK}}(\\mathtt{{{tex}}}) = \\mathsf{{true}}$$
+
+For two different items (`_{H}`, the item, read as element i of `_{A}`, {coll}), every
+pair of blocks that `{cid}` lets move past each other has disjoint footprints in the compiled
+code, under the specs above.{note} -/
+theorem {cid}_loopHindB :
+    loopHindK prog.sum {cert} locals_{cid} {H} {A} {KEY} pre_{cid} rest_{cid} carried_{cid} = true := by decide
+
+/-- **psync's prefetched loop in `{c['function']}`, compiled, as a step of the lane**: its certificate's
+check (`{cid}_ok`) and `{cid}_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def {cid}_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} {KEY} pre_{cid} rest_{cid} carried_{cid} count
+    (Program.noKey prog_noKey) {cid}_loopHindB {cid}_ok
+""")
 
 
 SOURCE = []

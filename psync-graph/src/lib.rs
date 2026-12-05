@@ -508,6 +508,14 @@ pub struct LoopReport {
     pub prefetched: Vec<String>,
     /// Their first and last source lines (0 when spans carry no location).
     pub prefetched_lines: Vec<(usize, usize)>,
+    /// Of those statements, the awaits hoisted out of a statement's operands (`x += f().await`):
+    /// the awaited expression's first line and column and last line and column. The rest of that
+    /// statement stays in the body.
+    #[cfg_attr(feature = "cli", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub prefetched_cols: Vec<(usize, usize, usize, usize)>,
+    /// It was a loop directly inside a loop, rewritten as one loop over the pairs.
+    #[cfg_attr(feature = "cli", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub flattened: bool,
     pub bound: usize,
     pub changed: bool,
     /// Why the loop was left alone.
@@ -751,6 +759,9 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         loop_guessed: Vec::new(),
         loop_cert: None,
         loop_lines: Vec::new(),
+        guard_lines: Default::default(),
+        hoisted_spans: Default::default(),
+        loop_cols: Vec::new(),
         loop_relies: Vec::new(),
         function: function.sig.ident.to_string(),
     };

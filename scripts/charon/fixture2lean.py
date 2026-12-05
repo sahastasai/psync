@@ -115,11 +115,25 @@ class Fn(L.Fn):
             if func["Fun"] in self.ids["local"]:
                 sigma = {0: self.place(dest)}
                 for j, a in enumerate(args, start=1):
-                    sigma[j] = self.ref_operand(a)
+                    if self.is_ref_arg(a):
+                        sigma[j] = self.ref_operand(a)
+                    elif any(k in a for k in ("Copy", "Move")) and not touches_param(target, j):
+                        # By value (`is_queryable(g)`), into a parameter the callee only reads:
+                        # reading it is reading the caller's place.
+                        sigma[j] = self.place(a.get("Copy") or a.get("Move"))
+                    else:
+                        raise L.Unsupported("by-value argument the callee may write")
                 self.sites += 1
                 return ("call", self.ids["local"][func["Fun"]], sigma, self.sites)
             raise L.Unsupported(f"call of body-less {'::'.join(path)}")
         return super().statement(kind)
+
+    def is_ref_arg(self, a):
+        try:
+            self.ref_operand(a)
+            return True
+        except L.Unsupported:
+            return False
 
     def scrutinee(self, sw):
         c = sw["data"]["scrutinee"]
@@ -135,8 +149,16 @@ class Fn(L.Fn):
         out = []
         for i, s in enumerate(stmts):
             kind = s["kind"]
-            if kind == "Return":
+            if kind == "Return" or isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                # A `break` or `continue` ends its branch, as a return does: the loop body is
+                # modelled up to it (`Loop` below).
                 return L.seq(out), True
+            if isinstance(kind, dict) and "Loop" in kind:
+                # `loop { .. }`: the body as a `while` on the return place, whose footprint is the
+                # body's (the loop's exits are its branches' ends).
+                body, _ = self.translate(self.block_stmts(kind["Loop"]))
+                out.append(("while", (0, []), body))
+                continue
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
                 c = self.scrutinee(sw)
@@ -234,6 +256,17 @@ def load(llbc):
             sp = sp["Value"][1]
         return sp["data"]["beg"]["line"]
 
+    def span_of(s):
+        """A statement's first line and column and last line and column (0-based columns)."""
+        sp = s["span"]
+        if "Deduplicated" in sp:
+            sp = spans[sp["Deduplicated"]]
+        elif "Value" in sp:
+            sp = sp["Value"][1]
+        b, e = sp["data"]["beg"], sp["data"]["end"]
+        return (b["line"], b["col"], e["line"], e["col"])
+
+    line_of.span = span_of
     crate = raw["crate_name"]
     by_id = {f["def_id"]: f for f in raw["fun_decls"] if f}
     local = [f for f in raw["fun_decls"]
@@ -366,3 +399,30 @@ TRAIT_REFS = {}
 
 if __name__ == "__main__":
     main()
+
+
+def touches_param(decl, j):
+    """Whether function `decl`'s body may write local `j` (a parameter): assigns to it or a part
+    of it, borrows it mutably, or moves out of it."""
+    def root(p):
+        while "Projection" in p["kind"]:
+            p = p["kind"]["Projection"][0]
+        return p["kind"].get("Local")
+    def walk(x):
+        if isinstance(x, dict):
+            k = x.get("kind")
+            if isinstance(k, dict) and "Assign" in k and root(k["Assign"][0]) == j:
+                return True
+            if isinstance(k, dict) and "Call" in k and root(k["Call"]["dest"]) == j:
+                return True
+            if "Ref" in x and isinstance(x["Ref"], dict) and "place" in x["Ref"] \
+                    and x["Ref"].get("kind") != "Shared" and root(x["Ref"]["place"]) == j:
+                return True
+            if "Move" in x and isinstance(x["Move"], dict) and "kind" in x["Move"] \
+                    and root(x["Move"]) == j:
+                return True
+            return any(walk(y) for y in x.values())
+        if isinstance(x, list):
+            return any(walk(y) for y in x)
+        return False
+    return walk(decl.get("body"))
