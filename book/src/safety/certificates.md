@@ -157,6 +157,12 @@ matched. A task that moves to another thread after a region started cannot be tr
 statement it runs there is reported as "untraceable here", its run is never compared, and the
 script fails. For the runs the tests do not make, rustc's code generation is trusted (P16).
 
+To see what the trace compared, set `PSYNC_TRACE_LOG=FILE` when running a build with the `trace`
+feature. Each instance appends one tab-separated line: `same`, `differs` or `ended early`, or
+`untraceable here` once per statement run on another thread. The line also gives the function's
+`file:line:name` and the plan it was compared with. The driver fixture's example runs this way:
+`PSYNC_TRACE_LOG=trace.log cargo run --example plan_run --features trace -- DIR`.
+
 Each certificate's comment names the plan that was validated and lists what it still takes on
 trust. Which chains can end the function early is checked. A chain's `?`, `return` or `break`
 is recorded as data, and the function replays it after the join. Each replay names the statement
