@@ -146,3 +146,95 @@ fn a_rest_that_returns_ends_the_loop_as_written() {
         "item 2's prefix should still be pending: {log:?}"
     );
 }
+
+/// I/O of `ms` milliseconds: a thread sleeps, then wakes the task.
+async fn io(ms: u64) {
+    use std::sync::{Arc, Mutex};
+    let state: Arc<Mutex<(bool, Option<std::task::Waker>)>> = Arc::new(Mutex::new((false, None)));
+    let s = state.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        let mut g = s.lock().unwrap();
+        g.0 = true;
+        if let Some(w) = g.1.take() {
+            w.wake();
+        }
+    });
+    poll_fn(move |cx| {
+        let mut g = state.lock().unwrap();
+        if g.0 {
+            Poll::Ready(())
+        } else {
+            g.1 = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+/// CPU work of `ms` milliseconds on the polling thread.
+fn decode(ms: u64) -> u64 {
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    let mut n = 0u64;
+    while std::time::Instant::now() < end {
+        n = n.wrapping_add(1);
+    }
+    n.min(1)
+}
+
+/// A query per table, then decoding its rows, as loco's `dump_tables`.
+#[graph(bound = 4, effects(read(io)))]
+async fn dump_streamed(tables: Vec<(u64, u64)>) -> u64 {
+    let mut total = 0;
+    #[psync::stream]
+    for (q, d) in tables {
+        io(q).await;
+        total += decode(d);
+    }
+    total
+}
+
+#[graph(bound = 4, effects(read(io)))]
+async fn dump_prefixes_first(tables: Vec<(u64, u64)>) -> u64 {
+    let mut total = 0;
+    for (q, d) in tables {
+        io(q).await;
+        total += decode(d);
+    }
+    total
+}
+
+/// Wall time on psync's executor, blocking on wakes from the I/O threads.
+fn time<T: 'static>(future: impl Future<Output = T> + 'static) -> (T, std::time::Duration) {
+    let executor = Executor::default();
+    let out = Rc::new(RefCell::new(None));
+    let o = out.clone();
+    let start = std::time::Instant::now();
+    executor.spawn(1, async move {
+        *o.borrow_mut() = Some(pin!(future).await);
+    });
+    while out.borrow().is_none() {
+        executor.run_until_stalled();
+        std::thread::yield_now();
+    }
+    let value = out.borrow_mut().take().expect("finished");
+    (value, start.elapsed())
+}
+
+/// `cargo test --release --test streamed measure -- --ignored --nocapture`: 16 tables, bound 4,
+/// I/O and CPU per table in milliseconds.
+#[test]
+#[ignore]
+fn measure() {
+    for (q, d) in [(10, 10), (10, 2), (2, 10), (20, 5)] {
+        let tables = vec![(q, d); 16];
+        let (a, first) = time(dump_prefixes_first(tables.clone()));
+        let (b, streamed) = time(dump_streamed(tables));
+        assert_eq!(a, b);
+        println!(
+            "io {q} ms, cpu {d} ms: prefixes first {:.1} ms, streamed {:.1} ms",
+            first.as_secs_f64() * 1e3,
+            streamed.as_secs_f64() * 1e3
+        );
+    }
+}

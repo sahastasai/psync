@@ -154,6 +154,22 @@ for t in tables {
 - **Not certified yet.** `psync-cert` reports a streamed loop as not certified, because a loop
   certificate's theorem runs every prefix first.
 
+Measured with 16 tables, `bound = 4`, a timer for each query and a spin for each decode (release
+build, `measure` in `tests/streamed.rs`, which is ignored by default; two runs agreed within 2 ms):
+
+| Query | Decode | Prefixes first | Streamed |
+|---|---|---|---|
+| 10 ms | 10 ms | 202 ms | 172 ms |
+| 10 ms | 2 ms | 76 ms | 50 ms |
+| 2 ms | 10 ms | 170 ms | 163 ms |
+| 20 ms | 5 ms | 162 ms | 103 ms |
+
+Prefixes first takes the four waves of queries plus every decode (40 + 160 = 200 ms in the first
+row). Streamed takes about the first query plus every decode (10 + 160 = 170 ms). It gains most
+when the queries and the decoding take similar time, and little when decoding dominates. While a
+rest runs, the queries already in flight go on, but a new one starts only at the next poll, so
+streamed stays a little above the ideal (50 ms against 42 ms in the second row).
+
 The tests are in `tests/streamed.rs`, and `tests/trace.rs` (`a_streamed_loop_is_compared`) checks
 the run against the plan.
 
