@@ -1551,28 +1551,6 @@ def c39 : Cert where
 The schedule psync generated for `journaled` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/JOURNAL; reads n/note, p/note) and n1 (writes n/b, h/app/JOURNAL; reads n/note, p/note). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
 theorem c39_rejected : check c39 = false := by decide
 
-/-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `nested`, region 0
-
-Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
-
-Premises, taken from the tokens and the compiler's facts, not read from the compiled code:
-- other nodes that may panic (`unwrap`, `panic!`, or a callee the compiler's facts say panics): none;
-- nodes whose writes may run ahead of earlier exits (`speculate`): none (taken from marker);
-- in a hoisted `if` or `match`, the order of its statements is the first occurrence of each one's marker;
-- declared by the function, trusted and not checked: `calls = read`; the calls these decide have the effects declared;
-- plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this region to its end must be this plan; rustc is trusted (P16) for every run the tests do not make.
--/
-def c40 : Cert where
-  nodes := [
-    { reads := [[0, 176], [3, 176]], writes := [[0, 12], [7, 173, 177]] },
-    { reads := [[0, 176], [3, 176]], writes := [[0, 15], [7, 173, 177]] }]
-  levels := [[[0], [1]]]
-
-/-- $$\operatorname{check}(\mathtt{c40}) = \mathsf{false}$$
-
-The schedule psync generated for `nested` (psync-check/tests/fixtures/hidden/app/src/lib.rs, region 0) is **not** safe: with what the compiler found its calls do, n0 (writes n/a, h/app/DEPTH; reads n/enter, p/enter) and n1 (writes n/b, h/app/DEPTH; reads n/enter, p/enter). This file is expected to hold such schedules (`--expect-unsafe`); `cargo psync check` reports them. -/
-theorem c40_rejected : check c40 = false := by decide
-
 /-- psync-check/tests/fixtures/hidden/app/src/lib.rs: `appended`, region 0
 
 Validated (P5): `cargo psync check` found the compiled code running the plan `0|1` (no gates): its levels, chains, statement order and gates; and for each chain run in a join, whether and where it can end the function early, from where the compiled code replays its exits. Nodes that may end the function early (`?`, `return`, `break`): none.
@@ -1586,8 +1564,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c41 : Cert where
   nodes := [
-    { reads := [[0, 36], [0, 178], [3, 36], [3, 178], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
-    { reads := [[0, 36], [0, 178], [3, 36], [3, 178], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
+    { reads := [[0, 36], [0, 176], [3, 36], [3, 176], [7, 38]], writes := [[0, 12], [0, 36, 39]] },
+    { reads := [[0, 36], [0, 176], [3, 36], [3, 176], [7, 38]], writes := [[0, 15], [0, 36, 39]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c41}) = \mathsf{false}$$
@@ -1609,7 +1587,7 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 def c42 : Cert where
   nodes := [
     { reads := [[0, 172], [3, 172]], writes := [[0, 12], [7, 173, 174]] },
-    { reads := [[0, 179], [3, 179]], writes := [[0, 15], [7, 173, 180]] }]
+    { reads := [[0, 177], [3, 177]], writes := [[0, 15], [7, 173, 178]] }]
   levels := [[[0], [1]]]
 
 /-- $$\operatorname{check}(\mathtt{c42}) = \mathsf{true}$$
@@ -1629,13 +1607,13 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c43 : Cert where
   nodes := [
-    { reads := [[0, 181], [3, 181], [4, 5, 6]], writes := [[0, 12], [7, 173, 182]] },
-    { reads := [[0, 181], [3, 181], [4, 5, 6]], writes := [[0, 15], [7, 173, 182]] }]
+    { reads := [[0, 179], [3, 179], [4, 5, 6]], writes := [[0, 12], [7, 173, 180]] },
+    { reads := [[0, 179], [3, 179], [4, 5, 6]], writes := [[0, 15], [7, 173, 180]] }]
   levels := [[[0], [1]]]
   holes := [6]
 
 /-- The places of `c43` that hold state measured on purpose: h/app/PROBES. -/
-def c43_observed : List Place := [[7, 173, 182]]
+def c43_observed : List Place := [[7, 173, 180]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c43})) = \mathsf{true}$$
 
@@ -1658,15 +1636,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l11 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 49], [0, 33], [0, 50], [0, 51, 42], [0, 52, 42], [0, 183, 42], [0, 53], [0, 184], [0, 59, 42], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 51, 42], [3, 52, 42], [3, 183, 42], [3, 53], [3, 184, 57], [3, 184, 58], [3, 59, 42], [3, 54], [3, 41]], writes := [[0, 59, 42], [0, 60, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 50], [0, 51, 42], [0, 60, 42], [0, 61, 42], [0, 183, 42], [0, 184], [0, 59, 42], [0, 54], [0, 62], [3, 50], [3, 51, 42], [3, 60, 42], [3, 61, 42], [3, 183, 42], [3, 184, 63], [3, 59, 42], [3, 54], [3, 62], [13, 42]], writes := [[3, 184, 63]] }
+  pre := { reads := [[0, 48, 42], [3, 48, 42], [0, 31], [0, 49], [0, 33], [0, 50], [0, 51, 42], [0, 52, 42], [0, 181, 42], [0, 53], [0, 182], [0, 59, 42], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 51, 42], [3, 52, 42], [3, 181, 42], [3, 53], [3, 182, 57], [3, 182, 58], [3, 59, 42], [3, 54], [3, 41]], writes := [[0, 59, 42], [0, 60, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
+  rest := { reads := [[0, 50], [0, 51, 42], [0, 60, 42], [0, 61, 42], [0, 181, 42], [0, 182], [0, 59, 42], [0, 54], [0, 62], [3, 50], [3, 51, 42], [3, 60, 42], [3, 61, 42], [3, 181, 42], [3, 182, 63], [3, 59, 42], [3, 54], [3, 62], [13, 42]], writes := [[3, 182, 63]] }
   item := 42
   own := [[0, 59, 42], [0, 60, 42], [13, 42]]
   holes := [6]
   exits := true
 
 /-- The places of `l11` that hold state measured on purpose. -/
-def l11_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l11_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l11})) = \mathsf{true}$$ -/
 theorem l11_ok : PsyncLoop.checkLoop (l11.hiding l11_observed) = true := by decide
@@ -1686,17 +1664,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c44 : Cert where
   nodes := [
-    { reads := [[0, 184], [3, 184, 63]], writes := [[3, 184, 63], [21]] },
-    { reads := [[0, 184], [3, 184, 57], [4, 5, 110, 184, 57]], writes := [[0, 191], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 192], [0, 50], [0, 193], [0, 97], [0, 194], [0, 195], [0, 51], [0, 196], [0, 197], [0, 60], [0, 61], [0, 198], [0, 199], [0, 200], [0, 52], [0, 191], [0, 183], [0, 53], [0, 184], [0, 201], [0, 48], [0, 202], [0, 203], [0, 204], [0, 59], [0, 205], [0, 206], [0, 207], [0, 3], [0, 54], [0, 208], [0, 62], [0, 209], [0, 41], [3, 31], [3, 49], [3, 33], [3, 192], [3, 50], [3, 193], [3, 97], [3, 194], [3, 195], [3, 51], [3, 196], [3, 197], [3, 60], [3, 61], [3, 198], [3, 199], [3, 200], [3, 52], [3, 191], [3, 183], [3, 53], [3, 184, 57], [3, 184, 63], [3, 184, 58], [3, 201], [3, 48], [3, 202], [3, 203], [3, 204], [3, 59], [3, 205], [3, 206], [3, 207], [3, 3], [3, 54], [3, 208], [3, 62], [3, 209], [3, 41], [4, 5, 110, 184, 57], [13, 16]], writes := [[3, 192], [3, 184, 63], [13, 18], [21], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 210], [3, 210]], writes := [[0, 211]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 212], [0, 52], [0, 53], [0, 213], [0, 211], [0, 184], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 212], [3, 52], [3, 53], [3, 213], [3, 211], [3, 184, 57], [3, 184, 58], [3, 54], [3, 41], [4, 5, 110, 184, 57]], writes := [[0, 214], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 22]] },
-    { reads := [[0, 50], [0, 212], [0, 214], [0, 215], [0, 213], [0, 211], [0, 184], [0, 54], [0, 62], [3, 50], [3, 212], [3, 214], [3, 215], [3, 213], [3, 211], [3, 184, 63], [3, 54], [3, 62], [13, 16], [13, 18], [13, 22]], writes := [[3, 184, 63], [13, 24], [21]] }]
+    { reads := [[0, 182], [3, 182, 63]], writes := [[3, 182, 63], [21]] },
+    { reads := [[0, 182], [3, 182, 57], [4, 5, 110, 182, 57]], writes := [[0, 189], [13, 16], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 190], [0, 50], [0, 191], [0, 97], [0, 192], [0, 193], [0, 51], [0, 194], [0, 195], [0, 60], [0, 61], [0, 196], [0, 197], [0, 198], [0, 52], [0, 189], [0, 181], [0, 53], [0, 182], [0, 199], [0, 48], [0, 200], [0, 201], [0, 202], [0, 59], [0, 203], [0, 204], [0, 205], [0, 3], [0, 54], [0, 206], [0, 62], [0, 207], [0, 41], [3, 31], [3, 49], [3, 33], [3, 190], [3, 50], [3, 191], [3, 97], [3, 192], [3, 193], [3, 51], [3, 194], [3, 195], [3, 60], [3, 61], [3, 196], [3, 197], [3, 198], [3, 52], [3, 189], [3, 181], [3, 53], [3, 182, 57], [3, 182, 63], [3, 182, 58], [3, 199], [3, 48], [3, 200], [3, 201], [3, 202], [3, 59], [3, 203], [3, 204], [3, 205], [3, 3], [3, 54], [3, 206], [3, 62], [3, 207], [3, 41], [4, 5, 110, 182, 57], [13, 16]], writes := [[3, 190], [3, 182, 63], [13, 18], [21], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 208], [3, 208]], writes := [[0, 209]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 210], [0, 52], [0, 53], [0, 211], [0, 209], [0, 182], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 210], [3, 52], [3, 53], [3, 211], [3, 209], [3, 182, 57], [3, 182, 58], [3, 54], [3, 41], [4, 5, 110, 182, 57]], writes := [[0, 212], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 22]] },
+    { reads := [[0, 50], [0, 210], [0, 212], [0, 213], [0, 211], [0, 209], [0, 182], [0, 54], [0, 62], [3, 50], [3, 210], [3, 212], [3, 213], [3, 211], [3, 209], [3, 182, 63], [3, 54], [3, 62], [13, 16], [13, 18], [13, 22]], writes := [[3, 182, 63], [13, 24], [21]] }]
   levels := [[[0]], [[1], [3, 4]], [[2]], [[5]]]
   holes := [110]
 
 /-- The places of `c44` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c44_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def c44_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c44})) = \mathsf{true}$$
 
@@ -1719,15 +1697,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l12 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 216], [0, 217], [0, 218, 42], [3, 216], [3, 217], [3, 218, 42]], writes := [[0, 219, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 220], [0, 219, 42], [3, 220], [3, 219, 42], [13, 42]], writes := [[3, 220]] }
+  pre := { reads := [[0, 214], [0, 215], [0, 216, 42], [3, 214], [3, 215], [3, 216, 42]], writes := [[0, 217, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
+  rest := { reads := [[0, 218], [0, 217, 42], [3, 218], [3, 217, 42], [13, 42]], writes := [[3, 218]] }
   item := 42
-  own := [[0, 219, 42], [13, 42]]
+  own := [[0, 217, 42], [13, 42]]
   holes := [110]
   exits := true
 
 /-- The places of `l12` that hold state measured on purpose. -/
-def l12_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l12_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l12})) = \mathsf{true}$$ -/
 theorem l12_ok : PsyncLoop.checkLoop (l12.hiding l12_observed) = true := by decide
@@ -1746,15 +1724,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l13 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 216, 42], [0, 217], [3, 216, 42], [3, 217]], writes := [[0, 221, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 220, 42], [0, 219, 42], [0, 216, 42], [0, 217], [0, 218, 42], [0, 221, 42], [3, 220, 42], [3, 219, 42], [3, 216, 42], [3, 217], [3, 218, 42], [3, 221, 42], [0, 222, 42], [0, 223], [3, 222, 42], [3, 223], [13, 42]], writes := [[0, 220, 42], [3, 220, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [0, 222, 42], [3, 223]] }
+  pre := { reads := [[0, 214, 42], [0, 215], [3, 214, 42], [3, 215]], writes := [[0, 219, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
+  rest := { reads := [[0, 218, 42], [0, 217, 42], [0, 214, 42], [0, 215], [0, 216, 42], [0, 219, 42], [3, 218, 42], [3, 217, 42], [3, 214, 42], [3, 215], [3, 216, 42], [3, 219, 42], [0, 220, 42], [0, 221], [3, 220, 42], [3, 221], [13, 42]], writes := [[0, 218, 42], [3, 218, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [0, 220, 42], [3, 221]] }
   item := 42
-  own := [[0, 221, 42], [13, 42]]
+  own := [[0, 219, 42], [13, 42]]
   holes := [110]
   exits := true
 
 /-- The places of `l13` that hold state measured on purpose. -/
-def l13_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l13_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l13})) = \mathsf{true}$$ -/
 theorem l13_ok : PsyncLoop.checkLoop (l13.hiding l13_observed) = true := by decide
@@ -1773,15 +1751,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l14 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 224], [0, 59, 42], [3, 224], [3, 59, 42]], writes := [[0, 222, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 222, 42], [0, 225], [3, 222, 42], [3, 225], [13, 42]], writes := [[3, 225]] }
+  pre := { reads := [[0, 222], [0, 59, 42], [3, 222], [3, 59, 42]], writes := [[0, 220, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
+  rest := { reads := [[0, 220, 42], [0, 223], [3, 220, 42], [3, 223], [13, 42]], writes := [[3, 223]] }
   item := 42
-  own := [[0, 222, 42], [13, 42]]
+  own := [[0, 220, 42], [13, 42]]
   holes := [110]
   exits := true
 
 /-- The places of `l14` that hold state measured on purpose. -/
-def l14_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l14_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l14})) = \mathsf{true}$$ -/
 theorem l14_ok : PsyncLoop.checkLoop (l14.hiding l14_observed) = true := by decide
@@ -1801,15 +1779,15 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c45 : Cert where
   nodes := [
-    { reads := [[0, 224], [3, 224], [4, 5, 110, 224, 111, 21, 13, 111, 21, 0, 137, 128, 125, 0, 137, 145, 112]], writes := [[0, 226], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 64], [3, 64]], writes := [[0, 225]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 192], [0, 50], [0, 193], [0, 97], [0, 227], [0, 228], [0, 89], [0, 196], [0, 197], [0, 198], [0, 199], [0, 200], [0, 52], [0, 224], [0, 53], [0, 201], [0, 202], [0, 203], [0, 204], [0, 59], [0, 226], [0, 205], [0, 206], [0, 207], [0, 222], [0, 225], [0, 3], [0, 54], [0, 208], [0, 62], [0, 209], [0, 41], [3, 31], [3, 49], [3, 33], [3, 192], [3, 50], [3, 193], [3, 97], [3, 227], [3, 228], [3, 89], [3, 196], [3, 197], [3, 198], [3, 199], [3, 200], [3, 52], [3, 224], [3, 53], [3, 201], [3, 202], [3, 203], [3, 204], [3, 59], [3, 226], [3, 205], [3, 206], [3, 207], [3, 222], [3, 225], [3, 3], [3, 54], [3, 208], [3, 62], [3, 209], [3, 41], [4, 5, 110, 224], [13, 14]], writes := [[3, 192], [3, 225], [13, 18], [21], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 229], [3, 229], [4, 5, 110, 229]], writes := [[0, 230], [13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+    { reads := [[0, 222], [3, 222], [4, 5, 110, 222, 111, 21, 13, 111, 21, 0, 137, 128, 125, 0, 137, 145, 112]], writes := [[0, 224], [13, 14], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 64], [3, 64]], writes := [[0, 223]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 190], [0, 50], [0, 191], [0, 97], [0, 225], [0, 226], [0, 89], [0, 194], [0, 195], [0, 196], [0, 197], [0, 198], [0, 52], [0, 222], [0, 53], [0, 199], [0, 200], [0, 201], [0, 202], [0, 59], [0, 224], [0, 203], [0, 204], [0, 205], [0, 220], [0, 223], [0, 3], [0, 54], [0, 206], [0, 62], [0, 207], [0, 41], [3, 31], [3, 49], [3, 33], [3, 190], [3, 50], [3, 191], [3, 97], [3, 225], [3, 226], [3, 89], [3, 194], [3, 195], [3, 196], [3, 197], [3, 198], [3, 52], [3, 222], [3, 53], [3, 199], [3, 200], [3, 201], [3, 202], [3, 59], [3, 224], [3, 203], [3, 204], [3, 205], [3, 220], [3, 223], [3, 3], [3, 54], [3, 206], [3, 62], [3, 207], [3, 41], [4, 5, 110, 222], [13, 14]], writes := [[3, 190], [3, 223], [13, 18], [21], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 227], [3, 227], [4, 5, 110, 227]], writes := [[0, 228], [13, 20], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] }]
   levels := [[[1]], [[0], [3]], [[2]]]
   holes := [110]
 
 /-- The places of `c45` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c45_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def c45_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c45})) = \mathsf{true}$$
 
@@ -1832,15 +1810,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l15 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 201, 42], [0, 134], [3, 201, 42], [3, 134], [0, 31], [0, 231], [0, 33], [0, 232], [0, 97], [0, 21, 42], [0, 233, 42], [0, 234], [3, 31], [3, 231], [3, 33], [3, 232], [3, 97], [3, 21, 42], [3, 233, 42], [3, 234]], writes := [[0, 233, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 199, 42], [0, 134], [3, 199, 42], [3, 134], [0, 31], [0, 229], [0, 33], [0, 230], [0, 97], [0, 21, 42], [0, 231, 42], [0, 232], [3, 31], [3, 229], [3, 33], [3, 230], [3, 97], [3, 21, 42], [3, 231, 42], [3, 232]], writes := [[0, 231, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
-  own := [[0, 233, 42], [13, 42]]
+  own := [[0, 231, 42], [13, 42]]
   holes := [110]
   exits := true
 
 /-- The places of `l15` that hold state measured on purpose. -/
-def l15_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l15_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l15})) = \mathsf{true}$$ -/
 theorem l15_ok : PsyncLoop.checkLoop (l15.hiding l15_observed) = true := by decide
@@ -1859,15 +1837,15 @@ Safe but for observed state: the places of state measured on purpose (`h/graph_s
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l16 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 134], [0, 235, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 134], [3, 235, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
-  rest := { reads := [[0, 54, 42], [0, 236], [3, 54, 42], [3, 236], [0, 237, 42], [0, 238], [3, 237, 42], [3, 238], [13, 42]], writes := [[0, 237, 42], [3, 238]] }
+  pre := { reads := [[0, 31], [0, 33], [0, 97], [0, 134], [0, 233, 42], [0, 54, 42], [0, 109], [3, 31], [3, 33], [3, 97], [3, 134], [3, 233, 42], [3, 54, 42], [3, 109]], writes := [[0, 54, 42], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
+  rest := { reads := [[0, 54, 42], [0, 234], [3, 54, 42], [3, 234], [0, 235, 42], [0, 236], [3, 235, 42], [3, 236], [13, 42]], writes := [[0, 235, 42], [3, 236]] }
   item := 42
   own := [[0, 54, 42], [13, 42]]
   holes := [110]
   exits := true
 
 /-- The places of `l16` that hold state measured on purpose. -/
-def l16_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l16_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l16})) = \mathsf{true}$$ -/
 theorem l16_ok : PsyncLoop.checkLoop (l16.hiding l16_observed) = true := by decide
@@ -1890,17 +1868,17 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l17 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 239, 42], [0, 57], [0, 240, 42], [3, 239, 42], [3, 57], [3, 240, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 237, 42], [0, 57], [0, 238, 42], [3, 237, 42], [3, 57], [3, 238, 42]], writes := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
   rest := { reads := [[13, 42]], writes := [] }
   item := 42
-  own := [[13, 42], [0, 239, 42]]
-  carried := { reads := [[0, 79], [0, 240, 42], [3, 79], [3, 240, 42]], writes := [[0, 239, 42], [3, 79]] }
+  own := [[13, 42], [0, 237, 42]]
+  carried := { reads := [[0, 79], [0, 238, 42], [3, 79], [3, 238, 42]], writes := [[0, 237, 42], [3, 79]] }
   holes := [110]
   exits := true
   speculate := true
 
 /-- The places of `l17` that hold state measured on purpose. -/
-def l17_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l17_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l17})) = \mathsf{true}$$ -/
 theorem l17_ok : PsyncLoop.checkLoop (l17.hiding l17_observed) = true := by decide
@@ -1923,18 +1901,18 @@ Fission: the macro split the loop, and each item's carried part runs for every i
 plan = run is tested, not proved: `scripts/plan-run.sh` runs tests/graph.rs, tests/sync.rs, graph_suite and the driver fixture with psync's `trace` feature, and each run of this loop to its end must be this plan (each started item's prefix runs its statements in order in that item's own job, and each item's turn comes in order, its rest only after its whole prefix); rustc is trusted (P16) for every run the tests do not make.
 -/
 def l18 : PsyncLoop.LoopCert where
-  pre := { reads := [[0, 241], [0, 132, 42], [0, 242, 42], [3, 241], [3, 132, 42], [3, 242, 42]], writes := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 42]] }
+  pre := { reads := [[0, 239], [0, 132, 42], [0, 240, 42], [3, 239], [3, 132, 42], [3, 240, 42]], writes := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 42]] }
   rest := { reads := [[0, 132, 42], [0, 81], [3, 132, 42], [3, 81], [13, 42]], writes := [[3, 81]] }
   item := 42
-  own := [[13, 42], [0, 244, 42], [0, 132, 42]]
-  carried := { reads := [[0, 49, 42], [0, 50], [0, 126, 42], [0, 242, 42], [0, 243], [3, 49, 42], [3, 50], [3, 126, 42], [3, 242, 42], [3, 243], [0, 244, 42], [3, 244, 42]], writes := [[0, 244, 42], [3, 243], [0, 132, 42]] }
+  own := [[13, 42], [0, 242, 42], [0, 132, 42]]
+  carried := { reads := [[0, 49, 42], [0, 50], [0, 126, 42], [0, 240, 42], [0, 241], [3, 49, 42], [3, 50], [3, 126, 42], [3, 240, 42], [3, 241], [0, 242, 42], [3, 242, 42]], writes := [[0, 242, 42], [3, 241], [0, 132, 42]] }
   holes := [110]
   exits := true
   speculate := true
-  dead := [[3, 243]]
+  dead := [[3, 241]]
 
 /-- The places of `l18` that hold state measured on purpose. -/
-def l18_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def l18_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\mathrm{checkLoop}(\mathrm{hiding}(\mathtt{l18})) = \mathsf{true}$$ -/
 theorem l18_ok : PsyncLoop.checkLoop (l18.hiding l18_observed) = true := by decide
@@ -1954,15 +1932,15 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c46 : Cert where
   nodes := [
-    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 246], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 247], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 248], [13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 245], [3, 245], [4, 5, 110, 245]], writes := [[0, 249], [13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+    { reads := [[0, 243], [3, 243], [4, 5, 110, 243]], writes := [[0, 244], [13, 14], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 243], [3, 243], [4, 5, 110, 243]], writes := [[0, 245], [13, 16], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 243], [3, 243], [4, 5, 110, 243]], writes := [[0, 246], [13, 18], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 243], [3, 243], [4, 5, 110, 243]], writes := [[0, 247], [13, 20], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] }]
   levels := [[[0], [1], [2], [3]]]
   holes := [110]
 
 /-- The places of `c46` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c46_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def c46_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c46})) = \mathsf{true}$$
 
@@ -1986,21 +1964,21 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c47 : Cert where
   nodes := [
-    { reads := [[0, 57], [3, 57], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112]], writes := [[0, 250], [13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112], [13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 250], [0, 134], [0, 251], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 250], [3, 134], [3, 251], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 72, 21, 35, 153, 252, 112], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 18]] },
+    { reads := [[0, 57], [3, 57], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112]], writes := [[0, 248], [13, 14], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 19, 21, 23, 12, 127, 160, 111, 97, 72, 21, 35, 112], [13, 16], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 31], [0, 49], [0, 33], [0, 50], [0, 89], [0, 52], [0, 53], [0, 57], [0, 248], [0, 134], [0, 249], [0, 54], [0, 41], [3, 31], [3, 49], [3, 33], [3, 50], [3, 89], [3, 52], [3, 53], [3, 57], [3, 248], [3, 134], [3, 249], [3, 54], [3, 41]], writes := [[0, 92], [4, 5, 110, 57, 111, 126, 153, 137, 21, 17, 54, 21, 111, 97, 137, 111, 125, 54, 12, 48, 21, 153, 72, 21, 35, 153, 250, 112], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 18]] },
     { reads := [[0, 50], [0, 89], [0, 92], [0, 95], [0, 54], [0, 62], [3, 50], [3, 89], [3, 92], [3, 95], [3, 54], [3, 62]], writes := [[13, 20], [21]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 112], [13, 22], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 125, 54, 48, 153, 126, 12, 111, 54, 128, 13, 153, 17, 127, 137, 111, 125, 126, 153, 15, 12, 17, 72, 127, 3, 97, 19, 128, 137, 12, 15, 160, 21, 19, 112], [13, 24], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 126, 12, 137, 111, 21, 54, 112], [13, 26], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 137, 21, 160, 23, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 253], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 127, 137, 21, 54, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 254], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 153, 72, 21, 35, 112], [13, 255], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] }]
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 112], [13, 22], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 125, 54, 48, 153, 126, 12, 111, 54, 128, 13, 153, 17, 127, 137, 111, 125, 126, 153, 15, 12, 17, 72, 127, 3, 97, 19, 128, 137, 12, 15, 160, 21, 19, 112], [13, 24], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 126, 12, 137, 111, 21, 54, 112], [13, 26], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 137, 21, 160, 23, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 251], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 17, 54, 125, 137, 137, 97, 137, 128, 48, 0, 128, 0, 48, 153, 127, 137, 21, 54, 97, 137, 128, 48, 0, 128, 0, 48, 112], [13, 252], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 57], [3, 57]], writes := [[4, 5, 110, 57, 111, 126, 153, 126, 21, 48, 125, 160, 126, 97, 15, 12, 17, 72, 127, 3, 153, 41, 16, 153, 72, 21, 35, 112], [13, 253], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] }]
   levels := [[[0], [4], [5], [6], [7], [8], [9]], [[1], [2, 3]]]
-  holes := [110, 252]
+  holes := [110, 250]
 
 /-- The places of `c47` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c47_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def c47_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c47})) = \mathsf{true}$$
 
@@ -2024,17 +2002,17 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c48 : Cert where
   nodes := [
-    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 14], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 16], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 18], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 256], [0, 69], [0, 257], [0, 258], [3, 256], [3, 257], [3, 258], [4, 5, 6]], writes := [[13, 20], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]] },
-    { reads := [[0, 256], [0, 69], [0, 259], [0, 258], [3, 256], [3, 259], [3, 258], [4, 5, 6]], writes := [[0, 260], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 22]] },
-    { reads := [[0, 256], [0, 69], [0, 259], [0, 258], [3, 256], [3, 259], [3, 258], [4, 5, 6]], writes := [[0, 261], [7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190], [13, 24]] }]
+    { reads := [[0, 254], [0, 69], [0, 255], [0, 256], [3, 254], [3, 255], [3, 256], [4, 5, 6]], writes := [[13, 14], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 254], [0, 69], [0, 255], [0, 256], [3, 254], [3, 255], [3, 256], [4, 5, 6]], writes := [[13, 16], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 254], [0, 69], [0, 255], [0, 256], [3, 254], [3, 255], [3, 256], [4, 5, 6]], writes := [[13, 18], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 254], [0, 69], [0, 255], [0, 256], [3, 254], [3, 255], [3, 256], [4, 5, 6]], writes := [[13, 20], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]] },
+    { reads := [[0, 254], [0, 69], [0, 257], [0, 256], [3, 254], [3, 257], [3, 256], [4, 5, 6]], writes := [[0, 258], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 22]] },
+    { reads := [[0, 254], [0, 69], [0, 257], [0, 256], [3, 254], [3, 257], [3, 256], [4, 5, 6]], writes := [[0, 259], [7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188], [13, 24]] }]
   levels := [[[0], [1], [2], [3], [4], [5]]]
   holes := [6]
 
 /-- The places of `c48` that hold state measured on purpose: h/graph_suite/runtime/TOUCHES, h/graph_suite/runtime/sleep_ms/SEQ, h/graph_suite/runtime/TIMERS. -/
-def c48_observed : List Place := [[7, 185, 186, 187], [7, 185, 186, 188, 189], [7, 185, 186, 190]]
+def c48_observed : List Place := [[7, 183, 184, 185], [7, 183, 184, 186, 187], [7, 183, 184, 188]]
 
 /-- $$\operatorname{check}(\mathrm{hiding}(\mathtt{c48})) = \mathsf{true}$$
 
@@ -2059,9 +2037,9 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c49 : Cert where
   nodes := [
-    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 168]] },
+    { reads := [[0, 260], [3, 260], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 168]] },
     { reads := [[0, 168], [3, 168]], writes := [[13, 16], [21]] },
-    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 169]] },
+    { reads := [[0, 260], [3, 260], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136]], writes := [[0, 169]] },
     { reads := [[0, 169], [3, 169]], writes := [[13, 20], [21]] }]
   levels := [[[0, 1], [2]], [[3]]]
   holes := [6]
@@ -2074,9 +2052,9 @@ theorem c49_ok : check c49 = true := by decide
 /-- `c49` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c49` cuts the files no gate compares back to `w/fs`. -/
 def c49_files_distinct : Cert where
   nodes := [
-    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136, 111, 17, 153, 154, 137, 125, 0, 145]], writes := [[0, 168]] },
+    { reads := [[0, 260], [3, 260], [4, 5, 6, 111, 17, 153, 154, 137, 125, 0, 112], [4, 136, 111, 17, 153, 154, 137, 125, 0, 145]], writes := [[0, 168]] },
     { reads := [[0, 168], [3, 168]], writes := [[13, 16], [21]] },
-    { reads := [[0, 262], [3, 262], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136, 111, 19, 153, 154, 137, 125, 0, 145]], writes := [[0, 169]] },
+    { reads := [[0, 260], [3, 260], [4, 5, 6, 111, 19, 153, 154, 137, 125, 0, 112], [4, 136, 111, 19, 153, 154, 137, 125, 0, 145]], writes := [[0, 169]] },
     { reads := [[0, 169], [3, 169]], writes := [[13, 20], [21]] }]
   levels := [[[0, 1], [2]], [[3]]]
   holes := [6]
@@ -2096,8 +2074,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c50 : Cert where
   nodes := [
-    { reads := [[0, 263], [0, 12], [0, 57], [3, 263], [3, 12], [3, 57], [4, 5, 110, 57, 111, 122, 12, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112]], writes := [[0, 130], [13, 14]] },
-    { reads := [[0, 264], [0, 15], [0, 57], [3, 264], [3, 15], [3, 57]], writes := [[4, 5, 110, 57, 111, 122, 15, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112], [13, 16]] }]
+    { reads := [[0, 261], [0, 12], [0, 57], [3, 261], [3, 12], [3, 57], [4, 5, 110, 57, 111, 122, 12, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112]], writes := [[0, 130], [13, 14]] },
+    { reads := [[0, 262], [0, 15], [0, 57], [3, 262], [3, 15], [3, 57]], writes := [[4, 5, 110, 57, 111, 122, 15, 122, 123, 124, 17, 125, 126, 3, 12, 54, 21, 19, 123, 12, 111, 123, 54, 127, 0, 123, 111, 128, 126, 21, 129, 112], [13, 16]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2118,8 +2096,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c51 : Cert where
   nodes := [
-    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 12]] },
-    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 15]] }]
+    { reads := [[0, 263], [3, 263], [4, 5, 110, 263]], writes := [[0, 12]] },
+    { reads := [[0, 263], [3, 263], [4, 5, 110, 263]], writes := [[0, 15]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2140,9 +2118,9 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c52 : Cert where
   nodes := [
-    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 12]] },
-    { reads := [[0, 265], [3, 265], [4, 5, 110, 265]], writes := [[0, 68]] },
-    { reads := [[0, 68], [0, 266], [0, 267], [3, 68], [3, 266], [3, 267]], writes := [[0, 67], [21]] },
+    { reads := [[0, 263], [3, 263], [4, 5, 110, 263]], writes := [[0, 12]] },
+    { reads := [[0, 263], [3, 263], [4, 5, 110, 263]], writes := [[0, 68]] },
+    { reads := [[0, 68], [0, 264], [0, 265], [3, 68], [3, 264], [3, 265]], writes := [[0, 67], [21]] },
     { reads := [[0, 67], [3, 67]], writes := [[0, 15], [3, 67], [21]] }]
   levels := [[[0], [1, 2]], [[3]]]
   holes := [110]
@@ -2164,8 +2142,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c53 : Cert where
   nodes := [
-    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12]] },
-    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15]] }]
+    { reads := [[0, 266], [3, 266], [4, 5, 110, 266, 111, 145, 12, 3, 128, 137, 112], [4, 5, 267]], writes := [[0, 12]] },
+    { reads := [[0, 266], [3, 266], [4, 5, 110, 266, 111, 145, 12, 3, 128, 112], [4, 5, 267]], writes := [[0, 15]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2186,8 +2164,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c54 : Cert where
   nodes := [
-    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 12, 112]], writes := [[0, 12], [4, 5, 269]] },
-    { reads := [[0, 268], [3, 268], [4, 5, 110, 268, 111, 145, 15, 112]], writes := [[0, 15], [4, 5, 269]] }]
+    { reads := [[0, 266], [3, 266], [4, 5, 110, 266, 111, 145, 12, 112]], writes := [[0, 12], [4, 5, 267]] },
+    { reads := [[0, 266], [3, 266], [4, 5, 110, 266, 111, 145, 15, 112]], writes := [[0, 15], [4, 5, 267]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2208,8 +2186,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c55 : Cert where
   nodes := [
-    { reads := [[0, 268], [0, 270], [3, 268], [3, 270], [4, 5, 110, 268]], writes := [[0, 12], [4, 5, 269]] },
-    { reads := [[0, 268], [0, 271], [3, 268], [3, 271], [4, 5, 110, 268]], writes := [[0, 15], [4, 5, 269]] }]
+    { reads := [[0, 266], [0, 268], [3, 266], [3, 268], [4, 5, 110, 266]], writes := [[0, 12], [4, 5, 267]] },
+    { reads := [[0, 266], [0, 269], [3, 266], [3, 269], [4, 5, 110, 266]], writes := [[0, 15], [4, 5, 267]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2230,8 +2208,8 @@ Premises, taken from the tokens and the compiler's facts, not read from the comp
 -/
 def c56 : Cert where
   nodes := [
-    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12], [4, 5, 273, 274], [4, 5, 269], [4, 136], [7]] },
-    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15], [4, 5, 273, 274], [4, 5, 269], [4, 136], [7]] }]
+    { reads := [[0, 270], [3, 270], [4, 5, 110, 270, 111, 145, 12, 3, 128, 137, 112], [4, 5, 267]], writes := [[0, 12], [4, 5, 271, 272], [4, 5, 267], [4, 136], [7]] },
+    { reads := [[0, 270], [3, 270], [4, 5, 110, 270, 111, 145, 12, 3, 128, 112], [4, 5, 267]], writes := [[0, 15], [4, 5, 271, 272], [4, 5, 267], [4, 136], [7]] }]
   levels := [[[0], [1]]]
   holes := [110]
 
@@ -2243,8 +2221,8 @@ theorem c56_rejected : check c56 = false := by decide
 /-- `c56` under the premise `files = "distinct"` (in `psync.toml`): differently spelled paths name different files. The build does not check it: by default they may name one file, and `c56` cuts the files no gate compares back to `w/fs`. -/
 def c56_files_distinct : Cert where
   nodes := [
-    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 137, 112], [4, 5, 269]], writes := [[0, 12], [4, 5, 273, 274], [4, 5, 269], [7]] },
-    { reads := [[0, 272], [3, 272], [4, 5, 110, 272, 111, 145, 12, 3, 128, 112], [4, 5, 269]], writes := [[0, 15], [4, 5, 273, 274], [4, 5, 269], [7]] }]
+    { reads := [[0, 270], [3, 270], [4, 5, 110, 270, 111, 145, 12, 3, 128, 137, 112], [4, 5, 267]], writes := [[0, 12], [4, 5, 271, 272], [4, 5, 267], [7]] },
+    { reads := [[0, 270], [3, 270], [4, 5, 110, 270, 111, 145, 12, 3, 128, 112], [4, 5, 267]], writes := [[0, 15], [4, 5, 271, 272], [4, 5, 267], [7]] }]
   levels := [[[0], [1]]]
   holes := [110]
 

@@ -51,7 +51,7 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs	read_then_write	region 0	c36	ce
 psync-check/tests/fixtures/hidden/app/src/lib.rs	read_then_log	region 0	c37	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/lib.rs	counted	region 0	c38	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/lib.rs	journaled	region 0	c39	unsafe: check = false
-psync-check/tests/fixtures/hidden/app/src/lib.rs	nested	region 0	c40	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	nested	region 0	-	not certified: a statement reaches a `thread_local!`, the compiler says: it stays on the calling thread; as validated, the region runs it on a pool thread
 psync-check/tests/fixtures/hidden/app/src/lib.rs	appended	region 0	c41	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/lib.rs	hit_and_miss	region 0	c42	certified: safe
 psync-check/tests/fixtures/hidden/app/src/lib.rs	probed	region 0	c43	certified: safe but for observed state
@@ -77,3 +77,5 @@ psync-check/tests/fixtures/hidden/app/src/requests.rs	two_gets	region 0	c53	cert
 psync-check/tests/fixtures/hidden/app/src/requests.rs	posted	region 0	c54	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/requests.rs	chosen	region 0	c55	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/requests.rs	queued	region 0	c56	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache	region 0	-	not certified: a statement reaches a `thread_local!`, the compiler says: it stays on the calling thread; as validated, the region runs it on a pool thread
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache_first	region 0	-	not certified: a statement reaches a `thread_local!`, the compiler says: it stays on the calling thread; as validated, the region runs it on a pool thread

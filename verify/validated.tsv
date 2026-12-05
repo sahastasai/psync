@@ -42,6 +42,8 @@ psync-check/tests/fixtures/hidden/app/src/requests.rs	chosen	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	posted	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	queued	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	two_gets	0|1 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache	0|1 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache_first	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/urls.rs	get_then_put	0|1 gates 1<0:1	tokens
 tests/graph.rs	await_inside_a_binding	0,4|1|2|5;3;6;7 gates 	tokens
 tests/graph.rs	awaited_arguments	0;1|3;2;4 gates 	tokens

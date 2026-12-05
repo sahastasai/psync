@@ -2,7 +2,8 @@
 
 > **Status: prototype.** Regions of synchronous code run on threads (see
 > [Synchronous code](./using.md) for how to use it and what it measured). Not yet built: loops,
-> adaptive loops, compiler facts for blocking callees and the *thread* effect. The micro-step
+> adaptive loops and compiler facts for blocking callees. The *thread* effect is built, outside
+> the certificates. The micro-step
 > proof is done ([`MicroSteps.lean`](../safety/proved.md#statements-on-threads-microstepslean)).
 > This chapter is the plan, and it records the measurements and decisions behind it.
 
@@ -15,9 +16,9 @@
   interleaving of its steps.
 - A **micro-step** is one machine-level access within a statement. The Lean theorems are about
   whole statements; threads interleave micro-steps.
-- The ***thread* effect** (planned) would mark a call that reaches thread-local state
-  (`LocalKey::with`: a cache, an RNG, a span), which behaves differently on another thread. It
-  would conflict with every other thread effect and keep the call on the calling thread.
+- The ***thread* effect** marks a call that reaches thread-local state (`LocalKey::with`: a
+  cache, an RNG, a span), which behaves differently on another thread. It keeps the call on the
+  calling thread.
 
 Phase I makes independent *awaits* overlap. A lot of Rust waits without awaiting: build tools and
 CLIs call `std::fs`, run `Command::output`, and download with `ureq` or `reqwest::blocking`, one
@@ -109,8 +110,8 @@ task is not.
 2. **Thread-local state.** A callee that reads a `thread_local!` (a cache, an RNG, a `tracing`
    span, a SQLite handle stored per thread) behaves differently on a pool thread, and no type
    says so. The driver can see it: a summary that reaches `LocalKey::with` gets a new effect,
-   *thread*, which conflicts with every other thread effect and makes the call stay on the
-   calling thread. Without facts, the macro cannot see thread-locals. This is a documented
+   *thread*, which makes the call stay on the calling thread. (It need not conflict with other
+   thread effects: two calls on the calling thread already run in program order.) Without facts, the macro cannot see thread-locals. This is a documented
    assumption, and the reason the remote class is the only default: a network request or a
    child process rarely depends on the calling thread's own state, and it gains milliseconds,
    where a local call would gain microseconds for the same risk.

@@ -458,10 +458,15 @@ fn finds_effects_hidden_in_callees() {
         "journaled",
         "nested",
         "appended",
-        // A call that reaches a `thread_local!` stays on the calling thread.
-        "threads::thread_cache",
-        "threads::thread_cache_first",
     ];
+    // A call that reaches a `thread_local!` stays on the calling thread.
+    for sequential in ["threads::thread_cache", "threads::thread_cache_first"] {
+        assert!(
+            !app.functions.contains_key(sequential),
+            "{sequential}: {:?}",
+            app.functions
+        );
+    }
     for sequential in in_order {
         assert!(
             !app.functions.contains_key(sequential),
@@ -528,11 +533,12 @@ fn finds_effects_hidden_in_callees() {
         "probed",
         "two_gets",
     ];
-    // The book names `requests`' functions bare; they are checked above by their paths.
+    // The book names `requests`' and `threads`' functions bare; they are checked above by their
+    // paths.
     let in_order: Vec<&str> = in_order
         .iter()
         .copied()
-        .chain(["posted", "chosen", "queued"])
+        .chain(["posted", "chosen", "queued", "thread_cache", "thread_cache_first"])
         .collect();
     assert_eq!(
         sorted(
