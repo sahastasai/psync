@@ -225,7 +225,7 @@ that the loop is rejected with that state counted.
 The driver fixture's `guessed::both` shows why the qualification matters. It awaits two calls on
 a `&dyn Remote` that has no implementation in the library. The compiler's facts are opaque, so the
 names decide: `fetch_left` and `fetch_right` read, and run at once. The region is validated, and
-its certificate checks (`c51_ok`), because the certificate lists only what the names say. A name
+its certificate checks (`c49_ok`), because the certificate lists only what the names say. A name
 can lie, so the region is `not certified: guessed: fetch_left (line 18), fetch_right (line 19)`.
 With the qualification removed (a mutant), the row reads `certified: safe, from the compiler's
 facts alone`.
@@ -398,16 +398,17 @@ nothing in the macro and is never reported by `cargo psync check`.
 
 ### What this changed
 
-All 53 certificates were regenerated with the facts. No schedule changed. With the facts:
+All 53 certificates of the time were regenerated with the facts, and no schedule changed. The
+certificates as they are now, with the facts:
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 10: c18, c24, c36, c42, c44, c45, c49, c50, c51, c52 | nothing hidden meets (c36's two paths and c50's two URLs, `get_then_put`, are compared at run time; c51, `guessed::both`, and c52, `guessed::committed`, list only what their calls' names say, and are not certified (above); c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
-| safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
-| unsafe, and proved so (`check cN = false`) | 18: c22, c23, c25–c35, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below) |
+| safe as they are | 9: c18, c24, c36, c42, c47–c51 | nothing hidden meets (c36's two paths and c48's two URLs, `get_then_put`, are compared at run time; c51, `two_gets`, sends two literal GETs, reads by RFC 9110; c49, `guessed::both`, and c50, `guessed::committed`, list only what their calls' names say, and are not certified (above); c47, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
+| safe but for observed state | 25: c0–c17, c19–c21, c43–c46 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
+| unsafe, and proved so (`check cN = false`) | 21: c22, c23, c25–c35, c37–c41, c52–c54 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below); and `posted`, `chosen` and `queued`, whose requests are ordered writes (a POST, a method from a variable, a request handed to another task) |
 
-So every certificate now lists the places that the driver found its statements touch, and Lean
-decides each one: 34 hold outright or but for state marked observed, and the 18 in the fixture
+So every certificate lists the places that the driver found its statements touch, and Lean
+decides each one: 34 hold outright or but for state marked observed, and the 21 in the fixture
 are refuted. (An earlier version expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
