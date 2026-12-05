@@ -402,7 +402,7 @@ All 53 certificates were regenerated with the facts. No schedule changed. With t
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
 decides each one: 34 hold outright or but for state marked observed, and the 18 in the fixture
-are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
+are refuted. (An earlier version expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
 ### Two spellings in the certificates
@@ -786,6 +786,56 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
 
 </details>
 
+The next five are about [the route](#the-route): a loop certificate decided on the compiled body.
+Predict the answer, then check it against `verify/CharonGraph.lean` and `scripts/charon/README.md`.
+
+6. ```rust,ignore
+   #[psync::independent]
+   for k in keys {
+       if !cache.contains_key(&k) {
+           let v = io(T, k * 2).await;
+           cache.insert(k, v);
+       }
+   }
+   ```
+   Does Lean decide `loopHindK` for this loop's compiled body? If not, is the program wrong?
+7. `written += io(T, batch).await;` is one line. psync runs `io` ahead and leaves the `+=`
+   behind. What goes wrong if the cut into prefix and rest is made by source line, and what does
+   the index give to avoid it?
+8. With `CasClient::put_blob = write(target = 0)`, the loop `for upload in uploads {
+   cas.put_blob(upload).await?; }` is proved. With `CasClient::put_blob = write`, it is refuted.
+   Why?
+9. Charon put the `StorageLive` of a temporary holding `item * 2` before the loop. Under what
+   condition may the model still give each item its own copy of that temporary?
+10. With `io = write` in the specs, every `tests/graph.rs` loop should be refuted. One, a loop
+    nested in a loop, was still "proved". What does that say about its model?
+
+<details>
+<summary>Answers</summary>
+
+6. No. The prefix reads `cache` (`contains_key`) and the rest writes it (`insert`), so item 2's
+   prefix, run ahead, can miss item 1's insert. The program is still right: with a repeated key,
+   both items compute and insert the same value. That idempotence is invisible to footprints, and
+   `#[psync::independent]` is the programmer's word for it. The refutation is the correct
+   verdict on the footprints.
+7. The `+=` lands in the prefix, so every item's prefix writes `written`, and two items conflict.
+   psync's code does not do that. `psync-cert --index` gives `prefix_cols`, the span of the
+   hoisted `io(T, batch).await` with columns. A compiled statement on that line is in the prefix
+   only if its span lies inside, so the call is prefix and the `+=` is rest.
+8. A target makes the write's place the item's key: in the loop body, a mark that item `i`'s copy
+   reads as its own key, so two items' writes never meet. Without a target, each call writes the
+   whole service, and two items' writes overlap.
+9. When nothing outside the loop names it, and every read of it in the body comes after a write in
+   the same iteration. Then no value can pass from one iteration to the next, or out of the loop.
+   If either fails, it stays shared, which can only make a proof fail.
+10. The model did not contain the call: its prefix was empty. psync had flattened the two loops
+    into one over pairs, and the cut of the outer loop's body found none of the prefix, which was
+    inside the inner loop. A proof about an empty model is vacuous. The generator now refuses an
+    empty prefix, and a prefix inside a nested loop. A red check, which must fail, is what found
+    it.
+
+</details>
+
 ## What you can now decide yourself
 
 - What a certified schedule guarantees, and what it takes as given: the places, and any premise
@@ -794,6 +844,8 @@ and `open PsyncCert`, and run it with `lake env lean` in `verify/`:
   `cargo build` compiles.
 - Where a proof stops at assumed models (`fs::write`, `Mutex::lock`), and so what is left to
   check by other means.
+- Whether a loop certificate proved against compiled code says what you think: what the specs
+  declare, how the body was cut, which locals are each item's own, and whether a red check fails.
 
 ## Where to start reading
 
