@@ -296,7 +296,7 @@ def prog : Program := ⟨[(body0, sum0), (body1, sum1), (body2, sum2), (body3, s
 theorem prog_valid : prog.validB = true := by decide
 
 /-- The compiled statements of `process_show_validators`'s certificate nodes (lines [[56, 56], [57, 57], [58, 58], [59, 59]]). -/
-def st_c44 : List Stmt := [
+def st_c46 : List Stmt := [
   (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
@@ -330,28 +330,28 @@ def st_c44 : List Stmt := [
           (.seq (.assign (28, []) (fun a _ => a) (.place (27, [])) (.const 0))
             (.assign (0, [3]) (fun a _ => a) (.place (28, [])) (.const 0)))))))]
 
-/-- $$\mathrm{hindB}(\mathtt{c44.hiding}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c46.hiding}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c44` calls independent has disjoint footprints in the compiled code,
+Every pair of nodes that `c46` calls independent has disjoint footprints in the compiled code,
 under the specs above.
 
-`c44` is certified safe but for observed state: `check` accepts it without the
-places `c44_observed`, which the compiled model, under the specs, does not have. -/
-theorem c44_hindB : hindB prog.sum (c44.hiding c44_observed) st_c44 = true := by decide
+`c46` is certified safe but for observed state: `check` accepts it without the
+places `c46_observed`, which the compiled model, under the specs, does not have. -/
+theorem c46_hindB : hindB prog.sum (c46.hiding c46_observed) st_c46 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
 **psync's schedule for `process_show_validators`, as compiled with `async` erased, equals its statements in
-order**, for every fuel and every memory, under the specs above: the link check, `c44_hindB`
-and `c44_ok` (`check`, in `Certs.lean`). -/
-theorem c44_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs ((c44.hiding c44_observed).levels.map (List.map (List.map (stmtAt st_c44)))) ms) (m : Mem) :
+order**, for every fuel and every memory, under the specs above: the link check, `c46_hindB`
+and `c46_ok` (`check`, in `Certs.lean`). -/
+theorem c46_sound (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs ((c46.hiding c46_observed).levels.map (List.map (List.map (stmtAt st_c46)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range (c44.hiding c44_observed).nodes.length).map (stmtAt st_c44)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n (c44.hiding c44_observed) st_c44 c44_hindB c44_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range (c46.hiding c46_observed).nodes.length).map (stmtAt st_c46)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n (c46.hiding c46_observed) st_c46 c46_hindB c46_ok hx m
 
 /-- The compiled statements of `disable`'s certificate nodes (lines [[104, 104], [105, 105], [106, 108], [1, 1], [109, 109], [110, 110], [111, 111], [112, 112], [113, 113], [114, 114]]). -/
-def st_c45 : List Stmt := [
+def st_c47 : List Stmt := [
   (.seq (.assign (4, []) (fun a b => a + b) (.place (996, [0, 109, 46, 115, 101, 99, 114, 101, 116, 95, 115, 116, 111, 114, 97, 103, 101, 46, 100, 101, 102, 97, 117, 108, 116, 95, 107, 101, 121, 1114112])) (.const 0))
     (.seq (.assign (3, []) (fun a _ => a) (.place (4, [])) (.const 0))
       (.ite (3, [])
@@ -427,28 +427,28 @@ def st_c45 : List Stmt := [
           (.seq (.assign (105, []) (fun a _ => a) (.place (104, [])) (.const 0))
             (.assign (0, [9]) (fun a _ => a) (.place (105, [])) (.const 0)))))))]
 
-/-- $$\mathrm{hindB}(\mathtt{c45.hiding}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c47.hiding}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c45` calls independent has disjoint footprints in the compiled code,
+Every pair of nodes that `c47` calls independent has disjoint footprints in the compiled code,
 under the specs above.
 
-`c45` is certified safe but for observed state: `check` accepts it without the
-places `c45_observed`, which the compiled model, under the specs, does not have. -/
-theorem c45_hindB : hindB prog.sum (c45.hiding c45_observed) st_c45 = true := by decide
+`c47` is certified safe but for observed state: `check` accepts it without the
+places `c47_observed`, which the compiled model, under the specs, does not have. -/
+theorem c47_hindB : hindB prog.sum (c47.hiding c47_observed) st_c47 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
 **psync's schedule for `disable`, as compiled with `async` erased, equals its statements in
-order**, for every fuel and every memory, under the specs above: the link check, `c45_hindB`
-and `c45_ok` (`check`, in `Certs.lean`). -/
-theorem c45_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs ((c45.hiding c45_observed).levels.map (List.map (List.map (stmtAt st_c45)))) ms) (m : Mem) :
+order**, for every fuel and every memory, under the specs above: the link check, `c47_hindB`
+and `c47_ok` (`check`, in `Certs.lean`). -/
+theorem c47_sound (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs ((c47.hiding c47_observed).levels.map (List.map (List.map (stmtAt st_c47)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range (c45.hiding c45_observed).nodes.length).map (stmtAt st_c45)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n (c45.hiding c45_observed) st_c45 c45_hindB c45_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range (c47.hiding c47_observed).nodes.length).map (stmtAt st_c47)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n (c47.hiding c47_observed) st_c47 c47_hindB c47_ok hx m
 
 /-- The compiled statements of `check_notifications_allowed`'s certificate nodes (lines [[213, 213], [214, 214], [215, 215], [216, 216], [217, 217], [218, 218]]). -/
-def st_c46 : List Stmt := [
+def st_c48 : List Stmt := [
   (.seq (.assign (10, []) (fun a _ => a) (.place (2, [])) (.const 0))
     (.seq (.assign (12, []) (fun a _ => a) (.const 0) (.const 0))
       (.seq (.assign (11, []) (fun a _ => a) (.place (3, [])) (.const 0))
@@ -510,24 +510,24 @@ def st_c46 : List Stmt := [
             (.seq (.assign (54, []) (fun a b => a + b) (.place (55, [])) (.const 0))
               (.assign (53, []) (fun a b => a + b) (.place (54, [])) (.place (997, [9])))))))))]
 
-/-- $$\mathrm{hindB}(\mathtt{c46.hiding}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c48.hiding}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c46` calls independent has disjoint footprints in the compiled code,
+Every pair of nodes that `c48` calls independent has disjoint footprints in the compiled code,
 under the specs above.
 
-`c46` is certified safe but for observed state: `check` accepts it without the
-places `c46_observed`, which the compiled model, under the specs, does not have. -/
-theorem c46_hindB : hindB prog.sum (c46.hiding c46_observed) st_c46 = true := by decide
+`c48` is certified safe but for observed state: `check` accepts it without the
+places `c48_observed`, which the compiled model, under the specs, does not have. -/
+theorem c48_hindB : hindB prog.sum (c48.hiding c48_observed) st_c48 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
 **psync's schedule for `check_notifications_allowed`, as compiled with `async` erased, equals its statements in
-order**, for every fuel and every memory, under the specs above: the link check, `c46_hindB`
-and `c46_ok` (`check`, in `Certs.lean`). -/
-theorem c46_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs ((c46.hiding c46_observed).levels.map (List.map (List.map (stmtAt st_c46)))) ms) (m : Mem) :
+order**, for every fuel and every memory, under the specs above: the link check, `c48_hindB`
+and `c48_ok` (`check`, in `Certs.lean`). -/
+theorem c48_sound (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs ((c48.hiding c48_observed).levels.map (List.map (List.map (stmtAt st_c48)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range (c46.hiding c46_observed).nodes.length).map (stmtAt st_c46)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n (c46.hiding c46_observed) st_c46 c46_hindB c46_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range (c48.hiding c48_observed).nodes.length).map (stmtAt st_c48)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n (c48.hiding c48_observed) st_c48 c48_hindB c48_ok hx m
 
 end PsyncCharon.Suite
