@@ -63,6 +63,18 @@ def parse_specs(path):
     return out
 
 
+# Library functions with no effect, by the last segments of their path: `Vec::len`, `Result`/`Option`
+# adapters, and `==`/`!=` on references. (Indexing an array is modelled apart: it returns a reference.) Each reads its arguments into its result.
+PURE_LIBRARY = {
+    ("vec", "len"),
+    ("result", "ok"),
+    ("option", "flatten"),
+    ("option", "unwrap_or"),
+    ("cmp", "impls", "eq"),
+    ("cmp", "impls", "ne"),
+}
+
+
 class Fn(F.Fn):
     def __init__(self, decl, ids, ctx):
         super().__init__(decl, ids, ctx)
@@ -111,10 +123,19 @@ class Fn(F.Fn):
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
-                if path[-2:] == ["vec", "len"] and len(args) == 1 and self.is_ref_operand(args[0]):
-                    # `Vec::len`: reads the vector it is given into the result.
-                    return ("assign", self.place(dest), "(fun a _ => a)",
-                            ("place", self.ref_operand(args[0])), ("const", 0))
+                if path[-2:] == ["array", "index"] and len(args) == 2 and self.is_ref_operand(args[0]):
+                    # `<[T; N] as Index>::index`: a reference into the array, taken as naming the
+                    # whole array (any element), like `Deref`.
+                    self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
+                    return None
+                if any(tuple(path[-len(k):]) == k for k in PURE_LIBRARY):
+                    # A library function with no effect: its result is computed from its arguments
+                    # (a reference argument by the place it names), and it touches nothing else.
+                    if len(args) > 2:
+                        raise L.Unsupported(f"{'::'.join(path)} with {len(args)} arguments")
+                    ops = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
+                           for a in args] + [("const", 0), ("const", 0)]
+                    return ("assign", self.place(dest), "(fun a b => a + b)", ops[0], ops[1])
                 if path[:2] == ["core", "hint"] and name == "must_use":
                     # The identity.
                     return ("assign", self.place(dest), "(fun a _ => a)", self.operand(args[0]), ("const", 0))
@@ -132,6 +153,12 @@ class Fn(F.Fn):
                     return ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
         if isinstance(kind, dict) and "Assign" in kind:
             dst, rv = kind["Assign"]
+            if ("Use" in rv and "Local" in dst["kind"] and self.is_ref(dst["kind"]["Local"])
+                    and "Read" in rv["Use"][0] and "Global" in rv["Use"][0]["Read"]["kind"]):
+                # A reference to a string constant (`unwrap_or("all")`): it names the string's place.
+                gid = rv["Use"][0]["Read"]["kind"]["Global"]["id"]
+                self.refs[dst["kind"]["Local"]] = self.str_place(self.global_text(gid))
+                return None
             if "Aggregate" in rv and "Local" in dst["kind"]:
                 # A struct or enum built from operands (`fmt::Arguments`, `Ok(8)`): reads them all,
                 # and a reference stored in a field still names its place.
@@ -229,6 +256,20 @@ class Fn(F.Fn):
             except L.Unsupported:
                 pass
 
+    def global_text(self, gid):
+        """The text of a string constant global, through a global that is a reference to one."""
+        try:
+            return self.literal(gid)
+        except L.Unsupported:
+            # A promoted constant (`&"mute"` in `x != "mute"`) is initialised by a function;
+            # Charon records the literal it was promoted from.
+            g = self.ctx["globals"][gid]
+            name = g["item_meta"]["name"][-1]
+            text = g["item_meta"].get("source_text", "")
+            if "Builtin" in name and name["Builtin"][0] == "PromotedConst" and re.fullmatch(r'"[^"\\]*"', text):
+                return text[1:-1]
+            raise L.Unsupported(f"global {gid} is not a string constant")
+
     def is_ref_operand(self, o):
         (_, p), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
         p = p[0] if isinstance(p, list) else p
@@ -261,7 +302,8 @@ class Fn(F.Fn):
                 place = (SVC, [svc] + [ord(c) for c in text[1]] + ([END] if text[0] == "lit" else []))
         if kind == "read":
             return ("assign", self.place(dest), "(fun a _ => a)", ("place", place), ("const", 0))
-        data = [("place", self.ref_operand(a)) for i, a in enumerate(rest) if i != target]
+        data = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
+                for i, a in enumerate(rest) if i != target]
         data += [("const", 0), ("const", 0)]
         return ("assign", place, "(fun a b => a + b)", data[0], data[1])
 
@@ -334,7 +376,7 @@ text is known, so two different texts never overlap; `format!("lit{{..}}")` make
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`{F.STR}.k`: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'}).
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; `Vec::len` reads the vector; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`) read their arguments into their result and touch nothing else; indexing an array is a reference to the whole array; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source

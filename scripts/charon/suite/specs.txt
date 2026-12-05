@@ -7,3 +7,8 @@ RpcClient::get_epoch_info = read
 RpcClient::get_vote_accounts = read
 RpcClient::get_block_production = read
 RpcClient::get_cluster_nodes = read
+# lemmy: each lookup reads the database through the pooled connection it is given (argument 0,
+# as a receiver), and handing out a connection reads the pool.
+DbPool::read_block = read
+DbPool::read_mode = read
+LemmyContext::pool = read
