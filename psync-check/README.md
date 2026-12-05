@@ -66,6 +66,8 @@ cargo test        # runs `cargo psync check` on tests/fixtures/hidden and checks
 | | |
 |---|---|
 | `src/lib.rs` | the effect model, summary and findings files (no compiler dependency) |
+| `src/via.rs` | call chains that share their tails (`Via`), so a summary file writes each tail once |
+| `src/pdg.rs` | control dependence for a function's program dependence graph (`cargo psync pdg`) |
 | `src/driver/analysis.rs` | MIR summaries (`Analyzer`) |
 | `src/driver/state.rs` | where values live, and the hidden state a statement reaches |
 | `src/driver/calls.rs` | what a call does by its resolved path (`io_effect`, `IO_CRATES`) |
