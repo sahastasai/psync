@@ -3,6 +3,51 @@
 What building psync taught us: each item is a mistake we made or nearly made, the rule that
 prevents it, and where that rule now lives. Newest first.
 
+## A check that lands after a branch was cut does not check that branch
+
+**What happened.** The theorem check (every Lean theorem named in the book) joined CI in one
+pull request. Two other pull requests, cut before it, added 46 theorems. Their own CI never ran
+the check, they merged green, and main went red.
+
+**Rule.** Before a stacked or long-lived branch merges, rebase it on the current main and run CI's
+steps as main has them, not as the branch has them. A new CI step is followed by a run of it over
+every open branch.
+
+**Where.** The checks in `.github/workflows/rust.yml`; the fix for the 46 is branch
+`claude/psync-proved-charon` (awaiting merge).
+
+## Prove a new order by reducing it to one already proved
+
+**What happened.** Streamed rests, and then rests on threads, each run a loop in a new order. A
+proof from scratch for each would have needed its own premises, and its own certificate check.
+Instead each new order is turned into the one before: an execution with interleaved rests into one
+with rests one by one (`pexec_sexec`), and that into every prefix then every rest
+(`sexec_correct`). The existing certificate then covers it from the same premises. Only the order
+that truly needs more gets a new premise (`rr`, the rests of two items), and a counterexample
+shows that premise is needed (`par_needs_rr`).
+
+**Rule.** A new schedule comes with a reduction to a proved one, and every premise it adds comes
+with a counterexample that fails without it. A new premise is checked by `psync-cert` only for
+the code that needs it.
+
+**Where.** `verify/StreamRegion.lean`, `verify/ParRests.lean`, and `checkParRests` in
+`verify/LoopCert.lean` (branches `claude/psync-streamed-rests` and `claude/psync-loop-rests-par`,
+awaiting merge).
+
+## Let the compiler check what it can
+
+**What happened.** Running a loop's rests on threads needs two items' rests not to share a
+mutable local. psync's own analysis could miss a local reached through a helper. Generating one
+`Fn + Sync` closure for every item's rest, instead of one closure per item, makes the borrow
+checker refuse such a rest: a shared `&mut` cannot be captured by an `Fn` that runs on several
+threads.
+
+**Rule.** When a condition can be stated as a type, generate code whose types state it, and let a
+compile error be the refusal. psync's analysis then explains the common case in `explain`,
+without having to be complete.
+
+**Where.** `par_rests` in `src/graph_rt.rs` (branch `claude/psync-loop-rests-par`, awaiting merge).
+
 ## A proof that a wrong spec cannot break is about nothing
 
 **What happened.** Tying loop certificates to compiled code, two generated models proved true for
@@ -16,7 +61,7 @@ The generator also refuses what it can see is vacuous: an empty prefix, a prefix
 loop, and a prefix and rest that share a line.
 
 **Where.** `scripts/charon/suite2lean.py` (`emit_loop`'s guards) and the red checks listed in
-`scripts/charon/README.md` (branch `claude/psync-charon-loops`, awaiting merge).
+`scripts/charon/README.md`.
 
 ## Model the program psync runs, from psync's own record
 
@@ -31,7 +76,7 @@ hoisted await's span with columns, and whether a loop was flattened. The model r
 and does not guess. Each new field must leave the certificates byte-identical.
 
 **Where.** `psync-cert --index` (`prefix`, `prefix_cols`, `flattened`) and the book's tools
-reference (branch `claude/psync-charon-loops`, awaiting merge).
+reference.
 
 ## A footprint cannot see idempotence
 
@@ -91,7 +136,7 @@ functions look faster than was safe.
 **Rule.** The graph suite's simulated services log every call they receive. The run checks that
 each one is covered by psync's effect list, and CI fails if any is not.
 
-**Where.** `psync-graph/src/touches.rs` and `examples/graph_suite/runtime.rs` (branch `claude/psync-effects-log`, awaiting merge).
+**Where.** `psync-graph/src/touches.rs` and `examples/graph_suite/runtime.rs`.
 
 ## Book reports are tests
 
