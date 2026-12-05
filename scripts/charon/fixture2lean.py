@@ -135,8 +135,16 @@ class Fn(L.Fn):
         out = []
         for i, s in enumerate(stmts):
             kind = s["kind"]
-            if kind == "Return":
+            if kind == "Return" or isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                # A `break` or `continue` ends its branch, as a return does: the loop body is
+                # modelled up to it (`Loop` below).
                 return L.seq(out), True
+            if isinstance(kind, dict) and "Loop" in kind:
+                # `loop { .. }`: the body as a `while` on the return place, whose footprint is the
+                # body's (the loop's exits are its branches' ends).
+                body, _ = self.translate(self.block_stmts(kind["Loop"]))
+                out.append(("while", (0, []), body))
+                continue
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
                 c = self.scrutinee(sw)

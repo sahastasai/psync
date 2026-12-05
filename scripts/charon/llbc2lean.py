@@ -234,6 +234,9 @@ def fp(S, s):
     if tag == "ite":
         r1, w1 = fp(S, s[2]); r2, w2 = fp(S, s[3])
         return [s[1]] + r1 + r2, w1 + w2
+    if tag == "while":
+        r, w = fp(S, s[2])
+        return [s[1]] + r, w
     if tag == "call":
         _, f, sigma, site = s
         r, w = S[f]
@@ -292,6 +295,8 @@ def lstmt(s, ind="  "):
         return f"(.seq {lstmt(s[1], ind)}\n{ind}  {lstmt(s[2], ind + '  ')})"
     if tag == "ite":
         return f"(.ite {lpl(s[1])}\n{ind}  {lstmt(s[2], ind + '  ')}\n{ind}  {lstmt(s[3], ind + '  ')})"
+    if tag == "while":
+        return f"(.while {lpl(s[1])}\n{ind}  {lstmt(s[2], ind + '  ')})"
     if tag == "call":
         _, f, sigma, site = s
         return f"(.call {f} {lsigma(sigma, site)})"

@@ -593,6 +593,7 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
+| l15 | `graph_suite`: `check_files_available` (a loop) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
 Six are now tied to compiled code: c31 and c35 are proved against it under the premise
@@ -666,6 +667,17 @@ from compiled code, that the places are complete.
    `#[psync::fresh]` hint, one pooled connection per statement, is erased with the other hints:
    the compiled code shares one `pool`, which no call writes under the specs, so the proof does
    not rest on the hint. The red check: with `read_block = write`, Lean refutes `c46_hindB`.
+
+   **A loop** (l15, delta-rs's `check_files_available`, one HEAD per data file). A prefetched
+   loop's premise is about every pair of different items, which no finite check of the whole
+   loop can enumerate. `verify/LoopFootprint.lean` decides it on the body, compiled once: item
+   `i`'s copy reads the item as element `i` of the collection and the locals bound in the body
+   as its own (each item's prefix runs in a future of its own), and `loopHindB` compares two
+   copies symbolically. `suite2lean.py` finds the compiled loop (`next`, the `Some(file)`
+   binding), cuts its body into prefix and rest by the lines `psync-cert --index` records, and
+   writes `verify/CharonLoops.lean`, where Lean decides `l15_loopHindB` and builds `l15_region`,
+   the loop as a step of the lane, from it and `l15_ok`. Each item's early return writes its own
+   exit slot. The red check: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the

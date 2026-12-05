@@ -48,6 +48,12 @@ def main():
     text = "\n".join(src)
     structs = re.findall(r"^pub struct (\w+);", text, re.M)
     stubs += [f"pub struct {ty};" for ty in structs]
+    # Other type definitions (enums, structs with fields) as written, with the file's `use std`
+    # imports they may need.
+    stubs[:0] = [" ".join(u.split()) for u in re.findall(r"^use std::.*?;", text, re.S | re.M)]
+    for m in re.finditer(r"^(?:#\[derive[^\n]*\n)?pub (?:enum|struct) (\w+)(?:\(.*?\);|\s*\{.*?^\})", text, re.S | re.M):
+        structs.append(m.group(1))
+        stubs.append(m.group(0))
     def decl(f, args, ret, indent=""):
         args = " ".join(args.split()).rstrip(",")
         return f"{indent}pub fn {f}({args}) -> {' '.join(ret.split())} {{ loop {{}} }}"

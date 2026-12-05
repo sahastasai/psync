@@ -1,5 +1,6 @@
 import Certs
 import Footprint
+import LoopFootprint
 
 /-!
 # graph_suite certificates, against compiled code, with library specs

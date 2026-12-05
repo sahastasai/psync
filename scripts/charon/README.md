@@ -91,5 +91,24 @@ after them), and a continuation copied into both arms of an `if let` is kept onc
 `set_account_data = write` (no target), Lean refutes `c45_hindB`; with `get_vote_accounts = write`,
 `c44_hindB`; with `read_block = write`, `c46_hindB`.
 
+`loops/` does the same for a loop certificate, graph_suite's `check_files_available` (l15):
+
+```sh
+python3 erase.py loops ../../examples/graph_suite/loops.rs check_files_available
+cd loops && charon cargo --preset=aeneas --start-from suite::check_files_available && cd ..
+SUITE_NAMESPACE=Loops python3 suite2lean.py loops/suite.llbc index.json ../../verify/Certs.lean \
+    loops/specs.txt l15 > ../../verify/CharonLoops.lean
+```
+
+For a loop id, `suite2lean.py` finds the compiled loop on the certificate's lines, its item (the
+reference bound from `Some(..)` of what `Iterator::next` returned) and its collection (what
+`into_iter` read), cuts the body into prefix and rest by the lines `psync-cert --index` records
+(`prefix`), and takes the locals made live in the body as each item's own, with a slot of its own
+for the item's exit. Lean decides `l15_loopHindB` (`LoopFootprint.lean`) and builds `l15_region`
+from it and `l15_ok`. The whole function is translated too, for its summary: a `loop` becomes a
+`while` (`break` and `continue` end their branch), `next` reads and writes the iterator. `erase.py`
+also copies the file's enums and structs with fields, with its `use std` imports, into the stubs.
+The red check: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`.
+
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

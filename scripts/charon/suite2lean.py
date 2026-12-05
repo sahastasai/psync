@@ -37,6 +37,7 @@ Lean then decides `hindB` for the certificate as `psync-cert` wrote it against t
 statements of its nodes, and the link check, without trusting this script.
 """
 import json
+import os
 import re
 import sys
 
@@ -72,12 +73,18 @@ PURE_LIBRARY = {
     ("option", "unwrap_or"),
     ("cmp", "impls", "eq"),
     ("cmp", "impls", "ne"),
+    # Iterating: `into_iter` makes an iterator from the collection it reads.
+    ("vec", "into_iter"),
+    ("slice", "iter"),
 }
 
 
 class Fn(F.Fn):
     def __init__(self, decl, ids, ctx):
         super().__init__(decl, ids, ctx)
+        self.next_dests, self.items = set(), set()
+        self.collections = {}  # iterator local -> the collection's place
+        self.iterated = {}  # `next`'s destination -> the iterator's place
         self.texts = {}  # place -> ("lit" | "prefix", text)
         self.field_refs = {}  # (local, field) -> the place a reference stored there points to
 
@@ -128,6 +135,19 @@ class Fn(F.Fn):
                     # whole array (any element), like `Deref`.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
+                if name == "next" and "iter" in path and len(args) == 1 and self.is_ref_operand(args[0]):
+                    # `Iterator::next(&mut it)`: advances the iterator (reads and writes it) and
+                    # reads it into the next item.
+                    it = self.ref_operand(args[0])
+                    self.next_dests.add(dest["kind"]["Local"])
+                    self.iterated[dest["kind"]["Local"]] = it
+                    return ("seq",
+                            ("assign", self.place(dest), "(fun a _ => a)", ("place", it), ("const", 0)),
+                            ("assign", it, "(fun a _ => a + 1)", ("place", it), ("const", 0)))
+                if tuple(path[-2:]) in (("vec", "into_iter"), ("slice", "iter")) and len(args) == 1 \
+                        and self.is_ref_operand(args[0]):
+                    # The collection a `for` loop iterates over: what the iterator reads.
+                    self.collections[dest["kind"]["Local"]] = self.ref_operand(args[0])
                 if any(tuple(path[-len(k):]) == k for k in PURE_LIBRARY):
                     # A library function with no effect: its result is computed from its arguments
                     # (a reference argument by the place it names), and it touches nothing else.
@@ -153,6 +173,21 @@ class Fn(F.Fn):
                     return ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
         if isinstance(kind, dict) and "Assign" in kind:
             dst, rv = kind["Assign"]
+            if ("Use" in rv and "Local" in dst["kind"] and self.is_ref(dst["kind"]["Local"])
+                    and "Projection" in json.dumps(rv["Use"][0])[:40]):
+                # The item of a `for` loop: the reference in `Some(x)` of what `next` returned. It
+                # names the item itself, a place of its own, `x` (`LoopFootprint.lean` reads it
+                # as element i of the collection in item i's copy).
+                o = rv["Use"][0]
+                (_, pl), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
+                pl = pl[0] if isinstance(pl, list) else pl
+                pk = pl["kind"]
+                if ("Projection" in pk and "Local" in pk["Projection"][0]["kind"]
+                        and pk["Projection"][0]["kind"]["Local"] in self.next_dests):
+                    d = dst["kind"]["Local"]
+                    self.refs[d] = (d, [])
+                    self.items.add(d)
+                    return None
             if ("Use" in rv and "Local" in dst["kind"] and self.is_ref(dst["kind"]["Local"])
                     and "Read" in rv["Use"][0] and "Global" in rv["Use"][0]["Read"]["kind"]):
                 # A reference to a string constant (`unwrap_or("all")`): it names the string's place.
@@ -250,6 +285,9 @@ class Fn(F.Fn):
             if isinstance(kind, dict) and "Switch" in kind:
                 for a in self.arms(kind["Switch"]):
                     self.setup(a)
+                continue
+            if isinstance(kind, dict) and "Loop" in kind:
+                self.setup(self.block_stmts(kind["Loop"]))
                 continue
             try:
                 self.statement(kind) if kind != "Return" else None
@@ -359,8 +397,10 @@ def main():
     specs = "; ".join(f"`{t}::{m} = {k}{'' if a is None else f'(target = {a})'}`"
                       for m, (t, k, a) in ctx["specs"].items())
     services = ", ".join(f"{i} = `{t}`" for t, i in ctx["services"].items())
+    ns = os.environ.get("SUITE_NAMESPACE", "Suite")
     print(f"""import Certs
 import Footprint
+import LoopFootprint
 
 /-!
 # graph_suite certificates, against compiled code, with library specs
@@ -385,7 +425,7 @@ disjoint real footprints. With the link check and `check`, `cert_schedule_sound`
 theorem for the compiled code.
 -/
 
-namespace PsyncCharon.Suite
+namespace PsyncCharon.{ns}
 
 open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
 """)
@@ -394,6 +434,10 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
         print(f"/-- The summary of `{n}`. -/\ndef sum{i} : Fp := {L.lfp(S[i])}\n")
     print("def prog : Program := ⟨[" + ", ".join(f"(body{i}, sum{i})" for i in range(len(bodies))) + "]⟩\n")
     print("/-- $$\\mathrm{validB}(\\mathrm{prog}) = \\mathsf{true}$$\n\n**The link check passes** on the compiled examples. -/\ntheorem prog_valid : prog.validB = true := by decide\n")
+    loops = [cid for cid in ids_wanted if "loop" in index[cid]]
+    ids_wanted = [cid for cid in ids_wanted if cid not in loops]
+    for cid in loops:
+        emit_loop(cid, index[cid], names, fns, line_of, certs_text)
     for cid in ids_wanted:
         c = index[cid]
         k = names.index(c["function"])
@@ -436,7 +480,124 @@ theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
       (memSys (prog.valid prog_valid) n).runAll ((List.range {cert}.nodes.length).map (stmtAt st_{cid})) m :=
   cert_schedule_sound (prog.valid prog_valid) n {cert} st_{cid} {cid}_hindB {cid}_ok hx m
 """)
-    print("end PsyncCharon.Suite")
+    print(f"end PsyncCharon.{ns}")
+
+
+# The exit slot of a loop item: a local of its own, outside the compiled function's numbering, so
+# each item's exit is its own (the generated code records it per item).
+EXIT = 9999
+
+
+def find_loops(stmts):
+    for st in stmts:
+        k = st["kind"]
+        if isinstance(k, dict) and "Loop" in k:
+            yield st
+        if isinstance(k, dict):
+            for v in k.values():
+                if isinstance(v, dict) and "branches" in v:
+                    for b in v["branches"]:
+                        yield from find_loops(b["statements"])
+
+
+def storage_live(stmts):
+    """The locals made live in these statements, at any depth: the ones scoped to them."""
+    out = set()
+    def walk(x):
+        if isinstance(x, dict):
+            k = x.get("kind")
+            if isinstance(k, dict) and "StorageLive" in k:
+                out.add(k["StorageLive"])
+            for y in x.values():
+                walk(y)
+        elif isinstance(x, list):
+            for y in x:
+                walk(y)
+    walk(stmts)
+    return out
+
+
+def emit_loop(cid, c, names, fns, line_of, certs_text):
+    """A loop certificate: the compiled body's prefix and rest (by source line), the item, the
+    collection and the locals bound in the body, and `loopHindB` decided on them."""
+    fn = fns[names.index(c["function"])]
+    fn.refs, fn.texts, fn.field_refs, fn.sites = {}, {}, {}, 100
+    fn.next_dests, fn.items, fn.collections, fn.iterated = set(), set(), {}, {}
+    stmts = fn.block_stmts(fn.block)
+    fn.setup(stmts)
+    (lo, hi) = c["loop"]
+    cands = [st for st in find_loops(stmts) if lo <= line_of(st) <= hi] or list(find_loops(stmts))
+    if len(cands) != 1:
+        sys.exit(f"{cid}: {len(cands)} compiled loops on lines {lo}-{hi}")
+    body = fn.block_stmts(cands[0]["kind"]["Loop"])
+    items = [h for h in fn.items if h in storage_live(body)]
+    if len(items) != 1 or len(fn.collections) != 1:
+        sys.exit(f"{cid}: expected one item and one collection, got {items} and {fn.collections}")
+    H, (A, apath) = items[0], next(iter(fn.collections.values()))
+    if apath:
+        sys.exit(f"{cid}: the collection is a projection {apath}, which LoopFootprint does not model")
+    Ls = sorted(storage_live(body) - {H}) + [EXIT]
+    prefix = [tuple(r) for r in c["prefix"]]
+    covered = {x for a, b in prefix for x in range(a, b + 1)}
+    rest_lines, run = [], None
+    for x in range(lo + 1, hi):
+        if x in covered:
+            run = None
+        elif run is None:
+            run = [x, x]; rest_lines.append(run)
+        else:
+            run[1] = x
+
+    def part(ranges):
+        out = []
+        for r in ranges:
+            fn.node_index = 0
+            out.append(fn.node(body, list(r), line_of))
+        return relocate(L.seq(out))
+
+    def relocate(x):
+        """The return place `0.0.…` (exit slot of node 0) as the item's own exit slot."""
+        if isinstance(x, tuple) and len(x) == 2 and x[0] == 0 and isinstance(x[1], list):
+            return (EXIT, x[1][1:])
+        if isinstance(x, tuple):
+            return tuple(relocate(y) for y in x)
+        return x
+
+    pre, rest = part(prefix), part(rest_lines)
+    if f"theorem {cid}_ok : PsyncLoop.checkLoop ({cid}.hiding {cid}_observed) = true" in certs_text:
+        cert, note = f"({cid}.hiding {cid}_observed)", (
+            f" `{cid}` is certified safe but for observed state: its check runs without the places\n"
+            f"`{cid}_observed`, which the compiled model, under the specs, does not have.")
+    elif f"theorem {cid}_ok : PsyncLoop.checkLoop {cid} = true" in certs_text:
+        cert, note = cid, ""
+    else:
+        sys.exit(f"{cid}: Certs.lean proves no `checkLoop` for it")
+    tex = cert.strip("()").replace(" ", "\\ ").replace("_", "\\_")
+    print(f"""/-- The compiled prefix of `{c['function']}`'s loop (lines {c['prefix']}): one item's. -/
+def pre_{cid} : Stmt :=
+  {L.lstmt(pre)}
+
+/-- The compiled rest of the loop (lines {rest_lines or 'none'}). -/
+def rest_{cid} : Stmt :=
+  {L.lstmt(rest)}
+
+/-- The locals bound in the loop's body, each item's own; `{EXIT}` is the item's exit slot. -/
+def locals_{cid} : List Nat := {Ls}
+
+/-- $$\\mathrm{{loopHindB}}(\\mathtt{{{tex}}}) = \\mathsf{{true}}$$
+
+For two different items (`_{H}`, the item, read as element i of `_{A}`, the collection), every
+pair of blocks that `{cid}` lets move past each other has disjoint footprints in the compiled
+code, under the specs above.{note} -/
+theorem {cid}_loopHindB :
+    loopHindB prog.sum {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} .nop = true := by decide
+
+/-- **psync's prefetched loop in `{c['function']}`, compiled, as a step of the lane**: its certificate's
+check (`{cid}_ok`) and `{cid}_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def {cid}_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} .nop count
+    {cid}_loopHindB {cid}_ok
+""")
 
 
 SOURCE = []
