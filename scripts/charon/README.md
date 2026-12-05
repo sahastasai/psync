@@ -171,7 +171,7 @@ python3 erase.py graph ../../tests/graph.rs fan_out let_else_and_continue run de
     =Error =T =Mode =Discovery '~io' '~record'
 (cd graph && charon cargo --preset=aeneas)
 SUITE_NAMESPACE=Graph python3 suite2lean.py graph/suite.llbc index.json ../../verify/Certs.lean \
-    graph/specs.txt l1 l2 l3 l5 l6 l8 l10 > ../../verify/CharonGraph.lean
+    graph/specs.txt l1 l2 l3 l5 l6 l7 l8 l10 > ../../verify/CharonGraph.lean
 ```
 
 What it took:
@@ -199,8 +199,14 @@ What it took:
   empty prefix are errors. The red check found l9: with `io = write`, l9 alone still "proved",
   because its prefix was empty.
 
-Red check: `io = write` refutes all seven. l4 is refuted under the real specs, as it should be:
-its items read the cache other items write. l7 is a `while` loop, with no item.
+- **A split `while` loop** (l7, `fill_pool`) has no item of its own. psync's first loop collects
+  each iteration's carried binding (`guard`) into a vector, and the prefetched loop runs over its
+  elements. So the item is that binding, the one body local the carried part wholly writes and
+  the prefix reads, and it is element i of a pseudo-local, `99998`, standing for psync's vector.
+
+Red check: `io = write` refutes all eight. l4 is refuted under the real specs, as it should be:
+its items read the cache other items write. l9 is out: psync flattens its two loops into one over
+pairs, which the per-item model of the outer loop does not describe.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

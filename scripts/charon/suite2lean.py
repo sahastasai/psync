@@ -602,6 +602,9 @@ theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
 # The exit slot of a loop item: a local of its own, outside the compiled function's numbering, so
 # each item's exit is its own (the generated code records it per item).
 EXIT = 9999
+# psync's vector of a split loop's carried bindings, which the prefetched loop runs over: no local
+# of the compiled function, so a place of its own.
+COLLECTED = 99998
 
 # The key mark: in a loop's template body, the segment standing for the item's key.
 KEY = 99999
@@ -702,6 +705,28 @@ def any_effect(x):
         x[0] != "seq" or any_effect(x[1]) or any_effect(x[2]))
 
 
+def whole_writes(x):
+    """The locals a translated statement assigns whole (`_k := ..`)."""
+    if not isinstance(x, tuple) or not x:
+        return set()
+    if x[0] == "assign":
+        return {x[1][0]} if not x[1][1] else set()
+    return set().union(*(whole_writes(y) for y in x[1:] if isinstance(y, tuple)))
+
+
+def reads_of(x):
+    """The locals a translated statement reads, by their root."""
+    if not isinstance(x, tuple) or not x:
+        return set()
+    if x[0] == "place":
+        return {x[1][0]}
+    if x[0] == "ite":
+        return {x[1][0]} | reads_of(x[2]) | reads_of(x[3])
+    if x[0] == "call":
+        return {q[0] for j, q in x[2].items() if j != 0}
+    return set().union(*(reads_of(y) for y in x[1:] if isinstance(y, tuple)))
+
+
 def any_call(x):
     return isinstance(x, tuple) and bool(x) and (x[0] == "call" or any(any_call(y) for y in x[1:]))
 
@@ -775,10 +800,18 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         sys.exit(f"{cid}: {len(cands)} compiled loops on lines {lo}-{hi}")
     body = fn.block_stmts(cands[0]["kind"]["Loop"])
     items = [h for h in fn.items if h in storage_live(body, nested=False)]
-    if len(items) != 1 or fn.item_of.get(items[0]) not in fn.item_coll:
+    carried_item = not items and c.get("fission")
+    if carried_item:
+        # A split `while` loop (fission) has no item of its own: psync's first loop collects each
+        # iteration's carried binding into a vector, and the second, prefetched loop runs over its
+        # elements. The item is that binding (found below, once the carried part is translated),
+        # element i of the vector, which the pseudo-local COLLECTED stands for.
+        H, A, apath = None, COLLECTED, []
+    elif len(items) != 1 or fn.item_of.get(items[0]) not in fn.item_coll:
         sys.exit(f"{cid}: expected one item and its collection, got {items} and {fn.item_coll}")
-    H = items[0]
-    A, apath = fn.item_coll[fn.item_of[H]]
+    else:
+        H = items[0]
+        A, apath = fn.item_coll[fn.item_of[H]]
     if apath:
         sys.exit(f"{cid}: the collection is a projection {apath}, which LoopFootprint does not model")
     live = storage_live(body)
@@ -890,6 +923,12 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         sys.exit(f"{cid}: prefix lines inside a nested loop (a flattened loop over pairs), not modelled")
     if not any_effect(pre):
         sys.exit(f"{cid}: the compiled prefix is empty")
+    if carried_item:
+        # The item: the one body local the carried part wholly writes and the prefix reads.
+        bound = sorted((whole_writes(carried) & reads_of(pre)) & live)
+        if len(bound) != 1:
+            sys.exit(f"{cid}: a split loop carrying {bound}, not one binding")
+        H = bound[0]
     whole = L.seq([carried, pre, rest])
     # A call's callee locals live in the frame region (`FRAME.site.j`): fresh on every call (Rust
     # initializes them before use, and borrowck keeps none past the call), so each item's own.
@@ -903,6 +942,8 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         cert, note = cid, ""
     else:
         sys.exit(f"{cid}: Certs.lean proves no `checkLoop` for it")
+    coll = ("psync's vector of the carried binding, which the split loop's first half fills and "
+            "its prefetched half runs over" if carried_item else "the collection")
     tex = cert.strip("()").replace(" ", "\\ ").replace("_", "\\_")
     print(f"""/-- The compiled prefix of `{c['function']}`'s loop (lines {c['prefix']}): one item's. -/
 def pre_{cid} : Stmt :=
@@ -921,7 +962,7 @@ def locals_{cid} : List Nat := {Ls}
 
 /-- $$\\mathrm{{loopHindK}}(\\mathtt{{{tex}}}) = \\mathsf{{true}}$$
 
-For two different items (`_{H}`, the item, read as element i of `_{A}`, the collection), every
+For two different items (`_{H}`, the item, read as element i of `_{A}`, {coll}), every
 pair of blocks that `{cid}` lets move past each other has disjoint footprints in the compiled
 code, under the specs above.{note} -/
 theorem {cid}_loopHindB :

@@ -789,6 +789,43 @@ def l6_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.
   PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l6.hiding l6_observed) locals_l6 10 5 99999 pre_l6 rest_l6 carried_l6 count
     (Program.noKey prog_noKey) l6_loopHindB l6_ok
 
+/-- The compiled prefix of `fill_pool`'s loop (lines [[584, 584]]): one item's. -/
+def pre_l7 : Stmt :=
+  (.seq (.assign (13, []) (fun a _ => a) (.place (7, [])) (.const 0))
+    (.seq (.assign (12, []) (fun a b => a + b) (.place (996, [0])) (.const 0))
+      (.assign (12, []) (fun a b => a + b) (.place (12, [])) (.place (13, [])))))
+
+/-- The compiled rest of the loop (lines [[584, 584]]). -/
+def rest_l7 : Stmt :=
+  (.seq (.assign (3, []) (fun a b => a + b) (.place (3, [])) (.place (12, [])))
+    (.assign (10, []) (fun a _ => a) (.place (3, [])) (.const 0)))
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_l7 : Stmt :=
+  (.seq (.seq (.assign (8, []) (fun a _ => a) (.place (2, [])) (.const 0))
+    (.seq (.assign (7, []) (fun a _ => a % 4294967296) (.place (8, [])) (.const 0))
+      (.seq (.assign (9, []) (· + ·) (.place (2, [])) (.const 1))
+        (.assign (2, []) (fun a _ => a) (.place (9, [])) (.const 0)))))
+    .nop)
+
+/-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
+def locals_l7 : List Nat := [4, 5, 6, 8, 9, 10, 11, 12, 13, 9999]
+
+/-- $$\mathrm{loopHindK}(\mathtt{l7.hiding\ l7\_observed}) = \mathsf{true}$$
+
+For two different items (`_7`, the item, read as element i of `_99998`, psync's vector of the carried binding, which the split loop's first half fills and its prefetched half runs over), every
+pair of blocks that `l7` lets move past each other has disjoint footprints in the compiled
+code, under the specs above. `l7` is certified safe but for observed state: its check runs without the places
+`l7_observed`, which the compiled model, under the specs, does not have. -/
+theorem l7_loopHindB :
+    loopHindK prog.sum (l7.hiding l7_observed) locals_l7 7 99998 99999 pre_l7 rest_l7 carried_l7 = true := by decide
+
+/-- **psync's prefetched loop in `fill_pool`, compiled, as a step of the lane**: its certificate's
+check (`l7_ok`) and `l7_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def l7_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l7.hiding l7_observed) locals_l7 7 99998 99999 pre_l7 rest_l7 carried_l7 count
+    (Program.noKey prog_noKey) l7_loopHindB l7_ok
+
 /-- The compiled prefix of `guard_then_search`'s loop (lines [[627, 627], [628, 628], [632, 640]]): one item's. -/
 def pre_l8 : Stmt :=
   (.seq (.seq (.assign (15, []) (fun a _ => a) (.place (10, [])) (.const 0))
