@@ -1090,6 +1090,40 @@ fn suggestion(call: &str) -> Option<&'static str> {
     })
 }
 
+/// `#[psync::observed]`: the item unchanged, and a marker `const __PSYNC_OBSERVED_<NAME>` beside
+/// it for `cargo psync`'s driver. The item's tokens are not parsed (inside `thread_local!` they
+/// hold the standard library's internal macros): its name is the identifier after `static` or
+/// `const` (and `mut`).
+pub fn observed(item: TokenStream) -> syn::Result<TokenStream> {
+    use proc_macro2::TokenTree;
+    let tokens: Vec<TokenTree> = item.clone().into_iter().collect();
+    let name = tokens
+        .iter()
+        .enumerate()
+        .find_map(|(i, t)| match t {
+            TokenTree::Ident(k) if k == "static" || k == "const" => {
+                tokens[i + 1..].iter().find_map(|t| match t {
+                    TokenTree::Ident(n) if n != "mut" => Some(n.clone()),
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
+        .ok_or_else(|| {
+            syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "#[psync::observed] goes on a `static` (or one inside `thread_local!`)",
+            )
+        })?;
+    let marker = quote::format_ident!("__PSYNC_OBSERVED_{}", name);
+    Ok(quote! {
+        #item
+        #[doc(hidden)]
+        #[allow(dead_code, non_upper_case_globals)]
+        const #marker: () = ();
+    })
+}
+
 #[cfg(test)]
 mod tests {
     /// The dependence edges of the function's first region, as `(from, to, why)`.
@@ -1401,9 +1435,7 @@ mod tests {
                 panic!("`{name}` ({example}): {e}");
             }
         }
-        let e = Options::parse(quote::quote!(nonsense))
-            .err()
-            .expect("refused");
+        let e = Options::parse(quote::quote!(nonsense)).expect_err("refused");
         for (_, _, shown, _) in super::OPTIONS {
             assert!(e.to_string().contains(&format!("`{shown}`")), "{e}");
         }
@@ -2339,38 +2371,4 @@ mod tests {
         );
         assert!(Options::parse(quote!(effects(maybe(x)))).is_err());
     }
-}
-
-/// `#[psync::observed]`: the item unchanged, and a marker `const __PSYNC_OBSERVED_<NAME>` beside
-/// it for `cargo psync`'s driver. The item's tokens are not parsed (inside `thread_local!` they
-/// hold the standard library's internal macros): its name is the identifier after `static` or
-/// `const` (and `mut`).
-pub fn observed(item: TokenStream) -> syn::Result<TokenStream> {
-    use proc_macro2::TokenTree;
-    let tokens: Vec<TokenTree> = item.clone().into_iter().collect();
-    let name = tokens
-        .iter()
-        .enumerate()
-        .find_map(|(i, t)| match t {
-            TokenTree::Ident(k) if k == "static" || k == "const" => {
-                tokens[i + 1..].iter().find_map(|t| match t {
-                    TokenTree::Ident(n) if n != "mut" => Some(n.clone()),
-                    _ => None,
-                })
-            }
-            _ => None,
-        })
-        .ok_or_else(|| {
-            syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "#[psync::observed] goes on a `static` (or one inside `thread_local!`)",
-            )
-        })?;
-    let marker = quote::format_ident!("__PSYNC_OBSERVED_{}", name);
-    Ok(quote! {
-        #item
-        #[doc(hidden)]
-        #[allow(dead_code, non_upper_case_globals)]
-        const #marker: () = ();
-    })
 }

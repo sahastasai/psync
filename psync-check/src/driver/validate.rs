@@ -52,9 +52,13 @@ fn normalize(steps: Vec<Step>) -> Vec<Step> {
     out
 }
 
+/// A gate of a plan, `(waits, on, pairs)`: the first statement of the chain that waits, the first
+/// statement of the chain it waits for, and how many pairs of targets the gate compares.
+pub type Gate = (usize, usize, usize);
+
 /// The plan as the macro embedded it: levels by `;`, chains by `|`, statements by `,`; gates
 /// after ` gates ` as `waits<on:pairs`.
-pub fn parse_plan(text: &str) -> Option<(Vec<Step>, Vec<(usize, usize, usize)>)> {
+pub fn parse_plan(text: &str) -> Option<(Vec<Step>, Vec<Gate>)> {
     let (levels, gates) = text.split_once(" gates ")?;
     let steps = levels
         .split(';')
@@ -1239,7 +1243,7 @@ fn recover_loop<'tcx>(
 }
 
 /// Gates as the plan writes them: `waits<on:pairs`.
-fn show_gates(gates: &[(usize, usize, usize)]) -> String {
+fn show_gates(gates: &[Gate]) -> String {
     if gates.is_empty() {
         return "nothing".into();
     }
@@ -1268,7 +1272,7 @@ fn recover<'tcx>(
     r: usize,
     found: &HashMap<DefId, Calls<'tcx>>,
     effects: &HashMap<DefId, CallEffects>,
-) -> Result<(Vec<Step>, Vec<(usize, usize, usize)>), String> {
+) -> Result<(Vec<Step>, Vec<Gate>), String> {
     // A job of the region: a job whose own body names the region's statements.
     let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
         let calls = found
