@@ -96,6 +96,8 @@ enum Stage<X, F, R> {
     Waiting(F),
     Ready(X, F),
     Done(Result<R, Payload>),
+    /// Cut by the join while the head was pending: neither the head nor the tail runs.
+    Cut,
     Taken,
 }
 
@@ -153,6 +155,35 @@ impl<H: Future + Unpin, F, R> Tailed<H, F, R> {
             _ => panic!("psync::graph: a tailed chain was taken before it finished"),
         }
     }
+
+    /// Cut the branch, as [`MaybeDone::cut`]: if its head has not finished, drop it, and the
+    /// tail never runs. A branch whose head has finished ran its tail in the same poll
+    /// ([`poll_tailed`]), so there is nothing left to cut.
+    pub fn cut(&mut self) {
+        if let Stage::Waiting(_) = self.cell.0 {
+            self.head.cut();
+            self.cell.0 = Stage::Cut;
+        }
+    }
+
+    /// [`Tailed::take_caught`], or `cut()`'s output for a branch that was cut, as
+    /// [`MaybeDone::take_caught_or`].
+    pub fn take_caught_or(&mut self, cut: impl FnOnce() -> R) -> Result<R, Payload> {
+        if let Stage::Cut = self.cell.0 {
+            self.cell.0 = Stage::Taken;
+            return Ok(cut());
+        }
+        self.take_caught()
+    }
+
+    /// The tail's result, or the caught panic, once the branch has finished (and not been cut):
+    /// the join reads from it whether the chain exited.
+    pub fn result(&self) -> Option<&Result<R, Payload>> {
+        match &self.cell.0 {
+            Stage::Done(r) => Some(r),
+            _ => None,
+        }
+    }
 }
 
 impl<H, F, R> TailBranch for Tailed<H, F, R>
@@ -187,7 +218,7 @@ where
     }
 
     fn finished(&self) -> bool {
-        matches!(self.cell.0, Stage::Done(_) | Stage::Taken)
+        matches!(self.cell.0, Stage::Done(_) | Stage::Cut | Stage::Taken)
     }
 
     fn trace_key(&self) -> u64 {

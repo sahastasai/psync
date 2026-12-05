@@ -194,4 +194,40 @@ mod async_tails {
         );
         assert_eq!(block_on(tails_with_exits(3, -2, &ran)), Err("no -2".into()));
     }
+
+    /// Pending for `ticks` polls (counting each in `polls`), then `x`.
+    async fn slow(ticks: usize, x: i32, polls: &AtomicUsize) -> Result<i32, String> {
+        for _ in 0..ticks {
+            polls.fetch_add(1, Ordering::AcqRel);
+            psync::yield_now().await;
+        }
+        Ok(x)
+    }
+
+    #[psync::graph(effects(read(fetch, slow)))]
+    async fn cut_tail(x: i32, polls: &AtomicUsize) -> Result<(i32, i32), String> {
+        let a = fetch(x).await?;
+        #[psync::par]
+        let a2 = a * 2;
+        let b = slow(1000, 5, polls).await?;
+        #[psync::par]
+        let b2 = b * 3;
+        Ok((a2, b2))
+    }
+
+    /// An exit cuts a later split chain whose head is pending, as it cuts a plain chain: its head
+    /// is dropped (`b` only reads, so it may be cut).
+    #[test]
+    fn an_exit_cuts_a_later_split_chain() {
+        let polls = AtomicUsize::new(0);
+        assert_eq!(block_on(cut_tail(1, &polls)), Ok((2, 15)));
+        assert_eq!(polls.load(Ordering::Acquire), 1000);
+        let polls = AtomicUsize::new(0);
+        assert_eq!(block_on(cut_tail(-1, &polls)), Err("no -1".into()));
+        assert!(
+            polls.load(Ordering::Acquire) < 10,
+            "b's head ran on after a's exit: {} polls",
+            polls.load(Ordering::Acquire)
+        );
+    }
 }

@@ -253,7 +253,9 @@ Three properties follow from running the tails inside the poll:
 
 Errors and panics keep their order. A head that stops at `?` skips its own tail, and its error is
 returned as sequential code would return it. A panic in a tail is caught and replayed at its
-statement, in program order.
+statement, in program order. A later chain that only reads is
+[dropped](../guide/exits.md#a-lost-bet-is-dropped) once an earlier chain exits, split or not: while
+its head is pending, the head is dropped and its tail never runs.
 
 A chain is split only when it is in a level with other chains, has no gate, and its tail uses no
 `#[psync::fresh]` binding. Splitting needs psync's `std` feature. How often it pays is still open. In the 13 audit repositories

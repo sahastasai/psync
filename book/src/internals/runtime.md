@@ -9,7 +9,7 @@ here uses only `core` and `alloc`.
 | `maybe_done(future) -> MaybeDone<Pin<Box<F>>>` | one branch of a level's join |
 | `MaybeDone::poll_step(cx) -> bool` | poll if still pending; `true` once the output is available |
 | `MaybeDone::take()` | take the output (panics if called before completion, which generated code never does) |
-| `MaybeDone::cut()`, `take_caught_or(..)` | drop a chain that only reads once a chain wholly before it has exited or panicked, and give its output as empty slots (see [A lost bet is dropped](../guide/exits.md#a-lost-bet-is-dropped)) |
+| `MaybeDone::cut()`, `take_caught_or(..)` (and `Tailed`'s, for a split chain, with `Tailed::result()` to see whether it exited) | drop a chain that only reads once a chain wholly before it has exited or panicked, and give its output as empty slots (see [A lost bet is dropped](../guide/exits.md#a-lost-bet-is-dropped)) |
 | `join_all_bounded(iter, bound)` | a prefetched loop: run at most `bound` futures, outputs in input order |
 | `over(&iter, f)` | type the async closure's parameter from the iterator |
 | `maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>`, `job_at::<..>` (synchronous jobs), `over_at::<LOOP, TERMINATES, SPEC, INDEP, ..>` | what generated code calls: the same helpers, tagged with the macro's assumptions for [`cargo psync check`](../safety/check.md); free at run time |

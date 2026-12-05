@@ -730,9 +730,8 @@ pub(crate) fn emit(
         // Each chain's output, as the join takes it.
         let mut outputs = Vec::new();
         let mut tailed_level = false;
-        // A level the join may cut is not split into heads and tails: a cut looks at a chain as
-        // a `MaybeDone`, and a split chain is not one.
-        let may_cut = level.iter().any(|c| !cuts[c].is_empty());
+        // Whether each chain of the level is split into a head and a tail (a `Tailed`).
+        let mut tailed = Vec::new();
         *ids += 1;
         let level_id = proc_macro2::Literal::usize_unsuffixed(*ids);
         let gate_of = |c: usize| format_ident!("__psync_gate{}_{}", *ids, c);
@@ -763,10 +762,9 @@ pub(crate) fn emit(
             // marked `#[psync::par]` is split there. Its tail runs on a thread, beside the tails
             // of other chains whose heads finish in the same poll (`poll_tailed`). Not for a
             // chain with a gate (its opener must outlive the tail) or one whose tail uses a
-            // `#[psync::fresh]` binding (the tail would make a second copy), nor in a level the
-            // join may cut (`may_cut`).
+            // `#[psync::fresh]` binding (the tail would make a second copy).
             let split =
-                (!sync && !may_cut && level.len() > 1 && !gates.iter().any(|g| g.on == c || g.waits == c))
+                (!sync && level.len() > 1 && !gates.iter().any(|g| g.on == c || g.waits == c))
                     .then(|| {
                         members
                             .iter()
@@ -832,6 +830,7 @@ pub(crate) fn emit(
                 }
             };
             tailed_level |= tail_code.is_some();
+            tailed.push(tail_code.is_some());
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
                 format_ident!("__psync_out{}", chain_no),
@@ -1011,29 +1010,56 @@ pub(crate) fn emit(
         let taken = (0..level.len()).map(|k| format_ident!("__psync_taken{}", k));
         // A chain the join may cut: dropped once a chain before it has exited, its output then
         // every slot empty.
-        let cut_checks = level
+        let cut_checks: Vec<(TokenStream, TokenStream)> = level
             .iter()
             .enumerate()
             .filter(|(_, c)| !cuts[c].is_empty())
             .map(|(k, c)| {
+                let exited: Vec<TokenStream> = cuts[c]
+                    .iter()
+                    .map(|i| {
+                        let pos = level.iter().position(|x| x == i).unwrap();
+                        let fi = &fs[pos];
+                        if tailed[pos] {
+                            // A split chain exited if its tail (or its head) ended in an exit, or
+                            // either panicked.
+                            quote! {
+                                ::core::matches!(
+                                    #fi.result(),
+                                    ::core::option::Option::Some(
+                                        ::core::result::Result::Err(_)
+                                            | ::core::result::Result::Ok((.., ::core::option::Option::None))
+                                    )
+                                )
+                            }
+                        } else {
+                            quote! {
+                                ::core::matches!(
+                                    &#fi,
+                                    #krate::__private::MaybeDone::Panicked(_)
+                                        | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
+                                )
+                            }
+                        }
+                    })
+                    .collect();
                 let (f, d) = (&fs[k], &done[k]);
-                let exited = cuts[c].iter().map(|i| {
-                let fi = &fs[level.iter().position(|x| x == i).unwrap()];
-                quote! {
-                    ::core::matches!(
-                        &#fi,
-                        #krate::__private::MaybeDone::Panicked(_)
-                            | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
-                    )
-                }
-            });
-                quote! {
-                    if !#d && (false #(|| #exited)*) {
-                        #f.cut();
-                        #d = true;
-                    }
-                }
-            });
+                (
+                    quote! {
+                        if !#d && (false #(|| #exited)*) {
+                            #f.cut();
+                            #d = true;
+                        }
+                    },
+                    quote! {
+                        if !#krate::__private::TailBranch::finished(&#f) && (false #(|| #exited)*) {
+                            #f.cut();
+                        }
+                    },
+                )
+            })
+            .collect();
+        let (cut_checks, tailed_cut_checks): (Vec<_>, Vec<_>) = cut_checks.into_iter().unzip();
         let progress: Vec<Ident> = (chain_no - level.len()..chain_no)
             .map(|c| format_ident!("__psync_at{}", c))
             .collect();
@@ -1071,10 +1097,18 @@ pub(crate) fn emit(
             let poll = if tailed_level {
                 quote! {
                     ::core::future::poll_fn(|__psync_cx| {
-                        if #krate::__private::poll_tailed(
+                        // A chain is cut once a chain before it has exited, as below; a split
+                        // chain only while its head is pending.
+                        #krate::__private::poll_tailed(
                             &mut [#(&mut #fs as &mut dyn #krate::__private::TailBranch),*],
                             __psync_cx,
-                        ) { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
+                        );
+                        #(#tailed_cut_checks)*
+                        if true #(&& #krate::__private::TailBranch::finished(&#fs))* {
+                            ::core::task::Poll::Ready(())
+                        } else {
+                            ::core::task::Poll::Pending
+                        }
                     })
                 }
             } else {
