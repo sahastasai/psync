@@ -504,6 +504,8 @@ pub fn certify(input: &Input) -> Output {
     );
     let mut interner = Interner(HashMap::new(), Default::default());
     let (mut count, mut failed) = (0usize, false);
+    // Numbers given up by regions left uncertified after all, so later numbers do not move.
+    let mut retired = 0usize;
     let mut loops = 0usize;
     let (mut proved, mut hidden, mut rejected) = (0usize, 0usize, 0usize);
     // Certificates also written under the premise `files = "distinct"`.
@@ -695,6 +697,38 @@ pub fn certify(input: &Input) -> Output {
                         declared: declared.is_some(),
                         opaque_libraries: opaque_libraries.clone(),
                     });
+                    continue;
+                }
+                // With the facts, a statement that reaches a `thread_local!` keeps its place on
+                // the calling thread, which splits the region: the region as validated, without
+                // facts, runs it on a pool thread. Not certified, and not psync-cert's failure.
+                if let Some(w) = &with_facts
+                    && w.regions
+                        .get(r)
+                        .is_none_or(|w| w.cert.len() != region.cert.len())
+                    && w.barriers
+                        .iter()
+                        .any(|b| b.ends_with(crate::classify::THREAD_BARRIER))
+                {
+                    eprintln!(
+                        "{file}: `{name}`, region {r}: not certified: a statement {}",
+                        crate::classify::THREAD_BARRIER
+                    );
+                    rows.push(Row {
+                        file: file.clone(),
+                        function: name.clone(),
+                        what: format!("region {r}"),
+                        id: None,
+                        verdict: Verdict::NotCertified(format!(
+                            "a statement {}; as validated, the region runs it on a pool thread",
+                            crate::classify::THREAD_BARRIER
+                        )),
+                        declared: declared.is_some(),
+                        opaque_libraries: opaque_libraries.clone(),
+                    });
+                    // Its number stays taken: the Charon suites name certificates by number.
+                    count += 1;
+                    retired += 1;
                     continue;
                 }
                 let id = format!("c{count}");
@@ -985,8 +1019,9 @@ pub fn certify(input: &Input) -> Output {
         .filter(|r| r.certified() && !r.declared && !r.opaque_libraries.is_empty())
         .count();
     let from_facts = rows.iter().filter(|r| r.certified()).count() - resting - opaque;
+    let issued = count - retired;
     let summary = format!(
-        "psync-cert: {count} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; certified: {from_facts} from the compiler's facts alone, {resting} resting on declarations or shipped premises, {opaque} given library opacity; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
+        "psync-cert: {issued} certificate(s) from {} file(s), each of a validated region: {proved} safe, {hidden} safe but for observed state, {rejected} rejected as expected{}; certified: {from_facts} from the compiler's facts alone, {resting} resting on declarations or shipped premises, {opaque} given library opacity; {premised} also under `files = \"distinct\"`; {unvalidated} region(s) not validated, not certified",
         files.len(),
         match facts {
             Some(t) => format!(" ({} call facts)", t.len()),

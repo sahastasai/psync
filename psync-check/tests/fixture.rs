@@ -57,7 +57,7 @@ fn finds_effects_hidden_in_callees() {
         .filter(|f| f.kind == "thread")
         .map(|f| f.function.as_str())
         .collect();
-    assert_eq!(thread, ["thread_cache", "nested"], "{:#?}", app.findings);
+    assert_eq!(thread, ["nested", "threads::thread_cache"], "{:#?}", app.findings);
     // The dependence graphs: which calls run only on some branch.
     let graphs: Vec<psync_check::pdg::CratePdg> =
         psync_check::read_all(&target.join("psync").join("pdg"));
@@ -459,8 +459,8 @@ fn finds_effects_hidden_in_callees() {
         "nested",
         "appended",
         // A call that reaches a `thread_local!` stays on the calling thread.
-        "thread_cache",
-        "thread_cache_first",
+        "threads::thread_cache",
+        "threads::thread_cache_first",
     ];
     for sequential in in_order {
         assert!(
@@ -907,7 +907,7 @@ fn fix_inserts_seq_hints_until_clean() {
     let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 23 `#[psync::seq]` hint(s) in 3 file(s)"),
+        fixed.contains("inserted 24 `#[psync::seq]` hint(s) in 4 file(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");

@@ -55,7 +55,7 @@ pub enum Domain {
     /// (a `tracing` span, a per-thread RNG or cache), by path. On another thread the call sees
     /// another copy, so it tells where a synchronous job may run, not in what order: never a
     /// conflict; the facts carry it as `thread:`. The state itself, for a workspace key, is a
-    /// separate [`Domain::State`] effect.
+    /// separate [`Domain::State`] effect. A key marked `#[psync::observed]` has none.
     Thread(String),
 }
 

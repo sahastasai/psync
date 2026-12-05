@@ -753,6 +753,8 @@ impl<'tcx> Analyzer<'tcx> {
             && OPAQUE_STD.contains(&krate)
             && !psync_generated(tcx, span)
             && tys.first().is_some_and(|t| is_local_key_ref(tcx, *t))
+            // An observed key is measured on purpose, on whichever thread the call runs.
+            && !matches!(idents.first(), Some(Ident::Static(_, true)))
         {
             let key = match idents.first() {
                 Some(Ident::Static(p, _)) if !self.library => p.clone(),

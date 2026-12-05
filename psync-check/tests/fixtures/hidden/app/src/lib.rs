@@ -211,36 +211,6 @@ pub fn stash_same() -> std::io::Result<()> {
     r1.and(r2)
 }
 
-thread_local! {
-    /// A per-thread cache, as `tracing` keeps its span.
-    static CACHE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// Reads this thread's cache, behind a helper.
-fn cached() -> u32 {
-    CACHE.with(|c| c.get())
-}
-
-/// The second job runs on a pool thread and reads its cache there: a different copy.
-#[graph(calls = read)]
-pub fn thread_cache() -> (u32, u32) {
-    #[psync::par]
-    let a = stash("e.json", "e").map_or(0, |_| 1);
-    #[psync::par]
-    let b = cached();
-    (a, b)
-}
-
-/// The first job runs on the calling thread: its cache is the right one.
-#[graph(calls = read)]
-pub fn thread_cache_first() -> (u32, u32) {
-    #[psync::par]
-    let b = cached();
-    #[psync::par]
-    let a = stash("f.json", "f").map_or(0, |_| 1);
-    (a, b)
-}
-
 /// The same through an `async fn`: its parameters live in its coroutine (captured, then saved
 /// across the `await`), and the compiler still says which one it writes.
 async fn ready() {}
@@ -551,6 +521,7 @@ pub mod exit_at;
 pub mod guessed;
 pub mod urls;
 pub mod requests;
+pub mod threads;
 
 // Not among the certified files, so adding to it renumbers no certificate.
 mod tails;

@@ -436,6 +436,11 @@ impl<'ast> Visit<'ast> for Exits {
     }
 }
 
+/// Why a synchronous statement that reaches a `thread_local!` keeps its place, as the report's
+/// barrier list ends it.
+pub(crate) const THREAD_BARRIER: &str =
+    "reaches a `thread_local!`, the compiler says: it stays on the calling thread";
+
 pub(crate) fn macro_name(m: &syn::Macro) -> String {
     m.path
         .segments
@@ -891,9 +896,17 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     // Synchronous code: a statement that reaches a `thread_local!` must run on the calling
     // thread, where sequential code runs it; a pool thread has its own copy.
     if scope.sync && found.thread {
-        return Class::Barrier(describe(
-            "reaches a `thread_local!`, the compiler says: it stays on the calling thread",
-        ));
+        // Described even though it awaits nothing: `cargo psync cert` reads the reason.
+        let text: String = stmt
+            .to_token_stream()
+            .to_string()
+            .chars()
+            .take(60)
+            .collect();
+        return Class::Barrier(Some(format!(
+            "line {}: `{text}`: {THREAD_BARRIER}",
+            line_of(stmt.span())
+        )));
     }
     // A blocking statement whose calls psync cannot classify is what an unclassified awaited call
     // is in async code: reported, and under `strict` a write to anything.
