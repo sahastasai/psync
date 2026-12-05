@@ -52,16 +52,16 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
+    pub fn process_show_validators(rpc_client: &RpcClient) -> Result<String, String> {
+        let epoch_info = rpc_client.get_epoch_info()?;
+        let vote_accounts = rpc_client.get_vote_accounts()?;
+        let block_production = rpc_client.get_block_production()?;
+        let cluster_nodes = rpc_client.get_cluster_nodes()?;
+        Ok(format!(
+            "epoch {epoch_info}: {} vote accounts, {block_production} slots, {cluster_nodes} nodes",
+            vote_accounts.len()
+        ))
+    }
 
 
 

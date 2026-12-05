@@ -111,6 +111,10 @@ class Fn(F.Fn):
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
+                if path[-2:] == ["vec", "len"] and len(args) == 1 and self.is_ref_operand(args[0]):
+                    # `Vec::len`: reads the vector it is given into the result.
+                    return ("assign", self.place(dest), "(fun a _ => a)",
+                            ("place", self.ref_operand(args[0])), ("const", 0))
                 if path[:2] == ["core", "hint"] and name == "must_use":
                     # The identity.
                     return ("assign", self.place(dest), "(fun a _ => a)", self.operand(args[0]), ("const", 0))
@@ -269,7 +273,7 @@ def main():
     ctx["crate"] = raw["crate_name"]
     ctx["specs"] = parse_specs(specs_path)
     ctx["services"] = {}
-    # `format!` calls: the literal before the first `{` on their source line.
+    # `format!` calls: the literal before the first `{`, from their source line on.
     ctx["format_prefix"] = {}
 
     def scan(x):
@@ -282,7 +286,8 @@ def main():
                     path = [list(y.values())[0][0] for y in t["item_meta"]["name"] if "Ident" in y]
                     if path[-2:] == ["fmt", "format"]:
                         line = line_of(x)
-                        text = SOURCE[line - 1]
+                        # The call may span lines: its literal can follow `format!(` on the next.
+                        text = "\n".join(SOURCE[line - 1 : line + 2])
                         m = re.search(r'format!\(\s*"([^"{]*)', text)
                         if not m:
                             raise L.Unsupported(f"no format! literal on line {line}")
@@ -329,7 +334,7 @@ text is known, so two different texts never overlap; `format!("lit{{..}}")` make
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`{F.STR}.k`: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'}).
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; `Vec::len` reads the vector; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source

@@ -58,7 +58,7 @@ the certificates.
 
 ## Real example functions with library specs: `erase.py` and `suite2lean.py`
 
-`suite/` is graph_suite's `disable` (c45) compiled with `async` erased: Charon does not translate
+`suite/` is graph_suite's `process_show_validators` (c44) and `disable` (c45) compiled with `async` erased: Charon does not translate
 coroutines, and awaits only sequence a body. `erase.py` writes the function with `async` and
 `.await` removed, on its own source lines, and the stand-ins for the library, as declarations, into
 the crate `suite/stubs`: Charon translates no body of another crate, so each is body-less.
@@ -67,10 +67,11 @@ write(target = 0)`).
 
 ```sh
 cd scripts/charon
-python3 erase.py suite ../../examples/graph_suite/sequential_awaits.rs disable
-cd suite && charon cargo --preset=aeneas --start-from suite::disable && cd ..   # writes suite.llbc
+python3 erase.py suite ../../examples/graph_suite/sequential_awaits.rs disable process_show_validators
+cd suite && charon cargo --preset=aeneas --start-from suite::disable \
+    --start-from suite::process_show_validators && cd ..   # writes suite.llbc
 psync-cert --validated verify/validated.tsv --facts verify/facts.tsv --index index.json FILES... > /dev/null
-python3 suite2lean.py suite/suite.llbc index.json ../../verify/Certs.lean suite/specs.txt c45 \
+python3 suite2lean.py suite/suite.llbc index.json ../../verify/Certs.lean suite/specs.txt c44 c45 \
     > ../../verify/CharonSuite.lean
 ```
 
@@ -79,11 +80,12 @@ output: a call with a spec reads or writes the service's place for the target ar
 one character at a time, closed by an end mark when the text is a constant (two different keys
 never overlap) and open for a `format!` prefix (it overlaps every key with that prefix); a node's
 return writes its own exit slot, as psync's exits do; formatting reads its arguments; `Deref`,
-`must_use` and `?` move values. Charon nests the rest of a block inside the arm of each `?` that
+`must_use` and `?` move values; `Vec::len` reads its vector. Charon nests the rest of a block inside the arm of each `?` that
 continues, so a node is cut by structure (its statements, at any depth, and the `match` right
 after them), and a continuation copied into both arms of an `if let` is kept once. Lean decides
-`c45_hindB` and gives `c45_sound`. The red check: with `set_account_data = write` (no target),
-Lean refutes `hindB`.
+`c44_hindB` and `c45_hindB`, and gives `c44_sound` and `c45_sound`. The red checks: with
+`set_account_data = write` (no target), Lean refutes `c45_hindB`; with `get_vote_accounts = write`,
+`c44_hindB`.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.
