@@ -223,7 +223,7 @@ different objects, checked at run time for files and assumed for services (assum
 that the schedule is correct. **Premise:** the certificate's places are complete, which the next
 section proves for compiled code.
 
-## Compiled code: `Footprint.lean`, `CharonDrain.lean`
+## Compiled code: `Footprint.lean`, `CharonDrain.lean`, `LoopFootprint.lean`
 
 The model is a small MIR: places (a local and a path of projections), statements, calls, and a
 *summary* per function, the places it may read and write. A program is **valid** when every summary
@@ -249,6 +249,28 @@ covers its function's body.
 | `prog_wrong_invalid` | Counterexample: a summary that forgets a write fails the link check. |
 | `callers_shared_hindB` | Counterexample: two calls sharing a field are caught by `hindB`, although the certificate called them independent. |
 | `prog_valid`, `cert_ok`, `cert_covers`, `schedule_sound` (`CharonDrain.lean`) | **End to end on a real crate:** `drain`, compiled by rustc and translated by Charon, passes the link check, its certificate checks and covers its statements, and its callers' calls in one level equal the calls in order, for every memory. |
+
+### Loops against compiled code: `LoopFootprint.lean`
+
+A loop's premise (`LoopRegion.hind`) is about two *different* items, and there are unboundedly
+many. The body is compiled once. Item `i`'s copy of a statement reads the item local as element `i`
+of the collection, and gives each local bound in the body a copy of its own. `loopHindB` compares
+two places of the one compiled body as two different items' copies would.
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_cons_ne`, `overlapPl_inst`, `apartB_inst`, `touched_subst`, `disjoint_inst` | Two different items' copies of places the template keeps apart do not overlap, and statements the template keeps apart have disjoint footprints in every pair of different items. |
+| `hind_of_loopHindB` | **The loop's premise, decided:** when `loopHindB` accepts the compiled body, every pair of different items' prefixes, rests and carried parts is independent, as `LoopRegion.hind` needs. |
+| `exPre_apart`, `exTemp_apart` | Examples: two items' prefixes that touch their own items, or each their own temporary, are apart. |
+| `exRest_shared`, `exPre_writes_collection`, `exTemp_shared` | Counterexamples the check refuses: two rests writing one total, a prefix writing the collection itself, and a temporary shared by all items. |
+| `map_segK_of_not_mem`, `keyPl_subst`, `Op.reads_keyed`, `fp_keyed`, `lpreK_of`, `overlapPl_instK`, `apartB_instK`, `fp_instK`, `disjoint_instK` | **Keys inside a path:** an item's key may sit in the middle of a place (a service's object named by the item). A key mark in the template stands for it, and each item's copy puts its own key there, so different items' keys do not overlap. |
+| `hind_of_loopHindK`, `Program.noKey` | The loop's premise with keys, decided by `loopHindK`, for summaries that never use the key mark, which `noKeyB` checks. |
+| `exKeyed_apart` | Example: two items' writes at their own keys are apart. |
+| `exKeyed_whole`, `exKeyed_constant` | Counterexamples: a read of the whole service, or a write at a constant key, may meet some item's key, and is refused. |
+
+The certificates of real loops that use these checks (`l1`–`l18`) are generated, with one
+`lN_loopHindB` per loop and a `prog_noKey` per file, in `CharonGraph.lean`, `CharonChains.lean`,
+`CharonLate.lean` and `CharonLoops.lean`. [Certified schedules](./certificates.md) lists them.
 
 **What it means:** for code the driver can see, the checker's premise is a theorem, not an
 assumption. The compiler driver writes the summaries, the link check validates them, and a

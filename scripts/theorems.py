@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """List every theorem of the hand-written Lean files in verify/, and check the book names them all.
 
-The generated files (`Certs.lean`, `CharonFixture.lean`, `CharonSuite.lean`) are left out: their
+The generated files (`Certs.lean`, `CharonFixture.lean`, and the `scripts/charon/suite2lean.py`
+output `CharonSuite.lean`, `CharonGraph.lean`, `CharonChains.lean`, `CharonLate.lean`,
+`CharonLoops.lean`) are left out: their
 theorems are one per certificate, described together in the book.
 
     scripts/theorems.py            # print `file<TAB>name<TAB>first docstring line` per theorem
@@ -13,7 +15,10 @@ import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-GENERATED = {"Certs.lean", "CharonFixture.lean", "CharonSuite.lean", "lakefile.lean"}
+GENERATED = {
+    "Certs.lean", "CharonFixture.lean", "CharonSuite.lean", "CharonGraph.lean", "CharonChains.lean",
+    "CharonLate.lean", "CharonLoops.lean", "lakefile.lean",
+}
 CHAPTER = root / "book" / "src" / "safety" / "proved.md"
 
 # A declaration starts a line: attributes and modifiers, then `theorem` or `lemma` and its name.
