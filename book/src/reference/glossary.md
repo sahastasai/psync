@@ -125,6 +125,10 @@ exit. psync speculates reads; a write runs early only where it is marked `#[psyn
 
 **Summary.** Every effect a call to a function may have, through every function it calls.
 
+**Thread effect.** The effect of a call that reaches a `thread_local!`, through any callee: on
+another thread it sees another copy. In synchronous code it keeps the call on the calling thread
+([Synchronous code](../phase2/using.md)).
+
 **Token tree.** What a procedural macro receives: identifiers, punctuation, literals, and bracketed groups of further trees. See [Tokens](../foundations/tokens.md).
 
 ## What you can now decide yourself
