@@ -193,6 +193,9 @@ pub(crate) struct Found {
     /// statement, or a callee the compiler says panics (with facts, see [`crate::facts`]).
     /// Implicit panics (indexing, overflow, a callee's own `unwrap` without facts) are not seen.
     pub panics: bool,
+    /// A callee reaches a `thread_local!`, the compiler says (a `thread:` fact): on another
+    /// thread it would see another copy.
+    pub thread: bool,
 }
 
 /// Find the effects in `node` (a statement's tokens, parsed by the caller).
@@ -269,6 +272,7 @@ impl Finder<'_> {
             self.found.effects.push(e);
         }
         self.found.panics |= fact.panics;
+        self.found.thread |= fact.thread;
         !fact.opaque
     }
 

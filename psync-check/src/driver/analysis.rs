@@ -747,6 +747,29 @@ impl<'tcx> Analyzer<'tcx> {
                 summary.add(e, span);
             }
         }
+        // A `thread_local!` key, in any crate, libraries too: the call sees the copy of the thread
+        // it runs on (`Domain::Thread`), so a synchronous job must stay on the calling thread.
+        if krate != "psync"
+            && OPAQUE_STD.contains(&krate)
+            && !psync_generated(tcx, span)
+            && tys.first().is_some_and(|t| is_local_key_ref(tcx, *t))
+        {
+            let key = match idents.first() {
+                Some(Ident::Static(p, _)) if !self.library => p.clone(),
+                _ => String::new(),
+            };
+            summary.add(
+                Effect {
+                    domain: Domain::Thread(key),
+                    access: Access::Read,
+                    target: None,
+                    via: Via::one(path.as_str()),
+                    arg: None,
+                    passed: false,
+                },
+                span,
+            );
+        }
         let mut add = |domain, access, (target, arg): (Option<String>, Option<usize>)| {
             summary.add(
                 Effect {
@@ -2338,4 +2361,10 @@ impl<'tcx> rustc_hir::intravisit::Visitor<'tcx> for ExpansionExits<'tcx> {
         rustc_hir::intravisit::walk_expr(self, e);
         self.within = saved;
     }
+}
+
+/// `&LocalKey<T>`: the receiver of a `thread_local!` key's methods.
+fn is_local_key_ref<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
+    matches!(ty.kind(), ty::Ref(_, p, _) if matches!(p.kind(),
+        ty::Adt(d, _) if last_segment(&tcx.def_path_str(d.did())) == "LocalKey"))
 }

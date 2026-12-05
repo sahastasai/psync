@@ -51,6 +51,12 @@ pub enum Domain {
     /// purpose (counters, logs of the schedule, the examples' timer). Listed in facts and
     /// certificates, never a conflict.
     Observed(String),
+    /// A `thread_local!` key reached through `LocalKey`, in any crate but the standard library's
+    /// (a `tracing` span, a per-thread RNG or cache), by path. On another thread the call sees
+    /// another copy, so it tells where a synchronous job may run, not in what order: never a
+    /// conflict; the facts carry it as `thread:`. The state itself, for a workspace key, is a
+    /// separate [`Domain::State`] effect.
+    Thread(String),
 }
 
 /// How an effect touches its domain.
@@ -116,6 +122,7 @@ impl Effect {
                 None => "state behind a reference".to_string(),
             },
             Domain::Observed(s) => format!("observed state `{s}`"),
+            Domain::Thread(s) => format!("thread-local `{s}`"),
         };
         match &self.target {
             Some(t) => format!("{access} {domain} {t:?}"),
@@ -138,6 +145,8 @@ pub fn conflict(a: &Effect, b: &Effect) -> bool {
     let same_domain = match (&a.domain, &b.domain) {
         // Observed state is measured on purpose: never a conflict.
         (Domain::Observed(_), _) | (_, Domain::Observed(_)) => return false,
+        // Which thread a call runs on, not an order: the checker places it (`check_level`).
+        (Domain::Thread(_), _) | (_, Domain::Thread(_)) => return false,
         // State behind an unknown reference may be any state; a static is only itself.
         (Domain::State(x), Domain::State(y)) => return x.is_empty() || y.is_empty() || x == y,
         // A child process cannot touch this process's memory.
@@ -397,8 +406,9 @@ pub fn resolve_call(
 /// `site \t name \t panics \t opaque \t effects` (`opaque`: some callee could not be seen through), effects separated by `\x1e`, each
 /// `domain \x1f access \x1f target`. Domains: `fs`, `net`, `env`, `process`, `output`,
 /// `svc:<owner>`, `state:<static path>` (`state:` alone: the state behind the argument in the
-/// fourth field, or, without one, any state), `observed:<static path>`; accesses `r`, `w`, `o`. A line-based format keeps the macro free of a JSON
-/// dependency.
+/// fourth field, or, without one, any state), `observed:<static path>`, `thread:<key path>` (empty: a key of a library); accesses `r`, `w`, `o`. A line-based format keeps the macro free of a JSON
+/// dependency. A `thread:` effect ([`Domain::Thread`]) orders nothing: it keeps a synchronous statement on
+/// the calling thread.
 pub fn facts_text(crates: &[CrateSummaries], linked: &BTreeMap<String, Resolved>) -> String {
     // One site can be compiled more than once (a crate built with two feature sets): merge the
     // facts conservatively.
@@ -426,6 +436,7 @@ pub fn facts_text(crates: &[CrateSummaries], linked: &BTreeMap<String, Resolved>
                 .iter()
                 .map(|e| {
                     let domain = match &e.domain {
+                        Domain::Thread(s) => format!("thread:{s}"),
                         Domain::Fs => "fs".to_string(),
                         Domain::Net => "net".to_string(),
                         Domain::Env => "env".to_string(),

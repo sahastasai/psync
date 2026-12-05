@@ -469,6 +469,42 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
             }
         }
         self.check_interior(function, chains);
+        // A synchronous level runs its first job on the calling thread and the others on pool
+        // threads: a later job that reaches a `thread_local!` sees another thread's copy.
+        if chains.len() >= 2 && chains.iter().all(|c| c.sync) {
+            let first = (0..chains.len()).min_by_key(|&k| chains[k].order);
+            for (k, s) in summaries.iter().enumerate() {
+                if Some(k) == first {
+                    continue;
+                }
+                let Some(l) = s
+                    .effects
+                    .iter()
+                    .find(|l| matches!(l.effect.domain, Domain::Thread(_)))
+                else {
+                    continue;
+                };
+                let tcx = self.analyzer.tcx;
+                let span = user_span(tcx, chains[k].body).unwrap_or(chains[k].span);
+                let key = match &l.effect.domain {
+                    Domain::Thread(p) if !p.is_empty() => format!("`{p}`"),
+                    _ => "a thread-local".to_string(),
+                };
+                self.report(
+                    Severity::Warning,
+                    "thread",
+                    function,
+                    span,
+                    format!(
+                        "psync runs this on a pool thread, but it reads or writes {key} (via {}): \
+                         there it sees that thread's copy, not the calling thread's. Mark it \
+                         `#[psync::seq]`, or drop its `#[psync::par]`",
+                        l.effect.path()
+                    ),
+                    None,
+                );
+            }
+        }
         // Cancellation: dropping the function's future mid-join interrupts every chain at once.
         let writers: Vec<usize> = summaries
             .iter()

@@ -888,6 +888,13 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     // A `#[psync::par]` tail in async code awaits nothing and runs as synchronous code does, so
     // its calls are classified as synchronous calls (and the compiler's facts apply to them).
     let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync || par);
+    // Synchronous code: a statement that reaches a `thread_local!` must run on the calling
+    // thread, where sequential code runs it; a pool thread has its own copy.
+    if scope.sync && found.thread {
+        return Class::Barrier(describe(
+            "reaches a `thread_local!`, the compiler says: it stays on the calling thread",
+        ));
+    }
     // A blocking statement whose calls psync cannot classify is what an unclassified awaited call
     // is in async code: reported, and under `strict` a write to anything.
     if blocks && found.effects.is_empty() {

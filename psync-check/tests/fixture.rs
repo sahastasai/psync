@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 31, "regions validated without facts");
+    assert_eq!(app.validated_regions, 33, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -49,6 +49,15 @@ fn finds_effects_hidden_in_callees() {
         (warned.len(), functions.len()),
         "book/src/safety/facts.md: warnings and functions without facts"
     );
+    // A `thread_local!` read or written in a job that runs on a pool thread, not in the first
+    // job: `nested`'s second `enter` bumps a pool thread's `DEPTH`, not the caller's.
+    let thread: Vec<&str> = app
+        .findings
+        .iter()
+        .filter(|f| f.kind == "thread")
+        .map(|f| f.function.as_str())
+        .collect();
+    assert_eq!(thread, ["thread_cache", "nested"], "{:#?}", app.findings);
     // The dependence graphs: which calls run only on some branch.
     let graphs: Vec<psync_check::pdg::CratePdg> =
         psync_check::read_all(&target.join("psync").join("pdg"));
@@ -449,6 +458,9 @@ fn finds_effects_hidden_in_callees() {
         "journaled",
         "nested",
         "appended",
+        // A call that reaches a `thread_local!` stays on the calling thread.
+        "thread_cache",
+        "thread_cache_first",
     ];
     for sequential in in_order {
         assert!(
@@ -1078,10 +1090,11 @@ fn loop_prefixes_that_write_one_object_conflict() {
         .validated
         .iter()
         .any(|v| v.function == "plan_kept" && v.plan == "loop prefix 2 rest 1 exits none");
-    assert!(kept, "{:#?}", looper.validated);    // A streamed loop (`#[psync::stream]`): its rests run as its prefixes finish, from a join
+    assert!(kept, "{:#?}", looper.validated); // A streamed loop (`#[psync::stream]`): its rests run as its prefixes finish, from a join
     // that yields in order; the code still runs the plan.
     let streamed = looper.validated.iter().any(|v| {
-        v.function.ends_with("streamed_lengths") && v.plan == "loop prefix 1 rest 1 exits none streamed"
+        v.function.ends_with("streamed_lengths")
+            && v.plan == "loop prefix 1 rest 1 exits none streamed"
     });
     assert!(streamed, "{:#?}", looper.validated);
 }
