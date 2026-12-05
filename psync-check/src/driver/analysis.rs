@@ -782,7 +782,7 @@ impl<'tcx> Origins<'tcx> {
                         | Rvalue::CopyForDeref(p)
                         | Rvalue::Cast(_, Operand::Copy(p) | Operand::Move(p), _) => Def::Load(*p),
                         Rvalue::Use(Operand::Constant(c), _)
-                        | Rvalue::Cast(_, Operand::Constant(c), _) => Def::Const((**c).clone()),
+                        | Rvalue::Cast(_, Operand::Constant(c), _) => Def::Const(**c),
                         Rvalue::Ref(_, _, p) | Rvalue::RawPtr(_, p) => Def::Ref(*p),
                         _ => Def::Other,
                     };
