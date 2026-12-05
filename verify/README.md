@@ -127,7 +127,7 @@ its own (each item's prefix runs in a future of its own).
 |---|---|
 | `overlapPl_inst`, `apartB_inst`, `disjoint_inst` | places the decidable `overlapH` calls apart stay apart in two different items' copies, so `disjointH` gives disjoint copies |
 | `hind_of_loopHindB`, `LoopRegion.ofStmts` | `loopHindB` decides `LoopRegion.hind` for compiled prefix, rest and carried part, so a loop with `checkLoop` is a step of the lane with no footprint premise left |
-| `l15_loopHindB`, `l15_region` (`CharonLoops.lean`, generated) | delta-rs's `check_files_available` loop, compiled with `async` erased: `loopHindB` decided on its body, and the loop as a lane step |
+| `l15_loopHindB`, `l15_region`, `l16_loopHindB`, `l16_region` (`CharonLoops.lean`, generated) | delta-rs's `check_files_available` and DataFusion's `infer_schema` loops, compiled with `async` erased: `loopHindB` decided on their bodies, and each loop as a lane step |
 | `exPre_apart`, `exRest_shared`, `exPre_writes_collection`, `exTemp_apart`, `exTemp_shared` | prefixes writing under their own items are apart; rests adding into one total are not; a prefix writing the collection is refused; a body temporary is each item's own |
 
 `Specs.lean` gives HTTP (RFC 9110), S3 and the Kubernetes API as server models and proves

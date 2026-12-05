@@ -76,6 +76,15 @@ PURE_LIBRARY = {
     # Iterating: `into_iter` makes an iterator from the collection it reads.
     ("vec", "into_iter"),
     ("slice", "iter"),
+    # Making values: `to_string` copies what it reads; `Vec::with_capacity` makes an empty vector.
+    ("string", "to_string"),
+    ("vec", "with_capacity"),
+}
+
+# Library functions returning a reference into their first argument (a part of it): the result
+# names the argument's place, as indexing does.
+REF_LIBRARY = {
+    ("str", "trim_start_matches"),
 }
 
 
@@ -128,6 +137,15 @@ class Fn(F.Fn):
                     return self.spec_call(spec, args, dest)
                 if path[-2:] == ["string", "deref"] and len(args) == 1:
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
+                    self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
+                    return None
+                if path[-2:] == ["vec", "push"] and len(args) == 2 and self.is_ref_operand(args[0]):
+                    # `Vec::push(&mut v, x)`: writes the vector, from itself and the value.
+                    v = self.ref_operand(args[0])
+                    return ("seq",
+                            ("assign", v, "(fun a b => a + b)", ("place", v), self.operand(args[1])),
+                            ("assign", self.place(dest), "(fun _ _ => 0)", ("const", 0), ("const", 0)))
+                if tuple(path[-2:]) in REF_LIBRARY and args and self.is_ref_operand(args[0]):
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
                 if path[-2:] == ["array", "index"] and len(args) == 2 and self.is_ref_operand(args[0]):
@@ -416,7 +434,7 @@ text is known, so two different texts never overlap; `format!("lit{{..}}")` make
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`{F.STR}.k`: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'}).
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`) read their arguments into their result and touch nothing else; indexing an array is a reference to the whole array; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`, `into_iter`, `to_string`, `Vec::with_capacity`) read their arguments into their result and touch nothing else; indexing an array and `trim_start_matches` are a reference to their argument; `Vec::push` writes its vector; `Iterator::next` reads and writes its iterator; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source

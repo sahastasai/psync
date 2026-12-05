@@ -69,6 +69,9 @@
 
 
 
+pub fn read_avro_schema(bytes: &str) -> Result<String, String> {
+    Ok(bytes.trim_start_matches("schema-of-").to_string())
+}
 
 
 
@@ -76,21 +79,18 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    pub fn infer_schema(store: &ObjectStore, objects: &Vec<String>) -> Result<usize, String> {
+        let mut schemas = Vec::with_capacity(objects.len());
+        for object in objects {
+            let r = match store.get(object) {
+                Ok(r) => r,
+                Err(_) => return Err(format!("cannot read {object}")),
+            };
+            let schema = read_avro_schema(&r)?;
+            schemas.push(schema);
+        }
+        Ok(schemas.len())
+    }
 
 
 

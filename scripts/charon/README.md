@@ -91,24 +91,30 @@ after them), and a continuation copied into both arms of an `if let` is kept onc
 `set_account_data = write` (no target), Lean refutes `c45_hindB`; with `get_vote_accounts = write`,
 `c44_hindB`; with `read_block = write`, `c46_hindB`.
 
-`loops/` does the same for a loop certificate, graph_suite's `check_files_available` (l15):
+`loops/` does the same for loop certificates, graph_suite's `check_files_available` (l15) and
+`infer_schema` (l16), with the synchronous helper `read_avro_schema` kept as written:
 
 ```sh
-python3 erase.py loops ../../examples/graph_suite/loops.rs check_files_available
-cd loops && charon cargo --preset=aeneas --start-from suite::check_files_available && cd ..
+python3 erase.py loops ../../examples/graph_suite/loops.rs check_files_available read_avro_schema \
+    infer_schema
+cd loops && charon cargo --preset=aeneas --start-from suite::check_files_available \
+    --start-from suite::read_avro_schema --start-from suite::infer_schema && cd ..
 SUITE_NAMESPACE=Loops python3 suite2lean.py loops/suite.llbc index.json ../../verify/Certs.lean \
-    loops/specs.txt l15 > ../../verify/CharonLoops.lean
+    loops/specs.txt l15 l16 > ../../verify/CharonLoops.lean
 ```
 
 For a loop id, `suite2lean.py` finds the compiled loop on the certificate's lines, its item (the
 reference bound from `Some(..)` of what `Iterator::next` returned) and its collection (what
 `into_iter` read), cuts the body into prefix and rest by the lines `psync-cert --index` records
 (`prefix`), and takes the locals made live in the body as each item's own, with a slot of its own
-for the item's exit. Lean decides `l15_loopHindB` (`LoopFootprint.lean`) and builds `l15_region`
-from it and `l15_ok`. The whole function is translated too, for its summary: a `loop` becomes a
+for the item's exit. Lean decides `l15_loopHindB` and `l16_loopHindB` (`LoopFootprint.lean`) and
+builds `l15_region` and `l16_region` from them and the certificates' checks. l16's rest pushes
+into `schemas`, a vector outside the loop (`Vec::push` writes it), which is why it runs in item
+order; its prefix reads only its own item and the store. The whole function is translated too, for its summary: a `loop` becomes a
 `while` (`break` and `continue` end their branch), `next` reads and writes the iterator. `erase.py`
 also copies the file's enums and structs with fields, with its `use std` imports, into the stubs.
-The red check: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`.
+The red checks: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`; with
+`ObjectStore::get = write`, `l16_loopHindB`.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

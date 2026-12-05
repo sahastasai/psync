@@ -16,7 +16,7 @@ text is known, so two different texts never overlap; `format!("lit{..}")` makes 
 with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
 of its own (`997.k`: 0 = 'm.secret_storage.default_key', 1 = '{}', 2 = 'm.megolm_backup.v1', 3 = 'm.org.matrix.custom.backup_disabled', 4 = '{"disabled":true}', 5 = 'm.cross_signing.master', 6 = 'm.cross_signing.self_signing', 7 = 'm.cross_signing.user_signing', 8 = 'm.megolm_backup.v1.key', 9 = 'all', 10 = 'mute').
 A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
-program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`) read their arguments into their result and touch nothing else; indexing an array is a reference to the whole array; `Try::branch` and `from_residual` move values; drops do
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; the library functions in `PURE_LIBRARY` (`Vec::len`, `ok`, `flatten`, `unwrap_or`, `==`, `!=`, `into_iter`, `to_string`, `Vec::with_capacity`) read their arguments into their result and touch nothing else; indexing an array and `trim_start_matches` are a reference to their argument; `Vec::push` writes its vector; `Iterator::next` reads and writes its iterator; `Try::branch` and `from_residual` move values; drops do
 nothing.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source

@@ -1,2 +1,3 @@
 # delta-rs: a HEAD reads the object store (no object named: any two HEADs commute).
 ObjectStore::head = read
+ObjectStore::get = read
