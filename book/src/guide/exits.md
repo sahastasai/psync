@@ -4,6 +4,30 @@ A `?` is a branch. You might expect it to stop psync from moving anything past i
 lets awaits run concurrently even when they contain `?`, `return`, `break` or `continue`, and still
 exits exactly where the sequential code would.
 
+## Run it first
+
+The guide's running example is `profile_page` from [Project: concurrency by hand](../by-hand.md),
+grown one chapter at a time in
+[`examples/profile.rs`](https://github.com/sahastasai/psync/blob/main/examples/profile.rs). It runs
+each function as written (`#[psync::graph(off)]`) and with psync, and checks that both return the
+same value. Every API call takes 100 ms. User 0 does not exist:
+
+```sh
+cargo run --example profile --no-default-features -- exits
+```
+
+```text
+exits: profile_page(0), a user that does not exist
+  as written                  100 ms  1 calls
+  psync                       100 ms  3 calls
+  both return Err("no user 0")
+```
+
+Both versions return the same error. psync made two more calls: it started `posts` and
+`friends` beside `user`, before it knew that `user`'s `?` would leave the function. Those calls
+only read, so making them changes nothing anyone can see. This chapter shows how psync gets the
+same exit, and why it never runs a *write* that the sequential code would have skipped.
+
 ## Definitions
 
 - An **exit** leaves a block before its end: `?` on an error, `return`, `break` or `continue`. A
@@ -127,7 +151,9 @@ later ordinary statement waits for it (`effect order`).
 For reads this is harmless. For writes it is not, so psync does not speculate the writes it
 recognizes: an awaited `delete`, `put`, `upload`, `create`, a file write or a process waits for
 every earlier statement that may exit. So does an awaited call psync could *not* classify: it is
-an ordered write to anything. What you still assert is what you declared: a call you declared a
+an ordered write to anything. So does an ordinary statement that may change something, such as
+`audit.push(id)` or `println!(..)`: the caller would see the push even though the function
+returned an error before reaching it. What you still assert is what you declared: a call you declared a
 read (`effects(read(..))`, `calls = read`, a [spec](./specs.md)) may run speculatively.
 
 These tools keep speculation away from code that must not speculate:

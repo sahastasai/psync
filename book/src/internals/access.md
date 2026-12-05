@@ -84,8 +84,12 @@ Uses of `#[psync::fresh]` bindings are removed entirely, because each branch mak
    `#[psync::independent]`. Under `consistency = strict`, a declared independence does not
    exempt two calls on a service, since another client may still see their order
    ([The shared world](../safety/shared-world.md)). The reason names both effects;
-6. **exit before a write**: `a` may exit or panic and `b` writes something outside the program,
-   unless `b` is marked `#[psync::speculate]`. The reason is ``may exit before `op` runs``;
+6. **exit before a write**: `a` may exit or panic, and `b` writes something outside the program
+   or is an ordinary statement that may change something (it writes a path, or calls a function,
+   method or macro not known to be pure), unless `b` is marked `#[psync::speculate]`. The reason
+   is ``may exit before `op` runs``. An ordinary statement counts because psync cannot see what it
+   changes: `audit.push(id)` on a `&mut` parameter outlives the exit as a file does. A guard such
+   as `if stop { return Ok(0); }` changes nothing, so it may still run ahead;
 7. **effect order**: both are ordinary statements.
 
 Two reads of the same path never conflict.

@@ -518,4 +518,6 @@ pub fn probed() -> u32 {
 /// A helper that writes the path it is given, gated at run time with the facts.
 pub mod passed;
 pub mod exit_at;
+pub mod guessed;
 pub mod urls;
+pub mod requests;

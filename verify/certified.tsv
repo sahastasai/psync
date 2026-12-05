@@ -1,0 +1,77 @@
+tests/graph.rs	graph_tree	region 0	c0	certified: safe but for observed state
+tests/graph.rs	chains	region 0	c1	certified: safe but for observed state
+tests/graph.rs	first_error_wins	region 0	c2	certified: safe but for observed state
+tests/graph.rs	exit_after_later_level	region 0	c3	certified: safe but for observed state
+tests/graph.rs	options	region 0	c4	certified: safe but for observed state
+tests/graph.rs	shadowing_and_mut	region 0	c5	certified: safe but for observed state
+tests/graph.rs	fan_out	loop at line 237	l1	certified: safe but for observed state
+tests/graph.rs	early_return	region 0	c6	certified: safe but for observed state
+tests/graph.rs	let_else_and_continue	loop at line 338	l2	certified: safe but for observed state
+tests/graph.rs	run	loop at line 375	l3	certified: safe but for observed state
+tests/graph.rs	awaited_arguments	region 0	c7	certified: safe but for observed state
+tests/graph.rs	effects_keep_order	region 0	c8	certified: safe but for observed state
+tests/graph.rs	fresh_pool	region 0	c9	certified: safe but for observed state
+tests/graph.rs	deduplicated	loop at line 499	l4	certified: safe but for observed state
+tests/graph.rs	dedupe_then_upload	loop at line 521	l5	certified: safe but for observed state
+tests/graph.rs	take_then_write	loop at line 552	l6	certified: safe but for observed state
+tests/graph.rs	fill_pool	loop at line 584	l7	certified: safe but for observed state
+tests/graph.rs	scoped_lock	loop at line 599	-	not certified: a prefetched loop that the compiler's facts would keep in order: would write state behind `buffer` (lock_buffer, per the compiler) for later items before knowing whether an earlier item ends the loop (`#[psync::speculate]` allows it)
+tests/graph.rs	guard_then_search	loop at line 627	l8	certified: safe but for observed state
+tests/graph.rs	nested	loop at line 668	l9	certified: safe but for observed state
+tests/graph.rs	run	region 0	c10	certified: safe but for observed state
+tests/graph.rs	reads_then_one_write	region 0	c11	certified: safe but for observed state
+tests/graph.rs	upload_all_speculatively	loop at line 884	-	not certified: a prefetched loop that the compiler's facts would keep in order: would write state behind `store` (upload, per the compiler) in every iteration at once
+tests/graph.rs	tail_await_loop	loop at line 994	l10	certified: safe but for observed state
+tests/graph.rs	await_inside_a_binding	region 0	c12	certified: safe but for observed state
+tests/graph.rs	crossing	region 0	c13	certified: safe but for observed state
+tests/graph.rs	get_then_set	region 0	c14	certified: safe but for observed state
+tests/sync.rs	three_downloads	region 0	c15	certified: safe but for observed state
+tests/sync.rs	first_error_wins	region 0	c16	certified: safe but for observed state
+tests/sync.rs	panic_after_error	region 0	c17	certified: safe but for observed state
+tests/sync.rs	returns_future	region 0	c18	certified: safe
+tests/sync.rs	speculative_writes	region 0	c19	certified: safe but for observed state
+tests/sync.rs	read_then_write	region 0	c20	certified: safe but for observed state
+tests/sync.rs	read_then_write_text	region 0	c21	certified: safe but for observed state
+psync-check/tests/fixtures/hidden/app/src/lib.rs	start	region 0	c22	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	login	region 0	c23	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	sync_dirs	loop at line 51	-	not certified: a prefetched loop that the compiler's facts would keep in order: would write file (stamp, per the compiler) for later items before knowing whether an earlier item ends the loop (`#[psync::speculate]` allows it)
+psync-check/tests/fixtures/hidden/app/src/lib.rs	sizes	region 0	c24	certified: safe
+psync-check/tests/fixtures/hidden/app/src/lib.rs	shared	region 0	c25	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	snapshot	region 0	c26	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	walk_then_read	region 0	c27	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	tour	region 0	c28	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	release	region 0	c29	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	boot	region 0	c30	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_both	region 0	c31	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_same	region 0	c32	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	keep_both	region 0	c33	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	keep_same	region 0	c34	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	stash_tail	region 0	c35	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	read_then_write	region 0	c36	certified: safe
+psync-check/tests/fixtures/hidden/app/src/lib.rs	read_then_log	region 0	c37	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	counted	region 0	c38	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	journaled	region 0	c39	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	nested	region 0	c40	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	appended	region 0	c41	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/lib.rs	hit_and_miss	region 0	c42	certified: safe
+psync-check/tests/fixtures/hidden/app/src/lib.rs	probed	region 0	c43	certified: safe but for observed state
+examples/graph_suite/chains.rs	run	loop at line 57	l11	certified: safe but for observed state
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 109	l12	certified: safe but for observed state
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 106	l13	certified: safe but for observed state
+examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop at line 119	l14	certified: safe but for observed state
+examples/graph_suite/loops.rs	check_files_available	loop at line 51	l15	certified: safe but for observed state
+examples/graph_suite/loops.rs	infer_schema	loop at line 77	l16	certified: safe but for observed state
+examples/graph_suite/loops.rs	commit	loop at line 167	l17	certified: safe but for observed state
+examples/graph_suite/loops.rs	try_min_connections	loop at line 234	-	not certified: a prefetched loop that the compiler's facts would keep in order: no awaited work can run ahead after the statements before it
+examples/graph_suite/loops.rs	route_data	loop at line 285	l18	certified: safe but for observed state
+examples/graph_suite/sequential_awaits.rs	process_show_validators	region 0	c44	certified: safe but for observed state
+examples/graph_suite/sequential_awaits.rs	disable	region 0	c45	certified: safe but for observed state
+examples/graph_suite/sequential_awaits.rs	check_notifications_allowed	region 0	c46	certified: safe but for observed state
+psync-check/tests/fixtures/hidden/app/src/exit_at.rs	peek_both	region 0	c47	certified: safe
+psync-check/tests/fixtures/hidden/app/src/urls.rs	get_then_put	region 0	c48	certified: safe
+psync-check/tests/fixtures/hidden/app/src/guessed.rs	both	region 0	c49	not certified: guessed: fetch_left (line 18), fetch_right (line 19)
+psync-check/tests/fixtures/hidden/app/src/guessed.rs	committed	region 0	c50	not certified: guessed: fetch_left (line 48), fetch_right (line 49), commit (no complete fact) (line 49)
+psync-check/tests/fixtures/hidden/app/src/requests.rs	two_gets	region 0	c51	certified: safe
+psync-check/tests/fixtures/hidden/app/src/requests.rs	posted	region 0	c52	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/requests.rs	chosen	region 0	c53	unsafe: check = false
+psync-check/tests/fixtures/hidden/app/src/requests.rs	queued	region 0	c54	unsafe: check = false

@@ -129,10 +129,12 @@ impl LoopScope {
             return None;
         }
         // A write whose target does not depend on the item hits the same resource every time.
+        // State measured on purpose (`observed`) may, as in a region: its order is not kept, and
+        // the loop's certificate lists it as hidden.
         if let Some(w) = n
             .effects
             .iter()
-            .find(|e| e.writes() && !e.target.mentions_any(&self.local))
+            .find(|e| e.writes() && !e.observed() && !e.target.mentions_any(&self.local))
         {
             return Some(format!("would {} in every iteration at once", w.describe()));
         }
@@ -153,6 +155,226 @@ fn body_effects(stmts: &[Stmt], config: &effects::Config) -> Vec<Effect> {
         .iter()
         .flat_map(|s| effects::of_stmt(s, config).effects)
         .collect()
+}
+
+/// The loop's certificate (P3): one item's prefix and rest as places, per-item places marked
+/// with the segment `$item`.
+/// - `n/<x>` and `p/<x>..` for `x` bound in the loop (its pattern, its body's bindings) belong to
+///   the item: `n/<x>/$item`.
+/// - An effect whose target mentions such a name touches the item's own object: `$item` is
+///   appended to its place (P3a, unless the generated code compares the targets).
+/// - The prefix's exit slots are one per item, `x/$item`, which the rest reads (it replays them).
+fn loop_cert(
+    prefix: &[Node],
+    rest: &[Stmt],
+    scope: &LoopScope,
+    rw_scope: &crate::classify::Scope,
+    pattern: &[(Ident, bool)],
+) -> crate::LoopCertNodes {
+    let mut local = scope.local.clone();
+    local.extend(pattern.iter().map(|(i, _)| i.to_string()));
+    let effects: Vec<&Effect> = prefix.iter().flat_map(|n| &n.effects).collect();
+    let item = itemizer(&local, &effects);
+    let mut pre = union_places(&ordered_nodes(prefix), true, &item);
+    // A slot read inside the prefix is its own: the prefix's slot is written, not read.
+    pre.reads
+        .retain(|p| p.first().map(String::as_str) != Some("x"));
+    let exits = prefix.iter().any(|n| n.exits || n.panics);
+    let mut rest_cert = block_cert(rest, &local, rw_scope);
+    if exits {
+        // The rest runs after its item's recorded exits are replayed.
+        rest_cert.reads.push(vec!["x".into(), "$item".into()]);
+    }
+    let mut own: Vec<Vec<String>> = prefix
+        .iter()
+        .flat_map(|n| &n.defs)
+        .map(|(d, _)| vec!["n".to_string(), d.to_string(), "$item".to_string()])
+        .collect();
+    if exits {
+        own.push(vec!["x".into(), "$item".into()]);
+    }
+    let mut cert = crate::LoopCertNodes {
+        pre,
+        rest: rest_cert,
+        exits,
+        speculate: scope.speculate,
+        independent: scope.independent,
+        own,
+        ..Default::default()
+    };
+    cert.item_targets = item_targets(&cert);
+    cert
+}
+
+/// The nodes' places, as a region's certificate has them, but without the ordering place `e`
+/// where the compiler's facts make it redundant: with facts active and no guessed call (a loop is
+/// certified only then), every call's effect is among the node's places. A macro's body is not
+/// read for effects, so a statement that invokes one (other than a few that only build values)
+/// keeps `e`, and so does every node without facts.
+fn ordered_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
+    let facts = crate::facts::active();
+    crate::schedule::cert_nodes(nodes)
+        .into_iter()
+        .zip(nodes)
+        .map(|(mut c, n)| {
+            if facts && !invokes_macro(&n.stmt) {
+                c.writes
+                    .retain(|p| p.first().map(String::as_str) != Some("e"));
+            }
+            c
+        })
+        .collect()
+}
+
+/// The statement invokes a macro other than ones that only build a value.
+fn invokes_macro(stmt: &Stmt) -> bool {
+    struct V(bool);
+    impl<'ast> syn::visit::Visit<'ast> for V {
+        fn visit_macro(&mut self, m: &'ast syn::Macro) {
+            let name = crate::classify::macro_name(m);
+            if !matches!(
+                name.as_str(),
+                "format" | "vec" | "matches" | "concat" | "stringify" | "line" | "file" | "column"
+            ) {
+                self.0 = true;
+            }
+        }
+        fn visit_item(&mut self, _: &'ast syn::Item) {}
+    }
+    let mut v = V(false);
+    syn::visit::Visit::visit_stmt(&mut v, stmt);
+    v.0
+}
+
+/// Some effect's place is marked as the item's own.
+fn item_targets(c: &crate::LoopCertNodes) -> bool {
+    [&c.pre, &c.rest, &c.carried]
+        .iter()
+        .flat_map(|n| n.reads.iter().chain(&n.writes))
+        .any(|p| {
+            p.first().map(String::as_str) == Some("w")
+                && p.last().map(String::as_str) == Some("$item")
+        })
+}
+
+/// How a place of one item's block is written in a loop certificate: names bound in the loop, and
+/// the places of effects whose target mentions one (unless another effect has that place too),
+/// get the segment `$item`; exit slots are the item's slot `x/$item`.
+fn itemizer<'a>(local: &'a Set, effects: &[&Effect]) -> impl Fn(&Vec<String>) -> Vec<String> + 'a {
+    let mut item_places: Vec<Vec<String>> = Vec::new();
+    let mut shared_places: Vec<Vec<String>> = Vec::new();
+    for e in effects {
+        if e.target.mentions_any(local) {
+            item_places.push(e.place());
+        } else {
+            shared_places.push(e.place());
+        }
+    }
+    item_places.retain(|p| !shared_places.contains(p));
+    move |p: &Vec<String>| -> Vec<String> {
+        let mut p = p.clone();
+        if p.first().map(String::as_str) == Some("x") {
+            return vec!["x".into(), "$item".into()];
+        }
+        let own_name = matches!(p.first().map(String::as_str), Some("n" | "p"))
+            && p.get(1)
+                .is_some_and(|x| local.contains(x) || x.starts_with("__psync"));
+        if own_name {
+            p.insert(2, "$item".into());
+        } else if item_places.contains(&p) {
+            p.push("$item".into());
+        }
+        p
+    }
+}
+
+/// The union of nodes' places, each written per item; exit slots dropped unless `keep_slots`.
+fn union_places(
+    nodes: &[crate::CertNode],
+    keep_slots: bool,
+    item: &impl Fn(&Vec<String>) -> Vec<String>,
+) -> crate::CertNode {
+    let mut out = crate::CertNode::default();
+    let slot = |p: &&Vec<String>| keep_slots || p.first().map(String::as_str) != Some("x");
+    let add = |into: &mut Vec<Vec<String>>, p: Vec<String>| {
+        if !into.contains(&p) {
+            into.push(p);
+        }
+    };
+    for n in nodes {
+        for p in n.reads.iter().filter(slot) {
+            add(&mut out.reads, item(p));
+        }
+        for p in n.writes.iter().filter(slot) {
+            add(&mut out.writes, item(p));
+        }
+        for p in &n.observed {
+            add(&mut out.observed, item(p));
+        }
+    }
+    out
+}
+
+/// One item's block of statements (a rest, or fission's carried part) as one node: each
+/// statement classified as a region's node is, or, if it stays in place (a barrier, such as an
+/// inner loop), by its accesses and effects, and as an ordered effect. Exit slots are dropped:
+/// a block's own exits are taken in place.
+fn block_cert(stmts: &[Stmt], local: &Set, rw_scope: &crate::classify::Scope) -> crate::CertNode {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut barriers: Vec<crate::CertNode> = Vec::new();
+    let mut effects: Vec<Effect> = Vec::new();
+    for s in stmts {
+        match classify(s, rw_scope, false) {
+            Class::Node(n) => {
+                effects.extend(n.effects.iter().cloned());
+                nodes.push(*n);
+            }
+            Class::Barrier(_) => {
+                let found = effects::of_stmt(s, &rw_scope.effects).effects;
+                let mut acc = Access::default();
+                scan(
+                    s.to_token_stream(),
+                    &rw_scope.mutable,
+                    &rw_scope.handles,
+                    &mut acc,
+                );
+                let path = |p: &String| -> Vec<String> {
+                    std::iter::once("p".to_string())
+                        .chain(p.split('.').map(str::to_string))
+                        .collect()
+                };
+                let mut n = crate::CertNode::default();
+                n.reads
+                    .extend(acc.uses.iter().map(|u| vec!["n".to_string(), u.clone()]));
+                n.reads.extend(acc.rpaths.iter().map(path));
+                n.writes.extend(acc.wpaths.iter().map(path));
+                let mut defs = Vec::new();
+                if let Stmt::Local(l) = s {
+                    pat_idents(&l.pat, &mut defs);
+                }
+                n.writes.extend(
+                    defs.iter()
+                        .map(|(d, _)| vec!["n".to_string(), d.to_string()]),
+                );
+                for e in &found {
+                    if e.writes() {
+                        n.writes.push(e.place());
+                    } else {
+                        n.reads.push(e.place());
+                    }
+                    n.reads.extend(e.extra_reads());
+                }
+                n.writes.push(vec!["e".to_string()]);
+                effects.extend(found);
+                barriers.push(n);
+            }
+        }
+    }
+    let refs: Vec<&Effect> = effects.iter().collect();
+    let item = itemizer(local, &refs);
+    let mut all = ordered_nodes(&nodes);
+    all.extend(barriers);
+    union_places(&all, false, &item)
 }
 
 /// True when `body` may end the loop it belongs to: a `?` or `return` anywhere outside closures
@@ -373,6 +595,9 @@ impl Rewriter<'_> {
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
                     relies: std::mem::take(&mut self.loop_relies),
+                    plan: std::mem::take(&mut self.loop_plan),
+                    guessed: std::mem::take(&mut self.loop_guessed),
+                    cert: self.loop_cert.take(),
                 });
                 Some(expr)
             }
@@ -419,6 +644,9 @@ impl Rewriter<'_> {
                     check: std::mem::take(&mut self.loop_check),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
                     relies: std::mem::take(&mut self.loop_relies),
+                    plan: std::mem::take(&mut self.loop_plan),
+                    guessed: std::mem::take(&mut self.loop_guessed),
+                    cert: self.loop_cert.take(),
                 });
                 Some(expr)
             }
@@ -464,7 +692,7 @@ impl Rewriter<'_> {
             &scope,
             &self.scope.effects,
         );
-        self.loop_check = match &check {
+        let loop_check = match &check {
             Ok(Some(_)) => "checked at run time".into(),
             Ok(None) => String::new(),
             Err(why) => format!("assumed distinct: {why}"),
@@ -477,31 +705,95 @@ impl Rewriter<'_> {
             .collect();
         let members: Vec<&Node> = prefix.iter().collect();
         let k = self.next();
-        let code = chain_code(
+        // P5 for loops: each prefix statement is named (`prefix_at::<k, i>`), the rest's start is
+        // named (`rest_at::<k, REST>`), and the plan is embedded as `__PSYNC_LOOP_<k>`.
+        let loop_k = proc_macro2::Literal::usize_unsuffixed(k);
+        // The loop's site: its plan, file and function, which the `trace` feature records runs by.
+        let site = format_ident!("__PSYNC_LOOP_SITE_{}", k);
+        let marks: Vec<TokenStream> = (0..members.len())
+            .map(|i| {
+                let i = proc_macro2::Literal::usize_unsuffixed(i);
+                quote!(#krate::__private::prefix_at::<#loop_k, #i>(&#site);)
+            })
+            .collect();
+        let code = crate::schedule::chain_code_with(
             &krate,
             &self.scope.fresh,
             &members,
             &rest_mentions,
             k,
             &pattern,
+            None,
+            Some(&marks),
         );
+        let rest_count = proc_macro2::Literal::usize_unsuffixed(rest.len());
+        // The prefix statements that can exit, each replayed before the item's rest.
+        let exits: Vec<String> = code
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.idents().is_empty())
+            .map(|(i, _)| i.to_string())
+            .collect();
+        let plan = format!(
+            "loop prefix {} rest {} exits {}",
+            members.len(),
+            rest.len(),
+            if exits.is_empty() {
+                "none".to_string()
+            } else {
+                exits.join(",")
+            }
+        );
+        // A loop is certified only if no guess decided an effect, in its prefix or its rest.
+        let loop_guessed: Vec<(usize, String)> = prefix
+            .iter()
+            .flat_map(|n| n.guessed.iter().map(move |g| (n.line, g.clone())))
+            .chain(rest.iter().flat_map(|s| {
+                let line = line_of(s.span());
+                effects::of_stmt(s, &self.scope.effects)
+                    .guessed
+                    .into_iter()
+                    .map(move |g| (line, g))
+            }))
+            .collect();
+        let plan_name = format_ident!("__PSYNC_LOOP_{}", k);
         let mut rest_block = Block {
             brace_token: f.body.brace_token,
             stmts: rest,
         };
+        let loop_cert = loop_cert(&prefix, &rest_block.stmts, &scope, &self.scope, &pattern);
+        // Loops inside the rest report first: this loop's own report is set after them.
         self.visit_block_mut(&mut rest_block);
+        self.loop_check = loop_check;
+        self.loop_plan = plan.clone();
+        self.loop_guessed = loop_guessed;
+        self.loop_cert = Some(loop_cert);
 
         let (pat, iter, bound) = (&f.pat, &f.expr, self.options.bound);
         let attrs = f.attrs.iter().filter(|a| !is_psync_attr(a, "independent"));
         let loop_label = &f.label;
         let (chain, slot_idents, bindings) =
             (&code.body, code.slot_idents(), code.binding_pattern());
-        let reraise = code.slots.iter().map(|s| s.reraise(&krate, None));
+        // Each slot's replay names itself (`exit_at::<k, slot>`), so the driver can check it runs
+        // before the item's rest (P5).
+        let reraise = code
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(i, s)| s.reraise(&krate, Some((k, i))));
         let rest_stmts = &rest_block.stmts;
         let loop_id = proc_macro2::Literal::usize_unsuffixed(self.next());
         let (terminates, speculate, independent) =
             (scope.terminates, scope.speculate, scope.independent);
+        let function = &self.function;
         let prefetched_tokens = quote! {{
+            #[allow(dead_code, non_upper_case_globals)]
+            const #plan_name: &str = #plan;
+            #[allow(non_upper_case_globals)]
+            static #site: #krate::__private::Site =
+                #krate::__private::Site(#plan_name, ::core::file!(), ::core::line!(), #function);
+            #krate::__private::loop_at(&#site);
             let __psync_each = #krate::__private::over_at::<#loop_id, #terminates, #speculate, #independent, _, _, _>(&__psync_iter, async |#pat| { #chain });
             // The futures are created here, not in a generic helper, and before the await: rustc
             // can then prove the state held across the await `Send` even when items carry
@@ -512,6 +804,7 @@ impl Rewriter<'_> {
                 .collect();
             let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
             #(#attrs)* #loop_label for __psync_item in __psync_items {
+                #krate::__private::item_at(&#site);
                 // An item's prefix that panicked: resumed at its turn, after the items before it.
                 let (#(#slot_idents,)* __psync_out) = match __psync_item {
                     ::core::result::Result::Ok(v) => v,
@@ -520,8 +813,10 @@ impl Rewriter<'_> {
                 };
                 #(#reraise)*
                 #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
+                #krate::__private::rest_at::<#loop_k, #rest_count>(&#site);
                 #(#rest_stmts)*
             }
+            #krate::__private::loop_end(&#site);
         }};
         let tokens = match check {
             // Two items share a file one of them writes: the loop as written.
@@ -685,6 +980,7 @@ impl Rewriter<'_> {
                 syn::Lifetime::new(&format!("'__psync_pre{k}"), proc_macro2::Span::call_site())
             });
         let krate = self.options.krate.clone();
+        let first_written = first.clone();
         let mut rewriter = ExitRewriter::deferring(&pre_label, format!("p{k}"), &krate);
         for s in &mut first {
             rewriter.visit_stmt_mut(s);
@@ -703,6 +999,36 @@ impl Rewriter<'_> {
             #(#attrs)* #loop_label for (#(#pats,)*) in #items { #(#rest)* }
         };
         let (second, prefetched) = self.prefetch(&second).ok()?;
+        // The certificate: the first loop is each item's carried part, run for every item first.
+        if let Some(cert) = self.loop_cert.as_mut() {
+            cert.carried = block_cert(&first_written, &local, &self.scope);
+            cert.carried_exits = !slot_idents.is_empty();
+            // The carried part's own bindings (`n/batch/$item`) are each item's own, as the
+            // prefix's are.
+            for w in &cert.carried.writes {
+                if matches!(&w[..], [n, _, item] if n == "n" && item == "$item")
+                    && !cert.own.contains(w)
+                {
+                    cert.own.push(w.clone());
+                }
+            }
+            cert.dead = if slots.leaves_outward()
+                || breaks_own_loop(&first_written, loop_label.as_ref().map(|l| &l.name))
+            {
+                Vec::new()
+            } else {
+                dead_places(&first_written, &cert.carried, &self.scope.owned)
+            };
+            cert.fission = true;
+            cert.item_targets = item_targets(cert);
+        }
+        // Guesses in the carried part count as in the prefix and the rest.
+        for st in &first_written {
+            let line = line_of(st.span());
+            let found = effects::of_stmt(st, &self.scope.effects).guessed;
+            self.loop_guessed
+                .extend(found.into_iter().map(|g| (line, g)));
+        }
         let reraise = slots.reraise(&krate, None);
         let tokens = quote! {{
             #(let mut #slot_idents = ::core::option::Option::None;)*
@@ -905,12 +1231,33 @@ impl Rewriter<'_> {
         let Stmt::Expr(Expr::If(i), semi) = stmt else {
             return None;
         };
+        // `#[cfg(x)] if c { .. }`: a guard run ahead of the `if` would not carry the attribute.
+        if hoist::has_foreign_attrs(stmt) {
+            return None;
+        }
         let cond = Exits::of(&i.cond);
         if cond.awaits || cond.exits || cond.blocker.is_some() || yields_value(&i.then_branch) {
             return None;
         }
         let (inner, inner_rest) = self.take_prefix(i.then_branch.stmts.clone(), false, scope);
         if inner.is_empty() {
+            return None;
+        }
+        // The guard runs the prefix ahead of the statement, so a value it may move on a path that
+        // leaves (`return retain(x).await`) is moved on a path rustc cannot see always leaves: a
+        // later use of `x` fails to compile (E0382). Such a branch stays whole. A move on a path
+        // that does not leave is of a `Copy` value if `x` is used after it (`Ok(d)`, then `d`), or
+        // the code would not compile as written either.
+        let own: Set = inner
+            .iter()
+            .flat_map(|n| n.defs.iter().map(|(d, _)| d.to_string()))
+            .collect();
+        let leaves =
+            |n: &Node| mentions_keyword(n.stmt.to_token_stream(), &["return", "break", "continue"]);
+        if inner
+            .iter()
+            .any(|n| leaves(n) && n.acc.moves().any(|x| !own.contains(x)))
+        {
             return None;
         }
         let mut bound_by_cond = Vec::new();
@@ -953,6 +1300,15 @@ impl Rewriter<'_> {
         };
         Some((guard, Stmt::Expr(rewritten, *semi)))
     }
+}
+
+/// Whether `tokens` contain one of `keywords`, at any depth.
+fn mentions_keyword(tokens: proc_macro2::TokenStream, keywords: &[&str]) -> bool {
+    tokens.into_iter().any(|tt| match tt {
+        proc_macro2::TokenTree::Ident(i) => keywords.iter().any(|k| i == k),
+        proc_macro2::TokenTree::Group(g) => mentions_keyword(g.stream(), keywords),
+        _ => false,
+    })
 }
 
 // ANCHOR: total-methods
@@ -1203,4 +1559,103 @@ fn target_check(
             __psync_ok
         })
     }}))
+}
+
+/// The places of the carried part's writes that die when the function exits (`dead`): those of a
+/// parameter the function owns (`Scope::owned`), unless a `return` or a `?` in the carried part
+/// mentions it, and so may move its value out. Only an exit of the function ends them, so the
+/// caller keeps this empty when the carried part can leave the loop by `break` or `continue`.
+fn dead_places(first: &[Stmt], carried: &crate::CertNode, owned: &Set) -> Vec<Vec<String>> {
+    struct Escapes(Vec<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Escapes {
+        fn visit_expr_return(&mut self, r: &'ast syn::ExprReturn) {
+            if let Some(e) = &r.expr {
+                self.0.extend(idents_of(e));
+            }
+            syn::visit::visit_expr_return(self, r);
+        }
+        fn visit_expr_try(&mut self, t: &'ast syn::ExprTry) {
+            self.0.extend(idents_of(&t.expr));
+            syn::visit::visit_expr_try(self, t);
+        }
+    }
+    fn idents_of(e: &Expr) -> Vec<String> {
+        fn walk(t: TokenStream, out: &mut Vec<String>) {
+            for t in t {
+                match t {
+                    proc_macro2::TokenTree::Ident(i) => out.push(i.to_string()),
+                    proc_macro2::TokenTree::Group(g) => walk(g.stream(), out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(e.to_token_stream(), &mut out);
+        out
+    }
+    let mut escapes = Escapes(Vec::new());
+    for st in first {
+        syn::visit::Visit::visit_stmt(&mut escapes, st);
+    }
+    let mut dead: Vec<Vec<String>> = Vec::new();
+    for w in &carried.writes {
+        if let [kind, name, ..] = &w[..]
+            && (kind == "n" || kind == "p")
+            && owned.contains(name)
+            && !escapes.0.contains(name)
+        {
+            let place = vec![kind.clone(), name.clone()];
+            if !dead.contains(&place) {
+                dead.push(place);
+            }
+        }
+    }
+    dead
+}
+
+/// A `break` in `first` that ends the loop labeled `label` (or, unlabeled, the loop `first` is
+/// the body of): the function goes on after it.
+fn breaks_own_loop(first: &[Stmt], label: Option<&syn::Lifetime>) -> bool {
+    struct Breaks<'l> {
+        label: Option<&'l syn::Lifetime>,
+        depth: usize,
+        found: bool,
+    }
+    impl<'ast> syn::visit::Visit<'ast> for Breaks<'_> {
+        fn visit_expr_break(&mut self, b: &'ast syn::ExprBreak) {
+            let own = match &b.label {
+                None => self.depth == 0,
+                Some(l) => self.label.is_some_and(|o| o.ident == l.ident),
+            };
+            self.found |= own;
+            syn::visit::visit_expr_break(self, b);
+        }
+        fn visit_expr_for_loop(&mut self, f: &'ast ExprForLoop) {
+            self.depth += 1;
+            syn::visit::visit_expr_for_loop(self, f);
+            self.depth -= 1;
+        }
+        fn visit_expr_while(&mut self, w: &'ast syn::ExprWhile) {
+            self.depth += 1;
+            syn::visit::visit_expr_while(self, w);
+            self.depth -= 1;
+        }
+        fn visit_expr_loop(&mut self, l: &'ast syn::ExprLoop) {
+            self.depth += 1;
+            syn::visit::visit_expr_loop(self, l);
+            self.depth -= 1;
+        }
+        // A closure's or async block's `break` is not this loop's.
+        fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
+        fn visit_expr_async(&mut self, _: &'ast syn::ExprAsync) {}
+    }
+    let mut v = Breaks {
+        label,
+        depth: 0,
+        found: false,
+    };
+    for st in first {
+        syn::visit::Visit::visit_stmt(&mut v, st);
+    }
+    v.found
 }

@@ -136,6 +136,49 @@ pub fn stmt_at<const REGION: usize, const POS: usize>(_site: &'static Site) {
 #[inline(always)]
 pub fn exit_at<const REGION: usize, const POS: usize>() {}
 
+/// Names the statement that follows it: statement `POS` of the prefix of prefetched loop `LOOP`
+/// (`__PSYNC_LOOP_<LOOP>`, its plan, in `_site`). `cargo psync check` reads from where these are
+/// which statements each item's prefix runs, and in which order (P5). It costs nothing, unless the
+/// `trace` feature records the run.
+#[inline(always)]
+pub fn prefix_at<const LOOP: usize, const POS: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_prefix(_site, POS);
+}
+
+/// The rest of prefetched loop `LOOP` starts here, for one item: its `REST` statements follow, in
+/// order. `cargo psync check` reads that it runs after the prefixes' join and after the item's
+/// recorded exits are replayed (P5). It costs nothing, unless the `trace` feature records the run.
+#[inline(always)]
+pub fn rest_at<const LOOP: usize, const REST: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_rest(_site);
+}
+
+/// A prefetched loop (its plan in `_site`) starts here, before its items' prefixes are joined. It
+/// costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn loop_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_begin(_site);
+}
+
+/// The next item's turn starts here, in the loop over the joined prefixes: its recorded exits are
+/// replayed, then its rest runs. It costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn item_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_turn(_site);
+}
+
+/// The prefetched loop ran every item's turn: with the `trace` feature, its run is compared with
+/// its plan here. A loop that ends otherwise (an exit, a `break`, a panic) is not compared.
+#[inline(always)]
+pub fn loop_end(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_end(_site);
+}
+
 /// A region of a rewritten function: its embedded plan, and the function's file, line and name.
 /// One `static` per region, so that the `trace` feature tells regions of different functions apart.
 pub struct Site(
@@ -292,6 +335,8 @@ where
             lock: AtomicBool::new(false),
             waker: core::cell::UnsafeCell::new(None),
         }),
+        #[cfg(feature = "trace")]
+        keys: Vec::new(),
     }
 }
 
@@ -314,6 +359,9 @@ where
     tokens: usize,
     /// Where the items' wakers forward a wake: the task polling this join.
     parent: Arc<ParentWaker>,
+    /// With the `trace` feature, each started item's job key (0: not a loop's item).
+    #[cfg(feature = "trace")]
+    keys: Vec<u64>,
 }
 
 /// One item in flight, with a waker of its own: a wake polls this item only, not all `bound`.
@@ -412,6 +460,9 @@ where
                 };
                 this.tokens += token as usize;
                 let index = this.results.len();
+                // With the `trace` feature, an item of a prefetched loop's join runs as its job.
+                #[cfg(feature = "trace")]
+                this.keys.push(crate::trace::loop_item(index));
                 this.results.push(None);
                 this.running += 1;
                 match this.free.pop() {
@@ -445,7 +496,13 @@ where
                 }
                 let mut item_cx = Context::from_waker(&slot.waker);
                 let mut future = slot.future.as_mut().as_pin_mut().expect("in flight");
-                let done = match catch::poll(&mut future, &mut item_cx) {
+                #[cfg(feature = "trace")]
+                let polled = crate::trace::enter(this.keys[slot.index], || {
+                    catch::poll(&mut future, &mut item_cx)
+                });
+                #[cfg(not(feature = "trace"))]
+                let polled = catch::poll(&mut future, &mut item_cx);
+                let done = match polled {
                     Ok(Poll::Ready(output)) => Ok(output),
                     Ok(Poll::Pending) => continue,
                     Err(payload) => {

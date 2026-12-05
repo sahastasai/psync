@@ -37,7 +37,7 @@ prefix of the other:
 |---|---|
 | ``reads `x` ``, ``rebinds `x` ``, ``shadows `x` `` | `n/x`: written where `x` is bound, read where it is mentioned |
 | ``writes `self.groups` `` | `p/self/groups`, which overlaps `p/self` |
-| an effect conflict | `w/<domain>/t/<target>`: `w/fs/t/` then the characters of `cache.json/`; `w/svc/api/t/…` for a service; `w/svc/{receiver}/t/…` for a service reached by a free function such as `redis::cmd(..)`, where `{receiver}` is a hole, so it overlaps every receiver but two different keys still differ. An unknown target stops at the domain, and a process or unknown callee at `w` |
+| an effect conflict | `w/<domain>/t/<target>`: `w/fs/t/` then the characters of `cache.json/`; `w/svc/{named}/api/t/…` for a service named by its receiver `api`; `w/svc/{receiver}/t/…` for a service reached by a free function such as `redis::cmd(..)`. `{named}` and `{receiver}` are holes, so each overlaps every receiver and every service the compiler named by its type, but two different keys of one receiver still differ. A typed service is cut at its class: `w/svc/ext` for any external resource (two API types, sea_orm and sqlx, may reach one database), `w/svc/proc/<class>` for standard output, the `log` facade, the task spawner or a channel kind, and `w/lib/<crate>` for the read that marks a library's opacity, which only unknown calls overlap. An unknown target stops at the domain, and a process or unknown callee at `w` |
 | ``may exit before `op` runs`` | `x/i`: written by statement `i` if it may exit, read by later writes |
 | `effect order` | `e`: written by every ordinary effect statement |
 | hidden state, from the compiler's facts | `h/<crate>/<path>` for a `static` or `thread_local!` (`h/graph/PEAK`); `n/x/$state` for a cell, lock or atomic behind the reference `x`, plus a read of `h/$ref`; `h` alone for state behind a reference the driver could not follow (it overlaps every `h/…`) |
@@ -171,13 +171,160 @@ proved.
 Without `--facts`, the places come from the tokens alone, and a certificate omits whatever the
 callees do out of sight. With it, every place the compiler found is added (next section).
 
-`scripts/certify.sh` does this for the repository's own schedules: 51 certificates from the graph
+`scripts/certify.sh` does this for the repository's own schedules: 57 certificates from the graph
 tests, the Phase II tests, the driver fixture and `graph_suite`, checked in a few seconds. Their
 facts are committed as `verify/facts.tsv`; `scripts/cert-facts.sh` regenerates them with
 `cargo psync check` (it needs psync-check's pinned nightly). The checker is the same for
 synchronous code: a level is a set of chains, whether they run as futures or on threads. CI
 regenerates the facts and the certificates, fails if either changed without being committed, and
 checks the certificates with Lean.
+
+## Certifying a crate: `cargo psync cert`
+
+```sh
+cargo psync cert            # in your crate: target/psync/cert/Certs.lean and table.tsv
+cargo psync cert --deny     # also fail if any region is not certified
+```
+
+`cargo psync cert` runs `cargo psync check`, then certifies each rewritten region of the
+workspace on its own. A crate gets no single verdict. Each region is in one of three states:
+
+- **certified**: safe, or safe but for observed state, and qualified. A region is qualified if
+  three things hold. It is validated: its compiled code runs its plan (P5). Every call in it is
+  decided by the compiler's facts, a declared spec (`effects(..)`, a specs file) or a shipped rule
+  (`std::fs`, the Redis tables, HTTP methods, SQL). And its premises are printed in its
+  certificate's comment.
+- **unsafe**: `check cN = false` with the places found. Exit status 1.
+- **not certified**, with the reason: not validated, or a call that a guess decided. A guess is
+  any of three things: a name's verb (`fetch_*` reads), an unclassified call taken as a read, or
+  a call the facts do not describe completely (an opaque `dyn` call, a callee whose body the
+  driver could not see).
+
+A prefetched loop qualifies the same way, and its certificate is a `PsyncLoop.LoopCert`
+(`verify/LoopCert.lean`). The certificate gives one item's prefix, its rest, and, after fission,
+its carried part. In a place, the segment `$item` stands for the current item's own object. The
+loop is validated when `cargo psync check` finds, in the compiled code:
+- each item's prefix running exactly the planned statements, in order, in the body the bounded
+  join runs;
+- the join coming before the rests;
+- each recorded exit replayed before its item's rest.
+
+`checkLoop` then decides that whatever moves past an earlier item's block is independent of it.
+Two `$item` places are different objects. That is premise P3a, distinct items, printed unless the
+generated code compares the targets at run time. A loop the compiler's facts would keep in order
+is not certified, with their reason. As for a region, state measured on purpose stays in the blocks and is listed
+(`lN_observed`). Then `lN_ok` proves `checkLoop (lN.hiding lN_observed)`, and `lN_strict` proves
+that the loop is rejected with that state counted.
+
+The driver fixture's `guessed::both` shows why the qualification matters. It awaits two calls on
+a `&dyn Remote` that has no implementation in the library. The compiler's facts are opaque, so the
+names decide: `fetch_left` and `fetch_right` read, and run at once. The region is validated, and
+its certificate checks (`c51_ok`), because the certificate lists only what the names say. A name
+can lie, so the region is `not certified: guessed: fetch_left (line 18), fetch_right (line 19)`.
+With the qualification removed (a mutant), the row reads `certified: safe, from the compiler's
+facts alone`.
+
+`guessed::committed` shows that a guess stays a guess when the macro renames a value. In
+`open(ledger, remote.fetch_right().await).commit()`, the awaited value becomes one of psync's own
+bindings. `open` and `commit` are still the user's, and `commit` calls the opaque `Ledger`. So the
+row lists `commit (no complete fact)`. Only the calls psync itself makes on its own bindings are
+left out. A mutant that took any method whose receiver mentions such a binding as psync's own
+drops `commit` from the list.
+
+For a crate other than this repository, plan = run is not tested: no suite runs its regions under
+psync's `trace` feature. Each certificate's comment says so, and names rustc as trusted (P16).
+For this repository, `verify/certified.tsv` is the table, regenerated by `scripts/certify.sh` and
+checked by CI. Of its 79 rows, 57 are regions: 34 certified, 21 unsafe (the fixture's planted
+schedules, among them `requests::posted`, `chosen` and `queued`, whose HTTP requests the facts make
+ordered writes), and `guessed::both` and `guessed::committed` not certified. The other 22 are prefetched loops.
+Plan = run is tested for loops as for regions. Under `trace`, each item of the prefixes' bounded
+join runs as its own job. When a loop has run every item's turn, its run is compared with its plan:
+- every started item's prefix ran its statements in order, in that item's job;
+- each item's turn came in order;
+- an item's rest started only after its whole prefix.
+
+`scripts/plan-run.sh` wants every certified loop's record, so a certified loop the suites never run
+to its end fails CI. The suites run 20 of the 22 loops to their end, 24 runs, all equal to their
+plan. A mutant that drops the turn's mark fails them.
+- **18 certified** safe but for observed state (the tests' concurrency counters): `lN_ok` on
+  `lN.hiding lN_observed`, and `lN_strict`. Among them is `take_then_write`, whose carried part may
+  exit. It writes only the item's own bindings and `pending`, a parameter the function owns, which
+  dies with that exit (`dead`).
+- **Kept in order by the compiler's facts:** `scoped_lock`, `upload_all_speculatively` and
+  `sync_dirs` write ahead of an exit or to one object for every item, and `try_min_connections`
+  has no work that can run ahead.
+
+### Example: certifying kube-client
+
+> **Measured with psync of 2026-12-01** (main 02e0d11 with the channel and HTTP rules), on
+> [kube-rs](https://github.com/kube-rs/kube) at fb0e484 with the annotations from
+> [kube-rs and DataFusion](../case-studies/kube-datafusion.md).
+
+That case study annotated four discovery functions of `kube-client`: `Discovery::run`,
+`Discovery::run_aggregated`, `ApiGroup::query_apis` and `ApiGroup::query_core`. It measured them
+against a real Kubernetes API server. Did the schedules psync generated for them keep the
+sequential meaning? `cargo psync cert` answers that, region by region. Run in the workspace on
+psync-check's pinned nightly:
+
+```sh
+cargo psync cert -p kube-client
+```
+
+```text
+psync check: 1 concurrent level(s) and 3 prefetched loop(s) checked in 1 crate(s): 8 warning(s), 0 note(s)
+psync cert: 0 region(s) certified (0 from the compiler's facts alone, 0 resting on declarations or shipped premises), 1 unsafe, 4 not certified, in 3 file(s)
+```
+
+The table, `target/psync/cert/table.tsv`, for the library:
+
+| Function | What | Verdict |
+|---|---|---|
+| `query_apis` | loop at line 98 | not certified: the facts keep it in order (`list_api_group_resources` writes `channel tokio::sync::mpsc`) |
+| `query_core` | loop at line 118 | not certified: the facts keep it in order (`list_core_api_resources`, the same) |
+| `run` | loop at line 121 | not certified: the facts keep it in order (`query_apis`, the same) |
+| `run_aggregated` | region 0 | unsafe: `list_api_groups_aggregated` and `list_core_api_versions_aggregated` both write the channel, in an order the schedule changes |
+
+The compiler's facts now decide every call; none is guessed. Here is what they say about
+`list_api_groups` and the other discovery calls:
+- **It reads `HTTP`.** kube-core builds each discovery request with `http::Request::get`. Under
+  RFC 9110 a GET does not change the server. A request whose method is set by `.method(..)`, or is
+  not a literal GET, HEAD, OPTIONS or TRACE, is an ordered write.
+- **It reads the `log` facade's settings** (`Log::enabled`, called through `tracing`'s log
+  bridge).
+- **It makes an ordered write of a channel.** kube's `Client` sends each request through tower's
+  `Buffer`, which hands it over a tokio `mpsc` channel to a worker task. That task, and hyper's
+  connection task behind it, are out of the compiler's sight. So the send keeps its order, and is
+  never "no effect".
+
+The channel write is what holds the rows back. The loops would send later items' requests before
+knowing whether an earlier item ends the loop, and `run_aggregated` overlaps two sends. The facts
+cannot show that the order of two GETs on that channel does not matter. Only the receiving task
+decides that, and it is not followed yet.
+
+`run` had a second region, which used to certify. It never overlapped two requests: it joined one
+request with statements that never wait, which gains nothing, so psync now leaves it as written
+and there is nothing to certify. Its certificate, while it existed, rested on the two shipped specs,
+both trusted and not checked: RFC 9110 for the GETs, and the `log` facade's contract. So the
+summary said `1 region(s) certified (0 from the compiler's facts alone, 1 resting on declarations
+or shipped premises)`. `cargo psync cert` counts a certificate as *from the compiler's facts alone*
+only when nothing it relies on is declared (`effects(..)`, `calls = ..`) or shipped (RFC 9110,
+the `log` facade). The two numbers sit side by side so that the quick one (with declarations)
+is never read as the checked one.
+
+A declaration does not change this. With
+`#[psync::graph(effects(read(list_api_groups, query_apis, list_core_api_versions, query_core)))]`
+on `run`, and the like on the other three, the result was the same as without (measured while
+`run`'s second region still certified: 1 certified, 1 unsafe, 5 not certified).
+A declaration decides calls whose facts are not complete. These facts are complete, and
+they include the channel write. (Before the facts saw through the request path, `tracing`'s log
+bridge and a function pointer in `bytes` left them incomplete, and the same declaration certified
+all five rows. Those facts did not show the channel write at all.)
+
+The other row is the `dynamic_api` example's loop, which `-p kube-client` does not build. It is
+not validated, so it is not certified.
+
+Plan = run is not tested for this crate, since no suite of kube-rs runs under psync's `trace`
+feature. So rustc is trusted (P16) to run the compiled code as validated.
 
 ## Hidden state: statics, thread-locals and cells
 
@@ -245,16 +392,16 @@ nothing in the macro and is never reported by `cargo psync check`.
 
 ### What this changed
 
-All 51 certificates were regenerated with the facts. No schedule changed. With the facts:
+All 53 certificates were regenerated with the facts. No schedule changed. With the facts:
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 8: c18, c24, c36, c42, c44, c45, c49, c50 | nothing hidden meets (c36's two paths and c50's two URLs, `get_then_put`, are compared at run time; c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
+| safe as they are | 10: c18, c24, c36, c42, c44, c45, c49, c50, c51, c52 | nothing hidden meets (c36's two paths and c50's two URLs, `get_then_put`, are compared at run time; c51, `guessed::both`, and c52, `guessed::committed`, list only what their calls' names say, and are not certified (above); c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
 | safe but for observed state | 25: c0–c17, c19–c21, c43, c46–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
 | unsafe, and proved so (`check cN = false`) | 18: c22, c23, c25–c35, c37–c41 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; and four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below) |
 
 So every certificate now lists the places that the driver found its statements touch, and Lean
-decides each one: 33 hold outright or but for state marked observed, and the 18 in the fixture
+decides each one: 34 hold outright or but for state marked observed, and the 18 in the fixture
 are refuted. (#25 expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
@@ -407,7 +554,7 @@ What the fragment leaves out, and so stays assumed for real Rust:
 
 ## The generated certificates against compiled code
 
-`CharonDrain.lean` is one crate written for the purpose. The 51 certificates in `Certs.lean` are
+`CharonDrain.lean` is one crate written for the purpose. The 57 region certificates in `Certs.lean` are
 psync's real output for the tests, the driver fixture and `graph_suite`. Nothing yet ties any of
 them to compiled code. This section says why, and how it will be done.
 
@@ -447,7 +594,7 @@ Every node mixes three kinds of places:
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | No: `async fn`. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
 
-Three of the 51 are now tied to compiled code: c31 and c35 are proved against it under the
+Three of the 52 are now tied to compiled code: c31 and c35 are proved against it under the
 premise `files = "distinct"` (as built, they are refuted), and c32 is refuted (see [the
 route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
@@ -493,7 +640,7 @@ models of functions without a body (`fs::write`, `Mutex::lock`), and the gaps of
 ## What a certificate does not cover
 
 - **That the places describe the statements.** This is the hypothesis `hind` of `check_sound`.
-  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 51 generated
+  For a fragment of MIR it is proved: `verify/Footprint.lean` (above). Of the 52 generated
   certificates, it is decided against compiled code for c31 and c35 under `files = "distinct"`
   (and c32's tokens-only certificate is refuted), under the models of body-less calls listed above. For the others it
   is not proved (see the table above). Their places come from

@@ -262,7 +262,7 @@ walks the optimized MIR and classifies every call:
 |---|---|
 | `std`, `core`, `alloc`, `tokio`, `async-std`, `smol`, `fs-err` | by path: `fs::write`, `File::create` and `<File as Write>::write_all` write files; `fs::read_to_string` reads; `fs::copy(from, to)` reads `from` and writes `to`, and `rename`, `hard_link` and `symlink` write both paths; `net` sends and receives; `process::Command::output` runs a process; `env::set_var` writes the environment; `println!` writes standard output (in order) |
 | a function in the same crate | its body, recursively, including the closures and coroutines it creates (an `async fn`'s body is a coroutine). Recursive functions are solved together: each strongly connected component of the call graph is iterated to a fixed point, so every member of a cycle gets the effects of the whole cycle ([Effects and summaries](../foundations/effects.md)) |
-| an `async` function (or one returning a future) in a crates.io or git crate, named with a verb (`delete_object`, `list`), called from your workspace | the verb, as the macro does for awaited calls. The domain is the type or module the function belongs to (`kube::Api::<K>`), not a variable name |
+| an `async` function (or one returning a future) in a crates.io or git crate, named with a verb (`delete_object`, `list`), called from your workspace | the verb, as the macro does for awaited calls. The domain is the type or module the function belongs to (`kube::Api::<K>`), not a variable name. A type is not a resource: two of them (sea_orm's `DatabaseConnection` and sqlx's `Query`) may reach one server, so every such domain may be any other. Only resources of the process (standard output, the `log` facade, tasks, channels) are told apart from them. What runs after a send or spawn is not: unless the spawned body is in your code, it may reach any of them, and any file or state of the program as well |
 | any other function of another crate | that crate's summary, written when the driver compiled it (no entry: no effects) |
 | a function pointer, or `dyn` without a summary | *opaque*: listed by `cargo psync summaries --all` |
 
@@ -285,7 +285,10 @@ std::fs::write`).
 
 Summaries are written to `target/psync/summaries/<crate>-<id>.json` for every crate in the build,
 dependencies included. Crates are compiled in dependency order, so a crate's callees in other
-crates already have summaries when it is analyzed.
+crates already have summaries when it is analyzed; each crate reads only the files of the crates it
+depends on. A caller's chain is its callee's with one more call in front, so chains share their
+tails, in memory and in the file, which writes each distinct tail once (a table of calls at the
+top of the file).
 
 ### 3. Checks
 
@@ -297,6 +300,7 @@ program order:
 | `conflict` | two chains of one level have conflicting effects: same domain, one writes, targets may be the same, and neither is `independent` |
 | `speculative-write` | a chain writes, another chain of the same level may exit at a statement before the writer's last one (a `?`, `return`, `break` or `continue`, or, from any of its statements, a callee that panics explicitly: `unwrap`, `expect`, `panic!`, `assert!`, `unreachable!`, `todo!`), and the writer is not `speculate` |
 | `loop-speculative-write` | a prefetched prefix writes, the body can end the loop, and the loop is not `speculate` |
+| `loop-prefix-conflict` | a prefetched prefix writes an object that is the same for every item, through any callee: a constant target (`fs::write("log", ..)`) or a workspace `static`. The items' prefixes run at once, so their writes race. A target the summary cannot name is taken to depend on the item, as the macro takes it ([Writes across iterations](./effects.md#writes-across-iterations)) |
 | `shared-state` | two chains of one level touch the same hidden state, one writing: a `static` or `thread_local!` of the workspace, reached through any callee, or a cell, lock or atomic behind references that hold the same variable of the annotated function (or a reference the driver cannot follow, which may be any state). `#[psync::observed]` statics and `observe(x)` bindings are skipped, and `independent` does not cover hidden state ([Hidden state](./certificates.md#hidden-state-statics-thread-locals-and-cells)) |
 | `interior-mutability` (note) | two chains capture the same variable whose type, behind references, `Rc`, `Arc` or `Box`, is a `Cell`, `RefCell`, `OnceCell`, `Mutex`, `RwLock` or atomic |
 | `output-order` (note) | two chains both print |

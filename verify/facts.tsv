@@ -13,6 +13,7 @@ examples/graph_suite/chains.rs:167:38	leaf_search	1	0	observed:graph_suite::runt
 examples/graph_suite/chains.rs:167:58	deref	0	0	
 examples/graph_suite/chains.rs:169:37	push	0	0	
 examples/graph_suite/chains.rs:171:40	push	0	0	
+examples/graph_suite/chains.rs:47:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/chains.rs:54:26	clear	0	0	
 examples/graph_suite/chains.rs:55:43	list_api_groups	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/chains.rs:57:25	clone	0	0	
@@ -27,6 +28,8 @@ examples/graph_suite/chains.rs:64:40	deref	0	0
 examples/graph_suite/chains.rs:65:45	list_core_api_versions	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/chains.rs:66:30	insert	0	0	
 examples/graph_suite/chains.rs:68:29	len	0	0	
+examples/graph_suite/chains.rs:97:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
+examples/graph_suite/late_start.rs:109:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/late_start.rs:116:31	list_objects	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/late_start.rs:117:29	new	0	0	
 examples/graph_suite/late_start.rs:119:39	get_manifest	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
@@ -48,6 +51,7 @@ examples/graph_suite/late_start.rs:80:36	genesis_state	1	0	observed:graph_suite:
 examples/graph_suite/loops.rs:126:26	webfinger_resolve_actor	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:126:50	deref	0	0	
 examples/graph_suite/loops.rs:128:31	push	0	0	
+examples/graph_suite/loops.rs:157:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:164:29	new	0	0	
 examples/graph_suite/loops.rs:167:26	insert	0	0	
 examples/graph_suite/loops.rs:167:40	clone	0	0	
@@ -55,6 +59,7 @@ examples/graph_suite/loops.rs:168:24	put_blob	1	0	observed:graph_suite::runtime:
 examples/graph_suite/loops.rs:168:33	deref	0	0	
 examples/graph_suite/loops.rs:171:16	put_action_result	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:171:44	len	0	0	
+examples/graph_suite/loops.rs:218:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSwstate:w
 examples/graph_suite/loops.rs:227:20	size	0	0	state:r0
 examples/graph_suite/loops.rs:228:37	try_acquire	0	0	state:r0state:w0
 examples/graph_suite/loops.rs:229:27	deref	0	0	
@@ -70,6 +75,7 @@ examples/graph_suite/loops.rs:234:31	connect	1	0	observed:graph_suite::runtime::
 examples/graph_suite/loops.rs:236:12	deref	0	0	
 examples/graph_suite/loops.rs:236:22	borrow	0	0	state:r0
 examples/graph_suite/loops.rs:236:31	len	0	0	
+examples/graph_suite/loops.rs:270:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:280:57	remove	0	0	
 examples/graph_suite/loops.rs:284:49	into_iter	0	0	
 examples/graph_suite/loops.rs:284:61	collect	0	0	
@@ -77,9 +83,11 @@ examples/graph_suite/loops.rs:285:21	write_data	1	0	observed:graph_suite::runtim
 examples/graph_suite/loops.rs:285:32	deref	0	0	
 examples/graph_suite/loops.rs:285:44	deref	0	0	
 examples/graph_suite/loops.rs:286:29	len	0	0	
+examples/graph_suite/loops.rs:43:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:52:32	head	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:52:37	deref	0	0	
 examples/graph_suite/loops.rs:58:18	len	0	0	
+examples/graph_suite/loops.rs:68:1	example!	1	1	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/loops.rs:75:27	with_capacity	0	0	
 examples/graph_suite/loops.rs:75:54	len	0	0	
 examples/graph_suite/loops.rs:77:33	get	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
@@ -91,6 +99,7 @@ examples/graph_suite/loops.rs:84:20	len	0	0
 examples/graph_suite/sequential_awaits.rs:110:30	count	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:111:23	page	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:112:25	div_ceil	0	0	
+examples/graph_suite/sequential_awaits.rs:147:1	example!	1	1	
 examples/graph_suite/sequential_awaits.rs:156:33	pool	0	0	
 examples/graph_suite/sequential_awaits.rs:157:9	read_block	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:158:9	read_block	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
@@ -106,11 +115,13 @@ examples/graph_suite/sequential_awaits.rs:162:76	flatten	0	0
 examples/graph_suite/sequential_awaits.rs:162:86	unwrap_or	0	0	
 examples/graph_suite/sequential_awaits.rs:163:12	ne	0	0	
 examples/graph_suite/sequential_awaits.rs:163:35	ne	0	0	
+examples/graph_suite/sequential_awaits.rs:33:1	example!	1	1	
 examples/graph_suite/sequential_awaits.rs:40:37	get_epoch_info	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:41:40	get_vote_accounts	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:42:43	get_block_production	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:43:40	get_cluster_nodes	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:46:27	len	0	0	
+examples/graph_suite/sequential_awaits.rs:66:1	example!	1	1	
 examples/graph_suite/sequential_awaits.rs:73:34	get_account_data	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:74:16	set_account_data	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 examples/graph_suite/sequential_awaits.rs:76:20	set_account_data	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
@@ -123,6 +134,12 @@ examples/graph_suite/sequential_awaits.rs:82:16	set_account_data	1	0	observed:gr
 examples/graph_suite/sequential_awaits.rs:83:16	set_account_data	1	0	observed:graph_suite::runtime::sleep_ms::SEQwobserved:graph_suite::runtime::TIMERSw
 psync-check/tests/fixtures/hidden/app/src/exit_at.rs:17:14	peek	0	0	fsr0
 psync-check/tests/fixtures/hidden/app/src/exit_at.rs:20:14	peek	0	0	fsr0
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:18:20	fetch_left	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:19:20	fetch_right	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:48:20	fetch_left	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:13	open	0	0	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:33	fetch_right	0	1	
+psync-check/tests/fixtures/hidden/app/src/guessed.rs:49:54	commit	0	1	
 psync-check/tests/fixtures/hidden/app/src/lib.rs:110:11	checkpoint	0	0	fswstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:111:13	inspect_db	0	0	fsrstore.db
 psync-check/tests/fixtures/hidden/app/src/lib.rs:141:5	walk	0	0	fswwalk.log
@@ -177,6 +194,14 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:71:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:72:13	bump	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:87:15	create_view	0	0	fsr1
 psync-check/tests/fixtures/hidden/app/src/lib.rs:88:15	create_view	0	0	fsr1
+psync-check/tests/fixtures/hidden/app/src/requests.rs:45:17	get	0	0	svc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:46:17	get	0	0	svc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:52:17	fetch_posted	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:53:17	fetch_posted	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:59:17	fetch_with	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:60:17	fetch_with	0	0	svc:HTTPo
+psync-check/tests/fixtures/hidden/app/src/requests.rs:66:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:downstream of channel tokio::sync::mpscofswstate:wsvc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/requests.rs:67:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:downstream of channel tokio::sync::mpscofswstate:wsvc:HTTPr
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:22	request	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:46	send	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:38:12	request	0	0	

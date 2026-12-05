@@ -99,13 +99,26 @@ impl Domain {
             (State(s), Unknown) | (Unknown, State(s)) => !s.observed,
             (State(_), _) | (_, State(_)) => false,
             (Process | Unknown, _) | (_, Process | Unknown) => true,
-            (Service(a), Service(b)) => match (a, b) {
-                // A service the compiler named by its type (`type:kube::Api::<K>`) may be behind
-                // any receiver variable; two types are the same service only if equal.
-                (Some(a), Some(b)) if a.starts_with("type:") != b.starts_with("type:") => true,
-                (Some(a), Some(b)) => overlaps(a, b),
-                _ => true,
-            },
+            (Service(a), Service(b)) => {
+                use Typed::*;
+                match (a.as_deref().and_then(typed), b.as_deref().and_then(typed)) {
+                    // A library's opacity, a premise marker: a read of its own, which nothing
+                    // else touches.
+                    (Some(Library(x)), Some(Library(y))) => x == y,
+                    (Some(Library(_)), _) | (_, Some(Library(_))) => false,
+                    // An API type is not a resource: two types (sea_orm over sqlx, two clients of
+                    // one HTTP server) may reach one backend.
+                    (Some(External), Some(External)) => true,
+                    (Some(InProcess(x)), Some(InProcess(y))) => overlaps(x, y),
+                    (Some(_), Some(_)) => false,
+                    // A typed service may be behind any receiver variable.
+                    (Some(_), None) | (None, Some(_)) => true,
+                    (None, None) => match (a, b) {
+                        (Some(a), Some(b)) => overlaps(a, b),
+                        _ => true,
+                    },
+                }
+            }
             (a, b) => a == b,
         }
     }
@@ -133,6 +146,35 @@ impl Domain {
             }
         }
     }
+}
+
+/// What a service the compiler named by its type (`type:X`, from a fact) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Typed<'a> {
+    /// `library:<crate>`: the premise that a library's summary leaves nothing out, read by the
+    /// calls that rest on it. Not a resource.
+    Library(&'a str),
+    /// A resource of this process, different from every other class and from every external
+    /// resource: standard output, the `log` facade's settings, the task spawner, a channel
+    /// kind. Named as the driver names them (`analysis.rs`).
+    InProcess(&'a str),
+    /// Anything else, reached through an API type: a database, an HTTP server, a file or
+    /// socket (`io <type>`). Two of them may be one resource. So is what runs after a send or a
+    /// spawn whose code is not seen (`downstream of channel tokio::sync::mpsc`, `downstream of
+    /// task`): it may reach any of them.
+    External,
+}
+
+/// The class of a typed service; `None` for a service named by its receiver, or by nothing.
+pub(crate) fn typed(service: &str) -> Option<Typed<'_>> {
+    let t = service.strip_prefix("type:")?;
+    Some(if let Some(krate) = t.strip_prefix("library:") {
+        Typed::Library(krate)
+    } else if matches!(t, "stdout" | "log" | "task") || t.starts_with("channel ") {
+        Typed::InProcess(service)
+    } else {
+        Typed::External
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,16 +516,9 @@ impl Effect {
     /// The place this effect touches, for certificates: `w/<domain>/<target..>`. Places overlap
     /// by prefix, so where `conflict` is finer than a prefix (string-prefix and computed targets,
     /// services named by type, ordered writes that conflict on any target), the place is cut
-    /// short, which only adds conflicts.
+    /// short, which only adds conflicts. Places first differing at a `$hole:` segment overlap.
     pub fn place(&self) -> Vec<String> {
         let mut place = vec!["w".to_string()];
-        let svc = |r: &str| -> Vec<String> {
-            let mut v = vec!["svc".to_string()];
-            if !r.starts_with("type:") {
-                v.extend(r.split('.').map(str::to_string));
-            }
-            v
-        };
         match &self.domain {
             // Hidden state: `h/<static path>`, `n/<binding>/$state` (overlapping every use of the
             // binding), or `h` (any).
@@ -507,13 +542,32 @@ impl Effect {
                 place.push("svc".into());
                 place.push("$hole:receiver".into());
             }
-            Domain::Service(Some(r)) => {
-                // A service is the receiver; a typed service may be behind any receiver.
-                place.extend(svc(r));
-                if r.starts_with("type:") {
+            // Typed services, by class (see `Domain::may_alias`), cut at the class: every
+            // external one overlaps every other (`w/svc/ext`), in-process ones only their own
+            // (`w/svc/proc/<class>`), and a library marker nothing but itself and unknown calls
+            // (`w/lib/<crate>`, outside `w/svc`).
+            Domain::Service(Some(r)) => match typed(r) {
+                Some(Typed::Library(krate)) => {
+                    place.extend(["lib".to_string(), krate.to_string()]);
                     return place;
                 }
-            }
+                Some(Typed::InProcess(class)) => {
+                    place.extend(["svc".to_string(), "proc".to_string()]);
+                    place.extend(class.split('.').map(str::to_string));
+                    return place;
+                }
+                Some(Typed::External) => {
+                    place.extend(["svc".to_string(), "ext".to_string()]);
+                    return place;
+                }
+                // A service is its receiver, after a hole that overlaps every typed class (a
+                // typed service may be behind any receiver). Receivers share the hole, so two
+                // of them still compare segment by segment.
+                None => {
+                    place.extend(["svc".to_string(), "$hole:named".to_string()]);
+                    place.extend(r.split('.').map(str::to_string));
+                }
+            },
         }
         if self.ordered {
             return place;
@@ -1233,6 +1287,17 @@ impl Config {
         }
     }
 
+    /// The verb [`Self::verb`] finds for `name` is only its name's: not the function's own
+    /// `effects(..)` lists, and not the shipped Redis tables.
+    fn by_name(&self, name: &str) -> bool {
+        let word = first_word(name);
+        let is = |list: &[&str]| list.contains(&name) || list.contains(&word);
+        self.user_verb(name).is_none()
+            && !is(REDIS_ORDERED)
+            && !is(REDIS_WRITES)
+            && !is(REDIS_READS)
+    }
+
     /// How a call named `name` acts on a service, if its name says.
     fn verb(&self, name: &str) -> Option<(Kind, bool)> {
         let word = first_word(name);
@@ -1445,6 +1510,11 @@ fn root_binding(e: &Expr) -> Option<String> {
 pub(crate) struct Found {
     pub effects: Vec<Effect>,
     pub unclassified: Vec<String>,
+    /// Calls whose effect a guess decided: a name's verb (not a fact, a declared spec or a shipped
+    /// rule), an unclassified call taken as a read, or, with the compiler's facts in use, a call
+    /// they do not describe completely (taken as having no effect). `cargo psync cert` certifies
+    /// no region with one (P1).
+    pub guessed: Vec<String>,
     /// It may panic on purpose: an explicit `unwrap`, `expect`, `panic!`, `assert!`, ... in the
     /// statement, or a callee the compiler says panics (with facts, see [`crate::facts`]).
     /// Implicit panics (indexing, overflow, a callee's own `unwrap` without facts) are not seen.
@@ -1526,6 +1596,30 @@ impl Finder<'_> {
         }
         self.found.panics |= fact.panics;
         !fact.opaque
+    }
+
+    /// A macro psync does not know, given only literals, with the compiler's fact for its
+    /// invocation (`cargo psync`): what its expansion's calls do, when the compiler saw all of it.
+    /// The fact exists only for a `macro_rules!` macro defined outside the function, whose
+    /// expansion hygiene keeps from the caller's locals except through its tokens; literals pass
+    /// none, and the names a format string captures are reads (`access`). An expansion that may
+    /// return, wait, or write through a pointer has an opaque fact: the macro stays unknown.
+    fn macro_fact(&mut self, m: &syn::Macro, name: &str) -> bool {
+        use syn::parse::Parser;
+        let Ok(args) = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
+            .parse2(m.tokens.clone())
+        else {
+            return false;
+        };
+        if !args.iter().all(|a| matches!(a, Expr::Lit(_))) {
+            return false;
+        }
+        let span = match (&m.path.leading_colon, m.path.segments.first()) {
+            (Some(c), _) => c.spans[0],
+            (None, Some(s)) => s.ident.span(),
+            (None, None) => return false,
+        };
+        self.fact_full(span, &format!("{name}!"), &[]) == Some(true)
     }
 
     /// Like [`Self::fact`], but distinguishes "no fact" (`None`) from "opaque fact"
@@ -1732,6 +1826,7 @@ impl Finder<'_> {
             // An awaited free function or associated function: a service behind any receiver.
             match self.config.verb(&last) {
                 Some((kind, ordered)) => {
+                    self.guess_by(&last);
                     self.push(Domain::Service(None), kind, target_of(arg0), op, ordered)
                 }
                 None => self.unclassified(op),
@@ -1743,12 +1838,38 @@ impl Finder<'_> {
 
     fn unclassified(&mut self, op: String) {
         if self.quiet {
+            // Synchronous code: a call without a verb is taken as having no effect.
+            if !constructor(&op) {
+                self.found.guessed.push(op);
+            }
             return;
         }
         if self.config.unclassified_writes() {
             self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+        } else {
+            self.found.guessed.push(op.clone());
         }
         self.found.unclassified.push(op);
+    }
+
+    /// The call named `name` was decided by its name's verb.
+    fn guess_by(&mut self, name: &str) {
+        if self.config.by_name(name) {
+            self.found.guessed.push(name.to_string());
+        }
+    }
+
+    /// With the compiler's facts in use, the call of `ident` at `span` has none, or an opaque
+    /// one: what it does is not known from the compiled code.
+    fn unproven(&mut self, span: proc_macro2::Span, ident: &str) {
+        if !constructor(ident)
+            && crate::facts::active()
+            && crate::facts::at(span, ident).is_none_or(|f| f.opaque)
+        {
+            self.found
+                .guessed
+                .push(format!("{ident} (no complete fact)"));
+        }
     }
 
     /// An awaited method chain `recv.a(..).b(..).c(..)`: the first method with a known verb
@@ -1794,6 +1915,10 @@ impl Finder<'_> {
         }
         // A Redis command named by a literal decides: `redis::cmd("HGET").arg(k)` reads `k`.
         if let Some((kind, ordered, what, target, key)) = self.redis_of_chain(e, &calls) {
+            match what.strip_prefix("redis ") {
+                Some(command) => self.guess_by(&command.to_ascii_lowercase()),
+                None => self.found.guessed.push(what.clone()),
+            }
             self.push(Domain::Service(None), kind, target, what, ordered);
             self.sourced(key);
             return;
@@ -1856,6 +1981,7 @@ impl Finder<'_> {
                 return;
             }
             if let Some((kind, ordered)) = self.config.verb(&name) {
+                self.guess_by(&name);
                 self.push(domain, kind, target_of(m.args.first()), name, ordered);
                 return;
             }
@@ -1865,11 +1991,218 @@ impl Finder<'_> {
     }
 }
 
+/// A tuple struct or enum variant (`Ok(v)`, `Some(x)`, `Error(e)`): an aggregate in the compiled
+/// code, not a call, so the compiler records no fact for it. Premise: a capitalized callee is a
+/// constructor (rustc warns `non_snake_case` on a function named so).
+fn constructor(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_uppercase)
+}
+
+/// A call psync's own rewrite wrote (`::core::option::Option::Some(..)`,
+/// `psync::__private::Rethrow::rethrow(..)`): an absolute path, or one through `__private`.
+fn generated(c: &syn::ExprCall) -> bool {
+    match &*c.func {
+        Expr::Path(p) => {
+            p.path.leading_colon.is_some()
+                || p.path.segments.iter().any(|s| s.ident == "__private")
+                // The prefetched loop's per-item closure (`over_at`'s).
+                || p.path.get_ident().is_some_and(|i| i == "__psync_each")
+        }
+        _ => false,
+    }
+}
+
+/// The methods the rewrite calls on its own bindings, by binding (`__psync_<name><n>`). Only
+/// bindings that hold the rewrite's own structure are listed: never one that carries a user's
+/// value into user code (`__psync_h`, `_s`, `_c`, `_g`, `_e`, `_t`), on which a user's method
+/// must still be decided.
+const REWRITE_METHODS: &[(&str, &[&str])] = &[
+    ("iter", &["iter", "into_iter"]),
+    ("futures", &["into_iter"]),
+    ("mine", &["iter"]),
+    ("seen", &["iter", "extend"]),
+    ("v", &["push"]),
+    ("out", &["unwrap"]),
+    ("gout", &["unwrap"]),
+    ("r", &["unwrap"]),
+    ("f", &["take", "take_caught", "poll_step"]),
+    ("at", &["load", "store"]),
+    ("panic", &["take"]),
+    ("gate", &["wait", "opener"]),
+    ("snapshot", &["commit"]),
+];
+
+/// Iterator adapters the rewrite chains on what it built (`into_iter(__psync_iter).map(..)`).
+const REWRITE_ADAPTERS: &[&str] = &["iter", "into_iter", "map", "collect", "all"];
+
+/// `__psync_gout3` -> `gout`.
+fn rewrite_binding(e: &Expr) -> Option<String> {
+    let Expr::Path(p) = e else { return None };
+    let name = p.path.get_ident()?.to_string();
+    let base = name.strip_prefix("__psync_")?;
+    Some(
+        base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_')
+            .to_string(),
+    )
+}
+
+/// `receiver.method(..)` is the rewrite's own call: the method is one the rewrite calls on the
+/// binding the receiver is, or an adapter on a value the rewrite built from such a binding,
+/// through its own adapters and `::`-path calls only. A value a user's function or method built
+/// is the user's, whatever it was built from.
+fn of_rewrite(receiver: &Expr, method: &str) -> bool {
+    if let Some(base) = rewrite_binding(receiver) {
+        return REWRITE_METHODS
+            .iter()
+            .any(|(b, ms)| *b == base && ms.contains(&method));
+    }
+    REWRITE_ADAPTERS.contains(&method) && built_by_rewrite(receiver)
+}
+
+/// A value the rewrite built from its own bindings.
+fn built_by_rewrite(e: &Expr) -> bool {
+    match e {
+        Expr::Paren(p) => built_by_rewrite(&p.expr),
+        Expr::MethodCall(m) => of_rewrite(&m.receiver, &m.method.to_string()),
+        Expr::Call(c) => {
+            matches!(&*c.func, Expr::Path(p) if p.path.leading_colon.is_some())
+                && c.args.first().is_some_and(|a| {
+                    rewrite_binding(a).is_some_and(|b| REWRITE_METHODS.iter().any(|(r, _)| *r == b))
+                        || built_by_rewrite(a)
+                })
+        }
+        _ => false,
+    }
+}
+
 /// Methods that panic on purpose when their value is missing. A statement calling one may panic,
 /// and sequential code performs no later write after a panic ("ends first").
 const PANICKING_METHODS: &[&str] = &["unwrap", "expect", "unwrap_err", "expect_err"];
 
 /// Macros that panic on purpose.
+/// Macros whose arguments are expressions, evaluated where the macro is: format strings and
+/// their arguments, values, conditions. Log's and tracing's (`info!(target: "t", key = %v, ..)`)
+/// once their keys and sigils are stripped.
+const EXPR_MACROS: &[&str] = &[
+    "format",
+    "format_args",
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "write",
+    "writeln",
+    "panic",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "unreachable",
+    "todo",
+    "unimplemented",
+    "vec",
+    "dbg",
+    "trace",
+    "debug",
+    "info",
+    "warn",
+    "error",
+    "log",
+    "event",
+    // sqlx: the statement's text decides its effect (`query!("INSERT ..", a)`); the rest are
+    // parameters.
+    "query",
+    "query_as",
+    "query_scalar",
+    "query_unchecked",
+    "query_as_unchecked",
+    "query_scalar_unchecked",
+];
+
+/// Macros the compiler evaluates: nothing of theirs runs.
+const COMPILE_TIME_MACROS: &[&str] = &[
+    "concat",
+    "stringify",
+    "include_str",
+    "include_bytes",
+    "env",
+    "option_env",
+    "line",
+    "column",
+    "file",
+    "module_path",
+    "cfg",
+    "compile_error",
+];
+
+/// A macro's arguments, split at top-level `,` and `;` (`vec![x; n]`), each an expression once a
+/// leading key (`target:`, `name =`, `a.b =`) and a tracing sigil (`%`, `?`) are stripped. `None`
+/// if one does not parse.
+fn macro_args(tokens: TokenStream) -> Option<Vec<Expr>> {
+    use proc_macro2::{Spacing, TokenTree};
+    let mut segments: Vec<Vec<TokenTree>> = vec![Vec::new()];
+    for tt in tokens {
+        match &tt {
+            TokenTree::Punct(p) if matches!(p.as_char(), ',' | ';') => segments.push(Vec::new()),
+            _ => segments.last_mut().expect("one").push(tt),
+        }
+    }
+    let mut out = Vec::new();
+    for mut seg in segments {
+        if seg.is_empty() {
+            continue;
+        }
+        // `key: value` (not `a::b`).
+        if let [TokenTree::Ident(_), TokenTree::Punct(p), ..] = seg.as_slice()
+            && p.as_char() == ':'
+            && p.spacing() == Spacing::Alone
+        {
+            seg.drain(..2);
+        }
+        // `key = value`, `a.b = value` (not `a == b`, `a <= b`).
+        let eq = seg.iter().position(|t| {
+            matches!(t, TokenTree::Punct(p) if p.as_char() == '=' && p.spacing() == Spacing::Alone)
+        });
+        if let Some(k) = eq
+            && k > 0
+            && seg[..k].iter().enumerate().all(|(j, t)| match t {
+                TokenTree::Ident(_) => j % 2 == 0,
+                TokenTree::Punct(p) => p.as_char() == '.' && j % 2 == 1,
+                _ => false,
+            })
+            && k % 2 == 1
+        {
+            seg.drain(..=k);
+        }
+        if let Some(TokenTree::Punct(p)) = seg.first()
+            && matches!(p.as_char(), '%' | '?')
+        {
+            seg.remove(0);
+        }
+        out.push(syn::parse2::<Expr>(seg.into_iter().collect()).ok()?);
+    }
+    Some(out)
+}
+
+/// `matches!(scrutinee, pattern if guard)`: the scrutinee and the guard (a pattern runs nothing).
+fn matches_args(tokens: TokenStream) -> Option<Vec<Expr>> {
+    use proc_macro2::TokenTree;
+    let tts: Vec<TokenTree> = tokens.into_iter().collect();
+    let comma = tts
+        .iter()
+        .position(|t| matches!(t, TokenTree::Punct(p) if p.as_char() == ','))?;
+    let mut out = vec![syn::parse2::<Expr>(tts[..comma].iter().cloned().collect()).ok()?];
+    if let Some(k) = tts[comma..]
+        .iter()
+        .position(|t| matches!(t, TokenTree::Ident(i) if i == "if"))
+    {
+        out.push(syn::parse2::<Expr>(tts[comma + k + 1..].iter().cloned().collect()).ok()?);
+    }
+    Some(out)
+}
+
 const PANICKING_MACROS: &[&str] = &[
     "panic",
     "assert",
@@ -1953,7 +2286,15 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             // Synchronous method calls in async code only have effects psync knows of through
             // the compiler.
             let args: Vec<&Expr> = std::iter::once(&*m.receiver).chain(&m.args).collect();
-            self.fact(m.method.span(), &m.method.to_string(), &args);
+            // The rewrite's own calls (`__psync_gout0.unwrap()`, `into_iter(__psync_iter).map(..)`)
+            // are not the user's; a user's method on any value stays to be decided.
+            let own = of_rewrite(&m.receiver, &m.method.to_string());
+            if !self.fact(m.method.span(), &m.method.to_string(), &args)
+                && self.awaited == 0
+                && !own
+            {
+                self.unproven(m.method.span(), &m.method.to_string());
+            }
         }
         syn::visit::visit_expr_method_call(self, m);
     }
@@ -1970,7 +2311,14 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             self.quiet = quiet;
         } else {
             let saved = std::mem::replace(&mut self.awaited, 0);
-            self.path_call(c);
+            let before = self.found.effects.len();
+            if !self.path_call(c)
+                && self.found.effects.len() == before
+                && !generated(c)
+                && let Some(name) = Self::callee_name(c)
+            {
+                self.unproven(c.func.span(), &name);
+            }
             self.awaited = saved;
         }
         syn::visit::visit_expr_call(self, c);
@@ -2007,6 +2355,35 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             )
         {
             self.unclassified(format!("{name}!"));
+        }
+        // What runs inside the macro is what its arguments do: parse them and look. A macro
+        // psync does not know, or whose arguments do not parse, may do anything: it keeps its
+        // order (never "no effect").
+        if COMPILE_TIME_MACROS.contains(&name.as_str()) {
+            return;
+        }
+        let args = match name.as_str() {
+            "matches" => matches_args(m.tokens.clone()),
+            n if EXPR_MACROS.contains(&n) => macro_args(m.tokens.clone()),
+            _ => None,
+        };
+        let Some(args) = args else {
+            if self.macro_fact(m, &name) {
+                return;
+            }
+            let op = format!("{name}!: its arguments are not seen");
+            self.push(Domain::Unknown, Kind::Write, Target::Any, op.clone(), true);
+            self.found.unclassified.push(op);
+            return;
+        };
+        // `write!(w, ..)`: `w` may be a file, a socket or a string; what writing to it does is
+        // not known from the tokens.
+        if matches!(name.as_str(), "write" | "writeln") {
+            let op = format!("{name}!: writes to its first argument");
+            self.push(Domain::Unknown, Kind::Write, Target::Any, op, true);
+        }
+        for e in &args {
+            self.visit_expr(e);
         }
     }
 
@@ -2333,8 +2710,164 @@ mod tests {
     use super::*;
     use syn::parse_quote;
 
+    /// With the compiler's facts in use (an empty table), the calls a guess would decide.
+    #[cfg(feature = "cli")]
+    fn guessed(stmt: syn::Stmt) -> Vec<String> {
+        crate::facts::use_facts(Some((crate::facts::FactTable::parse(""), "t.rs".into())));
+        let g = of_stmt(&stmt, &Config::default()).guessed;
+        crate::facts::use_facts(None);
+        g
+    }
+
+    /// The rewrite's own calls on its own bindings are not the user's, and are not guessed.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn the_rewrites_own_calls_are_not_guessed() {
+        for stmt in [
+            parse_quote!(let __psync_v: Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
+                .map(|__psync_item| __psync_each(__psync_item))
+                .collect();),
+            parse_quote!(let (a,) = __psync_gout3.unwrap();),
+            parse_quote!(__psync_snapshot.commit();),
+            parse_quote!(let r = __psync_r0.unwrap();),
+        ] {
+            let g = guessed(stmt);
+            assert!(g.is_empty(), "{g:?}");
+        }
+    }
+
+    /// A user's method stays the user's, even on a value built from one of psync's bindings, and
+    /// even on a binding that carries a user's value (`__psync_h1`, a hoisted result). Mutant: the
+    /// rule "any `__psync` in the receiver" took all three as psync's and dropped them.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn a_users_method_on_a_value_built_from_psyncs_binding_is_guessed() {
+        let g = guessed(parse_quote!(let x = make(__psync_h1).commit();));
+        assert!(g.iter().any(|c| c.starts_with("commit")), "{g:?}");
+        let g = guessed(parse_quote!(db.open(__psync_iter).write();));
+        assert!(g.iter().any(|c| c.starts_with("write")), "{g:?}");
+        let g = guessed(parse_quote!(__psync_h1.commit();));
+        assert!(g.iter().any(|c| c.starts_with("commit")), "{g:?}");
+        // An adapter is the rewrite's only on what the rewrite built.
+        let g = guessed(parse_quote!(let n: Vec<_> = load(__psync_iter).map(f).collect();));
+        assert!(g.iter().any(|c| c.starts_with("map")), "{g:?}");
+    }
+
     fn effects(stmt: syn::Stmt) -> Vec<Effect> {
         of_stmt(&stmt, &Config::default()).effects
+    }
+
+    /// Services the compiler named by type: two external ones may be one resource (loco's
+    /// `check_db` through sea_orm and `check_queue` through sqlx reach one Postgres), in-process
+    /// classes are apart from them, and a library marker touches nothing but unknown calls. For
+    /// every pair, a conflict is an overlap of their places too: the certificate never has fewer
+    /// conflicts. Mutants: `External` vs `External` by type equality (as before) loses the
+    /// sea_orm/sqlx conflict; an external place per type (`w/svc/ext/<type>`) certifies it.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn typed_services_conflict_by_class_and_their_places_agree() {
+        let svc = |s: &str| Domain::Service(Some(s.to_string()));
+        let domains = [
+            svc("type:<sea_orm::DatabaseConnection as ConnectionTrait>"),
+            svc("type:sqlx::query::Query::<'q, DB, A>"),
+            svc("type:HTTP"),
+            svc("type:io tokio::net::TcpStream"),
+            svc("type:stdout"),
+            svc("type:log"),
+            svc("type:task"),
+            svc("type:channel tokio::sync::mpsc"),
+            svc("type:channel std::sync::mpsc"),
+            svc("type:library:futures_util"),
+            svc("type:library:tokio"),
+            svc("self.factory"),
+            svc("self.factory.inner"),
+            svc("api"),
+            svc("stdout"),
+            Domain::Service(None),
+            Domain::Fs,
+            Domain::Unknown,
+            Domain::Process,
+        ];
+        let write = |domain: &Domain| Effect {
+            domain: domain.clone(),
+            kind: Kind::Write,
+            target: Target::Any,
+            op: "op".into(),
+            ordered: false,
+            source: None,
+            source_tokens: None,
+            origin: None,
+            commutes: false,
+            shared: Shared::default(),
+        };
+        let conflicts = |a: &Domain, b: &Domain| conflict(&write(a), &write(b)).is_some();
+        let overlap = |a: &Domain, b: &Domain| {
+            crate::cert::places_overlap(&write(a).place(), &write(b).place())
+        };
+        for a in &domains {
+            for b in &domains {
+                if conflicts(a, b) {
+                    assert!(
+                        overlap(a, b),
+                        "{a:?} and {b:?} conflict, but their places {:?} and {:?} do not overlap",
+                        write(a).place(),
+                        write(b).place()
+                    );
+                }
+            }
+        }
+        let [
+            db,
+            queue,
+            http,
+            io,
+            stdout,
+            log,
+            task,
+            mpsc,
+            std_mpsc,
+            futures,
+            tokio,
+            factory,
+            ..,
+        ] = &domains;
+        // External resources: each may be any other.
+        for (a, b) in [(db, queue), (db, http), (queue, io), (http, io)] {
+            assert!(conflicts(a, b), "{a:?} vs {b:?}");
+        }
+        // In-process classes: apart from external ones and from each other.
+        for a in [stdout, log, task, mpsc] {
+            for b in [db, queue, http, io] {
+                assert!(!conflicts(a, b) && !overlap(a, b), "{a:?} vs {b:?}");
+            }
+        }
+        assert!(!conflicts(stdout, task) && !overlap(stdout, task));
+        assert!(!conflicts(mpsc, std_mpsc) && !overlap(mpsc, std_mpsc));
+        assert!(conflicts(mpsc, mpsc));
+        // A library marker: only itself and what may do anything.
+        for b in [factory, db, stdout, tokio, &Domain::Service(None)] {
+            assert!(!conflicts(futures, b) && !overlap(futures, b), "{b:?}");
+        }
+        assert!(conflicts(futures, &Domain::Unknown));
+        // A typed service may be behind any receiver.
+        for a in [db, stdout, mpsc] {
+            assert!(conflicts(a, factory) && conflicts(a, &Domain::Service(None)));
+        }
+        // What runs after a send or spawn whose code is not seen may reach any external
+        // resource, and nothing in-process.
+        let downstream = svc("type:downstream of channel tokio::sync::mpsc");
+        for b in [db, queue, http, io] {
+            assert!(
+                conflicts(&downstream, b) && overlap(&downstream, b),
+                "{b:?}"
+            );
+        }
+        for b in [stdout, log, task, mpsc] {
+            assert!(
+                !conflicts(&downstream, b) && !overlap(&downstream, b),
+                "{b:?}"
+            );
+        }
     }
 
     /// Two expansions on one thread: the first's tokens are dropped when it ends (later, outside

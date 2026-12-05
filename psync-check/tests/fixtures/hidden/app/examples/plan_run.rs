@@ -24,6 +24,24 @@ fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
+/// The fixture's `Remote`, out of the library's sight.
+struct Store;
+
+impl app::guessed::Remote for Store {
+    fn fetch_left(&self) -> std::pin::Pin<Box<dyn Future<Output = u32> + '_>> {
+        Box::pin(async { 1 })
+    }
+    fn fetch_right(&self) -> std::pin::Pin<Box<dyn Future<Output = u32> + '_>> {
+        Box::pin(async { 2 })
+    }
+}
+
+impl app::guessed::Ledger for Store {
+    fn commit(&self, n: u32) -> u32 {
+        n
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).expect("a directory");
     std::fs::create_dir_all(&dir).unwrap();
@@ -56,12 +74,50 @@ fn main() {
             }),
         ),
         (
+            "both",
+            Box::new(|| format!("{:?}", block_on(app::guessed::both(&Store)))),
+        ),
+        (
+            "committed",
+            Box::new(|| format!("{:?}", block_on(app::guessed::committed(&Store, &Store)))),
+        ),
+        (
             "read_then_write",
             Box::new(|| format!("{:?}", block_on(app::gated::read_then_write(src, dst)))),
         ),
         (
             "read_then_log",
             Box::new(|| format!("{:?}", block_on(app::gated::read_then_log(src, dst)))),
+        ),
+        (
+            "two_gets",
+            Box::new(|| format!("{:?}", block_on(app::requests::two_gets(&app::requests::Api)))),
+        ),
+        (
+            "posted",
+            Box::new(|| format!("{:?}", block_on(app::requests::posted(&app::requests::Api)))),
+        ),
+        (
+            "chosen",
+            Box::new(|| {
+                let api = app::requests::Api;
+                format!(
+                    "{:?}",
+                    block_on(app::requests::chosen(&api, http::Method::GET, http::Method::POST))
+                )
+            }),
+        ),
+        (
+            "queued",
+            Box::new(|| {
+                let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+                let out = block_on(app::requests::queued(&app::requests::Queue(tx)));
+                let mut sent = Vec::new();
+                while let Some(r) = rx.try_recv() {
+                    sent.push(r.uri().to_string());
+                }
+                format!("{out:?} sent {sent:?}")
+            }),
         ),
         ("counted", Box::new(|| format!("{:?}", app::counted()))),
         ("journaled", Box::new(|| format!("{:?}", app::journaled()))),

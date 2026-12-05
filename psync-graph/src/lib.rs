@@ -59,6 +59,8 @@
 //! environment variable `PSYNC_GRAPH=off` does the same for every annotated function.
 
 mod access;
+#[cfg(feature = "cli")]
+pub mod cert;
 mod classify;
 #[cfg(feature = "cli")]
 pub mod cli;
@@ -430,6 +432,10 @@ pub struct RegionReport {
     /// `(line, call)`: awaited calls whose effect psync could not tell from their names. They are
     /// assumed to read, unless the function is `strict`.
     pub unclassified: Vec<(usize, String)>,
+    /// `(line, call)`: calls whose effect a guess decided, not the compiler's facts, a declared
+    /// spec or a shipped rule (a name's verb, an unclassified call taken as a read, a call the
+    /// facts do not describe completely). `cargo psync cert` certifies no region with one (P1).
+    pub guessed: Vec<(usize, String)>,
     /// The certificate of this region's schedule: each node's places (see `verify/Cert.lean`).
     /// With `chains` and `levels`, `psync-cert` turns it into a Lean check.
     pub cert: Vec<CertNode>,
@@ -514,6 +520,43 @@ pub struct LoopReport {
     /// Services the prefetched iterations call at once with no check (see
     /// [`RegionReport::relies`]).
     pub relies: Vec<String>,
+    /// For a prefetched loop, the plan it embeds (`__PSYNC_LOOP_<k>`) for `cargo psync check` to
+    /// validate: `loop prefix P rest R exits E`, with `E` the prefix statements that can exit
+    /// (`0,2`, or `none`).
+    pub plan: String,
+    /// Calls in the prefix or the rest whose effect a guess decided: (line, call), as
+    /// [`RegionReport::guessed`].
+    pub guessed: Vec<(usize, String)>,
+    /// For a prefetched loop, its certificate's places (P3, `verify/LoopCert.lean`).
+    pub cert: Option<LoopCertNodes>,
+}
+
+/// A prefetched loop's certificate before interning: `PsyncLoop.LoopCert` with places as
+/// segments. The segment `$item` stands for the current item's own object: two items' `$item` at
+/// the same position are different objects (premise P3a, distinct items).
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "cli", derive(serde::Serialize))]
+pub struct LoopCertNodes {
+    /// One item's prefix.
+    pub pre: CertNode,
+    /// One item's rest.
+    pub rest: CertNode,
+    /// One item's carried part (fission); empty without fission.
+    pub carried: CertNode,
+    /// The prefix may exit (`?`, `return`, `break`, a panic).
+    pub exits: bool,
+    pub speculate: bool,
+    pub independent: bool,
+    /// The prefix's own places: its outputs and its exit slot.
+    pub own: Vec<Vec<String>>,
+    pub carried_exits: bool,
+    /// Places that die when the function exits early.
+    pub dead: Vec<Vec<String>>,
+    /// Some effect's target is per item (`$item` on a `w/..` place): the certificate relies on
+    /// P3a for it, unless the generated code compares the targets at run time.
+    pub item_targets: bool,
+    /// The loop was split (fission): its carried part runs for every item first, as a plain loop.
+    pub fission: bool,
 }
 
 /// Expand `#[psync::graph(attr)] item`.
@@ -591,12 +634,65 @@ pub fn prepare_specs_in(
     Ok(())
 }
 
+/// An owning std type, whose value the binding alone holds: no handle to anything else.
+pub(crate) fn owning(ty: &syn::Type) -> bool {
+    const OWNING: &[&str] = &[
+        "Vec",
+        "VecDeque",
+        "BTreeMap",
+        "BTreeSet",
+        "HashMap",
+        "HashSet",
+        "BinaryHeap",
+        "String",
+        "Option",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "u128",
+        "usize",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "i128",
+        "isize",
+        "bool",
+        "char",
+    ];
+    let syn::Type::Path(p) = ty else { return false };
+    p.qself.is_none()
+        && p.path.segments.last().is_some_and(|s| {
+            OWNING.contains(&s.ident.to_string().as_str())
+                && match &s.arguments {
+                    syn::PathArguments::None => true,
+                    syn::PathArguments::AngleBracketed(a) => a.args.iter().all(|g| match g {
+                        syn::GenericArgument::Type(t) => owning(t),
+                        _ => false,
+                    }),
+                    _ => false,
+                }
+        })
+}
+
+/// Every name a pattern in a block binds.
+struct BoundNames<'a>(&'a mut Vec<String>);
+
+impl<'ast> syn::visit::Visit<'ast> for BoundNames<'_> {
+    fn visit_pat_ident(&mut self, p: &'ast syn::PatIdent) {
+        self.0.push(p.ident.to_string());
+        syn::visit::visit_pat_ident(self, p);
+    }
+}
+
 /// Rewrite every async block in `function` (its body if it is `async`, and any async blocks or
 /// closures inside), returning what was found.
 pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
     let mut scope = Scope {
         mutable: Default::default(),
         handles: Default::default(),
+        owned: Default::default(),
         fresh: Default::default(),
         effects: options.effects.clone(),
         sync: function.sig.asyncness.is_none(),
@@ -616,6 +712,12 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
                 let mut ids = Vec::new();
                 pat_idents(&t.pat, &mut ids);
                 let mut_ref = matches!(&*t.ty, syn::Type::Reference(r) if r.mutability.is_some());
+                if let (syn::Pat::Ident(p), true) = (&*t.pat, owning(&t.ty))
+                    && p.by_ref.is_none()
+                    && p.subpat.is_none()
+                {
+                    scope.owned.insert(p.ident.to_string());
+                }
                 for (id, is_mut) in ids {
                     if mut_ref {
                         scope.handles.insert(id.to_string());
@@ -628,6 +730,12 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         }
     }
     Declarations(&mut scope).visit_block(&function.block);
+    // A name bound again in the body may hold something else.
+    {
+        let mut bound = Vec::new();
+        BoundNames(&mut bound).visit_block(&function.block);
+        scope.owned.retain(|n| !bound.contains(n));
+    }
     let original = options.snapshot.is_some().then(|| function.block.clone());
     let mut rewriter = rewrite::Rewriter {
         options,
@@ -638,6 +746,9 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         fresh: 0,
         refusal: None,
         loop_check: String::new(),
+        loop_plan: String::new(),
+        loop_guessed: Vec::new(),
+        loop_cert: None,
         loop_lines: Vec::new(),
         loop_relies: Vec::new(),
         function: function.sig.ident.to_string(),
@@ -969,6 +1080,238 @@ fn suggestion(call: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    /// The dependence edges of the function's first region, as `(from, to, why)`.
+    fn edges_of(mut f: syn::ItemFn) -> Vec<(usize, usize, String)> {
+        transform_fn(&mut f, &Options::default()).regions[0]
+            .edges
+            .clone()
+    }
+
+    fn edge(edges: &[(usize, usize, String)], from: usize, to: usize) -> Option<&str> {
+        edges
+            .iter()
+            .find(|(a, b, _)| (*a, *b) == (from, to))
+            .map(|(.., why)| why.as_str())
+    }
+
+    /// A format string's implicit arguments are reads: `println!("{n}")` waits for `n += 1`.
+    #[test]
+    fn a_format_capture_waits_for_the_write() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let mut n: u32 = 0;
+                let a = api.get_a().await?;
+                n += 1;
+                let b = api.get_b().await?;
+                println!("{n}");
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 2, 4), Some("writes `n`"), "{e:?}");
+    }
+
+    /// Width and precision parameters are reads too, also where nothing else orders the two
+    /// statements (`format!` writes no output). Mutant: the old scan read `v` and not `w`, and the
+    /// two statements overlapped.
+    #[test]
+    fn a_width_parameter_waits_for_the_write() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api, v: u32) -> Result<(), E> {
+                let mut w = 0usize;
+                let a = api.get_a().await?;
+                w = a.len();
+                let b = api.get_b().await?;
+                let s = format!("{v:w$}");
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 2, 4), Some("writes `w`"), "{e:?}");
+    }
+
+    /// A value passed whole to a call may be moved: a borrow of it elsewhere keeps its order
+    /// (iggy's connectors runtime). Mutant: a move counted as a read, the two overlapped, and the
+    /// borrow checker rejected the generated code.
+    #[test]
+    fn a_move_waits_for_a_borrow() {
+        let e = edges_of(syn::parse_quote! {
+            async fn run(api: &Api) -> Result<(), E> {
+                let config_path = std::env::var("X").unwrap_or_else(|_| String::new());
+                println!("loading configuration from: {config_path}...");
+                let config = Provider::config_provider(config_path).load_config().await.expect("x");
+                let s = api.get_s().await?;
+                Ok(())
+            }
+        });
+        assert_eq!(edge(&e, 1, 2), Some("moves `config_path`"), "{e:?}");
+        // Two moves (or copies) of one value need no order between them.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api, id: u64) -> Result<(), E> {
+                let a = api.get_a(id).await?;
+                let b = api.get_b(id).await?;
+                Ok(())
+            }
+        });
+        assert!(e.is_empty(), "{e:?}");
+    }
+
+    /// A call inside a macro's arguments has its effect: `format!` reading a file waits for the
+    /// write of that file, and so does a `vec!` element. Mutant: macro arguments were not looked
+    /// at, and both overlapped.
+    #[test]
+    fn calls_in_macro_arguments_have_their_effects() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let w = tokio::fs::write("a", "x").await?;
+                let a = api.get_a().await?;
+                let s = format!("{}", std::fs::read_to_string("a").unwrap());
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 0, 2).is_some_and(|why| why.starts_with("write file")),
+            "{e:?}"
+        );
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a(vec![std::fs::remove_file("a")]).await?;
+                let b = api.get_b(std::fs::read("a")).await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 0, 1).is_some_and(|why| why.contains("remove_file")),
+            "{e:?}"
+        );
+    }
+
+    /// With the compiler's facts, two writes through two API types of external resources stay in
+    /// order (they may reach one server: loco's `check_db` through sea_orm and `check_queue`
+    /// through sqlx); a write of standard output does not order against them; and a library's
+    /// opacity marker orders nothing (DataFusion's `refresh`: `library:futures_util` against
+    /// `self.factory`). Mutant: the old rule, two typed services alias only if equal, overlaps
+    /// the two checks.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn typed_services_with_facts_order_by_class() {
+        let edges = |first: &str, first_fact: &str, second: &str, second_fact: &str| {
+            let src = format!(
+                "async fn f(db: &Db, q: &Queue) -> Result<(), E> {{\n    let a = {first};\n    \
+                 let b = {second};\n    Ok(())\n}}"
+            );
+            let f: syn::ItemFn = syn::parse_str(&src).unwrap();
+            let text =
+                format!("t.rs:2:13\t{first_fact}\nt.rs:3:13\tcheck_queue\t0\t0\t{second_fact}\n");
+            crate::facts::use_facts(Some((crate::facts::FactTable::parse(&text), "t.rs".into())));
+            let e = edges_of(f);
+            crate::facts::use_facts(None);
+            e
+        };
+        let (db, queue) = ("check_db(db).await", "check_queue(q).await");
+        let db_fact =
+            "check_db\t0\t0\tsvc:<sea_orm::DatabaseConnection as ConnectionTrait>\x1fw\x1f";
+        let e = edges(
+            db,
+            db_fact,
+            queue,
+            "svc:sqlx::query::Query::<'q, DB, A>\x1fw\x1f",
+        );
+        assert!(edge(&e, 0, 1).is_some_and(|w| w.contains("sqlx")), "{e:?}");
+        let e = edges(db, db_fact, queue, "output\x1fw\x1f");
+        assert!(edge(&e, 0, 1).is_none(), "{e:?}");
+        // `load`'s fact is only the marker; `self.factory.create` writes by its verb.
+        let marker = "load\t0\t0\tsvc:library:futures_util\x1fr\x1f";
+        let factory = r#"self.factory.create("t").await"#;
+        let e = edges("load(db).await", marker, factory, "");
+        assert!(edge(&e, 0, 1).is_none(), "{e:?}");
+    }
+
+    /// An unknown macro given only literals takes the compiler's fact for its invocation (what
+    /// its expansion's calls do): `note!` writes `log.txt`, so it orders a read of `log.txt` and
+    /// not a read of a service. An opaque fact, or an argument that is not a literal, keeps it an
+    /// unknown write. Mutant: without the fact, every case is "its arguments are not seen".
+    #[cfg(feature = "cli")]
+    #[test]
+    fn an_unknown_macro_takes_the_compilers_fact() {
+        // `note!` is at line 3, column 5.
+        let edges_with = |second: &str, arg: &str, opaque: u8, panics: u8, effects: &str| {
+            let src = format!(
+                "async fn f(api: &Api) -> Result<(), E> {{\n    let a = api.get_a().await?;\n    \
+                 note!({arg});\n    {second}\n    Ok(())\n}}"
+            );
+            let f: syn::ItemFn = syn::parse_str(&src).unwrap();
+            let text = format!("t.rs:3:5\tnote!\t{panics}\t{opaque}\t{effects}\n");
+            crate::facts::use_facts(Some((crate::facts::FactTable::parse(&text), "t.rs".into())));
+            let e = edges_of(f);
+            crate::facts::use_facts(None);
+            e
+        };
+        let edges = |second: &str, arg: &str, opaque: u8| {
+            edges_with(second, arg, opaque, 0, "fs\x1fw\x1flog.txt")
+        };
+        let service = "let b = api.get_b().await?;";
+        let file = r#"let b = tokio::fs::read_to_string("log.txt").await?;"#;
+        let unseen =
+            |why: Option<&str>| why.is_some_and(|w| w.contains("its arguments are not seen"));
+        let e = edges(service, r#""hello {a}""#, 0);
+        assert!(edge(&e, 1, 2).is_none(), "{e:?}");
+        let e = edges(file, r#""hello {a}""#, 0);
+        assert!(
+            edge(&e, 1, 2).is_some_and(|w| w.contains("log.txt")),
+            "{e:?}"
+        );
+        // The format string reads `a`.
+        assert!(edge(&e, 0, 1).is_some(), "{e:?}");
+        assert!(unseen(edge(&edges(service, r#""hello""#, 1), 1, 2)));
+        assert!(unseen(edge(&edges(service, "a", 0), 1, 2)));
+        // An expansion that may panic is an exit: a write after it waits for it. Mutant: the
+        // fact's panic dropped, and the write ran beside the macro.
+        let write = r#"tokio::fs::write("out.txt", "x").await?;"#;
+        let e = edges_with(write, r#""hello""#, 0, 0, "");
+        assert!(edge(&e, 1, 2).is_none(), "{e:?}");
+        let e = edges_with(write, r#""hello""#, 0, 1, "");
+        assert!(edge(&e, 1, 2).is_some_and(|w| w.contains("exit")), "{e:?}");
+    }
+
+    /// A macro psync does not know may do anything: it keeps its order. Mutant: unknown macros
+    /// had no effect, and `my_effect!` overlapped the calls after it.
+    #[test]
+    fn an_unknown_macro_keeps_its_order() {
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                my_effect!(a);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(
+            edge(&e, 1, 2)
+                .is_some_and(|why| why.contains("my_effect!: its arguments are not seen")),
+            "{e:?}"
+        );
+        // A known macro whose arguments do not parse is the same.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                info!(a b c);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(edge(&e, 1, 2).is_some(), "{e:?}");
+        // Log's and tracing's keys and sigils are stripped, and the values read.
+        let e = edges_of(syn::parse_quote! {
+            async fn f(api: &Api) -> Result<(), E> {
+                let a = api.get_a().await?;
+                tracing::info!(target: "t", user = %a.name, ?a, "got {}", a.id);
+                let b = api.get_b().await?;
+                Ok(())
+            }
+        });
+        assert!(edge(&e, 1, 2).is_none(), "{e:?}");
+    }
+
     /// The code carries the plan it was generated from, and names each statement of the region
     /// where it runs, for `cargo psync check` to compare the two.
     #[test]
@@ -1482,8 +1825,11 @@ mod tests {
                 Ok(filter(manifests, known))
             }
         };
+        // psync's default orders the read after the loop too (an unknown write against the
+        // loop's reads of `store`). It used to join `Vec::new()` with `store.list()`, which gains
+        // nothing: a chain that never waits runs to completion on its first poll.
         assert!(
-            report(Options::default(), f.clone())
+            !report(Options::default(), f.clone())
                 .regions
                 .iter()
                 .any(|r| r.changed)

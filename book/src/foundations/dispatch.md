@@ -85,7 +85,8 @@ been compiled, and answers it at **link time**:
    summary as *deferred*, keyed by the `DefPathHash` of the trait method, a stable name for
    `Store::checkpoint` that every crate computes the same way.
 2. **Record implementations.** Each crate's summary file lists which of its methods implement
-   which trait methods.
+   which trait methods, and each default body of its traits as an implementation of its own
+   method (a type that keeps the default runs it, and has no method to list).
 3. **Link.** After the build, `psync_check::link` takes, for every deferred trait method, the union
    of the summaries of all its implementations in the build. It does this transitively, because an
    implementation may itself defer further calls.

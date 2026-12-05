@@ -2,7 +2,7 @@
 
 use psync_check::{
     Access, CallFact, CrateFindings, CrateSummaries, Domain, Effect, Finding, FnSummary, Resolved,
-    Severity, conflict, env, files_may_alias,
+    Severity, Via, conflict, env, files_may_alias,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 #[path = "validate.rs"]
 mod validate;
@@ -56,7 +57,7 @@ impl Summary {
         &mut self,
         other: &Summary,
         span: Span,
-        via: Option<&str>,
+        via: Option<&Arc<str>>,
         srcs: Option<&[Src]>,
         idents: Option<&[Ident]>,
     ) {
@@ -65,7 +66,7 @@ impl Summary {
                 continue;
             };
             if let Some(v) = via {
-                effect.via.insert(0, v.to_string());
+                effect.via.push_front(v.clone());
             }
             self.add(effect, span);
         }
@@ -948,7 +949,7 @@ pub struct Edge {
     idents: Vec<Ident>,
     span: Span,
     /// The callee's path, recorded in the effects' call chains (`None` for nested bodies).
-    via: Option<String>,
+    via: Option<Arc<str>>,
 }
 
 /// One body's own effects (everything but its calls of local bodies), and those calls.
@@ -991,10 +992,18 @@ fn user_span(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Span> {
         return None;
     }
     let body = tcx.optimized_mir(def_id);
+    // psync's own markers (`stmt_at`, `prefix_at`, ..) are generated, whatever their span says.
+    let marker = |func: &Operand<'_>| {
+        func.const_fn_def()
+            .is_some_and(|(callee, _)| tcx.crate_name(callee.krate).as_str() == "psync")
+    };
     let own = body.basic_blocks.iter().find_map(|data| {
         let t = data.terminator();
         let span = t.source_info.span;
-        (matches!(t.kind, TerminatorKind::Call { .. }) && !span.from_expansion()).then_some(span)
+        let TerminatorKind::Call { func, .. } = &t.kind else {
+            return None;
+        };
+        (!span.from_expansion() && !marker(func)).then_some(span)
     });
     own.or_else(|| {
         body.basic_blocks
@@ -1017,6 +1026,99 @@ fn user_span(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Span> {
 
 /// Crates whose functions are never followed: their I/O is recognized by path instead.
 const OPAQUE_STD: &[&str] = &["std", "core", "alloc", "proc_macro", "test"];
+
+/// Functions whose only call through a function pointer is known to have no effect beyond the
+/// value's own memory. `Bytes::is_unique` calls its vtable's `is_unique`. `Vtable` is private to
+/// `bytes`, so every vtable is its own: static, owned, promotable (even and odd), shared, and
+/// `BytesMut`'s shared one. Each `is_unique` of these returns `false` or loads a reference count
+/// (read in `bytes` 1.12.2).
+const PURE_FN_POINTERS: &[&str] = &["bytes::Bytes::is_unique"];
+
+/// A send on a channel to another task, or a spawn: an ordered write of the channel (or task)
+/// domain. The task that receives runs out of sight, so its effects are not known here.
+fn transport_effect(krate: &str, path: &str, name: &str) -> Option<(Domain, Access)> {
+    let channel = |kind: &str| Some((Domain::Service(format!("channel {kind}")), Access::Ordered));
+    match krate {
+        "tokio" => {
+            if path.contains("sync::mpsc")
+                && (matches!(name, "send" | "try_send" | "send_timeout" | "blocking_send")
+                    || path.contains("Permit"))
+            {
+                return channel("tokio::sync::mpsc");
+            }
+            if path.contains("sync::oneshot::Sender") && name == "send" {
+                return channel("tokio::sync::oneshot");
+            }
+            if path.contains("sync::watch::Sender") && name.starts_with("send") {
+                return channel("tokio::sync::watch");
+            }
+            if path.contains("sync::broadcast::Sender") && name == "send" {
+                return channel("tokio::sync::broadcast");
+            }
+            if name.starts_with("spawn") && (path.contains("task") || path.contains("runtime")) {
+                return Some((Domain::Service("task".into()), Access::Ordered));
+            }
+            None
+        }
+        "futures_channel" => {
+            let sends = matches!(
+                name,
+                "send" | "try_send" | "start_send" | "unbounded_send" | "do_send_b" | "do_send_nb"
+            );
+            (sends && (path.contains("mpsc") || path.contains("oneshot")))
+                .then(|| channel("futures_channel"))
+                .flatten()
+        }
+        "std" => {
+            if (path.contains("sync::mpsc") || path.contains("sync::mpmc"))
+                && matches!(name, "send" | "try_send" | "send_timeout")
+            {
+                return channel("std::sync::mpsc");
+            }
+            if path.contains("thread") && name == "spawn" {
+                return Some((Domain::Service("task".into()), Access::Ordered));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// An HTTP request built with the `http` crate (RFC 9110). Only the literal safe-method
+/// constructors (`Request::get`, `head`, `options`, `trace`) read; every other constructor
+/// (`post`, `put`, `delete`, `patch`, `connect`, `new`, `builder`, `from_parts`) and every way of
+/// setting the method (`Builder::method`, `method_mut`) is an ordered write: the method is not
+/// known here, and a request that may change the server keeps its place.
+fn http_effect(krate: &str, path: &str, name: &str) -> Option<Access> {
+    if krate != "http" {
+        return None;
+    }
+    if path.contains("Builder") {
+        return (name == "method").then_some(Access::Ordered);
+    }
+    if !path.contains("Request") {
+        return None;
+    }
+    match name {
+        "get" | "head" | "options" | "trace" => Some(Access::Read),
+        "post" | "put" | "delete" | "patch" | "connect" | "new" | "builder" | "from_parts"
+        | "method_mut" => Some(Access::Ordered),
+        _ => None,
+    }
+}
+
+/// The `log` facade's `Log` trait, which the program implements and sets: `enabled` reads the
+/// logger's settings, `log` and `flush` write the log in order.
+fn log_effect(trait_crate: &str, name: Option<rustc_span::Symbol>) -> Option<(Domain, Access)> {
+    if trait_crate != "log" {
+        return None;
+    }
+    match name?.as_str() {
+        "enabled" => Some((Domain::Service("log".into()), Access::Read)),
+        "log" | "flush" => Some((Domain::Output, Access::Ordered)),
+        _ => None,
+    }
+}
 /// Async runtimes and file helpers whose I/O is recognized by path, like std's.
 const IO_CRATES: &[&str] = &[
     "tokio",
@@ -1032,7 +1134,7 @@ pub struct Analyzer<'tcx> {
     memo: HashMap<DefId, Rc<Summary>>,
     /// Each body's own effects and its calls of local bodies, read from MIR once.
     locals: HashMap<DefId, Rc<Local>>,
-    external: Option<HashMap<String, FnSummary>>,
+    external: Option<HashMap<String, Rc<FnSummary>>>,
     /// Stable ids of crates the driver summarized.
     summarized: HashSet<String>,
     summary_dir: Option<PathBuf>,
@@ -1145,7 +1247,7 @@ impl<'tcx> Analyzer<'tcx> {
                 access,
                 target: None,
                 arg,
-                via: vec![path.to_string()],
+                via: Via::one(path),
                 passed: false,
             });
         }
@@ -1230,16 +1332,18 @@ impl<'tcx> Analyzer<'tcx> {
             let mut changed = false;
             for (m, local) in members.iter().zip(&locals) {
                 for edge in &local.calls {
-                    let callee = match self.memo.get(&edge.callee) {
-                        Some(done) => (**done).clone(),
-                        None => current.get(&edge.callee).cloned().unwrap_or_default(),
+                    // A finished callee is shared, not copied; a member of this component is
+                    // copied, since `summary` below may be the same entry.
+                    let callee: Rc<Summary> = match self.memo.get(&edge.callee) {
+                        Some(done) => done.clone(),
+                        None => Rc::new(current.get(&edge.callee).cloned().unwrap_or_default()),
                     };
                     let summary = current.get_mut(m).expect("member");
                     let before = summary.size();
                     summary.absorb(
                         &callee,
                         edge.span,
-                        edge.via.as_deref(),
+                        edge.via.as_ref(),
                         Some(&edge.srcs),
                         Some(&edge.idents),
                     );
@@ -1296,7 +1400,7 @@ impl<'tcx> Analyzer<'tcx> {
                             access: Access::Write,
                             target: None,
                             arg: None,
-                            via: vec![path],
+                            via: Via::one(path),
                             passed: false,
                         },
                         c.span,
@@ -1360,7 +1464,16 @@ impl<'tcx> Analyzer<'tcx> {
                             &idents,
                         );
                     }
-                    None => own.opaque.push("call through a function pointer".into()),
+                    // Named by the function whose body makes it, so that a reader (and a
+                    // shipped rule) can tell one function pointer from another.
+                    None if PURE_FN_POINTERS.contains(&tcx.def_path_str(def_id).as_str()) => {}
+                    // In a library, as its `dyn` calls: under the library-opacity premise that
+                    // `cert` prints for every call from the user's code into it.
+                    None if self.library => {}
+                    None => own.opaque.push(format!(
+                        "call through a function pointer in {}",
+                        tcx.def_path_str(def_id)
+                    )),
                 }
             }
         }
@@ -1394,7 +1507,9 @@ impl<'tcx> Analyzer<'tcx> {
             .flatten();
         let resolved = instance.map(|i| i.def_id()).unwrap_or(callee);
         // A trait method called through `dyn`, or on a generic the compiler cannot resolve here:
-        // its implementations may be anywhere in the build, so the link step resolves it.
+        // its implementations may be anywhere in the build, so the link step resolves it. A
+        // library's trait too (`sqlx::SqlSafeStr`, called in the user's generic wrapper): its
+        // implementations in libraries rest on their opacity, which the link step records.
         let unresolved = match instance {
             Some(i) => matches!(i.def, InstanceKind::Virtual(..)),
             None => true,
@@ -1402,36 +1517,65 @@ impl<'tcx> Analyzer<'tcx> {
         if unresolved
             && let Some(trait_id) = tcx.trait_of_assoc(callee)
             && !self.library
-            && !is_registry(tcx, trait_id)
             && !OPAQUE_STD.contains(&tcx.crate_name(trait_id.krate).as_str())
+            && log_effect(
+                tcx.crate_name(trait_id.krate).as_str(),
+                tcx.opt_item_name(callee),
+            )
+            .is_none()
         {
             let key = format!("{:?}", tcx.def_path_hash(callee));
             let path = display_path(tcx, callee);
             if let Some(r) = self.linked.get(&key) {
+                let hop: Arc<str> = Arc::from(path.as_str());
                 for e in &r.effects {
                     let Some(mut e) = at_call(e, None, None) else {
                         continue;
                     };
-                    e.via.insert(0, path.clone());
+                    e.via.push_front(hop.clone());
                     summary.add(e, span);
                 }
                 summary.panics |= r.panics;
+                // An implementation calls what could not be seen through: its effects are a
+                // lower bound (see `Resolved::opaque`).
+                if r.opaque {
+                    summary
+                        .opaque
+                        .push(format!("dyn {path}: an implementation is not seen through"));
+                }
             }
             if !summary.deferred.contains(&key) {
                 summary.deferred.push(key);
             }
             return;
         }
-        // Through `dyn` or a generic, a trait of another published crate (`AsyncWrite`,
-        // `tower::Service`) may be implemented by anything: unknown, not "no effects".
+        // The `log` facade's trait, through `dyn` (the rest were deferred above).
         if unresolved
             && !self.library
             && let Some(trait_id) = tcx.trait_of_assoc(callee)
             && !OPAQUE_STD.contains(&tcx.crate_name(trait_id.krate).as_str())
         {
-            summary
-                .opaque
-                .push(format!("dyn {}", display_path(tcx, callee)));
+            // The `log` facade's logger, set by the program: a shipped spec, not "unknown".
+            // `enabled` asks it whether to log; `log` and `flush` write the log, in order.
+            match log_effect(
+                tcx.crate_name(trait_id.krate).as_str(),
+                tcx.opt_item_name(callee),
+            ) {
+                Some((domain, access)) => summary.add(
+                    Effect {
+                        domain,
+                        access,
+                        target: None,
+                        via: Via::one(display_path(tcx, callee)),
+                        arg: None,
+                        passed: false,
+                    },
+                    span,
+                ),
+                None => summary
+                    .opaque
+                    .push(format!("dyn {}", display_path(tcx, callee))),
+            }
         }
         let path = display_path(tcx, resolved);
         let krate = tcx.crate_name(resolved.krate);
@@ -1467,7 +1611,7 @@ impl<'tcx> Analyzer<'tcx> {
                     domain,
                     access,
                     target,
-                    via: vec![path.clone()],
+                    via: Via::one(path.as_str()),
                     arg,
                     passed: false,
                 },
@@ -1482,6 +1626,86 @@ impl<'tcx> Analyzer<'tcx> {
         // Explicit panics in the user's code are exits too: a write must not run before them.
         if !library && panicking(krate, &path, &name) {
             summary.panics = true;
+            return;
+        }
+        // A message to another task, or a new task: an ordered write of the channel (or task)
+        // domain, in libraries too (an HTTP client's requests reach its connection task this
+        // way). What runs downstream runs after the call, so it must not move before what came
+        // first: a database read followed by a send could otherwise see the receiver's write.
+        // - A spawn of a closure or async block whose body is here (the user's code) adds that
+        //   body's effects, and nothing more (a task's panic stays in the task).
+        // - Any other spawn, and every send, runs code psync does not see, which may do
+        //   anything: an ordered write of `downstream of <kind>`, a service of the external class
+        //   (`psync_graph`'s `typed`), and a write of any file and of any state (`State("")`
+        //   without `arg`). A receiver loop in the analysed code is not followed: no send in the
+        //   corpus has one, and its receiver may hand the message on through shared memory.
+        if let Some((domain, access)) = transport_effect(krate, &path, &name) {
+            let kind = match &domain {
+                Domain::Service(kind) => kind.clone(),
+                _ => String::new(),
+            };
+            add(domain, access, (None, None));
+            let spawned: Vec<DefId> = if kind == "task" && !library {
+                tys.iter()
+                    .filter_map(|t| {
+                        tcx.try_normalize_erasing_regions(typing_env, ty::Unnormalized::new(*t))
+                            .ok()
+                            .and_then(coroutine_of)
+                    })
+                    .filter(|d| self.has_body(*d))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if spawned.is_empty() {
+                let anything = [
+                    (
+                        Domain::Service(format!("{DOWNSTREAM}{kind}")),
+                        Access::Ordered,
+                    ),
+                    (Domain::Fs, Access::Write),
+                    (Domain::State(String::new()), Access::Write),
+                ];
+                for (domain, access) in anything {
+                    summary.add(
+                        Effect {
+                            domain,
+                            access,
+                            target: None,
+                            via: Via::one(path.as_str()),
+                            arg: None,
+                            passed: false,
+                        },
+                        span,
+                    );
+                }
+            }
+            let mut calls = calls;
+            for body in spawned {
+                match calls.as_deref_mut() {
+                    // Its captures are not the call's arguments: no parameter is passed.
+                    Some(calls) => calls.push(Edge {
+                        callee: body,
+                        srcs: Vec::new(),
+                        idents: Vec::new(),
+                        span,
+                        via: None,
+                    }),
+                    None => {
+                        let inner = self.summarize(body);
+                        let hop: Arc<str> = Arc::from(path.as_str());
+                        let panics = summary.panics;
+                        summary.absorb(&inner, span, Some(&hop), Some(&[]), Some(&[]));
+                        summary.panics = panics;
+                    }
+                }
+            }
+            return;
+        }
+        // An HTTP request made with the `http` crate: RFC 9110's safe methods, as literal
+        // constructors, read; any other way of setting the method writes.
+        if let Some(access) = http_effect(krate, &path, &name) {
+            add(Domain::Service("HTTP".into()), access, (None, None));
             return;
         }
         if OPAQUE_STD.contains(&krate) || IO_CRATES.contains(&krate) {
@@ -1535,11 +1759,12 @@ impl<'tcx> Analyzer<'tcx> {
                     srcs: srcs.to_vec(),
                     idents: idents.to_vec(),
                     span,
-                    via: Some(path.clone()),
+                    via: Some(Arc::from(path.as_str())),
                 }),
                 _ => {
                     let inner = self.summarize(resolved);
-                    summary.absorb(&inner, span, Some(&path), Some(srcs), Some(idents));
+                    let hop: Arc<str> = Arc::from(path.as_str());
+                    summary.absorb(&inner, span, Some(&hop), Some(srcs), Some(idents));
                 }
             }
             if !self.has_body(resolved) && !library {
@@ -1559,22 +1784,40 @@ impl<'tcx> Analyzer<'tcx> {
         let summarized = self
             .summarized
             .contains(&format!("{:?}", tcx.stable_crate_id(resolved.krate)));
+        // A library's summary leaves out its internal state, `dyn` calls and panics (see
+        // `Statics::static_of`): whatever rests on this call rests on that, a premise `cert`
+        // prints, named by the crate. A read of a service of its own, so it orders nothing.
+        if !library && !use_verb && is_registry(tcx, resolved) && (summarized || external.is_some())
+        {
+            summary.add(
+                Effect {
+                    domain: Domain::Service(format!("{LIBRARY_SERVICE}{krate}")),
+                    access: Access::Read,
+                    target: None,
+                    via: Via::one(path.as_str()),
+                    arg: None,
+                    passed: false,
+                },
+                span,
+            );
+        }
         match external {
             // Summarized, without effects.
             None if summarized && !use_verb => {}
             Some(s) if !use_verb => {
-                for effect in s.effects {
-                    let Some(mut effect) = at_call(&effect, Some(srcs), Some(idents)) else {
+                let hop: Arc<str> = Arc::from(path.as_str());
+                for effect in &s.effects {
+                    let Some(mut effect) = at_call(effect, Some(srcs), Some(idents)) else {
                         continue;
                     };
-                    effect.via.insert(0, path.clone());
+                    effect.via.push_front(hop.clone());
                     summary.add(effect, span);
                 }
-                summary.opaque.extend(s.opaque);
+                summary.opaque.extend(s.opaque.iter().cloned());
                 summary.panics |= s.panics;
-                for d in s.deferred {
-                    if !summary.deferred.contains(&d) {
-                        summary.deferred.push(d);
+                for d in &s.deferred {
+                    if !summary.deferred.contains(d) {
+                        summary.deferred.push(d.clone());
                     }
                 }
             }
@@ -1617,7 +1860,7 @@ impl<'tcx> Analyzer<'tcx> {
                 domain: Domain::Service(domain.to_string()),
                 access,
                 target,
-                via: vec![path.to_string()],
+                via: Via::one(path),
                 arg: None,
                 passed: false,
             },
@@ -1625,13 +1868,23 @@ impl<'tcx> Analyzer<'tcx> {
         );
     }
 
-    fn external(&mut self) -> &HashMap<String, FnSummary> {
+    fn external(&mut self) -> &HashMap<String, Rc<FnSummary>> {
         if self.external.is_none() {
             let mut map = HashMap::new();
+            // Only the crates this one depends on: a call into another crate resolves to one of
+            // them. The directory also holds every other crate of the build (and this crate's
+            // own summary from the last pass), which this crate cannot call.
             if let Some(dir) = &self.summary_dir {
-                for krate in psync_check::read_all::<CrateSummaries>(dir) {
+                for &cnum in self.tcx.crates(()) {
+                    let file = dir.join(format!("{}.json", summary_name(self.tcx, cnum)));
+                    let Some(krate) = std::fs::read_to_string(&file)
+                        .ok()
+                        .and_then(|t| CrateSummaries::from_json(&t).ok())
+                    else {
+                        continue;
+                    };
                     self.summarized.insert(krate.crate_id.clone());
-                    map.extend(krate.functions);
+                    map.extend(krate.functions.into_iter().map(|(k, f)| (k, Rc::new(f))));
                 }
             }
             self.external = Some(map);
@@ -1738,14 +1991,57 @@ impl<'tcx> Analyzer<'tcx> {
     fn call_facts(&mut self) -> BTreeMap<String, CallFact> {
         let tcx = self.tcx;
         let mut out = BTreeMap::new();
-        let mut bodies = self.annotated();
+        // Each body with the annotated function it is in (itself, or the one its closure is in).
+        let mut bodies: Vec<(DefId, DefId)> =
+            self.annotated().into_iter().map(|d| (d, d)).collect();
         let mut seen = HashSet::new();
-        while let Some(def_id) = bodies.pop() {
+        let mut macros: BTreeMap<String, MacroFact> = BTreeMap::new();
+        while let Some((def_id, root)) = bodies.pop() {
             if !seen.insert(def_id) || !self.has_body(def_id) {
                 continue;
             }
             let body = tcx.optimized_mir(def_id);
             let typing_env = TypingEnv::post_analysis(tcx, def_id);
+            // What a macro invocation's expansion does besides calls: `return`, `?`, `.await`, ..
+            // (from the source), `static mut`s it names, writes through pointers, inline asm.
+            if let Some(local) = def_id.as_local() {
+                let mut exits = ExpansionExits {
+                    tcx,
+                    root,
+                    within: None,
+                    found: Vec::new(),
+                };
+                rustc_hir::intravisit::Visitor::visit_body(
+                    &mut exits,
+                    tcx.hir_body_owned_by(local),
+                );
+                for (at, why) in exits.found {
+                    let m = entry(&mut macros, at);
+                    if let Some(why) = why {
+                        m.block(why);
+                    }
+                }
+            }
+            for c in constants(body) {
+                if let Some(at) = invocation(tcx, root, c.span)
+                    && let Some(def) = self.static_of(c, 0)
+                    && tcx.static_mutability(def) == Some(rustc_hir::Mutability::Mut)
+                {
+                    let path = self.static_path(def);
+                    entry(&mut macros, at).effects.push(Effect {
+                        domain: if self.is_observed(def) {
+                            Domain::Observed(path.clone())
+                        } else {
+                            Domain::State(path.clone())
+                        },
+                        access: Access::Write,
+                        target: None,
+                        arg: None,
+                        via: Via::one(path),
+                        passed: false,
+                    });
+                }
+            }
             for data in body.basic_blocks.iter() {
                 for stmt in &data.statements {
                     if let StatementKind::Assign(assign) = &stmt.kind
@@ -1754,10 +2050,23 @@ impl<'tcx> Analyzer<'tcx> {
                         | AggregateKind::Coroutine(nested, _)
                         | AggregateKind::CoroutineClosure(nested, _) = **kind
                     {
-                        bodies.push(nested);
+                        bodies.push((nested, root));
+                    }
+                    // A write through a reference or pointer: to what, the expansion does not
+                    // say (a captured local of an `async fn` is one too: conservative).
+                    if let StatementKind::Assign(assign) = &stmt.kind
+                        && assign.0.is_indirect()
+                        && let Some(at) = invocation(tcx, root, stmt.source_info.span)
+                    {
+                        entry(&mut macros, at).block("a write through a reference");
                     }
                 }
                 let terminator = data.terminator();
+                if let TerminatorKind::InlineAsm { .. } = &terminator.kind
+                    && let Some(at) = invocation(tcx, root, terminator.source_info.span)
+                {
+                    entry(&mut macros, at).block("inline assembly");
+                }
                 let TerminatorKind::Call {
                     func,
                     args,
@@ -1768,9 +2077,36 @@ impl<'tcx> Analyzer<'tcx> {
                     continue;
                 };
                 let Some((callee, gargs)) = func.const_fn_def() else {
+                    if let Some(at) = invocation(tcx, root, *fn_span) {
+                        entry(&mut macros, at).block("a call through a function pointer");
+                    }
                     continue;
                 };
-                if fn_span.from_expansion() || tcx.crate_name(callee.krate).as_str() == "psync" {
+                if tcx.crate_name(callee.krate).as_str() == "psync" {
+                    continue;
+                }
+                // A call the expansion of a macro written in the function makes: the macro's.
+                if fn_span.from_expansion() {
+                    if let Some(at) = invocation(tcx, root, *fn_span) {
+                        let args: Vec<&Operand<'tcx>> = args.iter().map(|a| &a.node).collect();
+                        let one =
+                            self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
+                        let m = entry(&mut macros, at);
+                        // An argument of a call in the expansion is not one of the invocation's:
+                        // the effect is on whatever that argument is (`TICKS.fetch_add(..)`
+                        // writes some state).
+                        m.effects.extend(one.effects.into_iter().map(|l| Effect {
+                            arg: None,
+                            ..l.effect
+                        }));
+                        m.panics |= one.panics;
+                        m.opaque |= !one.opaque.is_empty();
+                        for d in one.deferred {
+                            if !m.deferred.contains(&d) {
+                                m.deferred.push(d);
+                            }
+                        }
+                    }
                     continue;
                 }
                 let Some(site) = site_key(tcx, *fn_span) else {
@@ -1794,6 +2130,18 @@ impl<'tcx> Analyzer<'tcx> {
                     },
                 );
             }
+        }
+        // Macro invocations, at the start of each (its name's first character), unless a call
+        // fact holds that key: the macro then has none, and stays unknown to the macro.
+        for (site, m) in macros {
+            out.entry(site).or_insert(CallFact {
+                callee: format!("macro {}!", m.name),
+                name: format!("{}!", m.name),
+                effects: m.effects,
+                panics: m.panics,
+                deferred: m.deferred,
+                opaque: m.opaque || m.blocked.is_some(),
+            });
         }
         out
     }
@@ -2593,6 +2941,7 @@ impl<'tcx> Analyzer<'tcx> {
         let mut out = CrateSummaries {
             crate_name: tcx.crate_name(LOCAL_CRATE).to_string(),
             crate_id: format!("{:?}", tcx.stable_crate_id(LOCAL_CRATE)),
+            library: self.library,
             ..Default::default()
         };
         let owners: Vec<LocalDefId> = tcx.hir_body_owners().collect();
@@ -2612,6 +2961,12 @@ impl<'tcx> Analyzer<'tcx> {
                     .or_default()
                     .push(key.clone());
             }
+            // A provided method (a trait's default body) runs for every implementation that does
+            // not override it, and those leave no method of their own to record: the default
+            // body is an implementation of itself.
+            if tcx.def_kind(def_id) == DefKind::AssocFn && tcx.trait_of_assoc(def_id).is_some() {
+                out.impls.entry(key.clone()).or_default().push(key.clone());
+            }
             let s = self.summarize(def_id);
             if s.effects.is_empty() && s.opaque.is_empty() && !s.panics && s.deferred.is_empty() {
                 continue;
@@ -2629,13 +2984,17 @@ impl<'tcx> Analyzer<'tcx> {
         }
         out.calls = self.call_facts();
         let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join(format!(
-            "{}-{:?}.json",
-            out.crate_name,
-            tcx.stable_crate_id(LOCAL_CRATE)
-        ));
-        if let Ok(json) = serde_json::to_string(&out) {
-            let _ = std::fs::write(file, json);
+        let name = summary_name(tcx, LOCAL_CRATE);
+        // Cargo's mark that this crate is a library, for the crates that call it: no mark, the
+        // user's code (see `is_registry`).
+        let mark = dir.join(format!("{name}.library"));
+        if self.library {
+            let _ = std::fs::write(&mark, "");
+        } else {
+            let _ = std::fs::remove_file(&mark);
+        }
+        if let Ok(json) = out.to_json() {
+            let _ = std::fs::write(dir.join(format!("{name}.json")), json);
         }
         // Next to the summaries: `target/psync/pdg`, for `cargo psync pdg`.
         if let Some(parent) = dir.parent() {
@@ -2687,7 +3046,9 @@ fn seq_fix(tcx: TyCtxt<'_>, span: Span, enclosing_loop: bool) -> Option<psync_ch
         at -= 1;
         match bytes[at] {
             b')' | b']' => depth += 1,
-            b'(' | b'[' => depth -= 1,
+            // A span that starts inside a call's arguments (`f(&d)` at `&d`): its own opening
+            // bracket is passed, not matched.
+            b'(' | b'[' => depth = (depth - 1).max(0),
             b'}' if depth == 0 => break at + 1,
             b'{' | b';' if depth == 0 => break at + 1,
             b'}' => depth += 1,
@@ -2715,6 +3076,126 @@ fn seq_fix(tcx: TyCtxt<'_>, span: Span, enclosing_loop: bool) -> Option<psync_ch
         offset: start,
         insert: format!("#[psync::seq]\n{indent}"),
     })
+}
+
+/// What psync knows of one macro invocation's expansion, for its call fact.
+#[derive(Default)]
+struct MacroFact {
+    name: String,
+    effects: Vec<Effect>,
+    panics: bool,
+    deferred: Vec<String>,
+    opaque: bool,
+    /// Why it may do more than its calls show (an exit, an await, a write through a pointer):
+    /// its fact is then opaque.
+    blocked: Option<&'static str>,
+}
+
+impl MacroFact {
+    fn block(&mut self, why: &'static str) {
+        self.blocked.get_or_insert(why);
+    }
+}
+
+fn entry(
+    macros: &mut BTreeMap<String, MacroFact>,
+    (site, name): (String, String),
+) -> &mut MacroFact {
+    let m = macros.entry(site).or_default();
+    m.name = name;
+    m
+}
+
+/// The invocation, written in the source of the annotated function `root`, of the macro whose
+/// expansion made `span`: its site key and name. Only for a `macro_rules!` macro (or `macro`)
+/// defined outside `root`: hygiene keeps its expansion from naming `root`'s locals, except
+/// through the tokens it is given. A proc macro (any of a macros-only crate), a macro defined in
+/// `root`'s body, std's and the compiler's built-in ones have none (they stay unknown).
+fn invocation(tcx: TyCtxt<'_>, root: DefId, mut span: Span) -> Option<(String, String)> {
+    for _ in 0..256 {
+        if !span.from_expansion() {
+            return None;
+        }
+        let data = span.ctxt().outer_expn_data();
+        let call_site = data.call_site;
+        if call_site.from_expansion() {
+            span = call_site;
+            continue;
+        }
+        let rustc_span::ExpnKind::Macro(rustc_span::MacroKind::Bang, name) = data.kind else {
+            return None;
+        };
+        let def = data.macro_def_id?;
+        if OPAQUE_STD.contains(&tcx.crate_name(def.krate).as_str()) {
+            return None;
+        }
+        match def.as_local() {
+            None if tcx.crate_dep_kind(def.krate).macros_only() => return None,
+            None => {}
+            Some(_) => {
+                let local = root.as_local()?;
+                let whole = tcx.hir_span_with_body(tcx.local_def_id_to_hir_id(local));
+                if whole.contains(tcx.def_span(def)) {
+                    return None;
+                }
+            }
+        }
+        if psync_generated(tcx, span) {
+            return None;
+        }
+        return Some((site_key(tcx, call_site)?, name.to_string()));
+    }
+    None
+}
+
+/// The macro invocations in a body (`found`, each once per expression it made), with what in
+/// their expansions may do more than calls: leave the function or a loop (`return`, `?`,
+/// `break`, `continue`), wait (`.await`, `yield`), or run code from another file (`include!`).
+struct ExpansionExits<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    root: DefId,
+    /// The invocation the expression being visited is in.
+    within: Option<(String, String)>,
+    found: Vec<((String, String), Option<&'static str>)>,
+}
+
+impl<'tcx> rustc_hir::intravisit::Visitor<'tcx> for ExpansionExits<'tcx> {
+    fn visit_expr(&mut self, e: &'tcx rustc_hir::Expr<'tcx>) {
+        use rustc_hir::{ExprKind, MatchSource};
+        let at = invocation(self.tcx, self.root, e.span);
+        let saved = self.within.clone();
+        match &at {
+            Some(at) => {
+                let why = match e.kind {
+                    ExprKind::Ret(_) | ExprKind::Become(_) => Some("`return`"),
+                    ExprKind::Break(..) | ExprKind::Continue(_) => Some("`break` or `continue`"),
+                    ExprKind::Yield(..) => Some("`yield` or `.await`"),
+                    ExprKind::Match(_, _, MatchSource::TryDesugar(_)) => Some("`?`"),
+                    ExprKind::Match(_, _, MatchSource::AwaitDesugar) => Some("`.await`"),
+                    _ => None,
+                };
+                self.found.push((at.clone(), why));
+                self.within = Some(at.clone());
+            }
+            // Source of the user's, in the expansion: the macro's arguments, or code from
+            // another file (`include!`).
+            None if !e.span.from_expansion() => {
+                if let Some(w) = &self.within
+                    && let Some(local) = self.root.as_local()
+                    && !self
+                        .tcx
+                        .hir_span_with_body(self.tcx.local_def_id_to_hir_id(local))
+                        .contains(e.span)
+                {
+                    self.found.push((w.clone(), Some("code from another file")));
+                }
+                self.within = None;
+            }
+            None => {}
+        }
+        rustc_hir::intravisit::walk_expr(self, e);
+        self.within = saved;
+    }
 }
 
 /// `/abs/path/file.rs:line:column` of a span's start (column counted in characters, from 1), the
@@ -2777,12 +3258,71 @@ fn returns_future(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
     }
 }
 
-/// Whether `def_id` is defined in a crate from crates.io or a git dependency, rather than in the
-/// user's workspace or a path dependency.
-fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+/// Whether `def_id` is defined in a published library (a crates.io or git package) rather than
+/// in the user's code (the workspace and path dependencies).
+///
+/// Reading the user's code as a library is the unsafe direction: a library's summaries keep no
+/// hidden state, no `dyn` calls of other crates' traits, no panics and no verbs, so effects would
+/// be dropped. Reading a library as the user's code only costs time and memory. So a crate is a
+/// library only when cargo marks it so ([`is_library_session`]), which each crate's driver run
+/// records next to its summaries; a crate summarized without that mark is the user's. A crate
+/// with no summary (a driver run outside cargo) falls back to where its source is.
+pub(crate) fn is_registry(tcx: TyCtxt<'_>, def_id: DefId) -> bool {
+    if def_id.is_local() {
+        return *LOCAL_LIBRARY.get_or_init(|| {
+            let file = tcx.sess.source_map().span_to_filename(tcx.def_span(def_id));
+            is_library_session(tcx.sess, &format!("{file:?}"))
+        });
+    }
+    if let Some(dir) = std::env::var_os(env::SUMMARIES).map(PathBuf::from) {
+        let name = summary_name(tcx, def_id.krate);
+        if dir.join(format!("{name}.json")).is_file() {
+            return dir.join(format!("{name}.library")).is_file();
+        }
+    }
     let file = tcx.sess.source_map().span_to_filename(tcx.def_span(def_id));
-    let name = format!("{file:?}");
+    registry_path(&format!("{file:?}"))
+}
+
+/// The service a call into a library reads, by crate (`library:object_store`): its opacity, a
+/// premise of what rests on it (psync-graph's `cert`).
+const LIBRARY_SERVICE: &str = "library:";
+
+/// The service that what runs after a send or spawn may reach, when its code is not seen
+/// (`downstream of channel tokio::sync::mpsc`): of the external class, so it may be any database
+/// or server the program uses.
+const DOWNSTREAM: &str = "downstream of ";
+
+/// The crate being compiled is a library: set once per driver run.
+static LOCAL_LIBRARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Whether the crate this session compiles is a published library. Only a crate cargo marks as
+/// external three ways is one: the user did not select it (no `CARGO_PRIMARY_PACKAGE`), cargo
+/// capped its lints (`--cap-lints allow`, which cargo passes to registry and git packages and
+/// never to path ones), and cargo unpacked it (its `.cargo-ok`, in the package's directory or the
+/// git checkout's). Any doubt leaves it the user's. Outside cargo, `source`'s path decides.
+pub(crate) fn is_library_session(sess: &rustc_session::Session, source: &str) -> bool {
+    if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some() {
+        return false;
+    }
+    let Some(dir) = std::env::var_os("CARGO_MANIFEST_DIR") else {
+        return registry_path(source);
+    };
+    let capped = sess.opts.lint_cap.is_some_and(|l| l.as_str() == "allow");
+    capped
+        && std::path::Path::new(&dir)
+            .ancestors()
+            .any(|a| a.join(".cargo-ok").is_file())
+}
+
+/// The fallback without cargo: cargo's default home's registry and git checkouts.
+fn registry_path(name: &str) -> bool {
     name.contains("/.cargo/registry/") || name.contains("/.cargo/git/")
+}
+
+/// A crate's summaries file name, without its extension.
+fn summary_name(tcx: TyCtxt<'_>, krate: rustc_hir::def_id::CrateNum) -> String {
+    format!("{}-{:?}", tcx.crate_name(krate), tcx.stable_crate_id(krate))
 }
 
 /// Glue that is neither I/O nor an API call: conversions, builders, iterators, formatting.
@@ -3107,7 +3647,23 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 facts: with_facts,
             });
         }
-        for m in mismatches {
+        // P5 for prefetched loops.
+        let loops = validate::loop_plans(tcx);
+        let (matched, loop_mismatches) = validate::validate_loops(tcx, &loops);
+        self.findings.validated_loops += matched.len();
+        for plan in matched {
+            let span = tcx.def_span(plan.function).source_callsite();
+            let Some(file) = source_file(tcx, span) else {
+                continue;
+            };
+            self.findings.validated.push(psync_check::Validated {
+                file,
+                function: tcx.item_name(plan.function).to_string(),
+                plan: plan.text.clone(),
+                facts: with_facts,
+            });
+        }
+        for m in mismatches.into_iter().chain(loop_mismatches) {
             self.report(
                 Severity::Warning,
                 "cert-mismatch",
@@ -3494,10 +4050,11 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
     }
 
     fn check_prefix(&mut self, function: DefId, prefix: &Prefix) {
+        let summary = self.analyzer.summarize(prefix.body);
+        self.check_prefix_items(function, prefix, &summary);
         if !prefix.terminates || prefix.spec {
             return;
         }
-        let summary = self.analyzer.summarize(prefix.body);
         if let Some(w) = summary.effects.iter().find(|l| {
             l.effect.writes()
                 && l.effect.domain != Domain::Output
@@ -3525,6 +4082,62 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
                 None,
             );
         }
+    }
+
+    /// Prefix capture `k` holds a variable of the annotated function, not the loop item (the
+    /// prefix closure's parameter): every item's prefix reaches the same state through it.
+    /// `observe(x)` bindings are measured on purpose and skipped.
+    fn shared_capture(&self, function: DefId, prefix: &Prefix, k: usize) -> bool {
+        let tcx = self.analyzer.tcx;
+        let (Some(body), Some(owner)) = (prefix.body.as_local(), function.as_local()) else {
+            return false;
+        };
+        tcx.closure_captures(body).get(k).is_some_and(|c| {
+            let var = c.get_root_variable();
+            tcx.hir_enclosing_body_owner(var) == owner && !self.observed_var(function, var)
+        })
+    }
+
+    /// The prefixes of different items run at once, so a prefix must not write an object that is
+    /// the same for every item (P3's `hpp`, `verify/Loops.lean`: `prefetch_needs_distinct`). The
+    /// macro refuses such a write when it sees it in the loop's tokens; this finds the ones hidden
+    /// in callees: a constant target (`fs::write("log", ..)`) or a workspace `static`. A target
+    /// the summary does not know (`format!("{dir}/x")`) is taken to depend on the item, as the
+    /// macro takes it.
+    fn check_prefix_items(&mut self, function: DefId, prefix: &Prefix, summary: &Summary) {
+        let same_every_item = |e: &Effect| {
+            e.writes()
+                && e.domain != Domain::Output
+                && !matches!(e.domain, Domain::Observed(_))
+                && (e.target.is_some()
+                    || matches!(&e.domain, Domain::State(p) if !p.is_empty())
+                    || matches!(&e.domain, Domain::State(p) if p.is_empty())
+                        && e.arg
+                            .is_some_and(|k| self.shared_capture(function, prefix, k)))
+        };
+        let Some(w) = summary.effects.iter().find(|l| same_every_item(&l.effect)) else {
+            return;
+        };
+        let tcx = self.analyzer.tcx;
+        let primary = if w.span.from_expansion() {
+            user_span(tcx, prefix.body).unwrap_or(w.span)
+        } else {
+            w.span
+        };
+        self.report(
+            Severity::Warning,
+            "loop-prefix-conflict",
+            function,
+            primary,
+            format!(
+                "psync runs this loop's prefix for many items at once, but the prefix does `{}` \
+                 (via {}), which is the same for every item: the items' writes race, and the last \
+                 one need not be the last item's. Mark the loop `#[psync::seq]`",
+                w.effect.describe(),
+                w.effect.path()
+            ),
+            None,
+        );
     }
 
     /// Two chains that share a `Cell`, `RefCell`, `Mutex` or atomic interleave their updates.
@@ -3603,7 +4216,7 @@ impl<'a, 'tcx> Checker<'a, 'tcx> {
         // Nor does it fix a mismatch between plan and code, which is psync's error, not the user's.
         let fix =
             (severity == Severity::Warning && kind != "shared-world" && kind != "cert-mismatch")
-                .then(|| seq_fix(tcx, span, kind == "loop-speculative-write"))
+                .then(|| seq_fix(tcx, span, kind.starts_with("loop-")))
                 .flatten();
         self.findings.findings.push(Finding {
             severity,

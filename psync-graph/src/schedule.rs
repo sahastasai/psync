@@ -61,7 +61,23 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         let op = w.op.strip_suffix(", per the compiler").unwrap_or(&w.op);
         return Some(format!("may exit before `{op}` runs"));
     }
+    // Nor is an ordinary statement that may change something: psync cannot see what it changes,
+    // and memory outside the function (`audit.push(id)` on a `&mut` parameter, a global, standard
+    // output) outlives the exit just as a file does.
+    if (a.exits || a.panics) && b.may_write() && !b.speculate {
+        let op = b.label.trim_end_matches(';').trim_end();
+        return Some(format!("may exit before `{op}` runs"));
+    }
     // ANCHOR_END: hint_edges
+    // A move and another use of the same value: they cannot overlap (the borrow checker rejects
+    // it). Passing a name whole to a call may move it; whether its type is `Copy` is not known
+    // from the tokens, so two such statements keep their order. Two moves need no edge: of a value
+    // that is not `Copy` they would not compile in sequence either.
+    for (m, o) in [(a, b), (b, a)] {
+        if let Some(x) = m.acc.moves().find(|x| o.acc.uses_otherwise(x)) {
+            return Some(format!("moves `{x}`"));
+        }
+    }
     // Ordinary statements keep their order relative to each other. A binding or await may still
     // run ahead of one that might leave the block: that is the speculation the attribute allows,
     // and the exit is still performed in program order.
@@ -69,6 +85,50 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         return Some("effect order".into());
     }
     None
+}
+
+/// Whether `v` binds a name whose initializer may borrow a binding of `members` (`&x`, `&mut x`,
+/// or a method call on `x`): handed back from one chain, both would leave the chain's block
+/// together, the borrow with the value it borrows (E0515). Conservative: the tokens do not say
+/// whether a method's result borrows its receiver. An awaited initializer (`get(&key).await?`,
+/// the pipeline chains exist for) is not counted: its value is a call's output, which borrows
+/// its argument only if the callee's signature says so, and then rustc rejects the code.
+fn borrows_from<'a>(v: &Node, members: impl Iterator<Item = &'a Node>) -> bool {
+    use proc_macro2::TokenTree;
+    let Stmt::Local(syn::Local {
+        init: Some(init), ..
+    }) = &v.stmt
+    else {
+        return false;
+    };
+    if v.awaits {
+        return false;
+    }
+    let bound: Set = members
+        .flat_map(|m| m.defs.iter().map(|(d, _)| d.to_string()))
+        .collect();
+    if bound.is_empty() {
+        return false;
+    }
+    fn walk(ts: TokenStream, bound: &Set) -> bool {
+        let tts: Vec<TokenTree> = ts.into_iter().collect();
+        tts.iter().enumerate().any(|(i, tt)| match tt {
+            TokenTree::Group(g) => walk(g.stream(), bound),
+            TokenTree::Ident(x) if bound.contains(&x.to_string()) => {
+                let amp = |k: usize| matches!(tts.get(k), Some(TokenTree::Punct(p)) if p.as_char() == '&');
+                let after_amp = i >= 1 && amp(i - 1)
+                    || i >= 2
+                        && amp(i - 2)
+                        && matches!(&tts[i - 1], TokenTree::Ident(m) if m == "mut");
+                let receiver = matches!(tts.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '.')
+                    && matches!(tts.get(i + 2), Some(TokenTree::Ident(_)))
+                    && matches!(tts.get(i + 3), Some(TokenTree::Group(g)) if g.delimiter() == proc_macro2::Delimiter::Parenthesis);
+                after_amp || receiver
+            }
+            _ => false,
+        })
+    }
+    walk(init.expr.to_token_stream(), &bound)
 }
 
 /// The schedule of one region.
@@ -108,6 +168,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     for v in 0..n {
         if let Some(&u) = preds[v].iter().max()
             && chains[chain_of[u]].last() == Some(&u)
+            && !borrows_from(&nodes[v], chains[chain_of[u]].iter().map(|&m| &nodes[m]))
             && preds[v].iter().all(|p| chain_of[*p] == chain_of[u])
             && (succs[u].len() == 1
                 || !nodes[u].awaits && {
@@ -131,33 +192,73 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     // only grow, so this settles.
     let mut level = vec![0usize; chains.len()];
     let mut release = vec![0usize; chains.len()];
+    // A chain that neither waits nor leaves gains nothing from a join: it runs to completion on
+    // its first poll. In a level with other chains it runs first, as written, in a level of its
+    // own (one of the orders the join allows: it is independent of them), and what waits for it
+    // may join the rest. A chain that may exit or panic stays in the join, which replays its exit
+    // only after the statements before it.
+    let solo = |c: usize| {
+        chains[c].iter().all(|&v| {
+            let n = &nodes[v];
+            !(n.awaits || n.blocks || n.exits || n.panics)
+        })
+    };
     loop {
-        let mut changed = false;
-        for (c, members) in chains.iter().enumerate() {
-            let mut l = level[c];
-            for &v in members {
-                for &p in &preds[v] {
-                    if chain_of[p] != c {
-                        l = l.max(release[chain_of[p]] + 1);
+        loop {
+            let mut changed = false;
+            for (c, members) in chains.iter().enumerate() {
+                let mut l = level[c];
+                for &v in members {
+                    for &p in &preds[v] {
+                        if chain_of[p] != c {
+                            l = l.max(release[chain_of[p]] + 1);
+                        }
                     }
                 }
+                changed |= l != level[c];
+                level[c] = l;
             }
-            changed |= l != level[c];
-            level[c] = l;
-        }
-        for (c, members) in chains.iter().enumerate() {
-            let mut r = level[c];
-            for &v in members.iter().filter(|&&v| nodes[v].exits) {
-                for u in 0..v {
-                    r = r.max(level[chain_of[u]]);
+            for (c, members) in chains.iter().enumerate() {
+                let mut r = level[c];
+                for &v in members.iter().filter(|&&v| nodes[v].exits) {
+                    for u in 0..v {
+                        r = r.max(level[chain_of[u]]);
+                    }
                 }
+                changed |= r != release[c];
+                release[c] = r;
             }
-            changed |= r != release[c];
-            release[c] = r;
+            if !changed {
+                break;
+            }
         }
-        if !changed {
+        let depth = level.iter().max().map_or(0, |m| m + 1);
+        let mut renumbered = vec![0usize; chains.len()];
+        let (mut next, mut split) = (0, false);
+        for l in 0..depth {
+            let members: Vec<usize> = (0..chains.len()).filter(|c| level[*c] == l).collect();
+            let (alone, rest): (Vec<usize>, Vec<usize>) = if members.len() >= 2 {
+                members.iter().partition(|c| solo(**c))
+            } else {
+                (Vec::new(), members)
+            };
+            split |= !alone.is_empty();
+            for c in alone {
+                renumbered[c] = next;
+                next += 1;
+            }
+            if !rest.is_empty() {
+                for c in rest {
+                    renumbered[c] = next;
+                }
+                next += 1;
+            }
+        }
+        if !split {
             break;
         }
+        level = renumbered;
+        release.clone_from(&level);
     }
     let depth = level.iter().max().map_or(0, |m| m + 1);
     let levels: Vec<Vec<usize>> = (0..depth)
@@ -183,6 +284,10 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
             .iter()
             .flat_map(|n| n.unclassified.iter().map(move |u| (n.line, u.clone())))
             .collect(),
+        guessed: nodes
+            .iter()
+            .flat_map(|n| n.guessed.iter().map(move |u| (n.line, u.clone())))
+            .collect(),
         edges,
         chains: chains.clone(),
         levels: levels.clone(),
@@ -203,7 +308,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
 /// Each node's places, for the region's certificate: one place per reason `depends` can give,
 /// so that two nodes have no edge only if neither writes a place the other touches (the checker
 /// in `verify/Cert.lean` may be stricter than `depends`, never more lenient).
-fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
+pub(crate) fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
     let one = |ns: &str, rest: &[&str]| -> Vec<String> {
         std::iter::once(ns)
             .chain(rest.iter().copied())
@@ -256,7 +361,7 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
             if n.exits || n.panics {
                 c.writes.push(one("x", &[&j.to_string()]));
             }
-            if !n.speculate && n.effects.iter().any(|e| e.real_write()) {
+            if !n.speculate && (n.may_write() || n.effects.iter().any(|e| e.real_write())) {
                 for (i, m) in nodes[..j].iter().enumerate() {
                     if m.exits || m.panics {
                         c.reads.push(one("x", &[&i.to_string()]));

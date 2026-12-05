@@ -57,17 +57,40 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   marked opaque. Examples are a `dyn` trait of another crate (`AsyncWrite::poll_shutdown`), a
   function pointer, or a trait with no implementation in the build. The macro then applies the
   compiler's effects *and* the name's guess.
+- **Macros the tokens cannot see into.** Without facts, a macro psync does not know is an
+  ordered write of anything (`internal_err!: its arguments are not seen`). The driver writes a
+  fact for each invocation, keyed at the macro's name (`internal_err!`): the effects of every call
+  its expansion makes, the `static mut`s it names as writes, and whether it may panic (`panic!`,
+  `unwrap`), which makes it an exit. The macro uses that fact only when the macro is given literals alone. Two
+  rules make that safe. First, only a `macro_rules!` macro defined outside the function gets a
+  fact. Hygiene keeps its expansion from naming the function's locals, except through its tokens,
+  and literals pass none; names a format string captures (`"bad {a}"`) still count as reads.
+  Second, the fact is opaque, and the macro stays an unknown write, when the expansion may leave
+  the function or a loop (`return`, `?`, `break`), wait (`.await`), write through a pointer, call
+  through a function pointer, run inline assembly, or include another file's code. Proc macros,
+  std's and the compiler's built-in macros, and macros defined inside the function get no fact.
+- **What runs after a send or spawn stays after.** A task's code and a channel's receiver run
+  after the call that starts or feeds them. A database read followed by a send must not overlap
+  it: the receiver could write the database before the read completes. A spawn of a closure or
+  async block in your code adds that body's effects and nothing more. Any other spawn, and every
+  send, runs code psync does not see, which may do anything: reach any external service (a
+  database, a server), write any file, or change any of the program's own state (a static, a
+  shared cell). It keeps its place against all of them. A receiver loop in your code is not
+  followed either, since it may hand the message on through shared memory.
 
-The test fixture shows all of it. Without facts, `cargo psync check` reports 23 warnings in 19
-functions. With facts, the macro produces a schedule with none. Fourteen functions are kept in
+The test fixture shows all of it. Without facts, `cargo psync check` reports 26 warnings in 22
+functions. With facts, the macro produces a schedule with none. Seventeen functions are kept in
 order: `start`, `login`, `snapshot`, `tour` (its `visit` writes a file through a mutual
 recursion), `release` (its `fs::copy` writes its second path), `boot` (its `parse_config` may
-panic before a write), the `sync_dirs` loop, `stash_same` and `keep_same` (one file twice), and
-`shared`, `counted`, `journaled`, `nested` and `appended` (hidden state that two chains share).
-Five gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
-(their helpers write the paths they are given, now compared at run time), and `hit_and_miss` and
-`probed` (two statics, or observed state). `psync-check/tests/fixture.rs` reads this paragraph:
-the counts, and the functions named outside parentheses, must be what the fixture gives.
+panic before a write), the `sync_dirs` loop, `stash_same` and `keep_same` (one file twice),
+`shared`, `counted`, `journaled`, `nested` and `appended` (hidden state that two chains share),
+and `posted`, `chosen` and `queued` (an HTTP request set through `.method(..)` with a POST or with
+a method from a variable, and a request handed to another task over a channel: each an ordered
+write). Six gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
+(their helpers write the paths they are given, now compared at run time), `hit_and_miss` and
+`probed` (two statics, or observed state), and `two_gets` (two literal `Request::get`s, reads
+under RFC 9110). `psync-check/tests/fixture.rs` reads this paragraph: the counts, and the
+functions named outside parentheses, must be what the fixture gives.
 
 ## On real code
 
@@ -104,9 +127,12 @@ see the implementation from the call.
 So the driver defers those calls:
 
 1. A call to a trait method through `dyn`, or on a generic the compiler cannot resolve, is
-   recorded as *deferred*, keyed by the trait method's stable definition hash. This applies when the
-   trait belongs to the user's workspace. Traits of crates.io crates are opaque instead.
-2. Every crate also records which of its methods implement which trait methods.
+   recorded as *deferred*, keyed by the trait method's stable definition hash. A library's trait
+   called in the user's code is deferred too; its implementations inside libraries rest on library
+   opacity, which the certificate prints as a premise.
+2. Every crate also records which of its methods implement which trait methods. A trait's default
+   body (a provided method) counts as an implementation of itself: it is what runs for every type
+   that does not override it, and such a type has no method of its own to record.
 3. After the build, the link step takes the union over every implementation in the build,
    transitively: an implementation may defer further calls. This is class-hierarchy analysis over a
    closed world, the build itself.

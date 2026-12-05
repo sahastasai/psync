@@ -24,6 +24,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub mod via;
+pub use via::Via;
+
 /// Where an effect lands.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Domain {
@@ -72,7 +75,7 @@ pub struct Effect {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arg: Option<usize>,
     /// The call chain from the summarized function to the operation, outermost first.
-    pub via: Vec<String>,
+    pub via: Via,
     /// The target is exactly what the outermost call passes (a constant or a parameter), not a
     /// path the callee names itself: the macro's run-time gate compares such a path, which it
     /// keys on the call's argument (`psync-graph`'s `Visit::fact` sets the effect's `source` to
@@ -213,6 +216,10 @@ pub struct CallFact {
 /// Every summary of one crate, keyed by the stable hash of each function's definition path.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CrateSummaries {
+    /// The file's chain table, written first so that the chains after it can name its nodes
+    /// (see [`via`]); absent in files written before it.
+    #[serde(default, skip_serializing_if = "via::TableMark::plain")]
+    pub chains: via::TableMark,
     pub crate_name: String,
     /// The compiler's stable id of the crate: a function of a summarized crate that is missing
     /// from `functions` has no effects.
@@ -225,6 +232,33 @@ pub struct CrateSummaries {
     /// Call sites in `#[psync::graph]` functions, by `file:line:column` of the callee's name.
     #[serde(default)]
     pub calls: BTreeMap<String, CallFact>,
+    /// Cargo marks the crate as a library (see the driver's `is_registry`): its summaries leave
+    /// out internals, under the library-opacity premise.
+    #[serde(default)]
+    pub library: bool,
+}
+
+impl CrateSummaries {
+    /// The summary file's text: each distinct call chain written once, in the table in front.
+    pub fn to_json(&self) -> serde_json::Result<String> {
+        let mut writer = via::Writer::default();
+        for f in self.functions.values() {
+            for e in &f.effects {
+                writer.add(&e.via);
+            }
+        }
+        for c in self.calls.values() {
+            for e in &c.effects {
+                writer.add(&e.via);
+            }
+        }
+        via::writing(writer, || serde_json::to_string(self)).0
+    }
+
+    /// Read a summary file, with or without a chain table.
+    pub fn from_json(text: &str) -> serde_json::Result<Self> {
+        via::reading(|| serde_json::from_str(text))
+    }
 }
 
 /// The effects of a deferred trait method: the union over its implementations in the build.
@@ -234,6 +268,11 @@ pub struct Resolved {
     pub panics: bool,
     /// Implementations found.
     pub impls: usize,
+    /// Some implementation, or a trait method it reaches through `dyn` in turn, calls what could
+    /// not be seen through (a function pointer, a trait with no implementation in the build): its
+    /// effects are a lower bound, not the whole story.
+    #[serde(default)]
+    pub opaque: bool,
 }
 
 /// Link-time resolution of `dyn` and generic trait calls over the whole build (closed world):
@@ -242,6 +281,8 @@ pub struct Resolved {
 pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
     let mut functions: BTreeMap<&str, &FnSummary> = BTreeMap::new();
     let mut impls: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Implementations in a library, by key: the library's name.
+    let mut in_library: BTreeMap<&str, &str> = BTreeMap::new();
     for c in crates {
         for (k, f) in &c.functions {
             functions.insert(k, f);
@@ -251,6 +292,11 @@ pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
                 .entry(t)
                 .or_default()
                 .extend(is.iter().map(String::as_str));
+            if c.library {
+                for i in is {
+                    in_library.insert(i, &c.crate_name);
+                }
+            }
         }
     }
     let mut out: BTreeMap<String, Resolved> = BTreeMap::new();
@@ -264,15 +310,36 @@ pub fn link(crates: &[CrateSummaries]) -> BTreeMap<String, Resolved> {
         let mut resolved = Resolved::default();
         let mut stack = vec![t];
         let mut seen = std::collections::BTreeSet::new();
+        let root = t;
         while let Some(t) = stack.pop() {
             if !seen.insert(t) {
                 continue;
             }
+            // A trait reached from an implementation with none in the build: one may exist
+            // outside it. (The root's case is `impls == 0`, which `resolve_call` reads.)
+            if t != root && impls.get(t).is_none_or(|is| is.is_empty()) {
+                resolved.opaque = true;
+            }
             for i in impls.get(t).into_iter().flatten() {
                 resolved.impls += 1;
+                // Its summary leaves out the library's internals: the call rests on that.
+                if let Some(krate) = in_library.get(i) {
+                    let e = Effect {
+                        domain: Domain::Service(format!("library:{krate}")),
+                        access: Access::Read,
+                        target: None,
+                        via: Via::default(),
+                        arg: None,
+                        passed: false,
+                    };
+                    if !resolved.effects.iter().any(|x| same_effect(x, &e)) {
+                        resolved.effects.push(e);
+                    }
+                }
                 // An implementation without a summary has no effects (summaries omit those).
                 let Some(f) = functions.get(i) else { continue };
                 resolved.panics |= f.panics;
+                resolved.opaque |= !f.opaque.is_empty();
                 for e in &f.effects {
                     // A parameter of the implementation, not of the call site: unknown here.
                     let e = Effect {
@@ -306,7 +373,8 @@ pub fn resolve_call(
     let mut opaque = fact.opaque;
     for t in &fact.deferred {
         // No implementation in the build: one may exist outside it.
-        opaque |= linked.get(t).is_none_or(|r| r.impls == 0);
+        // An implementation that calls what could not be seen through: unknown too.
+        opaque |= linked.get(t).is_none_or(|r| r.impls == 0 || r.opaque);
         if let Some(r) = linked.get(t) {
             panics |= r.panics;
             for e in &r.effects {
@@ -316,7 +384,7 @@ pub fn resolve_call(
                 };
                 if !effects.iter().any(|x| same_effect(x, e)) {
                     let mut e = e.clone();
-                    e.via.insert(0, fact.callee.clone());
+                    e.via.push_front(fact.callee.as_str());
                     effects.push(e);
                 }
             }
@@ -406,8 +474,8 @@ pub enum Severity {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Finding {
     pub severity: Severity,
-    /// `conflict`, `speculative-write`, `loop-speculative-write`, `interior-mutability`,
-    /// `output-order`, `cancellation`.
+    /// `conflict`, `speculative-write`, `loop-speculative-write`, `loop-prefix-conflict`,
+    /// `interior-mutability`, `output-order`, `cancellation`.
     pub kind: String,
     pub message: String,
     /// `file:line:column` of the primary location.
@@ -433,6 +501,8 @@ pub struct CrateFindings {
     pub crate_name: String,
     pub checked_levels: usize,
     pub checked_loops: usize,
+    /// Prefetched loops whose compiled code runs their plan (P5).
+    pub validated_loops: usize,
     /// Per rewritten function: `(concurrent levels, prefetched loops)`.
     #[serde(default)]
     pub functions: BTreeMap<String, (usize, usize)>,
@@ -484,7 +554,7 @@ pub fn read_all<T: for<'de> Deserialize<'de>>(dir: &Path) -> Vec<T> {
         let path = entry.path();
         if path.extension().is_some_and(|e| e == "json")
             && let Ok(text) = std::fs::read_to_string(&path)
-            && let Ok(value) = serde_json::from_str(&text)
+            && let Ok(value) = via::reading(|| serde_json::from_str(&text))
         {
             out.push(value);
         }
@@ -523,10 +593,93 @@ mod tests {
             domain,
             access,
             target: target.map(Into::into),
-            via: vec![],
+            via: Via::default(),
             arg: None,
             passed: false,
         }
+    }
+
+    /// A summary file writes each shared tail once and reads back the same chains; a file in
+    /// the older form (chains as lists, no table) still reads.
+    #[test]
+    fn summary_files_share_chain_tails() {
+        let tail = Via::one("std::fs::write");
+        let mut helper = fx(Domain::Fs, Access::Write, None);
+        helper.via = tail.clone();
+        helper.via.push_front("helper");
+        let mut caller = helper.clone();
+        caller.via.push_front("caller");
+        let mut env = fx(Domain::Env, Access::Read, Some("HOME"));
+        env.via = ["caller", "std::env::var"].into_iter().collect();
+        let mut s = CrateSummaries {
+            crate_name: "app".into(),
+            ..Default::default()
+        };
+        for (k, e) in [("h", vec![helper.clone()]), ("c", vec![caller, env])] {
+            s.functions.insert(
+                k.into(),
+                FnSummary {
+                    path: k.into(),
+                    effects: e,
+                    opaque: vec![],
+                    panics: false,
+                    deferred: vec![],
+                },
+            );
+        }
+        s.calls.insert(
+            "src/lib.rs:1:1".into(),
+            CallFact {
+                callee: "helper".into(),
+                effects: vec![helper],
+                ..Default::default()
+            },
+        );
+        let text = s.to_json().unwrap();
+        // Hops "caller", "helper", "std::fs::write", "std::env::var" once each; "std::fs::write"
+        // is one node, under both of its callers.
+        assert!(
+            text.starts_with(r#"{"chains":{"hops":["#),
+            "the table comes first: {text}"
+        );
+        assert_eq!(text.matches("std::fs::write").count(), 1, "{text}");
+        assert_eq!(text.matches("\"caller\"").count(), 1, "{text}");
+        let back = CrateSummaries::from_json(&text).unwrap();
+        let chains = |s: &CrateSummaries| -> Vec<String> {
+            let mut out: Vec<String> = s
+                .functions
+                .values()
+                .flat_map(|f| &f.effects)
+                .chain(s.calls.values().flat_map(|c| &c.effects))
+                .map(Effect::path)
+                .collect();
+            out.sort();
+            out
+        };
+        assert_eq!(chains(&back), chains(&s));
+        assert_eq!(
+            chains(&back),
+            [
+                "caller -> helper -> std::fs::write",
+                "caller -> std::env::var",
+                "helper -> std::fs::write",
+                "helper -> std::fs::write",
+            ]
+        );
+        // Without the table: chains as lists, as before (and as `linked.json` keeps them).
+        let plain = serde_json::to_string(&s).unwrap();
+        assert!(!plain.contains("\"chains\""), "{plain}");
+        assert!(
+            plain.contains(r#""via":["helper","std::fs::write"]"#),
+            "{plain}"
+        );
+        assert_eq!(
+            chains(&CrateSummaries::from_json(&plain).unwrap()),
+            chains(&s)
+        );
+        // A node number with no table is an error, not an empty chain.
+        let broken = text.replacen(r#""chains""#, r#""unused""#, 1);
+        assert!(CrateSummaries::from_json(&broken).is_err());
     }
 
     #[test]
@@ -546,5 +699,61 @@ mod tests {
             &api(Access::Write),
             &fx(Domain::Service("s3".into()), Access::Write, None)
         ));
+    }
+
+    /// A `dyn` call whose implementation calls through a function pointer is unknown: the
+    /// implementation's effects are a lower bound. Before, `link` kept the effects and dropped
+    /// the opacity, so the call read as fully known (none of its effects seen, none feared).
+    #[test]
+    fn an_opaque_implementation_keeps_a_dyn_call_unknown() {
+        let summary = |opaque: &[&str], deferred: &[&str]| FnSummary {
+            path: "x".into(),
+            effects: vec![fx(Domain::Fs, Access::Read, Some("a"))],
+            opaque: opaque.iter().map(|s| s.to_string()).collect(),
+            panics: false,
+            deferred: deferred.iter().map(|s| s.to_string()).collect(),
+        };
+        let krate =
+            |functions: Vec<(&str, FnSummary)>, impls: Vec<(&str, Vec<&str>)>| CrateSummaries {
+                functions: functions
+                    .into_iter()
+                    .map(|(k, f)| (k.to_string(), f))
+                    .collect(),
+                impls: impls
+                    .into_iter()
+                    .map(|(t, is)| (t.to_string(), is.iter().map(|i| i.to_string()).collect()))
+                    .collect(),
+                ..Default::default()
+            };
+        let call = |t: &str| CallFact {
+            deferred: vec![t.into()],
+            ..Default::default()
+        };
+        let opaque_of =
+            |crates: &[CrateSummaries], t: &str| resolve_call(&call(t), &link(crates)).2;
+        // `Saver::save`, implemented once, through a function pointer.
+        let pointer = krate(
+            vec![(
+                "Disk::save",
+                summary(&["call through a function pointer in Disk::save"], &[]),
+            )],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        assert!(opaque_of(&[pointer], "Saver::save"));
+        // Seen through, one level down: an implementation that calls a trait with no
+        // implementation in the build.
+        let nested = krate(
+            vec![("Disk::save", summary(&[], &["Sink::put"]))],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        assert!(opaque_of(&[nested], "Saver::save"));
+        // Everything seen: known, with the implementation's effects.
+        let seen = krate(
+            vec![("Disk::save", summary(&[], &[]))],
+            vec![("Saver::save", vec!["Disk::save"])],
+        );
+        let (effects, _, opaque) = resolve_call(&call("Saver::save"), &link(&[seen]));
+        assert!(!opaque);
+        assert_eq!(effects.len(), 1);
     }
 }
