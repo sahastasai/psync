@@ -33,7 +33,11 @@ from a string literal, or, in the driver, what the caller passes). Two effects c
 least one writes, the domains match, and the targets may name the same thing
 (`psync_check::conflict`; see [Effects and summaries](../foundations/effects.md)). For files that
 means the same file, not the same spelling: two literal paths may be one file through a
-symlink. Observed state never conflicts.
+symlink. So the macro keeps an edge only where the texts already overlap (`"out"` and
+`"out/a.txt"`: a directory includes the files under it), and puts two different literals side by
+side behind a run-time check of the files' identity
+([What identity changes](../internals/schedule.md#what-identity-changes)). Observed state never
+conflicts.
 
 ## Worked example: file operations on two paths
 
@@ -160,6 +164,54 @@ counts and lists, and fails until they say what the fixture now gives.
 Users can also extend the verbs without changing psync, with
 `#[psync::graph(effects(read(..), write(..), ordered(..)))]`. A rule belongs in psync itself when
 it holds for everyone who uses that API.
+
+## Exercises
+
+1. Predict psync's plan for this function: each statement's effects, the edges and the levels.
+   Remember that a write waits for every earlier statement that may return early
+   ([Early exits](../guide/exits.md)). If you have built psync, check with
+   `psync-expand FILE LINE`; the answer can also be worked out from this chapter.
+
+   ```rust,ignore
+   #[psync::graph]
+   async fn publish() -> std::io::Result<String> {
+       tokio::fs::rename("draft.html", "site.html").await?;
+       let old = tokio::fs::read_to_string("draft.html").await?;
+       let page = tokio::fs::read_to_string("site.html").await?;
+       let other = tokio::fs::read_to_string("about.html").await?;
+       tokio::fs::remove_dir_all("cache").await?;
+       let hit = tokio::fs::read_to_string("cache/index.json").await?;
+       Ok(old + &page + &other + &hit)
+   }
+   ```
+
+2. `remove_dir_all("cache")` and `read_to_string("cache/index.json")` name different strings,
+   and so do the rename and `read_to_string("about.html")`. Why does psync order the first pair
+   with an edge, and the second only at run time?
+3. A contributor fixes the driver's `copy(from, to)` so that it reports only `write to`. Is the
+   rule sound now? What would you ask them to add?
+
+<details>
+<summary>Answers</summary>
+
+1. `rename` writes both paths: `write file "draft.html"; write file "site.html"`. The three
+   reads read their file, `remove_dir_all` writes `"cache"`. Edges: the rename before each read
+   of a path it writes (`n0 -> n1`, `n0 -> n2`); `remove_dir_all` after every earlier statement,
+   with the reason "may exit before `fs::remove_dir_all` runs" (each `?` may return, and then
+   the directory must not be gone); and the read of `cache/index.json` after it. Levels:
+   level 0 runs `n0 || n3`, level 1 runs `n1 || n2`, and level 2 is one chain, `n4` then `n5`.
+   The read of `about.html` is put beside the rename behind a run-time check: if
+   `about.html` turns out to be the same file as `draft.html` or `site.html` (a link), it waits.
+   psync's report ends with "targets compared at run time: 1 pair(s)" for it.
+2. The texts of the first pair already overlap: a file target includes the files under it, and
+   `cache` is a prefix of `cache/index.json` at a `/`. A run-time check would always wait, so it
+   is a plain edge. The texts of the second pair differ, but two spellings may be one file
+   through a link, so they run side by side and the generated code compares the files'
+   identities before the read starts.
+3. Not sound: `copy` reads `from`, and a concurrent write of `from` (say, a `rename` onto it)
+   would change what is copied. The rule must report `read from` as well. Reporting `write from`
+   instead would also be sound, only less concurrent.
+</details>
 
 ## What you can now decide yourself
 

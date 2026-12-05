@@ -110,7 +110,9 @@ task is not.
    says so. The driver can see it: a summary that reaches `LocalKey::with` gets a new effect,
    *thread*, which conflicts with every other thread effect and makes the call stay on the
    calling thread. Without facts, the macro cannot see thread-locals. This is a documented
-   assumption, and the reason the remote class is the only default.
+   assumption, and the reason the remote class is the only default: a network request or a
+   child process rarely depends on the calling thread's own state, and it gains milliseconds,
+   where a local call would gain microseconds for the same risk.
 3. **Panics.** `std::thread::scope` re-panics with a generic message, and a panicking chain would
    win over an earlier `?` that sequential code would have taken first. Each job instead runs
    under `catch_unwind`, and a panic is recorded like any other exit and replayed in program
@@ -177,6 +179,38 @@ of this work.
    already hashes with rayon, and each rustic backup already parallelizes internally) are the
    expected reasons. Report the misses as prominently as the
    wins.
+
+## Exercises
+
+1. Two independent `std::fs::metadata` calls on a local disk take 2.4 µs each. Should psync run
+   them on two threads? And two `ureq` GETs of 80 ms each?
+2. A chain captures `&RefCell<Vec<String>>`. What happens when psync puts it on a pool thread,
+   and what does the user do?
+3. A callee reads a `thread_local!` cache. Without compiler facts, what does psync do with it,
+   and why does only the remote class run on threads by default?
+4. Two chains run at once; the first returns `Err(a)` from a `?`, the second panics. Sequential
+   code would have returned `Err(a)`. Walk through how the generated code gets the same result.
+
+<details>
+<summary>Answers</summary>
+
+1. The metadata calls: no. Handing a job to a parked pool thread costs about 10 µs, four times
+   the work saved; they are local I/O, which runs in parallel only in an adaptive loop or with a
+   hint. The GETs: yes, they are the remote class, and they overlap by default: about 80 ms
+   instead of 160 ms, for about 10 µs of handoff.
+2. It does not compile: `&RefCell` is not `Sync`, so the closure is not `Send`, and rustc rejects
+   the generated code. A compile error, not a race. The user marks the statement
+   `#[psync::seq]` (or changes the type, say to a `Mutex`).
+3. Nothing: the macro cannot see thread-locals, so the call may run on a pool thread and see an
+   empty cache. That is a documented assumption. It is why only the remote class runs on threads
+   by default: network and process calls rarely depend on thread-local state, and they gain
+   milliseconds (see the hazards above). With `cargo psync build`, the driver gives such a callee the *thread* effect and
+   it stays on the calling thread.
+4. Each job runs under `catch_unwind`. The first job's `Err(a)` is recorded as its exit, the
+   second's panic as its exit. After the level, exits are replayed in program order: the first
+   chain's comes first, so the function returns `Err(a)`, and the panic payload is dropped, as
+   sequential code would never have reached it.
+</details>
 
 ## Prior work and novelty
 
