@@ -55,15 +55,15 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs	nested	region 0	c40	unsafe: che
 psync-check/tests/fixtures/hidden/app/src/lib.rs	appended	region 0	c41	unsafe: check = false
 psync-check/tests/fixtures/hidden/app/src/lib.rs	hit_and_miss	region 0	c42	certified: safe
 psync-check/tests/fixtures/hidden/app/src/lib.rs	probed	region 0	c43	certified: safe but for observed state
-examples/graph_suite/chains.rs	run	loop at line 57	l11	certified: safe but for observed state
-examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 109	l12	certified: safe but for observed state
-examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 106	l13	certified: safe but for observed state
-examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop at line 119	l14	certified: safe but for observed state
-examples/graph_suite/loops.rs	check_files_available	loop at line 51	l15	certified: safe but for observed state
-examples/graph_suite/loops.rs	infer_schema	loop at line 77	l16	certified: safe but for observed state
-examples/graph_suite/loops.rs	commit	loop at line 167	l17	certified: safe but for observed state
-examples/graph_suite/loops.rs	try_min_connections	loop at line 234	-	not certified: a prefetched loop that the compiler's facts would keep in order: no awaited work can run ahead after the statements before it
-examples/graph_suite/loops.rs	route_data	loop at line 285	l18	certified: safe but for observed state
+examples/graph_suite/chains.rs	run	loop at line 76	l11	certified: safe but for observed state
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 147	l12	certified: safe but for observed state
+examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop at line 144	l13	certified: safe but for observed state
+examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop at line 186	l14	certified: safe but for observed state
+examples/graph_suite/loops.rs	check_files_available	loop at line 59	l15	certified: safe but for observed state
+examples/graph_suite/loops.rs	infer_schema	loop at line 85	l16	certified: safe but for observed state
+examples/graph_suite/loops.rs	commit	loop at line 192	l17	certified: safe but for observed state
+examples/graph_suite/loops.rs	try_min_connections	loop at line 266	-	not certified: a prefetched loop that the compiler's facts would keep in order: no awaited work can run ahead after the statements before it
+examples/graph_suite/loops.rs	route_data	loop at line 326	l18	certified: safe but for observed state
 examples/graph_suite/sequential_awaits.rs	process_show_validators	region 0	c44	certified: safe but for observed state
 examples/graph_suite/sequential_awaits.rs	disable	region 0	c45	certified: safe but for observed state
 examples/graph_suite/sequential_awaits.rs	check_notifications_allowed	region 0	c46	certified: safe but for observed state
