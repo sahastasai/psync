@@ -102,11 +102,15 @@ The spin is bounded by time, so these numbers measure overlap, not throughput un
   - The fixture `stash_same_tails` has two tails writing one file through a helper. The check
     must report it as a conflict.
 
+- **Trace (P5 at run time):** a tail runs as its head's job (`tailed` takes the key
+  `maybe_done_at` just created, and `poll_tailed` hands the keys to `par_run_keyed`), so the run
+  is compared with the plan as one chain. Before this, the trace saw the tails as a second join
+  (`ran 0|2;1|3 but the plan is 0,1|2,3`). The test is `tails_on_threads_are_compared` in
+  `tests/trace.rs`.
+
 ## Still open
 
-1. **Trace:** the `trace` feature's run-time comparison of plan and run (P5) has not been tried
-   on a region with tails. A tail runs on a pool thread, outside the head's traced future.
-2. **Cost:** Phase II's adaptive rule (time the first tail, then hand off only if
+1. **Cost:** Phase II's adaptive rule (time the first tail, then hand off only if
    `elapsed × remaining > K × handoff`) is not applied. A marked tail always goes to a thread.
-3. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
+2. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
    hashing what was fetched. The 35-repository audit's region lists can find candidates.

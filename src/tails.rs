@@ -42,6 +42,10 @@ pub trait TailBranch {
     fn tail(&mut self) -> &mut (dyn RunTail + Send);
     /// Whether the branch has finished: its head, and its tail if it has one.
     fn finished(&self) -> bool;
+    /// The `trace` feature's key of the head's job, which its tail runs as (0: none).
+    fn trace_key(&self) -> u64 {
+        0
+    }
 }
 
 /// A tail waiting to run: the part of a branch that crosses a thread.
@@ -75,6 +79,8 @@ impl<X, F: FnOnce(X) -> R, R> RunTail for TailCell<X, F, R> {
 /// as [`MaybeDone`] keeps one.
 pub struct Tailed<H: Future + Unpin, F, R> {
     head: MaybeDone<H>,
+    /// With the `trace` feature, the key of the head's job (0 without).
+    key: u64,
     cell: TailCell<H::Output, F, R>,
 }
 
@@ -84,8 +90,14 @@ where
     H: Future + Unpin,
     F: FnOnce(H::Output) -> R,
 {
+    // `maybe_done_at` created the head's job just before this call, which takes it as argument.
+    #[cfg(feature = "trace")]
+    let key = crate::trace::last_created();
+    #[cfg(not(feature = "trace"))]
+    let key = 0;
     Tailed {
         head,
+        key,
         cell: TailCell(Stage::Waiting(tail)),
     }
 }
@@ -134,6 +146,10 @@ where
     fn finished(&self) -> bool {
         matches!(self.cell.0, Stage::Done(_) | Stage::Taken)
     }
+
+    fn trace_key(&self) -> u64 {
+        self.key
+    }
 }
 
 impl<F: Future + Unpin> TailBranch for MaybeDone<F> {
@@ -162,6 +178,8 @@ pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -
         }
     }
     if !ready.is_empty() {
+        // Each tail runs as its head's job, so the trace sees it inside its own chain.
+        let keys: Vec<u64> = ready.iter().map(|&i| branches[i].trace_key()).collect();
         let mut jobs: Vec<_> = branches
             .iter_mut()
             .enumerate()
@@ -175,7 +193,7 @@ pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -
             .iter_mut()
             .map(|j| j as &mut (dyn FnMut() + Send))
             .collect();
-        crate::__private::par_run(&mut jobs);
+        crate::par::par_run_keyed(&mut jobs, Some(&keys));
     }
     branches.iter().all(|b| b.finished())
 }

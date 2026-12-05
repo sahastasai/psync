@@ -124,19 +124,29 @@ fn run_as<R>(_key: u64, f: impl FnOnce() -> R) -> R {
 /// every job has finished (psync's generated jobs catch their own panics, to replay them in
 /// program order; this is the backstop).
 pub fn par_run(jobs: &mut [&mut (dyn FnMut() + Send)]) {
+    par_run_keyed(jobs, None)
+}
+
+/// [`par_run`], with the `trace` feature's job key for each job given (`keys[k]` for job `k`) in
+/// place of a new join's: the CPU tails of async chains run as the jobs of their own chains.
+pub(crate) fn par_run_keyed(jobs: &mut [&mut (dyn FnMut() + Send)], keys: Option<&[u64]>) {
     let Some((first, rest)) = jobs.split_first_mut() else {
         return;
     };
+    let keys: alloc::vec::Vec<u64> = match keys {
+        Some(keys) => keys.to_vec(),
+        None if rest.is_empty() => alloc::vec::Vec::new(),
+        // With the `trace` feature, each job runs as a job of one join.
+        #[cfg(feature = "trace")]
+        None => crate::trace::batch(rest.len() + 1),
+        #[cfg(not(feature = "trace"))]
+        None => alloc::vec::Vec::new(),
+    };
+    let key = move |k: usize| keys.get(k).copied().unwrap_or(0);
     if rest.is_empty() {
-        first();
+        run_as(key(0), first);
         return;
     }
-    // With the `trace` feature, each job runs as a job of one join.
-    #[cfg(feature = "trace")]
-    let keys = crate::trace::batch(rest.len() + 1);
-    #[cfg(not(feature = "trace"))]
-    let keys = alloc::vec![0u64; 0];
-    let key = move |k: usize| keys.get(k).copied().unwrap_or(0);
     let latch = Latch {
         left: Mutex::new(rest.len()),
         done: Condvar::new(),

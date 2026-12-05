@@ -116,3 +116,32 @@ fn a_streamed_loop_is_compared() {
     assert_eq!(after.checked, before.checked + 1, "{after:?}");
     assert_eq!(after.untraceable, before.untraceable, "{after:?}");
 }
+
+// Each chain ends in CPU work marked `#[psync::par]`: its tail runs on psync's pool, beside the
+// other chain's, and the run must still equal the plan.
+#[psync::graph(effects(read(step)))]
+async fn two_tails() -> (u32, u32) {
+    let a = step(1).await;
+    #[psync::par]
+    let a2 = a * 10;
+    let b = step(2).await;
+    #[psync::par]
+    let b2 = b * 10;
+    (a2, b2)
+}
+
+#[test]
+fn tails_on_threads_are_compared() {
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let before = psync::trace::summary();
+    let mut task = Box::pin(two_tails());
+    let out = loop {
+        if let Poll::Ready(v) = poll_once(task.as_mut()) {
+            break v;
+        }
+    };
+    let after = psync::trace::summary();
+    assert_eq!(out, (10, 20));
+    assert_eq!(after.checked, before.checked + 1, "{after:?}");
+    assert_eq!(after.untraceable, before.untraceable, "{after:?}");
+}

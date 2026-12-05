@@ -91,6 +91,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 std::thread_local! {
     static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
+    static LAST_CREATED: Cell<u64> = const { Cell::new(0) };
 }
 
 fn ctx() -> Ctx {
@@ -178,8 +179,15 @@ pub(crate) fn create() -> u64 {
         s.creating.insert(ctx, join);
         let key = s.fresh();
         s.jobs.insert(key, Job { instance, join });
+        LAST_CREATED.with(|l| l.set(key));
         key
     })
+}
+
+/// The key [`create`] made last on this thread: `tailed` takes it for the tail of the job just
+/// created, its argument.
+pub(crate) fn last_created() -> u64 {
+    LAST_CREATED.with(|l| l.get())
 }
 
 /// `par_run` runs `n` jobs together: their keys.
