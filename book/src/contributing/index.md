@@ -126,10 +126,13 @@ cargo run --example graph_suite --no-default-features -- --brief    # speedups: 
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
 ./scripts/check-book-examples.py                                    # every report in it is psync's
+./scripts/check-book-files.py                                       # every source file is named in it
 ```
 
 If your change alters what psync does, it changes the book too. Update the chapter that
-describes the behaviour, and the report output it shows. The rest of this part gives the
+describes the behaviour, and the report output it shows. A new source file needs a row in a
+file table ([the analysis](../internals/overview.md#the-modules), [the runtime](../internals/runtime.md#the-crates-files),
+or `psync-check/README.md`). The rest of this part gives the
 recipes for the most common changes:
 
 - [Adding an effect rule](./effect-rule.md): teach the macro or the driver what a call does.
