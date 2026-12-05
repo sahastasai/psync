@@ -241,8 +241,11 @@ Three properties follow from running the tails inside the poll:
   `'static` data.
 - **It is never slower than one task, apart from the handoff.** A tail whose head finishes early
   runs in that poll, while the other head's I/O is still pending, as it would in one task. Each
-  tail after the first costs about 10 µs to hand to a thread, which is why tails run on threads
-  only when you mark them.
+  tail after the first costs about 10 µs to hand to a thread. So tails run on threads only when
+  you mark them, and only while they are worth it: each split chain remembers how long its tail
+  took recently. When the tails ready in one poll would save less than ten handoffs, all but the
+  longest, they run one after another on the polling thread instead. A tail not timed yet goes
+  to a thread, as marked.
 - **Only the tail crosses threads.** The head stays in the task, so it may hold an `Rc` or a
   `RefCell` borrow across its awaits. What it hands to the tail, the tail itself and its result
   must be `Send`. If one is not, rustc rejects the generated code; remove the mark or use

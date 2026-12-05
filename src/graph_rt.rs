@@ -763,7 +763,7 @@ pub use crate::files::{FileId, files_overlap, paths_overlap};
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
 #[cfg(feature = "std")]
-pub use crate::tails::{RunTail, TailBranch, Tailed, join_tailed, poll_tailed, tailed};
+pub use crate::tails::{RunTail, TailBranch, TailCost, Tailed, join_tailed, poll_tailed, tailed};
 
 /// Run a streamed loop's ready rests together, one job per item (`#[psync::par]` on a
 /// `#[psync::stream]` loop): the first on this thread, the others on the pool. One `rest`, shared

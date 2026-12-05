@@ -948,6 +948,12 @@ pub(crate) fn emit(
                                         (#(#hs,)* #(#nones,)* ::core::option::Option::None)
                                     }
                                 }
+                            }, {
+                                // This chain's tail's recent run times: threads only when they
+                                // save more than they cost.
+                                static __PSYNC_COST: #krate::__private::TailCost =
+                                    #krate::__private::TailCost::new();
+                                &__PSYNC_COST
                             });
                         });
                     }

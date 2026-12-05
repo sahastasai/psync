@@ -108,9 +108,15 @@ The spin is bounded by time, so these numbers measure overlap, not throughput un
   (`ran 0|2;1|3 but the plan is 0,1|2,3`). The test is `tails_on_threads_are_compared` in
   `tests/trace.rs`.
 
+- **Cost:** each split chain has a `static TailCost`, a moving average of its tail's run
+  times. A poll's ready tails go to threads only when what that saves, all but the longest,
+  exceeds `K = 10` handoffs of 10 µs per extra tail; otherwise they run one after another on
+  the polling thread. A tail not timed yet goes to a thread, as its mark asks. Timing the first
+  tail before handing out the rest, as Phase II's loops plan to, would give up the overlap
+  when two tails are ready. Tests: `threads_only_when_they_save_more_than_their_handoffs`,
+  `cheap_tails_stay_on_the_polling_thread_once_timed`.
+
 ## Still open
 
-1. **Cost:** Phase II's adaptive rule (time the first tail, then hand off only if
-   `elapsed × remaining > K × handoff`) is not applied. A marked tail always goes to a thread.
-2. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
+1. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
    hashing what was fetched. The 35-repository audit's region lists can find candidates.

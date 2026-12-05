@@ -46,7 +46,45 @@ pub trait TailBranch {
     fn trace_key(&self) -> u64 {
         0
     }
+    /// What the tail took on its recent runs, in nanoseconds (0: not known yet).
+    fn estimate(&self) -> u64 {
+        0
+    }
 }
+
+/// What one split chain's tail costs, remembered across calls: a moving average of its run
+/// times, in nanoseconds (0 until it has run). The generated code keeps one in a `static` per
+/// chain.
+pub struct TailCost(core::sync::atomic::AtomicU64);
+
+impl TailCost {
+    /// Not known yet.
+    pub const fn new() -> Self {
+        Self(core::sync::atomic::AtomicU64::new(0))
+    }
+    fn get(&self) -> u64 {
+        self.0.load(core::sync::atomic::Ordering::Relaxed)
+    }
+    fn record(&self, ns: u64) {
+        let ns = ns.max(1);
+        let old = self.get();
+        let new = if old == 0 { ns } else { (old * 3 + ns) / 4 };
+        self.0.store(new, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl Default for TailCost {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Handing a tail to a parked pool thread and waiting for it: about 10 µs (the Phase II design's
+/// measurement).
+const HANDOFF_NS: u64 = 10_000;
+/// Tails go to threads only when what they save is worth `K` handoffs, as Phase II's adaptive
+/// rule asks of a loop.
+const K: u64 = 10;
 
 /// A tail waiting to run: the part of a branch that crosses a thread.
 pub trait RunTail {
@@ -61,15 +99,19 @@ enum Stage<X, F, R> {
     Taken,
 }
 
-/// The part of a [`Tailed`] that crosses a thread: the tail and what its head handed it.
-struct TailCell<X, F, R>(Stage<X, F, R>);
+/// The part of a [`Tailed`] that crosses a thread: the tail, what its head handed it, and where
+/// its run time is kept.
+struct TailCell<X, F, R>(Stage<X, F, R>, &'static TailCost);
 
 impl<X, F: FnOnce(X) -> R, R> RunTail for TailCell<X, F, R> {
     fn run(&mut self) {
         if let Stage::Ready(x, f) = core::mem::replace(&mut self.0, Stage::Taken) {
+            let start = std::time::Instant::now();
             self.0 = Stage::Done(std::panic::catch_unwind(core::panic::AssertUnwindSafe(
                 || f(x),
             )));
+            self.1
+                .record(u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX));
         }
     }
 }
@@ -84,8 +126,9 @@ pub struct Tailed<H: Future + Unpin, F, R> {
     cell: TailCell<H::Output, F, R>,
 }
 
-/// A [`Tailed`] branch: `head` (from `maybe_done` or `maybe_done_at`), then `tail`.
-pub fn tailed<H, F, R>(head: MaybeDone<H>, tail: F) -> Tailed<H, F, R>
+/// A [`Tailed`] branch: `head` (from `maybe_done` or `maybe_done_at`), then `tail`, whose run
+/// times are kept in `cost`.
+pub fn tailed<H, F, R>(head: MaybeDone<H>, tail: F, cost: &'static TailCost) -> Tailed<H, F, R>
 where
     H: Future + Unpin,
     F: FnOnce(H::Output) -> R,
@@ -98,7 +141,7 @@ where
     Tailed {
         head,
         key,
-        cell: TailCell(Stage::Waiting(tail)),
+        cell: TailCell(Stage::Waiting(tail), cost),
     }
 }
 
@@ -150,6 +193,10 @@ where
     fn trace_key(&self) -> u64 {
         self.key
     }
+
+    fn estimate(&self) -> u64 {
+        self.cell.1.get()
+    }
 }
 
 impl<F: Future + Unpin> TailBranch for MaybeDone<F> {
@@ -168,8 +215,10 @@ impl<F: Future + Unpin> TailBranch for MaybeDone<F> {
 }
 
 /// One poll of a join with tails: poll every unfinished head, then run the tails whose heads
-/// finished in this poll together, with [`par_run`](crate::__private::par_run), before returning.
-/// Returns true once every branch has finished.
+/// finished in this poll, before returning. They run side by side, with
+/// [`par_run`](crate::__private::par_run), unless their recent run times say a thread costs more
+/// than it saves: then one after another on this thread. Returns true once every branch has
+/// finished.
 pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -> bool {
     let mut ready = Vec::new();
     for (i, b) in branches.iter_mut().enumerate() {
@@ -180,6 +229,12 @@ pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -
     if !ready.is_empty() {
         // Each tail runs as its head's job, so the trace sees it inside its own chain.
         let keys: Vec<u64> = ready.iter().map(|&i| branches[i].trace_key()).collect();
+        let threads = worth_threads(
+            &ready
+                .iter()
+                .map(|&i| branches[i].estimate())
+                .collect::<Vec<_>>(),
+        );
         let mut jobs: Vec<_> = branches
             .iter_mut()
             .enumerate()
@@ -193,9 +248,29 @@ pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -
             .iter_mut()
             .map(|j| j as &mut (dyn FnMut() + Send))
             .collect();
-        crate::par::par_run_keyed(&mut jobs, Some(&keys));
+        if threads {
+            crate::par::par_run_keyed(&mut jobs, Some(&keys));
+        } else {
+            for (job, key) in jobs.iter_mut().zip(&keys) {
+                crate::par::par_run_keyed(&mut [&mut **job], Some(&[*key]));
+            }
+        }
     }
     branches.iter().all(|b| b.finished())
+}
+
+/// Whether tails with these estimates (0: not known) are worth threads: side by side they save
+/// all but the longest, and each one after the first costs a handoff. A tail not timed yet is
+/// given the benefit of the doubt: the user marked it as worth a thread.
+fn worth_threads(estimates: &[u64]) -> bool {
+    if estimates.len() < 2 {
+        return false;
+    }
+    if estimates.contains(&0) {
+        return true;
+    }
+    let saved = estimates.iter().sum::<u64>() - estimates.iter().max().unwrap();
+    saved > K * HANDOFF_NS * (estimates.len() as u64 - 1)
 }
 
 /// Poll every branch until all have finished, running each poll's ready tails together.
@@ -214,6 +289,10 @@ pub async fn join_tailed(branches: &mut [&mut dyn TailBranch]) {
 mod tests {
     use super::*;
     use crate::__private::maybe_done;
+
+    fn cost() -> &'static TailCost {
+        alloc::boxed::Box::leak(alloc::boxed::Box::new(TailCost::new()))
+    }
     use alloc::vec;
     use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use core::task::Waker;
@@ -266,14 +345,22 @@ mod tests {
         let inside = AtomicUsize::new(0);
         let (mut left, mut right) = (Vec::new(), Vec::new());
         let (l, r) = (&mut left, &mut right);
-        let mut a = tailed(maybe_done(async { 1 }), |x: i32| {
-            l.push(x);
-            rendezvous(&inside, 2)
-        });
-        let mut b = tailed(maybe_done(async { 2 }), |x: i32| {
-            r.push(x);
-            rendezvous(&inside, 2)
-        });
+        let mut a = tailed(
+            maybe_done(async { 1 }),
+            |x: i32| {
+                l.push(x);
+                rendezvous(&inside, 2)
+            },
+            cost(),
+        );
+        let mut b = tailed(
+            maybe_done(async { 2 }),
+            |x: i32| {
+                r.push(x);
+                rendezvous(&inside, 2)
+            },
+            cost(),
+        );
         block_on(join_tailed(&mut [&mut a, &mut b]));
         let met = (ok(a.take_caught()), ok(b.take_caught()));
         assert_eq!(met, (true, true), "the tails ran one at a time");
@@ -283,12 +370,16 @@ mod tests {
     #[test]
     fn an_early_tail_runs_while_a_later_head_waits() {
         let early_tail_ran = AtomicBool::new(false);
-        let mut a = tailed(maybe_done(async {}), |()| {
-            early_tail_ran.store(true, Ordering::Release)
-        });
-        let mut b = tailed(maybe_done(async { until(&early_tail_ran).await }), |seen| {
-            seen
-        });
+        let mut a = tailed(
+            maybe_done(async {}),
+            |()| early_tail_ran.store(true, Ordering::Release),
+            cost(),
+        );
+        let mut b = tailed(
+            maybe_done(async { until(&early_tail_ran).await }),
+            |seen| seen,
+            cost(),
+        );
         block_on(join_tailed(&mut [&mut a, &mut b]));
         ok(a.take_caught());
         assert_eq!(
@@ -301,10 +392,16 @@ mod tests {
     #[test]
     fn a_panicking_tail_is_kept_and_the_others_finish() {
         let other_ran = AtomicBool::new(false);
-        let mut a = tailed(maybe_done(async { 1 }), |_: i32| -> i32 { panic!("tail") });
-        let mut b = tailed(maybe_done(async {}), |()| {
-            other_ran.store(true, Ordering::Release)
-        });
+        let mut a = tailed(
+            maybe_done(async { 1 }),
+            |_: i32| -> i32 { panic!("tail") },
+            cost(),
+        );
+        let mut b = tailed(
+            maybe_done(async {}),
+            |()| other_ran.store(true, Ordering::Release),
+            cost(),
+        );
         let mut plain = maybe_done(async { 7 });
         block_on(join_tailed(&mut [&mut a, &mut b, &mut plain]));
         let payload = a.take_caught().expect_err("the panic was kept");
@@ -324,9 +421,51 @@ mod tests {
                 s.get()
             }),
             |x: i32| x * 2,
+            cost(),
         );
         block_on(join_tailed(&mut [&mut a]));
         assert_eq!(ok(a.take_caught()), 10);
+    }
+
+    #[test]
+    fn threads_only_when_they_save_more_than_their_handoffs() {
+        assert!(!worth_threads(&[]));
+        assert!(!worth_threads(&[0]), "one tail runs here");
+        assert!(worth_threads(&[0, 5]), "not timed yet: the mark decides");
+        assert!(!worth_threads(&[2_000, 3_000]), "2 µs saved, 10 µs handoff");
+        assert!(!worth_threads(&[90_000, 90_000]), "below ten handoffs");
+        assert!(worth_threads(&[200_000, 300_000]));
+        assert!(
+            !worth_threads(&[50_000, 50_000, 50_000]),
+            "100 µs saved, 200 µs asked"
+        );
+        assert!(worth_threads(&[300_000, 300_000, 300_000]));
+    }
+
+    #[test]
+    fn cheap_tails_stay_on_the_polling_thread_once_timed() {
+        let here = std::thread::current().id();
+        let (a_cost, b_cost) = (cost(), cost());
+        let run = || {
+            let mut a = tailed(
+                maybe_done(async {}),
+                |()| std::thread::current().id(),
+                a_cost,
+            );
+            let mut b = tailed(
+                maybe_done(async {}),
+                |()| std::thread::current().id(),
+                b_cost,
+            );
+            block_on(join_tailed(&mut [&mut a, &mut b]));
+            (ok(a.take_caught()), ok(b.take_caught()))
+        };
+        // First run: not timed yet, so side by side, the second on a pool thread.
+        let (a, b) = run();
+        assert_eq!(a, here);
+        assert_ne!(b, here, "untimed tails go to threads");
+        // Now both are known to take microseconds: one after the other, here.
+        assert_eq!(run(), (here, here));
     }
 
     /// CPU work that the optimizer cannot remove: about `ms` milliseconds of hashing.
@@ -353,7 +492,7 @@ mod tests {
             }
             let sequential = start.elapsed();
             let mut branches: Vec<_> = (0..n)
-                .map(|_| tailed(maybe_done(async {}), |()| spin(20)))
+                .map(|_| tailed(maybe_done(async {}), |()| spin(20), cost()))
                 .collect();
             let start = Instant::now();
             let mut refs: Vec<&mut dyn TailBranch> = branches
