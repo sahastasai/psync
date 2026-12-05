@@ -686,6 +686,10 @@ impl Rewriter<'_> {
                 .take()
                 .unwrap_or_else(|| "no awaited statement can run ahead".into()));
         }
+        // `#[psync::par]` with `#[psync::stream]`: the ready rests run together on threads, so
+        // two items' rests must not meet either (`rr`).
+        let par_asked = f.attrs.iter().any(|a| is_psync_attr(a, "par"))
+            && f.attrs.iter().any(|a| is_psync_attr(a, "stream"));
         let check = target_check(
             &crate::gates::Compare {
                 krate: &self.options.krate,
@@ -697,6 +701,7 @@ impl Rewriter<'_> {
             &rest,
             &scope,
             &self.scope.effects,
+            par_asked,
         );
         let loop_check = match &check {
             Ok(Some(_)) => "checked at run time".into(),
@@ -760,6 +765,26 @@ impl Rewriter<'_> {
             None
         };
         let streamed = stream_asked && stream_refused.is_none();
+        // Rests on threads: only a streamed loop whose prefix cannot exit, whose rest jumps
+        // nowhere (it runs in a closure), and whose rests share nothing they write: no place
+        // that outlives an item, no write with the same target for every item.
+        let par_refused = if !par_asked {
+            None
+        } else if !streamed {
+            Some("its rests are not streamed".to_string())
+        } else if !exits.is_empty() {
+            Some("its prefix may exit".to_string())
+        } else if rest.iter().any(|s| has_jump(s.to_token_stream())) {
+            Some("its rest may end the loop (`?`, `return`, `break` or `continue`)".to_string())
+        } else if let Some(c) = scope.carried.iter().next() {
+            Some(format!("its rest writes `{c}`, which outlives an item"))
+        } else {
+            scope
+                .carried_effects
+                .first()
+                .map(|e| format!("its rest would {} for every item", e.describe()))
+        };
+        let par = par_asked && par_refused.is_none();
         let plan = format!(
             "loop prefix {} rest {} exits {}{}",
             members.len(),
@@ -769,7 +794,13 @@ impl Rewriter<'_> {
             } else {
                 exits.join(",")
             },
-            if streamed { " streamed" } else { "" }
+            if par {
+                " streamed par"
+            } else if streamed {
+                " streamed"
+            } else {
+                ""
+            }
         );
         // A loop is certified only if no guess decided an effect, in its prefix or its rest.
         let loop_guessed: Vec<(usize, String)> = prefix
@@ -792,20 +823,23 @@ impl Rewriter<'_> {
         // Loops inside the rest report first: this loop's own report is set after them.
         self.visit_block_mut(&mut rest_block);
         self.loop_check = loop_check;
-        self.loop_stream = match (&stream_refused, streamed) {
-            (_, true) => "rests streamed".to_string(),
-            (Some(why), _) => format!("rests not streamed: {why}"),
-            (None, false) => String::new(),
+        self.loop_stream = match (&stream_refused, streamed, &par_refused) {
+            (_, true, _) if par => "rests streamed, on threads".to_string(),
+            (_, true, Some(why)) => format!("rests streamed, not on threads: {why}"),
+            (_, true, None) => "rests streamed".to_string(),
+            (Some(why), _, _) => format!("rests not streamed: {why}"),
+            (None, false, _) => String::new(),
         };
         self.loop_plan = plan.clone();
         self.loop_guessed = loop_guessed;
         self.loop_cert = Some(loop_cert);
 
         let (pat, iter, bound) = (&f.pat, &f.expr, self.options.bound);
-        let attrs = f
-            .attrs
-            .iter()
-            .filter(|a| !is_psync_attr(a, "independent") && !is_psync_attr(a, "stream"));
+        let attrs = f.attrs.iter().filter(|a| {
+            !is_psync_attr(a, "independent")
+                && !is_psync_attr(a, "stream")
+                && !is_psync_attr(a, "par")
+        });
         let loop_label = &f.label;
         let (chain, slot_idents, bindings) =
             (&code.body, code.slot_idents(), code.binding_pattern());
@@ -823,7 +857,13 @@ impl Rewriter<'_> {
         let function = &self.function;
         // Prefixes first (every prefix joined, then the rests), or streamed: each item's outcome
         // as soon as it and the earlier ones have finished, while later prefixes keep running.
-        let join_and_loop = if streamed {
+        let join_and_loop = if par {
+            quote! {
+                let mut __psync_join = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound);
+                #(#attrs)* #loop_label while let ::core::option::Option::Some(__psync_batch) =
+                    #krate::__private::next_ready_in_order(&mut __psync_join).await
+            }
+        } else if streamed {
             quote! {
                 let mut __psync_join = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound);
                 #(#attrs)* #loop_label while let ::core::option::Option::Some(__psync_item) =
@@ -834,6 +874,47 @@ impl Rewriter<'_> {
                 let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
                 #(#attrs)* #loop_label for __psync_item in __psync_items
             }
+        };
+        let loop_body = if par {
+            // Each batch of ready items: unpacked in item order on this thread (its trace marks
+            // too), then its rests run together; a prefix's panic resumes after the rests before it.
+            quote! {{
+                let mut __psync_ready = #krate::__private::Vec::new();
+                let mut __psync_panic = ::core::option::Option::None;
+                for __psync_item in __psync_batch {
+                    #krate::__private::item_at(&#site);
+                    match __psync_item {
+                        ::core::result::Result::Ok(v) => {
+                            let (#(#slot_idents,)* __psync_out) = v;
+                            #krate::__private::rest_at::<#loop_k, #rest_count>(&#site);
+                            __psync_ready.push(__psync_out.unwrap());
+                        }
+                        #[allow(unreachable_patterns)]
+                        ::core::result::Result::Err(p) => {
+                            __psync_panic = ::core::option::Option::Some(p);
+                            break;
+                        }
+                    }
+                }
+                #krate::__private::par_rests(__psync_ready, &|#bindings| { #(#rest_stmts)* });
+                if let ::core::option::Option::Some(p) = __psync_panic {
+                    #krate::__private::resume(p);
+                }
+            }}
+        } else {
+            quote! {{
+                #krate::__private::item_at(&#site);
+                // An item's prefix that panicked: resumed at its turn, after the items before it.
+                let (#(#slot_idents,)* __psync_out) = match __psync_item {
+                    ::core::result::Result::Ok(v) => v,
+                    #[allow(unreachable_patterns)]
+                    ::core::result::Result::Err(p) => #krate::__private::resume(p),
+                };
+                #(#reraise)*
+                #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
+                #krate::__private::rest_at::<#loop_k, #rest_count>(&#site);
+                #(#rest_stmts)*
+            }}
         };
         let prefetched_tokens = quote! {{
             #[allow(dead_code, non_upper_case_globals)]
@@ -850,19 +931,7 @@ impl Rewriter<'_> {
             let __psync_futures: #krate::__private::Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
                 .map(|__psync_item| __psync_each(__psync_item))
                 .collect();
-            #join_and_loop {
-                #krate::__private::item_at(&#site);
-                // An item's prefix that panicked: resumed at its turn, after the items before it.
-                let (#(#slot_idents,)* __psync_out) = match __psync_item {
-                    ::core::result::Result::Ok(v) => v,
-                    #[allow(unreachable_patterns)]
-                    ::core::result::Result::Err(p) => #krate::__private::resume(p),
-                };
-                #(#reraise)*
-                #[allow(unused_mut)] let #bindings = __psync_out.unwrap();
-                #krate::__private::rest_at::<#loop_k, #rest_count>(&#site);
-                #(#rest_stmts)*
-            }
+            #join_and_loop #loop_body
             #krate::__private::loop_end(&#site);
         }};
         let tokens = match check {
@@ -870,9 +939,11 @@ impl Rewriter<'_> {
             Ok(Some(distinct)) => {
                 let mut original = f.clone();
                 original.expr = syn::parse_quote!(__psync_iter);
-                original
-                    .attrs
-                    .retain(|a| !is_psync_attr(a, "independent") && !is_psync_attr(a, "stream"));
+                original.attrs.retain(|a| {
+                    !is_psync_attr(a, "independent")
+                        && !is_psync_attr(a, "stream")
+                        && !is_psync_attr(a, "par")
+                });
                 quote! {{
                     let __psync_iter: #krate::__private::Vec<_> =
                         ::core::iter::IntoIterator::into_iter(#iter).collect();
@@ -1558,6 +1629,7 @@ fn binding_counts(
 /// the generated code first evaluates every such path for every item and runs the loop as
 /// written when two items share one and either writes it. `Ok(None)`: nothing to check;
 /// `Err(why)`: a path cannot be evaluated ahead, so distinct items are assumed, as before.
+#[allow(clippy::too_many_arguments)]
 fn target_check(
     compare: &crate::gates::Compare,
     f: &ExprForLoop,
@@ -1566,6 +1638,7 @@ fn target_check(
     rest: &[Stmt],
     scope: &LoopScope,
     config: &effects::Config,
+    par: bool,
 ) -> Result<Option<TokenStream>, String> {
     let (pat, body, krate) = (&*f.pat, &f.body, compare.krate);
     if scope.independent {
@@ -1586,7 +1659,9 @@ fn target_check(
         .filter(|e| e.writes())
         .collect();
     let keyed: Vec<&Effect> = ahead.iter().chain(&behind).copied().collect();
-    if ahead.is_empty() || !keyed.iter().any(|e| e.writes()) {
+    // Rests on threads: two items' rests meet too, so their targets are compared even when the
+    // prefix touches none.
+    if (ahead.is_empty() && !par) || !keyed.iter().any(|e| e.writes()) {
         return Ok(None);
     }
     // In a pattern that is not a plain name, `mut` cannot bind through the reference the check
@@ -1769,6 +1844,16 @@ fn breaks_own_loop(first: &[Stmt], label: Option<&syn::Lifetime>) -> bool {
 }
 
 /// Whether tokens hold an `.await` (outside nested closures and async blocks too: conservative).
+/// The tokens may leave the code around them: `?`, `return`, `break` or `continue`.
+fn has_jump(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|t| match t {
+        proc_macro2::TokenTree::Ident(i) => i == "return" || i == "break" || i == "continue",
+        proc_macro2::TokenTree::Punct(p) => p.as_char() == '?',
+        proc_macro2::TokenTree::Group(g) => has_jump(g.stream()),
+        _ => false,
+    })
+}
+
 fn has_await(tokens: TokenStream) -> bool {
     tokens.into_iter().any(|t| match t {
         proc_macro2::TokenTree::Ident(i) => i == "await",

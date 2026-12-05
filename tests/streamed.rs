@@ -238,3 +238,27 @@ fn measure() {
         );
     }
 }
+
+/// Batches for rests on threads: every item ready in order comes in one batch, and an item that
+/// finished early waits for the items before it.
+#[test]
+fn ready_items_come_in_order_as_batches() {
+    use psync::__private::{join_all_bounded_caught, next_ready_in_order};
+    let (batches, _) = run(async {
+        let ticks = [0u32, 0, 30, 0];
+        let mut join =
+            join_all_bounded_caught(ticks.into_iter().enumerate().map(|(i, t)| fetch(i, t)), 4);
+        let mut batches = Vec::new();
+        while let Some(batch) = next_ready_in_order(&mut join).await {
+            batches.push(
+                batch
+                    .into_iter()
+                    .map(|r| r.unwrap_or_else(|_| panic!("no panic")))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        batches
+    });
+    // Items 0 and 1 are ready at once; item 3 finished early but waits behind item 2.
+    assert_eq!(batches, [vec![0, 10], vec![20, 30]]);
+}

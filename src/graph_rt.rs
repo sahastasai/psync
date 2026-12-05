@@ -609,6 +609,47 @@ where
     }
 }
 
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// Every item ready in order from the next one not yielded yet, at least one: the rests a
+    /// streamed loop may run together on threads (`verify/ParRests.lean`, `pexec_sexec`).
+    /// `None` once every item has been yielded.
+    #[allow(clippy::type_complexity)]
+    pub fn poll_ready_in_order(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Vec<Result<<I::Item as Future>::Output, Payload>>>> {
+        self.advance(cx);
+        let mut batch = Vec::new();
+        while let Some(r) = self.results.get_mut(self.yielded).and_then(Option::take) {
+            self.yielded += 1;
+            batch.push(r);
+        }
+        if !batch.is_empty() {
+            return Poll::Ready(Some(batch));
+        }
+        if self.yielded >= self.results.len() && self.running == 0 && self.iter.is_none() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    }
+}
+
+/// [`JoinAllBounded::poll_ready_in_order`] as a future.
+#[allow(clippy::type_complexity)]
+pub async fn next_ready_in_order<I>(
+    join: &mut JoinAllBounded<I>,
+) -> Option<Vec<Result<<I::Item as Future>::Output, Payload>>>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    core::future::poll_fn(|cx| join.poll_ready_in_order(cx)).await
+}
+
 /// [`JoinAllBounded::poll_next_in_order`] as a future.
 pub async fn next_in_order<I>(
     join: &mut JoinAllBounded<I>,
@@ -721,6 +762,41 @@ pub fn profile_end(start: Option<u64>, line: u32) {
 pub use crate::files::{FileId, files_overlap, paths_overlap};
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
+
+/// Run a streamed loop's ready rests together, one job per item (`#[psync::par]` on a
+/// `#[psync::stream]` loop): the first on this thread, the others on the pool. One `rest`, shared
+/// by every job, so a rest that changes a local it captures does not compile: what the rests of
+/// two items may share, they only read (`rr`, `verify/ParRests.lean`). Each job catches its own
+/// panic; the first, in item order, is resumed once every job has finished.
+#[cfg(feature = "std")]
+pub fn par_rests<T: Send, F: Fn(T) + Sync>(items: Vec<T>, rest: &F) {
+    let mut cells: Vec<Option<T>> = items.into_iter().map(Some).collect();
+    let mut caught: Vec<Option<Payload>> = cells.iter().map(|_| None).collect();
+    {
+        let mut jobs: Vec<_> = cells
+            .iter_mut()
+            .zip(caught.iter_mut())
+            .map(|(cell, err)| {
+                move || {
+                    let Some(item) = cell.take() else { return };
+                    if let Err(p) =
+                        std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| rest(item)))
+                    {
+                        *err = Some(p);
+                    }
+                }
+            })
+            .collect();
+        let mut refs: Vec<&mut (dyn FnMut() + Send)> = jobs
+            .iter_mut()
+            .map(|j| j as &mut (dyn FnMut() + Send))
+            .collect();
+        par_run(&mut refs);
+    }
+    if let Some(p) = caught.into_iter().flatten().next() {
+        resume(p);
+    }
+}
 
 /// [`Gate`] for synchronous code: a job on a thread blocks until the earlier job it waits for has
 /// ended. Opened by the guard [`SyncGate::opener`] returns, so it opens even when the earlier job

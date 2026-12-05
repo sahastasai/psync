@@ -1047,12 +1047,14 @@ pub fn loop_plans(tcx: TyCtxt<'_>) -> Vec<PlannedLoop> {
 }
 
 /// `loop prefix P rest R exits E`, then ` streamed` for a loop whose rests are streamed (they
-/// run as their prefixes finish; the order checks here are the same).
+/// run as their prefixes finish; the order checks here are the same), and ` streamed par` when
+/// the ready rests also run together on threads.
 fn parse_loop_plan(text: &str) -> Option<(usize, usize, Vec<usize>)> {
     let words: Vec<&str> = text.split(' ').collect();
     match words[..] {
         ["loop", "prefix", p, "rest", r, "exits", e]
-        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed"] => {
+        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed"]
+        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed", "par"] => {
             let exits = match e {
                 "none" => Vec::new(),
                 e => e

@@ -174,6 +174,55 @@ streamed stays a little above the ideal (50 ms against 42 ms in the second row).
 The tests are in `tests/streamed.rs`, and `tests/trace.rs` (`a_streamed_loop_is_compared`) checks
 the run against the plan.
 
+### Rests on threads: `#[psync::par]` on a streamed loop
+
+A streamed loop still runs its rests one at a time on the task that polls it. When decoding
+dominates, that is most of the loop's time. `#[psync::par]` next to `#[psync::stream]` runs the
+rests that are ready in one poll together: the first on the polling thread, the others on the
+pool (the one [Synchronous code](../phase2/using.md) uses).
+
+```rust,ignore
+#[psync::stream]
+#[psync::par]
+for t in tables {
+    let rows = db.read_rows(&t).await;                              // the prefix
+    std::fs::write(to.join(format!("{t}.yaml")), render(&rows))     // the rest: its own file
+        .unwrap();
+}
+```
+
+- **The rests of two items must not meet,** besides the conditions of streaming. psync runs a
+  loop's rests on threads only if:
+  - nothing a rest writes outlives its item (not `total += …`, not `out.push(…)`);
+  - no rest writes the same target for every item;
+  - its rest cannot end the loop (`?`, `return`, `break`, `continue`), because it runs in a closure;
+  - its prefix cannot exit.
+
+  Otherwise `explain` says `rests streamed, not on threads:` and why, and the rests stay
+  streamed on one thread. `explain` says `rests streamed, on threads` when they run on threads.
+- **Targets an item names are compared at run time,** as for a prefix: two items naming the same
+  file run the loop as written.
+- **The compiler checks the rest too.** One closure runs every item's rest, so a rest that changes
+  a local it captures does not compile, and what it shares must be `Sync`.
+- **Panics:** each rest's panic is caught. The first, in item order, is resumed after every rest
+  of its batch has finished. A prefix's panic is resumed after the rests of the items before it.
+- **Proved and certified:** `ParLoopRegion.agree_par` (see [What we proved](../safety/proved.md))
+  gives the loop as written when the rests of two items are independent, `rr`. `psync-cert` then
+  checks `rr` on top of the loop check (`checkParRests`).
+
+Measured as above, against streamed rests on one thread (release build, `measure` in
+`tests/par_rests.rs`, which is ignored by default; two runs):
+
+| Query | Decode | Streamed | On threads |
+|---|---|---|---|
+| 10 ms | 10 ms | 171 ms | 61–91 ms |
+| 10 ms | 2 ms | 49 ms | 45–46 ms |
+| 2 ms | 10 ms | 163 ms | 48–53 ms |
+| 20 ms | 5 ms | 101 ms | 91 ms |
+
+It gains most when decoding dominates, and little when the queries do: then the loop already
+takes about its I/O time.
+
 ## When a loop stays sequential
 
 A prefix may only touch per-iteration data. That means the loop pattern and anything bound inside
