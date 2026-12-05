@@ -176,9 +176,9 @@ class Fn(L.Fn):
         return L.seq(out)
 
 
-def main():
-    llbc, index_path, certs_path, tokens_path, *ids_wanted = sys.argv[1:]
-    certs_text = open(certs_path).read()
+def load(llbc):
+    """Charon's LLBC of a crate: the raw JSON, the translation context, the crate's functions with
+    a body and the source line of a statement."""
     raw = json.load(open(llbc))["translated"]
     L.collect_dedup(raw)
     spans = {}
@@ -252,6 +252,13 @@ def main():
     ctx = {"globals": {g["def_id"]: g for g in raw["global_decls"] if g},
            "files": {f["id"]: f.get("contents", "") for f in raw["files"]},
            "strings": {}, "trait_name": trait_name, "values": values, "types": types}
+    return raw, ctx, ids, local, line_of
+
+
+def main():
+    llbc, index_path, certs_path, tokens_path, *ids_wanted = sys.argv[1:]
+    certs_text = open(certs_path).read()
+    raw, ctx, ids, local, line_of = load(llbc)
     fns = [Fn(f, ids, ctx) for f in local]
     bodies = []
     for fn in fns:

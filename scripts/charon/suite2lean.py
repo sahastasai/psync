@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Tie psync's certificates for graph_suite examples to their compiled code, with the library
+calls they make modelled by resource specs.
+
+    python3 erase.py ../../examples/graph_suite/sequential_awaits.rs disable > suite/src/lib.rs
+    cd suite && charon cargo --preset=aeneas --opaque 'suite::{impl ...}' --start-from suite::disable
+    suite2lean.py suite/suite.llbc index.json verify/Certs.lean suite/specs.txt c45 > verify/CharonSuite.lean
+
+The examples are `async`, and Charon does not translate coroutines: `erase.py` writes each one
+with `async` and `.await` removed, on its own source lines (the same calls, in the same order).
+The stand-ins for the real libraries become body-less declarations, and a spec says what each
+does, in psync's own spec form (`[spec]` in `psync.toml`):
+
+    Client::get_account_data = read(target = 0)
+    Client::set_account_data = write(target = 0)
+
+The models (stated in the output, and so assumed):
+- a service is a place of its own, `SVC.i`, one per receiver type; a call whose spec names a target
+  argument touches the place of that argument's text under it, one character at a time and closed
+  by an end mark (`SVC.i.c₀.c₁….END`), so two different keys never overlap (psync's own `t/…`
+  encoding of targets); a spec without a target, or a target whose text is unknown, touches the
+  whole service;
+- `read` assigns the call's result from that place; `write` assigns that place from the call's
+  other reference arguments;
+- `format!("lit{..}")` makes a string whose text starts with `lit`, so a target made by it is the
+  open place of `lit`, with no end mark (it overlaps every key starting with `lit`), and reads
+  the formatted values;
+- a node's return (`return Err(..)` from `?`, or the function's result) writes its own exit slot,
+  `0.k` for node `k`, not the return place `0`: psync's generated code records each node's exit
+  and the first one in program order is the function's (proved in `verify/Exits.lean`, and checked
+  against runs by `scripts/plan-run.sh`);
+- `Deref` on a `String` is the identity on the reference; `Try::branch` and `from_residual` move
+  values (as in `fixture2lean.py`); drops do nothing.
+Anything else stops the script.
+
+Lean then decides `hindB` for the certificate as `psync-cert` wrote it against the compiled
+statements of its nodes, and the link check, without trusting this script.
+"""
+import json
+import re
+import sys
+
+import fixture2lean as F
+import llbc2lean as L
+
+SVC = 996
+# Past every character: closes a target whose whole text is known.
+END = 0x110000
+
+
+def parse_specs(path):
+    """`Type::method = read|write[(target = N)]` per line: {method: (type, kind, target)}."""
+    out = {}
+    for line in open(path):
+        line = line.split("#")[0].strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"(\w+)::(\w+)\s*=\s*(read|write)(?:\(\s*target\s*=\s*(\d+)\s*\))?", line)
+        if not m:
+            sys.exit(f"bad spec: {line}")
+        ty, method, kind, target = m.groups()
+        out[method] = (ty, kind, None if target is None else int(target))
+    return out
+
+
+class Fn(F.Fn):
+    def __init__(self, decl, ids, ctx):
+        super().__init__(decl, ids, ctx)
+        self.texts = {}  # place -> ("lit" | "prefix", text)
+        self.field_refs = {}  # (local, field) -> the place a reference stored there points to
+
+    def text_of(self, place):
+        place = (place[0], list(place[1]))
+        if place[0] == F.STR:
+            for s, k in self.ctx["strings"].items():
+                if [k] == place[1]:
+                    return ("lit", s)
+        return self.texts.get((place[0], tuple(place[1])))
+
+    def service(self, ty):
+        return self.ctx["services"].setdefault(ty, len(self.ctx["services"]))
+
+    def statement(self, kind):
+        """As `_statement`; a move or copy of a value whose text is known carries the text."""
+        st = self._statement(kind)
+        if st and st[0] == "assign" and st[2] == "(fun a _ => a)" and st[3][0] == "place":
+            text = self.text_of(st[3][1])
+            if text is not None:
+                self.texts[(st[1][0], tuple(st[1][1]))] = text
+        return st
+
+    def _statement(self, kind):
+        if isinstance(kind, dict) and "Call" in kind:
+            call = kind["Call"]
+            func = call["call"]["func"]["Regular"]["kind"]
+            args = call["call"]["args"]
+            dest = call["dest"]
+            if "Trait" in func:
+                trait = self.ctx["trait_name"](func["Trait"][0])
+                if trait == "Deref" and len(args) == 1:
+                    self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
+                    return None
+            else:
+                target = self.ids["by_id"][func["Fun"]]
+                path = [list(x.values())[0][0] for x in target["item_meta"]["name"] if "Ident" in x]
+                name = path[-1]
+                spec = self.ctx["specs"].get(name)
+                if path[0] == "stubs" and spec:
+                    return self.spec_call(spec, args, dest)
+                if path[-2:] == ["string", "deref"] and len(args) == 1:
+                    # `<String as Deref>::deref`, resolved: the identity on the reference.
+                    self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
+                    return None
+                if path[:2] == ["core", "hint"] and name == "must_use":
+                    # The identity.
+                    return ("assign", self.place(dest), "(fun a _ => a)", self.operand(args[0]), ("const", 0))
+                constructor = path[:2] == ["core", "fmt"] and (name == "new" or name.startswith("new_"))
+                if path[-2:] == ["fmt", "format"] or constructor:
+                    # Formatting reads its arguments into the result.
+                    ops = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
+                           for a in args] + [("const", 0), ("const", 0)]
+                    d = self.place(dest)
+                    if path[-1] == "format":
+                        prefix = self.ctx["format_prefix"].get(dest["kind"]["Local"])
+                        if prefix is None:
+                            raise L.Unsupported("format! whose literal prefix is not known")
+                        self.texts[(d[0], tuple(d[1]))] = ("prefix", prefix)
+                    return ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
+        if isinstance(kind, dict) and "Assign" in kind:
+            dst, rv = kind["Assign"]
+            if "Aggregate" in rv and "Local" in dst["kind"]:
+                # A struct or enum built from operands (`fmt::Arguments`, `Ok(8)`): reads them all,
+                # and a reference stored in a field still names its place.
+                fields = rv["Aggregate"][1]
+                for i, o in enumerate(fields):
+                    if "Const" not in o and self.is_ref_operand(o):
+                        self.field_refs[(dst["kind"]["Local"], i)] = self.ref_operand(o)
+                ops = [("place", self.ref_operand(o)) if "Const" not in o and self.is_ref_operand(o)
+                       else self.operand(o) for o in fields] + [("const", 0), ("const", 0)]
+                return ("assign", self.place(dst), "(fun a b => a + b)", ops[0], ops[1])
+            if "Ref" in rv and "Local" in dst["kind"] and "Global" not in rv["Ref"]["place"]["kind"]:
+                # `&x` or `&*r`: the reference names the place.
+                try:
+                    self.refs[dst["kind"]["Local"]] = self.ref_place(rv["Ref"]["place"])
+                    return None
+                except L.Unsupported:
+                    pass
+        return super().statement(kind)
+
+    def place(self, p):
+        """As `llbc2lean`, also through a reference stored in a field of a local (`*(a.0)`)."""
+        k = p["kind"]
+        if "Projection" in k and k["Projection"][1] == "Deref":
+            base = k["Projection"][0]["kind"]
+            if "Projection" in base and isinstance(base["Projection"][1], dict) \
+                    and "Field" in base["Projection"][1] and "Local" in base["Projection"][0]["kind"]:
+                key = (base["Projection"][0]["kind"]["Local"], base["Projection"][1]["Field"][1])
+                if key in self.field_refs:
+                    return self.field_refs[key]
+        return super().place(p)
+
+    def arms(self, sw):
+        return [self.block_stmts(b) for b in sw["branches"]]
+
+    def node(self, stmts, lines, line_of):
+        """The compiled statements of the certificate node on source lines `lines`.
+
+        Charon nests the rest of a block inside the arm of each `?` that continues, and gives the
+        `match` itself no line. So a node is cut by structure: its statements are those on its
+        lines, at any depth, in order; a `match` right after one of them is the node's own (its
+        exit test, `?`), and keeps of each arm what is on the node's lines; any other `match` is
+        passed through. A continuation Charon copied into both arms compiles the same in each and
+        is kept once; if the arms differ and both hold some of the node, it is an `ite` on the
+        scrutinee."""
+        inside = lambda s: lines[0] <= line_of(s) <= lines[1]
+
+        def collect(ss):
+            out, prev_inside = [], False
+            for s in ss:
+                kind = s["kind"]
+                if kind == "Return":
+                    break
+                if isinstance(kind, dict) and "Switch" in kind:
+                    sw = kind["Switch"]
+                    parts = [collect(a) for a in self.arms(sw)]
+                    if len(parts) != 2:
+                        raise L.Unsupported(f"match with {len(parts)} arms")
+                    if not prev_inside and parts[0] == parts[1]:
+                        # A continuation Charon copied into both arms: the node does not depend
+                        # on this `match`.
+                        out += parts[0]
+                    elif prev_inside or all(p != [] for p in parts):
+                        out.append(("ite", self.scrutinee(sw), L.seq(parts[0]), L.seq(parts[1])))
+                    else:
+                        out += parts[0] + parts[1]
+                    prev_inside = False
+                    continue
+                prev_inside = inside(s)
+                if prev_inside:
+                    st = self.statement(kind)
+                    if st is not None:
+                        out.append(st)
+            return out
+
+        def exit_slot(x):
+            """The return place `0.…` as node `k`'s exit slot `0.k.…`."""
+            if isinstance(x, tuple) and len(x) == 2 and x[0] == 0 and isinstance(x[1], list):
+                return (0, [self.node_index] + x[1])
+            if isinstance(x, tuple):
+                return tuple(exit_slot(y) for y in x)
+            return x
+
+        return exit_slot(L.seq(collect(stmts)))
+
+    def setup(self, ss):
+        """Run every statement's bookkeeping (references, texts) in program order, at any depth."""
+        for s in ss:
+            kind = s["kind"]
+            if isinstance(kind, dict) and "Switch" in kind:
+                for a in self.arms(kind["Switch"]):
+                    self.setup(a)
+                continue
+            try:
+                self.statement(kind) if kind != "Return" else None
+            except L.Unsupported:
+                pass
+
+    def is_ref_operand(self, o):
+        (_, p), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
+        p = p[0] if isinstance(p, list) else p
+        return "Local" in p["kind"] and self.is_ref_local(p["kind"]["Local"])
+
+    def ref_place(self, p):
+        """The place `&p` points to: a local, a field of one, or what a reference points to."""
+        k = p["kind"]
+        if "Local" in k:
+            return (k["Local"], [])
+        if "Projection" in k:
+            inner, proj = k["Projection"]
+            if proj == "Deref" and "Local" in inner["kind"] and self.is_ref_local(inner["kind"]["Local"]):
+                return self.target(inner["kind"]["Local"])
+            if isinstance(proj, dict) and "Field" in proj:
+                base = self.ref_place(inner)
+                return (base[0], base[1] + [proj["Field"][1]])
+        raise L.Unsupported(f"reference to {json.dumps(p)[:80]}")
+
+    def spec_call(self, spec, args, dest):
+        ty, kind, target = spec
+        svc = self.service(ty)
+        place = (SVC, [svc])
+        rest = args[1:]  # after the receiver
+        if target is not None:
+            text = self.text_of(self.ref_operand(rest[target]))
+            if text is not None:
+                # A whole text ends with END, so two different texts never overlap; a `format!`
+                # prefix stays open and overlaps every text that starts with it.
+                place = (SVC, [svc] + [ord(c) for c in text[1]] + ([END] if text[0] == "lit" else []))
+        if kind == "read":
+            return ("assign", self.place(dest), "(fun a _ => a)", ("place", place), ("const", 0))
+        data = [("place", self.ref_operand(a)) for i, a in enumerate(rest) if i != target]
+        data += [("const", 0), ("const", 0)]
+        return ("assign", place, "(fun a b => a + b)", data[0], data[1])
+
+
+def main():
+    llbc, index_path, certs_path, specs_path, *ids_wanted = sys.argv[1:]
+    certs_text = open(certs_path).read()
+    raw, ctx, ids, local, line_of = F.load(llbc)
+    ctx["crate"] = raw["crate_name"]
+    ctx["specs"] = parse_specs(specs_path)
+    ctx["services"] = {}
+    # `format!` calls: the literal before the first `{` on their source line.
+    ctx["format_prefix"] = {}
+
+    def scan(x):
+        if isinstance(x, dict):
+            k = x.get("kind")
+            if isinstance(k, dict) and "Call" in k:
+                func = k["Call"]["call"]["func"]["Regular"]["kind"]
+                if "Fun" in func:
+                    t = ids["by_id"][func["Fun"]]
+                    path = [list(y.values())[0][0] for y in t["item_meta"]["name"] if "Ident" in y]
+                    if path[-2:] == ["fmt", "format"]:
+                        line = line_of(x)
+                        text = SOURCE[line - 1]
+                        m = re.search(r'format!\(\s*"([^"{]*)', text)
+                        if not m:
+                            raise L.Unsupported(f"no format! literal on line {line}")
+                        ctx["format_prefix"][k["Call"]["dest"]["kind"]["Local"]] = m.group(1)
+            for y in x.values():
+                scan(y)
+        elif isinstance(x, list):
+            for y in x:
+                scan(y)
+
+    lib = [f for f in raw["files"] if f.get("crate_name") == raw["crate_name"] and f.get("name") == {"Local": "src/lib.rs"}]
+    if len(lib) != 1 or not lib[0].get("contents"):
+        sys.exit("the LLBC records no single src/lib.rs with its contents")
+    SOURCE.extend(lib[0]["contents"].split("\n"))
+    scan(local)
+    fns = [Fn(f, ids, ctx) for f in local]
+    bodies = []
+    for fn in fns:
+        try:
+            body, _ = fn.translate(fn.block_stmts(fn.block))
+        except L.Unsupported as e:
+            sys.exit(f"{L.name_of(fn.decl)}: unsupported: {e}")
+        bodies.append(body)
+    S = L.summaries(bodies)
+    names = [L.name_of(f) for f in local]
+    index = {c["id"]: c for c in json.load(open(index_path))}
+    specs = "; ".join(f"`{t}::{m} = {k}{'' if a is None else f'(target = {a})'}`"
+                      for m, (t, k, a) in ctx["specs"].items())
+    services = ", ".join(f"{i} = `{t}`" for t, i in ctx["services"].items())
+    print(f"""import Certs
+import Footprint
+
+/-!
+# graph_suite certificates, against compiled code, with library specs
+
+Generated by `scripts/charon/suite2lean.py` from Charon's LLBC of the examples with `async`
+erased (`scripts/charon/erase.py`: the same calls in the same order, on the same source lines).
+Do not edit. Functions: {', '.join(f'{i} = `{n}`' for i, n in enumerate(names))}.
+
+Models of what has no body (the script's, and so assumed). The library calls, by their specs:
+{specs}. A service is a place of its own, `{SVC}.i` ({services}); a target
+argument's text extends it one character at a time, closed by the end mark {END} when the whole
+text is known, so two different texts never overlap; `format!("lit{{..}}")` makes a text starting
+with `lit`, an open place that overlaps every text starting with `lit`. A string constant is a place
+of its own (`{F.STR}.k`: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'}).
+A node's return writes its own exit slot `0.k`, as psync's exits do (`Exits.lean`): the first in
+program order is the function's. `Deref` is the identity on the reference, and `hint::must_use` on its value; `Try::branch` and `from_residual` move values; drops do
+nothing.
+
+For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
+line): every pair of nodes that the certificate, as `psync-cert` wrote it, calls independent has
+disjoint real footprints. With the link check and `check`, `cert_schedule_sound` gives the
+theorem for the compiled code.
+-/
+
+namespace PsyncCharon.Suite
+
+open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
+""")
+    for i, (n, b) in enumerate(zip(names, bodies)):
+        print(f"/-- The body of `{n}`, from LLBC. -/\ndef body{i} : Stmt :=\n  {L.lstmt(b)}\n")
+        print(f"/-- The summary of `{n}`. -/\ndef sum{i} : Fp := {L.lfp(S[i])}\n")
+    print("def prog : Program := ⟨[" + ", ".join(f"(body{i}, sum{i})" for i in range(len(bodies))) + "]⟩\n")
+    print("/-- $$\\mathrm{validB}(\\mathrm{prog}) = \\mathsf{true}$$\n\n**The link check passes** on the compiled examples. -/\ntheorem prog_valid : prog.validB = true := by decide\n")
+    for cid in ids_wanted:
+        c = index[cid]
+        k = names.index(c["function"])
+        fn = fns[k]
+        fn.refs, fn.texts, fn.field_refs, fn.sites = {}, {}, {}, 100
+        stmts = fn.block_stmts(fn.block)
+        # References and texts set up outside the nodes too (argument constants).
+        fn.setup(stmts)
+        nodes = []
+        for k, lines in enumerate(c["lines"]):
+            fn.node_index = k
+            nodes.append(fn.node(stmts, lines, line_of))
+        print(f"/-- The compiled statements of `{c['function']}`'s certificate nodes (lines {c['lines']}). -/")
+        print(f"def st_{cid} : List Stmt := [\n  " + ",\n  ".join(L.lstmt(s, '  ') for s in nodes) + "]\n")
+        # The certificate `check` accepts: as built, or without the observed state (the
+        # examples' timers and logs, which the specs leave out of the compiled model).
+        if f"theorem {cid}_ok : check {cid} = true" in certs_text:
+            cert, tex, note = cid, cid, ""
+        elif f"theorem {cid}_ok : check ({cid}.hiding {cid}_observed) = true" in certs_text:
+            cert, tex = f"({cid}.hiding {cid}_observed)", f"{cid}.hiding"
+            note = (f"\n\n`{cid}` is certified safe but for observed state: `check` accepts it without the\n"
+                    f"places `{cid}_observed`, which the compiled model, under the specs, does not have.")
+        else:
+            sys.exit(f"{cid}: Certs.lean proves no `check` for it")
+        tex = tex.replace("_", "\\_")
+        print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{tex}}}, \\mathrm{{st}}) = \\mathsf{{true}}$$
+
+Every pair of nodes that `{cid}` calls independent has disjoint footprints in the compiled code,
+under the specs above.{note} -/
+theorem {cid}_hindB : hindB prog.sum {cert} st_{cid} = true := by decide
+
+/-- $$\\mathrm{{run}}(\\mathrm{{schedule}}) = \\mathrm{{run}}(\\mathrm{{st}}_0; \\dots)$$
+
+**psync's schedule for `{c['function']}`, as compiled with `async` erased, equals its statements in
+order**, for every fuel and every memory, under the specs above: the link check, `{cid}_hindB`
+and `{cid}_ok` (`check`, in `Certs.lean`). -/
+theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
+    (hx : Execs ({cert}.levels.map (List.map (List.map (stmtAt st_{cid})))) ms) (m : Mem) :
+    (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
+      (memSys (prog.valid prog_valid) n).runAll ((List.range {cert}.nodes.length).map (stmtAt st_{cid})) m :=
+  cert_schedule_sound (prog.valid prog_valid) n {cert} st_{cid} {cid}_hindB {cid}_ok hx m
+""")
+    print("end PsyncCharon.Suite")
+
+
+SOURCE = []
+
+if __name__ == "__main__":
+    main()
