@@ -450,6 +450,28 @@ impl Guess {
     }
 }
 
+impl Config {
+    /// Whether `c` calls psync's own join, `<krate>::__private::join_all_bounded_caught`, by
+    /// exactly that path. Any other absolute path, any other `__private` path and any function of
+    /// the same name elsewhere is not trusted.
+    pub(crate) fn is_join(&self, c: &syn::ExprCall) -> bool {
+        let Expr::Path(p) = &*c.func else {
+            return false;
+        };
+        if p.qself.is_some() {
+            return false;
+        }
+        let written: String = p
+            .path
+            .to_token_stream()
+            .to_string()
+            .split_whitespace()
+            .collect();
+        let krate = self.krate.as_deref().unwrap_or("::psync");
+        written == format!("{krate}::__private::join_all_bounded_caught")
+    }
+}
+
 /// The verb a name starts with, if psync knows it.
 pub fn verb_of(name: &str) -> Option<Verb> {
     Config {

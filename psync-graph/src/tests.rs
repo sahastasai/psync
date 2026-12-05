@@ -750,6 +750,93 @@ fn baseline_moves_nothing_across_a_loop() {
     assert!(!report(resync(), f).regions.iter().any(|r| r.changed));
 }
 
+/// A read after a rewritten loop overlaps it when the two are independent: the loop's join is
+/// psync's own call, and only the user code inside it has effects. Mutant: the join was an
+/// unclassified call, an ordered write to anything, and `posts` waited for every friend.
+#[test]
+fn a_read_after_a_rewritten_loop_overlaps_it() {
+    let e = edges_of(syn::parse_quote! {
+        async fn f(api: &Api, ids: Vec<u64>, me: u64) -> Result<(Vec<String>, Vec<String>), E> {
+            let mut names = Vec::new();
+            for id in ids {
+                let friend = api.get_user(id).await?;
+                names.push(friend);
+            }
+            let posts = api.get_posts(me).await?;
+            Ok((names, posts))
+        }
+    });
+    assert_eq!(edge(&e, 1, 2), None, "{e:?}");
+}
+
+/// A rewritten loop, then `call`: psync's own join is trusted, a call that only looks like
+/// psync's code is not, so it keeps its effect and waits for the loop.
+fn after_a_rewritten_loop(call: syn::Stmt) -> Vec<(usize, usize, String)> {
+    let mut f: syn::ItemFn = syn::parse_quote! {
+        async fn f(api: &Api, ids: Vec<u64>, me: u64) -> Result<Vec<String>, E> {
+            let mut names = Vec::new();
+            for id in ids {
+                let friend = api.get_user(id).await?;
+                names.push(friend);
+            }
+            Ok(names)
+        }
+    };
+    f.block.stmts.insert(2, call);
+    edges_of(f)
+}
+
+#[test]
+fn an_absolute_path_after_a_rewritten_loop_keeps_its_effect() {
+    let e = after_a_rewritten_loop(syn::parse_quote! { ::helpers::stamp(me).await?; });
+    assert!(edge(&e, 1, 2).is_some(), "{e:?}");
+}
+
+#[test]
+fn another_crates_private_call_stays_unknown() {
+    let e = after_a_rewritten_loop(
+        syn::parse_quote! { serde::__private::size_hint::cautious(me).await?; },
+    );
+    assert!(edge(&e, 1, 2).is_some(), "{e:?}");
+}
+
+#[test]
+fn a_user_function_named_like_psyncs_closure_is_not_trusted() {
+    let e = after_a_rewritten_loop(syn::parse_quote! { __psync_each(me).await?; });
+    assert!(edge(&e, 1, 2).is_some(), "{e:?}");
+}
+
+#[test]
+fn only_psyncs_exact_join_path_is_trusted() {
+    let call = |c: syn::Expr| match c {
+        syn::Expr::Call(c) => c,
+        _ => unreachable!(),
+    };
+    let default = effects::Config::default();
+    assert!(default.is_join(&call(syn::parse_quote! {
+        ::psync::__private::join_all_bounded_caught(it, 4)
+    })));
+    for other in [
+        syn::parse_quote! { psync::__private::join_all_bounded_caught(it, 4) },
+        syn::parse_quote! { ::other::__private::join_all_bounded_caught(it, 4) },
+        syn::parse_quote! { join_all_bounded_caught(it, 4) },
+        syn::parse_quote! { ::psync::__private::join_all_bounded(it, 4) },
+    ] {
+        assert!(!default.is_join(&call(other)));
+    }
+    // `crate = crate`, as inside psync itself.
+    let own = effects::Config {
+        krate: Some("crate".into()),
+        ..Default::default()
+    };
+    assert!(own.is_join(&call(syn::parse_quote! {
+        crate::__private::join_all_bounded_caught(it, 4)
+    })));
+    assert!(!own.is_join(&call(syn::parse_quote! {
+        ::psync::__private::join_all_bounded_caught(it, 4)
+    })));
+}
+
 fn edges(r: &Report) -> Vec<String> {
     r.regions
         .iter()

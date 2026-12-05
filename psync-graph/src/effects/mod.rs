@@ -759,6 +759,8 @@ pub struct Config {
     /// `observe(log, PEAK)`: hidden state behind these bindings, or in statics of these names,
     /// is measured on purpose. Certificates list it; it orders nothing.
     pub observe: Vec<String>,
+    /// The path of the psync crate (`crate = ..`), without spaces; `None` is `::psync`.
+    pub krate: Option<String>,
 }
 
 /// `#[psync::graph(calls = ..)]`: a function-wide mark for the calls psync cannot classify, and

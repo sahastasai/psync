@@ -503,6 +503,12 @@ impl Finder<'_> {
                     self.guess_by(&last);
                     self.push(Domain::Service(None), kind, target_of(arg0), op, ordered)
                 }
+                // psync's join (a prefetched loop's `join_all_bounded_caught`) runs only the futures
+                // it is handed, whose effects are taken from the arguments as they are visited.
+                // Unclassified, it was an ordered write to anything, and every await after a
+                // rewritten loop waited for the whole loop. Only that exact function is trusted:
+                // whoever writes the call, it does nothing but run its arguments.
+                None if self.config.is_join(c) => {}
                 None => self.unclassified(op),
             }
             return true;
@@ -672,8 +678,10 @@ pub(super) fn constructor(name: &str) -> bool {
     name.chars().next().is_some_and(char::is_uppercase)
 }
 
-/// A call psync's own rewrite wrote (`::core::option::Option::Some(..)`,
-/// `psync::__private::Rethrow::rethrow(..)`): an absolute path, or one through `__private`.
+/// A call psync's own rewrite may have written (`::core::option::Option::Some(..)`,
+/// `psync::__private::Rethrow::rethrow(..)`): an absolute path, or one through `__private`. A
+/// guess from syntax a user can write too, so it only silences the "unproven call" note; it never
+/// removes an effect (for that, see [`Config::is_join`]).
 pub(super) fn generated(c: &syn::ExprCall) -> bool {
     match &*c.func {
         Expr::Path(p) => {

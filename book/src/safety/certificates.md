@@ -225,7 +225,7 @@ that the loop is rejected with that state counted.
 The driver fixture's `guessed::both` shows why the qualification matters. It awaits two calls on
 a `&dyn Remote` that has no implementation in the library. The compiler's facts are opaque, so the
 names decide: `fetch_left` and `fetch_right` read, and run at once. The region is validated, and
-its certificate checks (`c49_ok`), because the certificate lists only what the names say. A name
+its certificate checks (`c51_ok`), because the certificate lists only what the names say. A name
 can lie, so the region is `not certified: guessed: fetch_left (line 18), fetch_right (line 19)`.
 With the qualification removed (a mutant), the row reads `certified: safe, from the compiler's
 facts alone`.
@@ -403,12 +403,12 @@ certificates as they are now, with the facts:
 
 | | Certificates | Why |
 |---|---|---|
-| safe as they are | 9: c18, c24, c36, c42, c47–c51 | nothing hidden meets (c36's two paths and c48's two URLs, `get_then_put`, are compared at run time; c51, `two_gets`, sends two literal GETs, reads by RFC 9110; c49, `guessed::both`, and c50, `guessed::committed`, list only what their calls' names say, and are not certified (above); c47, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
-| safe but for observed state | 25: c0–c17, c19–c21, c43–c46 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
-| unsafe, and proved so (`check cN = false`) | 21: c22, c23, c25–c35, c37–c41, c52–c54 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below); and `posted`, `chosen` and `queued`, whose requests are ordered writes (a POST, a method from a variable, a request handed to another task) |
+| safe as they are | 9: c18, c24, c36, c42, c49–c53 | nothing hidden meets (c36's two paths and c50's two URLs, `get_then_put`, are compared at run time; c53, `two_gets`, sends two literal GETs, reads by RFC 9110; c51, `guessed::both`, and c52, `guessed::committed`, list only what their calls' names say, and are not certified (above); c49, `peek_both`, only reads, and is there so that a chain's first exit is not its first statement) |
+| safe but for observed state | 27: c0–c17, c19–c21, c43–c48 | the graph tests' counters (`ACTIVE`, `PEAK`, `TICKS`), the Phase II tests' `log` and their file stub's `IN_FLIGHT` and `PEAK`, the server log of `Store` in `reads_then_one_write` and `get_then_set`, `graph_suite`'s timer (`TIMERS`, `SEQ`), the fixture's `PROBES` |
+| unsafe, and proved so (`check cN = false`) | 21: c22, c23, c25–c35, c37–c41, c54–c56 | the fixture's planted effects: the files that `start`, `login`, `snapshot`, `tour`, `release`, `stash_same`, `keep_same` and `read_then_log` write, `boot`'s panic, and the hidden state of `shared`, `counted`, `journaled`, `nested` and `appended`; four whose two file names no gate compares (`walk_then_read`, `stash_both`, `keep_both`, `stash_tail`, below); and `posted`, `chosen` and `queued`, whose requests are ordered writes (a POST, a method from a variable, a request handed to another task) |
 
 So every certificate lists the places that the driver found its statements touch, and Lean
-decides each one: 34 hold outright or but for state marked observed, and the 21 in the fixture
+decides each one: 36 hold outright or but for state marked observed, and the 21 in the fixture
 are refuted. (An earlier version expected `speculative_writes`, now c19, to hold as it was; it does not, because
 its calls of `slow` push onto the observed `log`.)
 
@@ -599,13 +599,14 @@ Every node mixes three kinds of places:
 | c22–c30, c32, c34, c36, c37 | fixture: `start`, `login`, `sizes`, `shared`, `snapshot`, `walk_then_read`, `tour`, `release`, `boot`, `stash_same`, `keep_same`, `gated::read_then_write`, `gated::read_then_log` | No: `async fn`, plus `dyn` (c26), mutual recursion through `Box::pin` (c27, c28), and other crates' functions (c24) | the planted files and the panic, and `shared`'s `RefCell`: refuted, except `sizes` and `gated::read_then_write` |
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
-| c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
+| c44, c45 | `graph_suite`: `chains.rs`'s `run`, `late_start.rs`'s `fetch_extensions_from_blob_store` (regions; certified since a rewritten loop's join adds no effect of its own) | not tried yet | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed) |
+| c46–c48 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
 | l1–l10 | `tests/graph.rs`: `fan_out`, `let_else_and_continue`, `Discovery::run`, `deduplicated`, `dedupe_then_upload`, `take_then_write`, `fill_pool`, `guard_then_search`, `nested`, `tail_await_loop` (loops) | all but l4: yes, with the helpers as the macro declares them, `read(io, record)` (`verify/CharonGraph.lean`). Not l4: refuted, as it should be; its items read the cache that other items write, and only `#[psync::independent]` says that is harmless | `ACTIVE`, `PEAK`, `TICKS` (observed) |
-| l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
-| c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
+| l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c46–c48 |
+| c49–c56 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
 Six are now tied to compiled code: c31 and c35 are proved against it under the premise
-`files = "distinct"` (as built, they are refuted), c32 is refuted, and c44, c45 and c46, three
+`files = "distinct"` (as built, they are refuted), c32 is refuted, and c46, c47 and c48, three
 real functions' schedules, are proved under their libraries' specs (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
 false for them in the strict sense, and nothing said so. Now every certificate lists the state
@@ -637,7 +638,7 @@ from compiled code, that the places are complete.
    cells behind references are places, c25 (`shared`) and c38–c41 are refuted, and the tests that
    measure concurrency are proved with their observed state hidden (`Cert.hiding`). Extracting
    it needs models of `Cell::set`, `Mutex::lock` and `LocalKey::with` as writes to such places.
-3. **Coroutines, by erasure, and libraries, by specs** (c44–c46): done for matrix-rust-sdk's
+3. **Coroutines, by erasure, and libraries, by specs** (c46–c48): done for matrix-rust-sdk's
    `Recovery::disable`. Charon does not translate coroutines. But awaits only sequence a body,
    so `scripts/charon/erase.py` writes the example with `async` and `.await` removed, on its own
    source lines: the same calls, in the same order. The stand-ins for the library move to a crate
@@ -654,27 +655,27 @@ from compiled code, that the places are complete.
    is a constant, so two different event types never overlap, and left open for
    `format!("m.secret_storage.key.{key_id}")`, which overlaps every type with that prefix. A
    node's early return writes its own exit slot, as psync's exits do (`Exits.lean`). Lean then
-   decides `c45_hindB` and gives `c45_sound`: psync's schedule for the compiled `disable` equals
+   decides `c47_hindB` and gives `c47_sound`: psync's schedule for the compiled `disable` equals
    its statements in order. Three things made this work, and each is checked rather than
    trusted. Charon nests the rest of a block inside each `?`, so a node is cut by structure. A
    continuation it copies into both arms of an `if let` is kept once. And the red check: with
    `set_account_data = write`, a spec without a target, Lean refutes `hindB`, because then every
    write may touch every key.
 
-   agave's `process_show_validators` (c44) followed with the same scripts: four RPCs, each
+   agave's `process_show_validators` (c46) followed with the same scripts: four RPCs, each
    `RpcClient::get_* = read` with no key, so all four touch the whole service and still commute,
    being reads. It needed two more models, both stated in the output: `Vec::len` reads the vector
    it is given, and a `format!` whose literal is on the line after `format!(`. Lean decides
-   `c44_hindB` and gives `c44_sound`. Its red check: with `get_vote_accounts = write`, Lean
-   refutes `c44_hindB`.
+   `c46_hindB` and gives `c46_sound`. Its red check: with `get_vote_accounts = write`, Lean
+   refutes `c46_hindB`.
 
-   lemmy's `check_notifications_allowed` (c46) took a few more models, each stated in the
+   lemmy's `check_notifications_allowed` (c48) took a few more models, each stated in the
    output: free functions whose first argument plays the receiver (`DbPool::read_block = read`),
    indexing an array as a reference to the whole array, `ok`, `flatten`, `unwrap_or` and `!=`
    as functions of their arguments, and a string constant the compiler promoted (`"mute"`). Its
    `#[psync::fresh]` hint, one pooled connection per statement, is erased with the other hints:
    the compiled code shares one `pool`, which no call writes under the specs, so the proof does
-   not rest on the hint. The red check: with `read_block = write`, Lean refutes `c46_hindB`.
+   not rest on the hint. The red check: with `read_block = write`, Lean refutes `c48_hindB`.
 
    **A loop** (l15, delta-rs's `check_files_available`, one HEAD per data file). A prefetched
    loop's premise is about every pair of different items, which no finite check of the whole

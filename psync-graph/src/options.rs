@@ -303,6 +303,8 @@ impl Options {
                 }
                 syn::Meta::NameValue(nv) if nv.path.is_ident("crate") => {
                     options.krate = nv.value.to_token_stream();
+                    options.effects.krate =
+                        Some(options.krate.to_string().split_whitespace().collect());
                 }
                 // Listed in `OPTIONS` but not parsed: `every_listed_option_parses` fails.
                 _ => {
