@@ -179,3 +179,8 @@ A change to what psync prints changes the book in the same commit.
 - **Read the toolchain file before blaming the code.** `cargo check` on `psync-check` reported
   dozens of rustc API errors: system cargo had ignored `rust-toolchain.toml`. Put the pinned
   nightly's `bin` first on `PATH` (no rustup proxy here), then build.
+- **A new region in a certified file changes `verify/`.** A test added to `tests/sync.rs` gave
+  psync-cert one more region: `verify/facts.tsv` went stale (CI fails), and regenerating it
+  renumbered every later certificate, which the Charon suites name by number. Run
+  `scripts/cert-facts.sh` and `scripts/certify.sh` before pushing any change to a file the
+  certificates list; a test that only shows a hazard belongs in a file they do not list.
