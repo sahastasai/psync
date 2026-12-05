@@ -18,7 +18,7 @@
 //! 3. **Graph** each run of nodes between barriers (`schedule.rs`): an edge where one node reads a
 //!    binding another defines, where their accesses to a variable or field conflict
 //!    (`access.rs`), where their effects on files, services, the network, processes or the
-//!    environment conflict (`effects.rs`), before a write that an earlier exit could skip, and
+//!    environment conflict (`effects/`), before a write that an earlier exit could skip, and
 //!    between ordinary statements.
 //! 4. **Schedule**: single-predecessor runs fuse into chains; the chains of each level run
 //!    concurrently, and their bindings are handed back in program order.
@@ -32,7 +32,7 @@
 //! that node's chain and is performed after the join in program order (`exits.rs`), so the
 //! function exits from the same place with the same value. Recognized writes (`fs::write`,
 //! `api.delete`, `s3.put_object`, processes) never start before an earlier exit, and operations on
-//! one file or service keep their order (`effects.rs`). What can still differ is unclassified
+//! one file or service keep their order (`effects/`). What can still differ is unclassified
 //! awaited work that sequential code would have skipped after an exit: by adding the attribute,
 //! the programmer asserts that such calls tolerate running speculatively; `explain` lists them and
 //! `strict` treats them as writes. Ordinary statements never move past each other, and locks,

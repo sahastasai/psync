@@ -47,7 +47,7 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    sends `for` and `while` loops to `loops.rs`, then calls the hoisting and scheduling steps.
 4. **`hoist.rs`** splits statements so each hidden await becomes its own binding.
 5. **`classify.rs`** decides for each statement: node or barrier, and for a node, what it binds,
-   whether it awaits, may exit or may panic, and its effects (from `effects.rs`) and accesses (from
+   whether it awaits, may exit or may panic, and its effects (from `effects/`) and accesses (from
    `access.rs`).
 6. **`schedule.rs`** `plan` draws the edges (`depends`), fuses chains and assigns levels. `emit`
    generates each level's join, with `exits.rs` providing the code that records exits and replays

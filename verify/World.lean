@@ -374,7 +374,7 @@ theorem get_count_not_commute : ¬ Commutes kv (.get 0) .count := by
 
 /-! ### psync's built-in rule, as a spec
 
-Without user input, psync classifies each call by its name (`effects.rs`) or, with compiler facts,
+Without user input, psync classifies each call by its name (`effects/names.rs`) or, with compiler facts,
 by its body: a service, an access (read, write, or ordered write) and a target when one is known.
 Two calls commute unless one writes, they are on the same service, and their targets may be the
 same (an unknown target may be any). That rule *is* a commutativity specification, and the

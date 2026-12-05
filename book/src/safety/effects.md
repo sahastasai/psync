@@ -90,7 +90,7 @@ Some details:
   override it; mark such a statement `#[psync::seq]`.
 - **Redis commands are known by name.** The `redis` crate names its methods after the commands,
   and most command names are not verbs: `hget`, `zcard`, `lpush`. psync knows them (the list is on
-  [Names psync knows](../reference/names.md#redis-effectsrs)), matched before the verbs, because `get_del`
+  [Names psync knows](../reference/names.md#redis-effectsnamesrs)), matched before the verbs, because `get_del`
   deletes although its first word reads. `redis::cmd("HGET").arg(key)` is classified by its
   command, like an SQL statement, with the key as the target; `redis::cmd(name)` with a command
   psync cannot read is a write (test `redis_commands_classify`). In the audit this mattered.
@@ -133,7 +133,7 @@ Some details:
   The two `SELECT`s run together, and the `DELETE` waits for both. (It would wait anyway, for
   their `?`s, but the `SELECT` edge is also the reason under `speculate`.)
 
-The lists live in `psync-graph/src/effects.rs`.
+The lists live in `psync-graph/src/effects/names.rs`.
 
 ## When two effects conflict
 

@@ -79,7 +79,7 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 |---|---|
 | `classify.rs` | node or barrier; awaits, exits, effects; labels |
 | `access.rs` | which variables and field paths a statement reads and writes |
-| `effects.rs` | what a call does outside the program: files, network, services, processes, hidden state |
+| `effects/` (`names.rs`: the name lists; `finder.rs`: a statement's calls and targets) | what a call does outside the program: files, network, services, processes, hidden state |
 | `specs.rs` | resource specifications (`psync.toml`, `#[psync::spec]`): declared instead of guessed |
 | `facts.rs` | the compiler's facts, when `cargo psync build` supplies them |
 | `hoist.rs` | how to split a statement so its await becomes its own node |
