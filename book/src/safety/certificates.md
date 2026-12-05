@@ -593,7 +593,7 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
-| l15, l16 | `graph_suite`: `check_files_available`, `infer_schema` (loops) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
+| l15–l18 | `graph_suite`: `check_files_available`, `infer_schema`, `commit`, `route_data` (loops) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
 Six are now tied to compiled code: c31 and c35 are proved against it under the premise
@@ -681,6 +681,15 @@ from compiled code, that the places are complete.
    DataFusion's `infer_schema` (l16) followed: its rest pushes each schema into a vector outside
    the loop, which only the rest touches, so the prefixes (one GET each) still run ahead. Lean
    decides `l16_loopHindB`; with `get = write`, it refutes it.
+
+   mise's `commit` (l17) and iggy's `route_data` (l18) are loops psync splits (fission): the
+   carried part (`published.insert(..)`, `table_to_message.remove(..)`) runs for every item first.
+   Each item then writes a service at a key that is the item itself (`put_blob(upload)`,
+   `write_data(table_name, ..)`). Different items have different keys: that is premise P3a again,
+   now inside a path. `LoopFootprint.lean` models it with a key mark in the template body, which
+   item `i`'s copy reads as its own key, so two items' keys never meet while the whole service
+   still overlaps each (`loopHindK`). Lean decides `l17_loopHindB` and `l18_loopHindB`; with the
+   targets dropped from the specs, it refutes both.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the

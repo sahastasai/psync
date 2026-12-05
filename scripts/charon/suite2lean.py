@@ -105,6 +105,7 @@ class Fn(F.Fn):
     def __init__(self, decl, ids, ctx):
         super().__init__(decl, ids, ctx)
         self.next_dests, self.items = set(), set()
+        self.keying = False  # a loop's template body: keys that are the item use the key mark
         self.collections = {}  # iterator local -> the collection's place
         self.iterated = {}  # `next`'s destination -> the iterator's place
         self.texts = {}  # place -> ("lit" | "prefix", text)
@@ -367,8 +368,14 @@ class Fn(F.Fn):
         place = (SVC, [svc])
         rest = args[1:]  # after the receiver
         if target is not None:
-            text = self.text_of(self.ref_operand(rest[target]))
-            if text is not None:
+            tp = self.ref_operand(rest[target])
+            text = self.text_of(tp)
+            if self.keying and tp[0] in self.items and not tp[1]:
+                # The key is the loop's item: in the loop's template body, the key mark, which
+                # item i's copy reads as its own key (`LoopFootprint.lean`, `segK`). Elsewhere
+                # (the function's summary), the whole service.
+                place = (SVC, [svc, KEY])
+            elif text is not None:
                 # A whole text ends with END, so two different texts never overlap; a `format!`
                 # prefix stays open and overlaps every text that starts with it.
                 place = (SVC, [svc] + [ord(c) for c in text[1]] + ([END] if text[0] == "lit" else []))
@@ -471,6 +478,12 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
     print("/-- $$\\mathrm{validB}(\\mathrm{prog}) = \\mathsf{true}$$\n\n**The link check passes** on the compiled examples. -/\ntheorem prog_valid : prog.validB = true := by decide\n")
     loops = [cid for cid in ids_wanted if "loop" in index[cid]]
     ids_wanted = [cid for cid in ids_wanted if cid not in loops]
+    if loops:
+        print(f"""/-- $$\\mathrm{{noKeyB}}_{{{KEY}}}(\\mathrm{{prog}}) = \\mathsf{{true}}$$
+
+No summary uses the key mark `{KEY}`, so a loop's keys are only its items' (`Program.noKey`). -/
+theorem prog_noKey : prog.noKeyB {KEY} = true := by decide
+""")
     for cid in loops:
         emit_loop(cid, index[cid], names, fns, line_of, certs_text)
     for cid in ids_wanted:
@@ -522,6 +535,9 @@ theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
 # each item's exit is its own (the generated code records it per item).
 EXIT = 9999
 
+# The key mark: in a loop's template body, the segment standing for the item's key.
+KEY = 99999
+
 
 def find_loops(stmts):
     for st in stmts:
@@ -544,7 +560,7 @@ def spec_call_in(x):
             if "Fun" in func:
                 t = CTX["ids"]["by_id"][func["Fun"]]
                 name = [list(y.values())[0][0] for y in t["item_meta"]["name"] if "Ident" in y][-1]
-                if name in CTX["specs"] and not t.get("body"):
+                if name in CTX["specs"] and "Structured" not in (t.get("body") or {}):
                     return True
         return any(spec_call_in(y) for y in x.values())
     if isinstance(x, list):
@@ -580,6 +596,7 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
     fn.next_dests, fn.items, fn.collections, fn.iterated = set(), set(), {}, {}
     stmts = fn.block_stmts(fn.block)
     fn.setup(stmts)
+    fn.keying = True
     (lo, hi) = c["loop"]
     cands = [st for st in find_loops(stmts) if lo <= line_of(st) <= hi] or list(find_loops(stmts))
     if len(cands) != 1:
@@ -686,19 +703,19 @@ def carried_{cid} : Stmt :=
 /-- The locals bound in the loop's body, each item's own; `{EXIT}` is the item's exit slot. -/
 def locals_{cid} : List Nat := {Ls}
 
-/-- $$\\mathrm{{loopHindB}}(\\mathtt{{{tex}}}) = \\mathsf{{true}}$$
+/-- $$\\mathrm{{loopHindK}}(\\mathtt{{{tex}}}) = \\mathsf{{true}}$$
 
 For two different items (`_{H}`, the item, read as element i of `_{A}`, the collection), every
 pair of blocks that `{cid}` lets move past each other has disjoint footprints in the compiled
 code, under the specs above.{note} -/
 theorem {cid}_loopHindB :
-    loopHindB prog.sum {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} carried_{cid} = true := by decide
+    loopHindK prog.sum {cert} locals_{cid} {H} {A} {KEY} pre_{cid} rest_{cid} carried_{cid} = true := by decide
 
 /-- **psync's prefetched loop in `{c['function']}`, compiled, as a step of the lane**: its certificate's
 check (`{cid}_ok`) and `{cid}_loopHindB` are all `LoopRegion` needs, for any count of items. -/
 def {cid}_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
-  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} carried_{cid} count
-    {cid}_loopHindB {cid}_ok
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} {KEY} pre_{cid} rest_{cid} carried_{cid} count
+    (Program.noKey prog_noKey) {cid}_loopHindB {cid}_ok
 """)
 
 

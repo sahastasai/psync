@@ -101,7 +101,7 @@ cd loops && charon cargo --preset=aeneas --start-from suite::check_files_availab
     --start-from suite::read_avro_schema --start-from suite::infer_schema --start-from suite::commit \
     --start-from suite::route_data && cd ..
 SUITE_NAMESPACE=Loops python3 suite2lean.py loops/suite.llbc index.json ../../verify/Certs.lean \
-    loops/specs.txt l15 l16 > ../../verify/CharonLoops.lean
+    loops/specs.txt l15 l16 l17 l18 > ../../verify/CharonLoops.lean
 ```
 
 For a loop id, `suite2lean.py` finds the compiled loop on the certificate's lines, its item (the
@@ -115,17 +115,19 @@ order; its prefix reads only its own item and the store. The whole function is t
 `while` (`break` and `continue` end their branch), `next` reads and writes the iterator. `erase.py`
 also copies the file's enums and structs with fields, with its `use std` imports, into the stubs.
 The red checks: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`; with
-`ObjectStore::get = write`, `l16_loopHindB`.
+`ObjectStore::get = write`, `l16_loopHindB`. (The generated theorems decide `loopHindK`, the keyed
+check below, which is `loopHindB` when no key is the item.)
 
 `commit` (l17) and `route_data` (l18) are erased and translated too (`erase.py ... commit
 route_data`), with fission: for a loop psync split, `suite2lean.py` takes as the carried part the
 body's lines before the prefix and, on the prefix's first line, the condition of an `if` whose
-branch awaits (`published.insert(..)`), as `loops.rs` does. Their `loopHindB` is refuted for now,
-and rightly under the current model: each item writes the service at a key that is the item itself
-(`put_blob(upload)`, `write_data(table_name, ..)`), and the model has no place for "item i's key",
-so two items' writes are two writes to the whole service. Proving them needs keys that depend on
-the item in `LoopFootprint.lean` (the certificate's `$item` segment inside a path, not only at a
-local).
+branch awaits (`published.insert(..)`), as `loops.rs` does. Each item writes the service at a key
+that is the item itself (`put_blob(upload)`, `write_data(table_name, ..)`): in the loop's template
+body that key is the mark `99999` (`(SVC, [svc, 99999])`), which item i's copy reads as its own key
+(`LoopFootprint.lean`, `segK`), so two items' keys never meet while the whole service still
+overlaps each. The function's summary keeps the whole service, and `prog_noKey` decides that no
+summary uses the mark. Lean decides `loopHindK` for l15–l18 and builds `lN_region` for each. Red
+checks: dropping the target (`put_blob = write`, `write_data = write`) refutes l17 and l18.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

@@ -184,6 +184,11 @@ def prog : Program := ⟨[(body0, sum0), (body1, sum1), (body2, sum2), (body3, s
 **The link check passes** on the compiled examples. -/
 theorem prog_valid : prog.validB = true := by decide
 
+/-- $$\mathrm{noKeyB}_{99999}(\mathrm{prog}) = \mathsf{true}$$
+
+No summary uses the key mark `99999`, so a loop's keys are only its items' (`Program.noKey`). -/
+theorem prog_noKey : prog.noKeyB 99999 = true := by decide
+
 /-- The compiled prefix of `check_files_available`'s loop (lines [[59, 59], [60, 64]]): one item's. -/
 def pre_l15 : Stmt :=
   (.seq (.seq (.assign (13, []) (fun a b => a + b) (.place (9, [])) (.const 0))
@@ -220,20 +225,20 @@ def carried_l15 : Stmt :=
 /-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
 def locals_l15 : List Nat := [6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44, 45, 9999]
 
-/-- $$\mathrm{loopHindB}(\mathtt{l15.hiding\ l15\_observed}) = \mathsf{true}$$
+/-- $$\mathrm{loopHindK}(\mathtt{l15.hiding\ l15\_observed}) = \mathsf{true}$$
 
 For two different items (`_9`, the item, read as element i of `_2`, the collection), every
 pair of blocks that `l15` lets move past each other has disjoint footprints in the compiled
 code, under the specs above. `l15` is certified safe but for observed state: its check runs without the places
 `l15_observed`, which the compiled model, under the specs, does not have. -/
 theorem l15_loopHindB :
-    loopHindB prog.sum (l15.hiding l15_observed) locals_l15 9 2 pre_l15 rest_l15 carried_l15 = true := by decide
+    loopHindK prog.sum (l15.hiding l15_observed) locals_l15 9 2 99999 pre_l15 rest_l15 carried_l15 = true := by decide
 
 /-- **psync's prefetched loop in `check_files_available`, compiled, as a step of the lane**: its certificate's
 check (`l15_ok`) and `l15_loopHindB` are all `LoopRegion` needs, for any count of items. -/
 def l15_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
-  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n (l15.hiding l15_observed) locals_l15 9 2 pre_l15 rest_l15 carried_l15 count
-    l15_loopHindB l15_ok
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l15.hiding l15_observed) locals_l15 9 2 99999 pre_l15 rest_l15 carried_l15 count
+    (Program.noKey prog_noKey) l15_loopHindB l15_ok
 
 /-- The compiled prefix of `infer_schema`'s loop (lines [[85, 88]]): one item's. -/
 def pre_l16 : Stmt :=
@@ -273,19 +278,107 @@ def carried_l16 : Stmt :=
 /-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
 def locals_l16 : List Nat := [9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 9999]
 
-/-- $$\mathrm{loopHindB}(\mathtt{l16.hiding\ l16\_observed}) = \mathsf{true}$$
+/-- $$\mathrm{loopHindK}(\mathtt{l16.hiding\ l16\_observed}) = \mathsf{true}$$
 
 For two different items (`_12`, the item, read as element i of `_2`, the collection), every
 pair of blocks that `l16` lets move past each other has disjoint footprints in the compiled
 code, under the specs above. `l16` is certified safe but for observed state: its check runs without the places
 `l16_observed`, which the compiled model, under the specs, does not have. -/
 theorem l16_loopHindB :
-    loopHindB prog.sum (l16.hiding l16_observed) locals_l16 12 2 pre_l16 rest_l16 carried_l16 = true := by decide
+    loopHindK prog.sum (l16.hiding l16_observed) locals_l16 12 2 99999 pre_l16 rest_l16 carried_l16 = true := by decide
 
 /-- **psync's prefetched loop in `infer_schema`, compiled, as a step of the lane**: its certificate's
 check (`l16_ok`) and `l16_loopHindB` are all `LoopRegion` needs, for any count of items. -/
 def l16_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
-  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n (l16.hiding l16_observed) locals_l16 12 2 pre_l16 rest_l16 carried_l16 count
-    l16_loopHindB l16_ok
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l16.hiding l16_observed) locals_l16 12 2 99999 pre_l16 rest_l16 carried_l16 count
+    (Program.noKey prog_noKey) l16_loopHindB l16_ok
+
+/-- The compiled prefix of `commit`'s loop (lines [[192, 194]]): one item's. -/
+def pre_l17 : Stmt :=
+  (.seq (.assign (996, [1, 99999]) (fun a b => a + b) (.const 0) (.const 0))
+    (.seq (.assign (15, []) (fun a _ => a) (.place (16, [])) (.const 0))
+      (.seq (.ite (15, [])
+        .nop
+        (.seq (.assign (21, []) (fun a _ => a) (.place (15, [0])) (.const 0))
+          (.seq (.assign (22, []) (fun a _ => a) (.place (21, [])) (.const 0))
+            (.assign (9999, []) (fun a _ => a) (.place (22, [])) (.const 0)))))
+        (.assign (23, []) (fun a _ => a) (.place (15, [0])) (.const 0)))))
+
+/-- The compiled rest of the loop (lines none). -/
+def rest_l17 : Stmt :=
+  .nop
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_l17 : Stmt :=
+  (.seq (.assign (13, []) (fun a b => a + b) (.place (10, [])) (.const 0))
+    (.seq (.assign (3, []) (fun a b => a + b) (.place (3, [])) (.place (13, [])))
+      (.assign (11, []) (fun a _ => a) (.place (3, [])) (.const 0))))
+
+/-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
+def locals_l17 : List Nat := [7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 9999]
+
+/-- $$\mathrm{loopHindK}(\mathtt{l17.hiding\ l17\_observed}) = \mathsf{true}$$
+
+For two different items (`_10`, the item, read as element i of `_2`, the collection), every
+pair of blocks that `l17` lets move past each other has disjoint footprints in the compiled
+code, under the specs above. `l17` is certified safe but for observed state: its check runs without the places
+`l17_observed`, which the compiled model, under the specs, does not have. -/
+theorem l17_loopHindB :
+    loopHindK prog.sum (l17.hiding l17_observed) locals_l17 10 2 99999 pre_l17 rest_l17 carried_l17 = true := by decide
+
+/-- **psync's prefetched loop in `commit`, compiled, as a step of the lane**: its certificate's
+check (`l17_ok`) and `l17_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def l17_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l17.hiding l17_observed) locals_l17 10 2 99999 pre_l17 rest_l17 carried_l17 count
+    (Program.noKey prog_noKey) l17_loopHindB l17_ok
+
+/-- The compiled prefix of `route_data`'s loop (lines [[326, 326]]): one item's. -/
+def pre_l18 : Stmt :=
+  (.seq (.assign (996, [2, 99999]) (fun a b => a + b) (.place (17, [])) (.const 0))
+    (.seq (.assign (21, []) (fun a _ => a) (.place (22, [])) (.const 0))
+      (.seq (.ite (21, [])
+        .nop
+        (.seq (.assign (31, []) (fun a _ => a) (.place (21, [0])) (.const 0))
+          (.seq (.assign (32, []) (fun a _ => a) (.place (31, [])) (.const 0))
+            (.assign (9999, []) (fun a _ => a) (.place (32, [])) (.const 0)))))
+        (.seq (.assign (33, []) (fun a _ => a) (.place (21, [0])) (.const 0))
+          (.assign (20, []) (fun a _ => a) (.place (33, [])) (.const 0))))))
+
+/-- The compiled rest of the loop (lines [[327, 327]]). -/
+def rest_l18 : Stmt :=
+  (.seq (.assign (34, []) (fun a b => a + b) (.place (17, [])) (.const 0))
+    (.seq (.assign (36, []) (· + ·) (.place (4, [])) (.place (34, [])))
+      (.assign (4, []) (fun a _ => a) (.place (36, [])) (.const 0))))
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_l18 : Stmt :=
+  (.seq (.seq (.seq (.assign (2, []) (fun a b => a + b) (.place (2, [])) (.place (11, [])))
+    (.assign (13, []) (fun a _ => a) (.place (2, [])) (.const 0)))
+    (.ite (13, [])
+      .nop
+      (.seq (.assign (16, []) (fun a _ => a) (.place (13, [0])) (.const 0))
+        (.seq (.assign (12, []) (fun a _ => a) (.place (16, [])) (.const 0))
+          (.seq (.assign (19, []) (fun a _ => a) (.place (12, [])) (.const 0))
+            (.seq (.assign (18, []) (fun a b => a + b) (.place (19, [])) (.const 0))
+              (.assign (17, []) (fun a b => a + b) (.place (18, [])) (.const 0))))))))
+    .nop)
+
+/-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
+def locals_l18 : List Nat := [8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 9999]
+
+/-- $$\mathrm{loopHindK}(\mathtt{l18.hiding\ l18\_observed}) = \mathsf{true}$$
+
+For two different items (`_11`, the item, read as element i of `_3`, the collection), every
+pair of blocks that `l18` lets move past each other has disjoint footprints in the compiled
+code, under the specs above. `l18` is certified safe but for observed state: its check runs without the places
+`l18_observed`, which the compiled model, under the specs, does not have. -/
+theorem l18_loopHindB :
+    loopHindK prog.sum (l18.hiding l18_observed) locals_l18 11 3 99999 pre_l18 rest_l18 carried_l18 = true := by decide
+
+/-- **psync's prefetched loop in `route_data`, compiled, as a step of the lane**: its certificate's
+check (`l18_ok`) and `l18_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def l18_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l18.hiding l18_observed) locals_l18 11 3 99999 pre_l18 rest_l18 carried_l18 count
+    (Program.noKey prog_noKey) l18_loopHindB l18_ok
 
 end PsyncCharon.Loops
