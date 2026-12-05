@@ -582,6 +582,47 @@ where
     }
 }
 
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// Every item ready in order from the next one not yielded yet, at least one: the rests a
+    /// streamed loop may run together on threads (`verify/ParRests.lean`, `pexec_sexec`).
+    /// `None` once every item has been yielded.
+    #[allow(clippy::type_complexity)]
+    pub fn poll_ready_in_order(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Vec<Result<<I::Item as Future>::Output, Payload>>>> {
+        self.advance(cx);
+        let mut batch = Vec::new();
+        while let Some(r) = self.results.get_mut(self.yielded).and_then(Option::take) {
+            self.yielded += 1;
+            batch.push(r);
+        }
+        if !batch.is_empty() {
+            return Poll::Ready(Some(batch));
+        }
+        if self.yielded >= self.results.len() && self.running == 0 && self.iter.is_none() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    }
+}
+
+/// [`JoinAllBounded::poll_ready_in_order`] as a future.
+#[allow(clippy::type_complexity)]
+pub async fn next_ready_in_order<I>(
+    join: &mut JoinAllBounded<I>,
+) -> Option<Vec<Result<<I::Item as Future>::Output, Payload>>>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    core::future::poll_fn(|cx| join.poll_ready_in_order(cx)).await
+}
+
 /// [`JoinAllBounded::poll_next_in_order`] as a future.
 pub async fn next_in_order<I>(
     join: &mut JoinAllBounded<I>,
