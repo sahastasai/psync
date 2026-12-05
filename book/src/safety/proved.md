@@ -171,7 +171,7 @@ the outcome slots, which the generated code drops. **Premise:** nothing after a 
 writes before the exit is decided. That is the rule *exit before a write* in
 [Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
 
-## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`
+## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`, `StreamLane.lean`
 
 A prefetched loop splits each item into a *prefix* run ahead for every item, and a *rest* run in
 order; fission also splits off a *carried* part that later items need.
@@ -193,6 +193,10 @@ order; fission also splits off a *carried* part that later items need.
 | `streamed_correct` | **Streamed rests:** prefixes finishing in any order, and each rest running as soon as its own prefix has finished, after the rests before it, ends as the loop as written. The conditions are those of `prefetch_correct`. This is the order a loop marked [`#[psync::stream]`](../guide/loops.md#streamed-rests-psyncstream) runs, so that its CPU work overlaps its I/O. |
 | `prefixes_first_streamed` | Today's order, every prefix then every rest, is one such schedule. |
 | `streamed_needs_own_prefix` | Counterexample: a rest run before its own prefix gives a different result. |
+| `fresh_fill`, `fill_self` (`StreamLane.lean`) | Streamed rests in the family: a prefix that finishes buffers what it computes from the state at that moment, and an item's turn always finds its own prefix finished. |
+| `stream_correct` | **Streamed rests as a member of the family:** for every loop psync accepts and every schedule of which prefixes finish before each item's turn, the streamed loop runs as the loop as written, carrying the same buffer. The invariant is that every buffered value of a later item still equals what its prefix would compute now. |
+| `streamSpec_state`, `stream_state_correct` | The buffer never reaches the program's state: from an empty buffer, the streamed loop's state after any number of items is the state of the loop as written. |
+| `stream_needs_indep` | Counterexample: when a rest writes what a later prefix reads, and that prefix finishes early, the streamed loop ends differently. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
 | `swap` | Two blocks whose steps are pairwise independent swap. |
 | `loop_seq` | Carried parts, prefixes, rests, in that order, is the loop as written. |

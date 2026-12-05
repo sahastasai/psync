@@ -116,8 +116,10 @@ fn loop_unqualified(l: &crate::LoopReport, guessed: &[(usize, String)], validate
 }
 
 /// Why a loop with streamed rests is not certified: a loop certificate's theorem
-/// (`loop_prefetch_correct`) runs every prefix before the first rest. Streamed rests are proved
-/// in `Streamed.lean` (`streamed_correct`), but no family theorem ties a certificate to them yet.
+/// (`LoopRegion.agree`) allows the executions that run every prefix before the first rest.
+/// Streamed rests are proved in `Streamed.lean` (`streamed_correct`) and are a member of the
+/// family in `StreamLane.lean` (`stream_correct`), but `LoopRegion.agree` has no streamed
+/// executions yet, so no certificate covers them.
 fn streamed_unqualified(l: &crate::LoopReport) -> Option<String> {
     l.plan.ends_with(" streamed").then(|| {
         "a prefetched loop with streamed rests: loop certificates cover the prefixes-first \
