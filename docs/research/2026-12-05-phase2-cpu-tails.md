@@ -149,9 +149,42 @@ by heavy CPU work, does not occur at the top level of a function. The scan has l
 The likelier place is a loop. The rest of a prefetched loop runs on the polling task item by
 item, and in an audit loop that rest is often a parse of what the prefix fetched.
 
+### Loops
+
+`scripts/audit/cpu_loop_rest_scan.py` scans `for` loops in non-test async functions. It looks
+for a loop body that binds an awaited value and later feeds it to CPU-heavy work outside any
+await. Over the same 13 repositories it finds 11 loops. One is a real candidate:
+
+- **loco's `dump_tables`** (`src/db/introspect.rs`).
+  - **Per table:** two queries on a shared `&DatabaseConnection`, then CPU work: every row is
+    decoded column by column through a chain of `try_get` fallbacks, and the result is
+    serialized with `serde_yaml::to_string`.
+  - **Its writes are separate:** it writes `{table}.yaml`, a different file for each table.
+  - **What psync does today:** psync's prefetch would overlap the queries, but the decoding and
+    serializing of each table would still run one table at a time on the polling task. Spreading
+    those rests over threads is the missing piece. A large table is decoded in milliseconds.
+  - **What psync must still prove:**
+    - that the file names are distinct, since they come from a list of table names;
+    - that `create_dir_all(to)`, repeated in every iteration, is idempotent.
+
+The other 10 keep state across iterations, so their rests must stay in order:
+
+- **mise's `pull_artifact`:** one `&mut session`, and later layers overwrite earlier ones in
+  `dest`.
+- **Accumulators:** atuin's projection feeds an `Xxh3` digest in order. mise's
+  `resolve_lock_info` and opendal's azblob batch push into one list.
+- **matrix:** `backup_keys` fills shared `BTreeMap`s, and `save_inbound_group_sessions` writes
+  under one lock.
+- **opendal walks a sequence:** `ensure_dir_exists` (twice) creates a path's directories in
+  order, `write_chunked` uploads chunks in order, and `wait_until_complete` is a polling loop.
+
+I read the loco, mise, matrix and atuin loops. I classified the opendal ones from the matched
+statement and the function's name.
+
 ## Still open
 
-1. **Loop rests on threads:** apply the same within-the-poll rule to a prefetched loop's rest,
-   one item's rest per job. That is the shape the audit suggests.
-2. **Audit the rest:** run the scan on the other 22 of the 35 audit repositories, which are not
-   checked out here, and extend it to loop rests.
+1. **Loop rests on threads:** apply the within-the-poll rule to a prefetched loop's rest, one
+   item's rest per job. loco's `dump_tables` is the motivating case. The case is clear from
+   reading the code, but nothing has been measured yet.
+2. **Audit the rest:** run both scans on the other 22 of the 35 audit repositories, which are
+   not checked out here.
