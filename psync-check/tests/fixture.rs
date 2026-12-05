@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 30, "regions validated without facts");
+    assert_eq!(app.validated_regions, 31, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -334,6 +334,14 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
+    // The same through two async chains' CPU tails: a tail's effects are its chain's.
+    assert!(
+        app.findings
+            .iter()
+            .any(|f| f.kind == "conflict" && f.function.ends_with("stash_same_tails")),
+        "{:#?}",
+        app.findings
+    );
     // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
     // it is not compared, and still is.
     assert!(
@@ -411,7 +419,14 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 15, "regions validated with facts");
+    assert_eq!(app.validated_regions, 16, "regions validated with facts");
+    // Two async chains' CPU tails write one file: with facts the second write waits for the
+    // first, and the chains' awaits still overlap, so the region still changes.
+    assert!(
+        app.functions.contains_key("tails::stash_same_tails"),
+        "{:?}",
+        app.functions
+    );
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -880,7 +895,7 @@ fn fix_inserts_seq_hints_until_clean() {
     let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 22 `#[psync::seq]` hint(s) in 2 file(s)"),
+        fixed.contains("inserted 23 `#[psync::seq]` hint(s) in 3 file(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");

@@ -3534,6 +3534,9 @@ fn io_effect(path: &str, name: &str) -> Option<(Domain, Access, bool)> {
 /// One chain of a concurrent level, as the macro tagged it.
 struct Chain {
     body: DefId,
+    /// The synchronous tail the macro split off the chain (`tailed`), run on a thread after
+    /// `body`: its effects are the chain's too.
+    tail: Option<DefId>,
     /// Its first and last statements, in program order within the region.
     order: u64,
     last: u64,
@@ -3729,6 +3732,7 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
         let body = tcx.optimized_mir(def_id);
         let mut levels: Vec<(u64, Vec<Chain>)> = Vec::new();
         let mut prefixes = Vec::new();
+        let mut tails: Vec<(DefId, DefId)> = Vec::new();
         for data in body.basic_blocks.iter() {
             let terminator = data.terminator();
             let TerminatorKind::Call { func, .. } = &terminator.kind else {
@@ -3778,6 +3782,7 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
                     let chain = Chain {
                         gated_by,
                         body,
+                        tail: None,
                         order,
                         last,
                         exits,
@@ -3790,6 +3795,20 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
                     match levels.iter_mut().find(|(l, _)| *l == level) {
                         Some((_, chains)) => chains.push(chain),
                         None => levels.push((level, vec![chain])),
+                    }
+                }
+                // A chain split at its last await: the head's future (a coroutine inside the
+                // first type argument) and the tail closure (the second).
+                "tailed" => {
+                    let head = gargs.type_at(0).walk().find_map(|g| match g.kind() {
+                        ty::GenericArgKind::Type(t) => match t.kind() {
+                            ty::Coroutine(d, _) => Some(*d),
+                            _ => None,
+                        },
+                        _ => None,
+                    });
+                    if let (Some(head), Some(tail)) = (head, coroutine_of(gargs.type_at(1))) {
+                        tails.push((head, tail));
                     }
                 }
                 "over_at" => {
@@ -3810,6 +3829,9 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
         }
         for (_, chains) in &mut levels {
             chains.sort_by_key(|c| c.order);
+            for c in chains.iter_mut() {
+                c.tail = tails.iter().find(|(h, _)| *h == c.body).map(|(_, t)| *t);
+            }
         }
         (levels, prefixes)
     }
@@ -3817,9 +3839,22 @@ fn markers(tcx: TyCtxt<'_>, def_id: DefId) -> (Vec<(u64, Vec<Chain>)>, Vec<Prefi
 
 impl<'a, 'tcx> Checker<'a, 'tcx> {
     fn check_level(&mut self, function: DefId, chains: &[Chain]) {
+        // A chain's effects are its body's and, when the macro split it, its tail's.
         let summaries: Vec<Rc<Summary>> = chains
             .iter()
-            .map(|c| self.analyzer.summarize(c.body))
+            .map(|c| {
+                let head = self.analyzer.summarize(c.body);
+                let Some(tail) = c.tail else {
+                    return head;
+                };
+                let tail = self.analyzer.summarize(tail);
+                let mut both = (*head).clone();
+                both.effects.extend(tail.effects.iter().cloned());
+                both.opaque.extend(tail.opaque.iter().cloned());
+                both.panics |= tail.panics;
+                both.deferred.extend(tail.deferred.iter().cloned());
+                Rc::new(both)
+            })
             .collect();
         for (j, later) in chains.iter().enumerate() {
             for (i, earlier) in chains[..j].iter().enumerate() {

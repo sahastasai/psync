@@ -46,6 +46,9 @@ pub(crate) struct Node {
     pub awaits: bool,
     /// Synchronous code: it blocks on the network or a process, or carries `#[psync::par]`.
     pub blocks: bool,
+    /// Async code: `#[psync::par]` on a statement that does not await. Its CPU work may run on a
+    /// thread, beside other chains' tails (see `tailed` in `schedule.rs`).
+    pub par: bool,
     /// An ordinary statement with possible side effects: it keeps its order relative to other
     /// effects, and if it can exit early, later nodes wait for it.
     pub effect: bool,
@@ -835,8 +838,11 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     {
         return Class::Barrier(None);
     }
-    let awaits = x.awaits || blocks;
-    let shaped = shaped || blocks;
+    // Async code: `#[psync::par]` on CPU work lets it join a chain, as a blocking statement
+    // does in synchronous code; it becomes the chain's tail, run on a thread (`schedule.rs`).
+    let par = !scope.sync && !x.awaits && attrs.iter().any(|a| is_psync_attr(a, "par"));
+    let awaits = x.awaits || blocks || par;
+    let shaped = shaped || blocks || par;
     let pure_value = value.is_some_and(is_pure) || matches!(stmt, Stmt::Macro(_));
     let mut effect = !shaped || (!awaits && !relaxed && !pure_value);
     let mut defs = Vec::new();
@@ -879,7 +885,9 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         }
         effect = false;
     }
-    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync);
+    // A `#[psync::par]` tail in async code awaits nothing and runs as synchronous code does, so
+    // its calls are classified as synchronous calls (and the compiler's facts apply to them).
+    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync || par);
     // A blocking statement whose calls psync cannot classify is what an unclassified awaited call
     // is in async code: reported, and under `strict` a write to anything.
     if blocks && found.effects.is_empty() {
@@ -944,6 +952,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         acc,
         awaits,
         blocks: blocks && !x.awaits,
+        par,
         effect,
         exits: x.exits,
         line: stmt_line(stmt),

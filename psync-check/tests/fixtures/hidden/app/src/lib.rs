@@ -521,3 +521,6 @@ pub mod exit_at;
 pub mod guessed;
 pub mod urls;
 pub mod requests;
+
+// Not among the certified files, so adding to it renumbers no certificate.
+mod tails;

@@ -27,13 +27,12 @@
 //! hands to its tail cross a thread.
 extern crate std;
 
-use alloc::boxed::Box;
+use crate::__private::{MaybeDone, Payload};
 use alloc::vec::Vec;
 use core::future::Future;
-use core::pin::Pin;
 use core::task::{Context, Poll};
 
-/// One branch of a [`join_tailed`]: an async head, then a synchronous tail.
+/// One branch of a join that may run a tail: a [`Tailed`] chain, or a plain [`MaybeDone`] one.
 pub trait TailBranch {
     /// Poll the head if it has not finished. Returns true when the head finished during this
     /// call and its tail now waits to run.
@@ -41,85 +40,87 @@ pub trait TailBranch {
     /// The tail, to run as a job of [`par_run`](crate::__private::par_run). Called once, after
     /// [`poll_head`](TailBranch::poll_head) returned true.
     fn tail(&mut self) -> &mut (dyn RunTail + Send);
-    /// Whether the branch has finished: its head, and its tail if the head handed it values.
+    /// Whether the branch has finished: its head, and its tail if it has one.
     fn finished(&self) -> bool;
+}
+
+/// A tail waiting to run: the part of a branch that crosses a thread.
+pub trait RunTail {
+    /// Run the tail on what its head handed it, keeping its result or its caught panic.
+    fn run(&mut self);
 }
 
 enum Stage<X, F, R> {
     Waiting(F),
     Ready(X, F),
-    Done(Option<R>),
+    Done(Result<R, Payload>),
     Taken,
 }
 
-/// The part of a [`Tailed`] that crosses a thread: the tail and what it is handed.
+/// The part of a [`Tailed`] that crosses a thread: the tail and what its head handed it.
 struct TailCell<X, F, R>(Stage<X, F, R>);
 
-impl<X, F: FnOnce(X) -> R, R> TailCell<X, F, R> {
-    fn run_once(&mut self) {
+impl<X, F: FnOnce(X) -> R, R> RunTail for TailCell<X, F, R> {
+    fn run(&mut self) {
         if let Stage::Ready(x, f) = core::mem::replace(&mut self.0, Stage::Taken) {
-            self.0 = Stage::Done(Some(f(x)));
+            self.0 = Stage::Done(std::panic::catch_unwind(core::panic::AssertUnwindSafe(
+                || f(x),
+            )));
         }
     }
 }
 
-/// A chain split at its last await. The head's `None` means the chain stopped at a recorded exit:
-/// the tail is skipped, as sequential code would skip it, and the branch's output is `None`.
-pub struct Tailed<H: Future, X, F, R> {
-    head: Option<Pin<Box<H>>>,
-    cell: TailCell<X, F, R>,
+/// A chain split at its last await: the head, as the [`MaybeDone`] a plain chain would be, then
+/// the synchronous tail, run on what the head returned. A panic in either is caught and kept,
+/// as [`MaybeDone`] keeps one.
+pub struct Tailed<H: Future + Unpin, F, R> {
+    head: MaybeDone<H>,
+    cell: TailCell<H::Output, F, R>,
 }
 
-/// A [`Tailed`] branch of `head`, followed by `tail`.
-pub fn tailed<H, X, F, R>(head: H, tail: F) -> Tailed<H, X, F, R>
+/// A [`Tailed`] branch: `head` (from `maybe_done` or `maybe_done_at`), then `tail`.
+pub fn tailed<H, F, R>(head: MaybeDone<H>, tail: F) -> Tailed<H, F, R>
 where
-    H: Future<Output = Option<X>>,
-    F: FnOnce(X) -> R,
+    H: Future + Unpin,
+    F: FnOnce(H::Output) -> R,
 {
     Tailed {
-        head: Some(Box::pin(head)),
+        head,
         cell: TailCell(Stage::Waiting(tail)),
     }
 }
 
-impl<H, X, F, R> Tailed<H, X, F, R>
-where
-    H: Future<Output = Option<X>>,
-{
-    /// The tail's result: `None` if the head stopped at an exit. Call after the join.
-    pub fn take(&mut self) -> Option<R> {
+impl<H: Future + Unpin, F, R> Tailed<H, F, R> {
+    /// The tail's result, or the panic of the head or the tail. Call after the join.
+    pub fn take_caught(&mut self) -> Result<R, Payload> {
         match core::mem::replace(&mut self.cell.0, Stage::Taken) {
             Stage::Done(r) => r,
-            _ => panic!("psync: a tailed branch was taken before it finished"),
+            _ => panic!("psync::graph: a tailed chain was taken before it finished"),
         }
     }
 }
 
-impl<H, X, F, R> TailBranch for Tailed<H, X, F, R>
+impl<H, F, R> TailBranch for Tailed<H, F, R>
 where
-    H: Future<Output = Option<X>>,
-    X: Send,
-    F: FnOnce(X) -> R + Send,
+    H: Future + Unpin,
+    H::Output: Send,
+    F: FnOnce(H::Output) -> R + Send,
     R: Send,
 {
     fn poll_head(&mut self, cx: &mut Context<'_>) -> bool {
-        let Some(head) = self.head.as_mut() else {
+        if !matches!(self.cell.0, Stage::Waiting(_)) || !self.head.poll_step(cx) {
             return false;
-        };
-        let Poll::Ready(out) = head.as_mut().poll(cx) else {
-            return false;
-        };
-        self.head = None;
+        }
         let Stage::Waiting(f) = core::mem::replace(&mut self.cell.0, Stage::Taken) else {
-            unreachable!("psync: a head finished twice");
+            unreachable!()
         };
-        match out {
-            Some(x) => {
+        match self.head.take_caught() {
+            Ok(x) => {
                 self.cell.0 = Stage::Ready(x, f);
                 true
             }
-            None => {
-                self.cell.0 = Stage::Done(None);
+            Err(p) => {
+                self.cell.0 = Stage::Done(Err(p));
                 false
             }
         }
@@ -135,44 +136,54 @@ where
     }
 }
 
-/// A tail waiting to run: the part of a branch that crosses a thread.
-pub trait RunTail {
-    /// Run the tail on what its head handed it, keeping the result for the branch.
-    fn run(&mut self);
-}
+impl<F: Future + Unpin> TailBranch for MaybeDone<F> {
+    fn poll_head(&mut self, cx: &mut Context<'_>) -> bool {
+        self.poll_step(cx);
+        false
+    }
 
-impl<X, F: FnOnce(X) -> R, R> RunTail for TailCell<X, F, R> {
-    fn run(&mut self) {
-        self.run_once()
+    fn tail(&mut self) -> &mut (dyn RunTail + Send) {
+        unreachable!("psync::graph: a chain without a tail has none to run")
+    }
+
+    fn finished(&self) -> bool {
+        !matches!(self, MaybeDone::Pending(_))
     }
 }
 
-/// Poll every branch's head until all branches have finished. On each poll, the tails whose heads
-/// finished during it run together, with [`par_run`](crate::__private::par_run), before the poll
-/// returns.
+/// One poll of a join with tails: poll every unfinished head, then run the tails whose heads
+/// finished in this poll together, with [`par_run`](crate::__private::par_run), before returning.
+/// Returns true once every branch has finished.
+pub fn poll_tailed(branches: &mut [&mut dyn TailBranch], cx: &mut Context<'_>) -> bool {
+    let mut ready = Vec::new();
+    for (i, b) in branches.iter_mut().enumerate() {
+        if b.poll_head(cx) {
+            ready.push(i);
+        }
+    }
+    if !ready.is_empty() {
+        let mut jobs: Vec<_> = branches
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| ready.contains(i))
+            .map(|(_, b)| {
+                let cell = b.tail();
+                move || cell.run()
+            })
+            .collect();
+        let mut jobs: Vec<&mut (dyn FnMut() + Send)> = jobs
+            .iter_mut()
+            .map(|j| j as &mut (dyn FnMut() + Send))
+            .collect();
+        crate::__private::par_run(&mut jobs);
+    }
+    branches.iter().all(|b| b.finished())
+}
+
+/// Poll every branch until all have finished, running each poll's ready tails together.
 pub async fn join_tailed(branches: &mut [&mut dyn TailBranch]) {
     core::future::poll_fn(|cx| {
-        let mut ready = Vec::new();
-        for (i, b) in branches.iter_mut().enumerate() {
-            if b.poll_head(cx) {
-                ready.push(i);
-            }
-        }
-        if !ready.is_empty() {
-            let mut cells: Vec<&mut (dyn RunTail + Send)> = Vec::with_capacity(ready.len());
-            for (i, b) in branches.iter_mut().enumerate() {
-                if ready.contains(&i) {
-                    cells.push(b.tail());
-                }
-            }
-            let mut jobs: Vec<_> = cells.into_iter().map(|c| move || c.run()).collect();
-            let mut jobs: Vec<&mut (dyn FnMut() + Send)> = jobs
-                .iter_mut()
-                .map(|j| j as &mut (dyn FnMut() + Send))
-                .collect();
-            crate::__private::par_run(&mut jobs);
-        }
-        if branches.iter().all(|b| b.finished()) {
+        if poll_tailed(branches, cx) {
             Poll::Ready(())
         } else {
             Poll::Pending
@@ -184,6 +195,7 @@ pub async fn join_tailed(branches: &mut [&mut dyn TailBranch]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::__private::maybe_done;
     use alloc::vec;
     use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use core::task::Waker;
@@ -227,69 +239,76 @@ mod tests {
         true
     }
 
+    fn ok<R>(r: Result<R, Payload>) -> R {
+        r.unwrap_or_else(|_| panic!("the branch panicked"))
+    }
+
     #[test]
     fn tails_of_one_poll_run_side_by_side_and_borrow() {
         let inside = AtomicUsize::new(0);
         let (mut left, mut right) = (Vec::new(), Vec::new());
         let (l, r) = (&mut left, &mut right);
-        let mut a = tailed(async { Some(1) }, |x: i32| {
+        let mut a = tailed(maybe_done(async { 1 }), |x: i32| {
             l.push(x);
             rendezvous(&inside, 2)
         });
-        let mut b = tailed(async { Some(2) }, |x: i32| {
+        let mut b = tailed(maybe_done(async { 2 }), |x: i32| {
             r.push(x);
             rendezvous(&inside, 2)
         });
         block_on(join_tailed(&mut [&mut a, &mut b]));
-        assert_eq!(
-            (a.take(), b.take()),
-            (Some(true), Some(true)),
-            "the tails ran one at a time"
-        );
+        let met = (ok(a.take_caught()), ok(b.take_caught()));
+        assert_eq!(met, (true, true), "the tails ran one at a time");
         assert_eq!((left, right), (vec![1], vec![2]));
     }
 
     #[test]
     fn an_early_tail_runs_while_a_later_head_waits() {
         let early_tail_ran = AtomicBool::new(false);
-        let mut a = tailed(async { Some(()) }, |()| {
+        let mut a = tailed(maybe_done(async {}), |()| {
             early_tail_ran.store(true, Ordering::Release)
         });
-        let mut b = tailed(async { Some(until(&early_tail_ran).await) }, |seen| seen);
+        let mut b = tailed(maybe_done(async { until(&early_tail_ran).await }), |seen| {
+            seen
+        });
         block_on(join_tailed(&mut [&mut a, &mut b]));
-        assert_eq!(a.take(), Some(()));
+        ok(a.take_caught());
         assert_eq!(
-            b.take(),
-            Some(Ok(())),
+            ok(b.take_caught()),
+            Ok(()),
             "the early tail waited for the late head"
         );
     }
 
     #[test]
-    fn a_head_that_exits_skips_its_tail() {
-        let ran = AtomicBool::new(false);
-        let mut a = tailed(async { None::<()> }, |()| {
-            ran.store(true, Ordering::Release)
+    fn a_panicking_tail_is_kept_and_the_others_finish() {
+        let other_ran = AtomicBool::new(false);
+        let mut a = tailed(maybe_done(async { 1 }), |_: i32| -> i32 { panic!("tail") });
+        let mut b = tailed(maybe_done(async {}), |()| {
+            other_ran.store(true, Ordering::Release)
         });
-        let mut b = tailed(async { Some(3) }, |x: i32| x + 1);
-        block_on(join_tailed(&mut [&mut a, &mut b]));
-        assert_eq!((a.take(), b.take()), (None, Some(4)));
-        assert!(!ran.load(Ordering::Acquire));
+        let mut plain = maybe_done(async { 7 });
+        block_on(join_tailed(&mut [&mut a, &mut b, &mut plain]));
+        let payload = a.take_caught().expect_err("the panic was kept");
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"tail"));
+        ok(b.take_caught());
+        assert!(other_ran.load(Ordering::Acquire));
+        assert_eq!(plain.take(), 7);
     }
 
     #[test]
     fn a_head_may_hold_what_is_not_send() {
         let shared = alloc::rc::Rc::new(core::cell::Cell::new(5));
         let mut a = tailed(
-            async {
+            maybe_done(async {
                 let s = shared.clone();
                 core::future::ready(()).await;
-                Some(s.get())
-            },
+                s.get()
+            }),
             |x: i32| x * 2,
         );
         block_on(join_tailed(&mut [&mut a]));
-        assert_eq!(a.take(), Some(10));
+        assert_eq!(ok(a.take_caught()), 10);
     }
 
     /// CPU work that the optimizer cannot remove: about `ms` milliseconds of hashing.
@@ -316,7 +335,7 @@ mod tests {
             }
             let sequential = start.elapsed();
             let mut branches: Vec<_> = (0..n)
-                .map(|_| tailed(async { Some(()) }, |()| spin(20)))
+                .map(|_| tailed(maybe_done(async {}), |()| spin(20)))
                 .collect();
             let start = Instant::now();
             let mut refs: Vec<&mut dyn TailBranch> = branches

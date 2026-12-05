@@ -78,7 +78,7 @@ For each call with a fact, the macro uses the compiler's effects instead of the 
   shared cell). It keeps its place against all of them. A receiver loop in your code is not
   followed either, since it may hand the message on through shared memory.
 
-The test fixture shows all of it. Without facts, `cargo psync check` reports 26 warnings in 22
+The test fixture shows all of it. Without facts, `cargo psync check` reports 27 warnings in 23
 functions. With facts, the macro produces a schedule with none. Seventeen functions are kept in
 order: `start`, `login`, `snapshot`, `tour` (its `visit` writes a file through a mutual
 recursion), `release` (its `fs::copy` writes its second path), `boot` (its `parse_config` may
@@ -89,7 +89,9 @@ a method from a variable, and a request handed to another task over a channel: e
 write). Six gain concurrency: `views` (its `create_view` only reads), `stash_both` and `keep_both`
 (their helpers write the paths they are given, now compared at run time), `hit_and_miss` and
 `probed` (two statics, or observed state), and `two_gets` (two literal `Request::get`s, reads
-under RFC 9110). `psync-check/tests/fixture.rs` reads this paragraph: the counts, and the
+under RFC 9110). In `stash_same_tails`, the CPU tails of two async chains write one file: with
+facts the second write waits for the first, while the two chains' awaits still overlap.
+`psync-check/tests/fixture.rs` reads this paragraph: the counts, and the
 functions named outside parentheses, must be what the fixture gives.
 
 ## On real code

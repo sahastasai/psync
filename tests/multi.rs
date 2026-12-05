@@ -1,5 +1,6 @@
 //! `MultiExecutor`: priorities across worker threads, live priority changes, bounded starvation
-//! with fairness, and parallel speedup.
+//! with fairness, and parallel speedup. Also, at the end, the CPU tails of async chains
+//! (`#[psync::par]` after a chain's last await), which run on psync's thread pool.
 use psync::{MultiExecutor, yield_now};
 use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
@@ -103,4 +104,94 @@ fn block_on_returns_the_output() {
         6 * 7
     });
     assert_eq!(v, 42);
+}
+
+// Phase II in async code: CPU work after a chain's last await, marked `#[psync::par]`, runs on a
+// thread beside the other chains' tails that are ready in the same poll.
+mod async_tails {
+    use std::future::Future;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Waker};
+    use std::time::{Duration, Instant};
+
+    fn block_on<F: Future>(future: F) -> F::Output {
+        let mut future = std::pin::pin!(future);
+        let mut cx = Context::from_waker(Waker::noop());
+        loop {
+            if let Poll::Ready(v) = future.as_mut().poll(&mut cx) {
+                return v;
+            }
+        }
+    }
+
+    async fn fetch(x: i32) -> Result<i32, String> {
+        psync::yield_now().await;
+        if x < 0 { Err(format!("no {x}")) } else { Ok(x) }
+    }
+
+    /// True if `n` callers are inside at once within two seconds: only tails that run side by
+    /// side can meet.
+    fn meet(inside: &AtomicUsize, n: usize, value: i32) -> Option<i32> {
+        inside.fetch_add(1, Ordering::AcqRel);
+        let start = Instant::now();
+        while inside.load(Ordering::Acquire) < n {
+            if start.elapsed() > Duration::from_secs(2) {
+                return None;
+            }
+            std::thread::yield_now();
+        }
+        Some(value)
+    }
+
+    fn count(ran: &AtomicUsize, value: i32) -> i32 {
+        ran.fetch_add(1, Ordering::AcqRel);
+        value
+    }
+
+    // `inside` and `ran` record how the tails ran: observed state, as `log` is above.
+    #[psync::graph(observe(inside), calls = read)]
+    async fn two_tails(inside: &AtomicUsize) -> Result<(Option<i32>, Option<i32>), String> {
+        let a = fetch(1).await?;
+        #[psync::par]
+        let a2 = meet(inside, 2, a * 10);
+        let b = fetch(2).await?;
+        #[psync::par]
+        let b2 = meet(inside, 2, b * 10);
+        Ok((a2, b2))
+    }
+
+    #[test]
+    fn tails_marked_par_run_side_by_side() {
+        let inside = AtomicUsize::new(0);
+        assert_eq!(block_on(two_tails(&inside)), Ok((Some(10), Some(20))));
+    }
+
+    #[psync::graph(observe(ran), calls = read)]
+    async fn tails_with_exits(x: i32, y: i32, ran: &AtomicUsize) -> Result<(i32, i32), String> {
+        let a = fetch(x).await?;
+        #[psync::par]
+        let a2 = count(ran, a * 2);
+        let b = fetch(y).await?;
+        #[psync::par]
+        let b2 = b * 3;
+        Ok((a2, b2))
+    }
+
+    #[test]
+    fn an_exit_in_a_head_skips_its_tail_and_wins_in_order() {
+        let ran = AtomicUsize::new(0);
+        assert_eq!(block_on(tails_with_exits(1, 2, &ran)), Ok((2, 6)));
+        assert_eq!(ran.load(Ordering::Acquire), 1);
+        let ran = AtomicUsize::new(0);
+        assert_eq!(
+            block_on(tails_with_exits(-1, -2, &ran)),
+            Err("no -1".into())
+        );
+        assert_eq!(
+            ran.load(Ordering::Acquire),
+            0,
+            "a's tail ran after a's exit"
+        );
+        assert_eq!(block_on(tails_with_exits(3, -2, &ran)), Err("no -2".into()));
+    }
 }

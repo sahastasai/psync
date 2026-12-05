@@ -85,18 +85,28 @@ The test is `tails::tests::measure`, which is ignored by default.
 
 The spin is bounded by time, so these numbers measure overlap, not throughput under contention.
 
-## What is left for the macro
+## What the macro generates (built)
 
-1. **Codegen.** In a level of an async region, under `#[psync::par]`, split each chain at its last
-   top-level await, and generate `tailed(async { head; Some((bindings,)) }, |(bindings,)| tail)`
-   in place of the chain's `maybe_done`.
-   - The tail's exits go in the chain's slots, as Phase II's synchronous jobs record them. The
-     re-raises after the join are unchanged.
-   - A chain whose last await is inside a loop or a branch has no tail. It stays a plain branch,
-     so the join must accept both kinds.
-2. **Report.** Add a `tails on threads: N` line to the region's report, and give the trace and
-   plan a job per tail (`job_at`), so P5 (plan equals run) covers the new schedule.
-3. **Cost.** Phase II's adaptive rule (time the first tail, then hand off only if
-   `elapsed × remaining > K × handoff`) carries over, using the first tail of each poll.
-4. **Audit.** Look for async functions with CPU work after their awaits, such as parsing and
+- **Classifier:** in async code, a statement marked `#[psync::par]` that does not await may join
+  a chain, as a blocking statement does in synchronous code. `explain` shows it as `[par]`.
+- **Codegen:** a chain is split at its last real await when its tail holds such a statement,
+  its level has other chains, it has no gate, and its tail uses no `#[psync::fresh]` binding.
+  - The head is the usual `maybe_done_at(async { .. })`.
+  - The tail is a closure that `tailed` runs on what the head returned. It skips itself when the
+    head stopped at an exit.
+  - Slots and progress count the chain's members from its start, so takes, re-raises and panic
+    replay are unchanged. The join calls `poll_tailed`.
+- **`cargo psync check`:** a `tailed` call ties the tail closure to its head's job.
+  - P5 reads the chain's statements from both bodies.
+  - The conflict check summarizes the tail's effects with the chain's.
+  - The fixture `stash_same_tails` has two tails writing one file through a helper. The check
+    must report it as a conflict.
+
+## Still open
+
+1. **Trace:** the `trace` feature's run-time comparison of plan and run (P5) has not been tried
+   on a region with tails. A tail runs on a pool thread, outside the head's traced future.
+2. **Cost:** Phase II's adaptive rule (time the first tail, then hand off only if
+   `elapsed × remaining > K × handoff`) is not applied. A marked tail always goes to a thread.
+3. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
    hashing what was fetched. The 35-repository audit's region lists can find candidates.

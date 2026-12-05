@@ -156,6 +156,8 @@ struct Calls<'tcx> {
     joins: Vec<(BasicBlock, Vec<Place<'tcx>>)>,
     /// The value each job call is given (the closure or async block): (job body, place).
     job_values: Vec<(DefId, Place<'tcx>)>,
+    /// `tailed(head, tail)`: (the head's job body, where the branch goes, the tail's body).
+    tails: Vec<(DefId, Place<'tcx>, DefId)>,
     /// `Gate::new` / `SyncGate::new`: where the gate is put.
     gates: Vec<Place<'tcx>>,
     /// `files_overlap`, `paths_overlap`, `urls_overlap`, `keys_overlap`: (result, arguments,
@@ -458,6 +460,18 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
                     if let Some(value) = places().first() {
                         out.job_values.push((job, *value));
                     }
+                }
+            }
+            ("psync", "tailed") => {
+                let head = gargs.type_at(0).walk().find_map(|g| match g.kind() {
+                    ty::GenericArgKind::Type(t) => match t.kind() {
+                        ty::Coroutine(d, _) => Some(*d),
+                        _ => None,
+                    },
+                    _ => None,
+                });
+                if let (Some(head), Some(tail)) = (head, super::coroutine_of(gargs.type_at(1))) {
+                    out.tails.push((head, *destination, tail));
                 }
             }
             ("psync", "par_run") | ("core" | "std", "poll_fn") => {
@@ -1277,8 +1291,8 @@ fn recover<'tcx>(
     found: &HashMap<DefId, Calls<'tcx>>,
     effects: &HashMap<DefId, CallEffects>,
 ) -> Result<(Vec<Step>, Vec<Gate>), String> {
-    // A job of the region: a job whose own body names the region's statements.
-    let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
+    // A body's statements of the region, in the order its code runs them.
+    let body_stmts = |job: DefId| -> Result<Vec<usize>, String> {
         let calls = found
             .get(&job)
             .ok_or_else(|| format!("the body of job {job:?} is not available"))?;
@@ -1298,15 +1312,32 @@ fn recover<'tcx>(
             .map(|b| marks.iter().find(|(x, _)| x == b).unwrap().1)
             .collect())
     };
-    let is_region_job = |job: DefId| {
+    // A chain the macro split at its last await (`tailed`): its head's job body, and its tail's.
+    let tail_of: HashMap<DefId, DefId> = found
+        .values()
+        .flat_map(|c| c.tails.iter().map(|(h, _, t)| (*h, *t)))
+        .collect();
+    // A job of the region: its statements are its body's, then its tail's.
+    let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
+        let mut stmts = body_stmts(job)?;
+        if let Some(tail) = tail_of.get(&job) {
+            stmts.extend(body_stmts(*tail)?);
+        }
+        Ok(stmts)
+    };
+    let names_region = |body: DefId| {
         found
-            .get(&job)
+            .get(&body)
             .is_some_and(|c| c.stmts.iter().any(|(_, region, _)| *region == r))
     };
+    let is_region_job =
+        |job: DefId| names_region(job) || tail_of.get(&job).is_some_and(|t| names_region(*t));
+    // The region's jobs, and their tails: none of them is the host.
     let job_bodies: HashSet<DefId> = found
         .values()
         .flat_map(|c| c.jobs.iter().map(|(_, _, j)| *j))
         .filter(|j| is_region_job(*j))
+        .flat_map(|j| std::iter::once(j).chain(tail_of.get(&j).copied()))
         .collect();
     // The host: the one body that creates the region's jobs and runs its other statements.
     let hosts: Vec<DefId> = found
@@ -1360,7 +1391,11 @@ fn recover<'tcx>(
     // Each job's join: where its value flows.
     let mut join_of: BTreeMap<BasicBlock, Vec<(BasicBlock, DefId)>> = BTreeMap::new();
     for (bb, dest, job) in calls.jobs.iter().filter(|(_, _, j)| job_bodies.contains(j)) {
-        let tracked = flows(body, *dest);
+        // A split chain's future goes into `tailed`, and the branch `tailed` returns to the join.
+        let mut tracked = flows(body, *dest);
+        for (_, branch, _) in calls.tails.iter().filter(|(h, _, _)| h == job) {
+            tracked.extend(flows(body, *branch));
+        }
         let joins: Vec<BasicBlock> = calls
             .joins
             .iter()

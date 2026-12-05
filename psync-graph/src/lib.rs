@@ -472,6 +472,9 @@ pub struct NodeReport {
     pub awaits: bool,
     /// Synchronous code: it blocks, and may run on another thread.
     pub blocks: bool,
+    /// Async code: CPU work marked `#[psync::par]`, which runs on a thread as its chain's tail.
+    #[cfg_attr(feature = "cli", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub par: bool,
     pub effect: bool,
     pub exits: bool,
     pub line: usize,
@@ -489,6 +492,7 @@ impl From<&classify::Node> for NodeReport {
             label: n.label.clone(),
             awaits: n.awaits,
             blocks: n.blocks,
+            par: n.par,
             effect: n.effect,
             exits: n.exits,
             line: n.line,
@@ -989,6 +993,8 @@ pub fn explain(report: &Report) -> String {
                 n.label,
                 if n.blocks {
                     " [blocks]"
+                } else if n.par {
+                    " [par]"
                 } else if n.awaits {
                     " [await]"
                 } else {
