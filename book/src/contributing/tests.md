@@ -52,7 +52,7 @@ fn files_and_services_order_conflicting_awaits() {
 }
 ```
 
-`report` and `edges` are helpers in the `tests` module of `lib.rs`. The report has everything
+`report` and `edges` are helpers in `psync-graph/src/tests.rs`. The report has everything
 `explain` prints: regions with nodes, edges and their reasons, levels, barriers with reasons, and
 loops with refusals.
 

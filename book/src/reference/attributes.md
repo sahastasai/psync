@@ -37,7 +37,7 @@ works when `psync::graph` is imported.
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
 error that lists every option. The list comes from the same table the parser matches
-(`OPTIONS` in `psync-graph/src/lib.rs`), so it is always this one.
+(`OPTIONS` in `psync-graph/src/options.rs`), so it is always this one.
 
 A crate's `psync.toml` holds its [resource specs](../guide/specs.md), and two settings that
 `cargo psync check` reads: `consistency = "strict"` makes the check fail wherever an overlap

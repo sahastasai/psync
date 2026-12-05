@@ -39,7 +39,7 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 
 1. **`psync-macros/src/lib.rs`** `graph(attr, item)` converts the token streams and calls
    `psync_graph::expand`.
-2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`), honours `off` and
+2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`, in `options.rs`), honours `off` and
    `PSYNC_GRAPH=off`, and calls `transform_fn`. That builds the `Scope` (which bindings are `mut`,
    `&mut` handles or `#[psync::fresh]`), loads the compiler facts if `PSYNC_FACTS` is set
    (`facts.rs`), runs the `Rewriter`, strips the hints, and adds the `__PSYNC_GRAPH` marker.
@@ -57,7 +57,7 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    plumbing), and the markers `job_at` and `gated_by`. In a synchronous function, `par_run`
    (`src/par.rs`, with the `std` feature) runs a level's chains on psync's thread pool.
 
-`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `lib.rs`), and
+`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `report.rs`), and
 `psync-expand` prints it as JSON with the generated code.
 
 ## The life of `cargo psync build`

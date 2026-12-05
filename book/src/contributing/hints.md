@@ -272,7 +272,7 @@ because it describes the node as it now is.
 
 ### Step 4: the test
 
-In the tests of `psync-graph/src/lib.rs`, next to the other `report(..)` tests:
+In `psync-graph/src/tests.rs`, next to the other `report(..)` tests:
 
 ```rust,ignore
 #[test]
