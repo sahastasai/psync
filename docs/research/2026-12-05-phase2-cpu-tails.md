@@ -181,6 +181,47 @@ The other 10 keep state across iterations, so their rests must stay in order:
 I read the loco, mise, matrix and atuin loops. I classified the opendal ones from the matched
 statement and the function's name.
 
+## Design: CPU in prefetched loops (next)
+
+Today a prefetched loop awaits **every** item's prefix (`join_all_bounded_caught`), then runs
+the rests one by one. Its time is therefore I/O plus CPU: in `dump_tables`, every query first,
+then every decode. Two steps follow, the first needing no threads.
+
+**Step 1: stream the rests.** Run item *i*'s rest as soon as the prefixes of items 0..=*i* have
+finished, on the polling task, while later prefixes' I/O is still in flight. That takes about
+max(I/O, CPU) instead of their sum.
+
+- **Sound without a new proof obligation.**
+  - The rests stay in item order.
+  - Only where later prefixes fall among earlier rests changes. Sequential code runs rest *i*
+    before prefix *j* for *i* < *j*. Today psync runs every prefix first.
+  - Prefetch is proved by moving each prefix ahead of the earlier rests, which its independence
+    allows (`prefetch_correct`). Streaming makes only some of those moves: any order between the
+    sequential one and the prefixes-first one is reached by stopping part way.
+  - Before relying on this, I must check that the Lean statement allows such partial orders,
+    not only the prefixes-first order.
+- **Only for rests without awaits.**
+  - While a rest awaits, the generated loop does not poll the remaining prefixes. A rest that
+    awaits could then make the loop slower than today.
+  - Such loops keep today's code, unless the rest is polled together with the remaining prefixes.
+- **Changes needed:**
+  - `JoinAllBounded` must yield its results in order as they become ready (a `next_in_order`),
+    instead of returning them all at the end.
+  - The trace's loop checks (`item_at`, `rest_at`) must accept a rest before a later prefix has
+    finished.
+  - The predictor (`predict.rs`) must change its time model from sum to max.
+
+**Step 2: rests on threads.** Run the rests that are ready in one poll together, with
+`par_run`, as the CPU tails above do.
+
+- **The rests must be independent of each other:** no write to carried state, and no effect on
+  a resource another item's rest uses, judged with compiler facts.
+- **Exits:** a rest that may end the loop (`?`, `return`, `break`) runs ahead of sequential code
+  only under `#[psync::speculate]`, as a prefix with writes already must. `dump_tables` is such
+  a loop: every step uses `?`, and it writes files.
+- **Panics:** each rest's panic is caught and replayed in item order, as `MaybeDone` replays a
+  prefix's.
+
 ## Still open
 
 1. **Loop rests on threads:** apply the within-the-poll rule to a prefetched loop's rest, one
