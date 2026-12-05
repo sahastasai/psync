@@ -129,5 +129,35 @@ overlaps each. The function's summary keeps the whole service, and `prog_noKey` 
 summary uses the mark. Lean decides `loopHindK` for l15–l18 and builds `lN_region` for each. Red
 checks: dropping the target (`put_blob = write`, `write_data = write`) refutes l17 and l18.
 
+`late/` (zed's `fetch_extensions_from_blob_store`, l14) and `chains/` (neon's
+`tenant_scan_remote_handler`, a loop in a loop: l12 inside, l13 outside) go the same way:
+
+```sh
+python3 erase.py late ../../examples/graph_suite/late_start.rs fetch_extensions_from_blob_store
+python3 erase.py chains ../../examples/graph_suite/chains.rs run tenant_scan_remote_handler
+(cd late && charon cargo --preset=aeneas --start-from suite::fetch_extensions_from_blob_store)
+(cd chains && charon cargo --preset=aeneas --start-from suite::run --start-from suite::tenant_scan_remote_handler)
+SUITE_NAMESPACE=Late python3 suite2lean.py late/suite.llbc index.json ../../verify/Certs.lean \
+    late/specs.txt l14 > ../../verify/CharonLate.lean
+SUITE_NAMESPACE=Chains python3 suite2lean.py chains/suite.llbc index.json ../../verify/Certs.lean \
+    chains/specs.txt l12 l13 > ../../verify/CharonChains.lean
+```
+
+They iterate owned vectors (`for key in keys`): the collection is the vector moved into
+`into_iter`, and a loop's collection is the one the latest `into_iter` before it read. Charon gives
+a loop statement no line, so a loop is dated by its `next()`, on the `for` line; a nested loop is
+found inside its outer one, and a loop's own item is bound in its body outside any inner loop.
+`Mode::is_queryable = pure` is a spec form for a function of its receiver and arguments that
+touches nothing else. A closure passed to an iterator adapter (`filter(|m| ..)`), which the adapter's
+model does not run, is left out (`.nop`), and the script checks that no translated body calls it.
+Red checks: `get_manifest = write` refutes l14, `download_index_part = write` l12,
+`list_remote_timelines = write` l13.
+
+kube-rs's `Discovery::run` (l11) is not done: psync hoists its guard, `if c { query_apis(..).await;
+groups.insert(..) }`, into a prefix that keeps the query and a rest that keeps the insert, and both
+are on the same source lines. Cutting by line puts the insert in the prefix, where two items' writes
+to `groups` conflict, so Lean refutes it. A faithful cut needs `psync-cert --index` to record the
+hoisted guard's own spans, not the statement's.
+
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.
