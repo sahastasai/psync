@@ -18,7 +18,7 @@ rules, one for each half of psync, and a complete change usually touches both.
 | Where | Decides from | Used by |
 |---|---|---|
 | `psync-graph/src/effects/` | the call's **tokens**: path, method name, literal arguments | the macro, always |
-| `psync-check/src/driver/analysis.rs`, `io_effect` and its neighbours | the **resolved callee path** in MIR, and constant arguments | `cargo psync check`, and the macro through facts |
+| `psync-check/src/driver/calls.rs`, `io_effect` and its neighbours | the **resolved callee path** in MIR, and constant arguments | `cargo psync check`, and the macro through facts |
 
 If the two halves disagree, the danger is in the driver. Under `cargo psync build`, a compiler
 fact *replaces* the macro's own guess for that call. So a driver rule that misses an effect the
@@ -97,7 +97,7 @@ assert!(
 
 Run `cargo test` in `psync-check/` and watch it fail.
 
-**Step 2: the rule.** In `analysis.rs`, next to `io_effect`:
+**Step 2: the rule.** In `calls.rs`, next to `io_effect`:
 
 ```rust,ignore
 /// File operations on two paths, which write the second: the access to the first.
@@ -152,8 +152,8 @@ counts and lists, and fails until they say what the fixture now gives.
 | You want to | Change | Test with |
 |---|---|---|
 | a new **verb** (`refresh` reads) | `READ_VERBS` / `WRITE_VERBS` / `ORDERED_VERBS` in `effects/names.rs`; the driver reuses them via `psync_graph::verb_of` for other crates' APIs | a unit test in `effects/mod.rs` (`report(..)`, assert the edge) |
-| a new **I/O function of std or a runtime** | `io_effect` in `analysis.rs`, and the matching token rule in `effects/` | the fixture |
-| a new **crate whose I/O is known by path** (like tokio's) | `IO_CRATES` in `analysis.rs` | the fixture, with that crate as a dependency |
+| a new **I/O function of std or a runtime** | `io_effect` in `calls.rs`, and the matching token rule in `effects/` | the fixture |
+| a new **crate whose I/O is known by path** (like tokio's) | `IO_CRATES` in `calls.rs` | the fixture, with that crate as a dependency |
 | a new **barrier** (an await whose position matters) | `DELAY_AWAITS` / `GUARD_AWAITS` in `classify.rs` | a `tests/graph.rs` test that checks timing and order |
 | a new **pure method** (may move freely) | `PURE_METHODS` in `access.rs` | a unit test asserting no edge |
 

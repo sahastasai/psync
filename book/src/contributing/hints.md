@@ -168,7 +168,7 @@ different program from the one you run.
 
 The checker is told about the two trusted hints through the const generics of the chain wrapper,
 `maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>`
-([Certified schedules](../safety/certificates.md)). In `psync-check/src/driver/analysis.rs` you
+([Certified schedules](../safety/certificates.md)). In `psync-check/src/driver/checker.rs` you
 will find `(state || !(earlier.indep || later.indep))` in `check_level`'s conflict search (a
 pair on hidden state is checked even under `independent`), and `if !later.spec` before the
 speculative-write report. It is the same rule, once more, on the compiled code.
@@ -368,7 +368,7 @@ A hint is not finished until a user can find it:
 
 4. **(Code, harder.)** Finish step 5 the "trust it" way. Find where `SPEC` and `INDEP` are
    emitted in `schedule.rs` (search `let spec =`) and read in
-   `psync-check/src/driver/analysis.rs` (search `indep`). Add `READS`, so the driver skips
+   `psync-check/src/driver/checker.rs` (search `indep`). Add `READS`, so the driver skips
    `conflict` for a pair when the reading side is marked and the other side does not write.
 
 5. **(Design.)** Why is `seq` safe to add anywhere, while `independent` is not? Answer in terms

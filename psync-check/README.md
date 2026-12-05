@@ -66,7 +66,11 @@ cargo test        # runs `cargo psync check` on tests/fixtures/hidden and checks
 | | |
 |---|---|
 | `src/lib.rs` | the effect model, summary and findings files (no compiler dependency) |
-| `src/driver/analysis.rs` | MIR summaries and the checks |
+| `src/driver/analysis.rs` | MIR summaries (`Analyzer`) |
+| `src/driver/state.rs` | where values live, and the hidden state a statement reaches |
+| `src/driver/calls.rs` | what a call does by its resolved path (`io_effect`, `IO_CRATES`) |
+| `src/driver/checker.rs` | the checks of `#[psync::graph]` rewrites (`Checker`) |
+| `src/driver/validate.rs` | validating a rewritten region against its plan |
 | `src/bin/psync-driver.rs` | the rustc driver |
 | `src/bin/cargo-psync.rs` | the cargo subcommand |
 | `tests/fixtures/hidden` | a workspace whose rewrites hide effects in callees |

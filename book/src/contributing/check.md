@@ -2,7 +2,7 @@
 
 A *check* is a warning (or a note) that `cargo psync check` prints when the code
 `#[psync::graph]` generated does something the sequential code would not. All checks live in
-`Checker`, in `psync-check/src/driver/analysis.rs`. This chapter shows how a check gets its
+`Checker`, in `psync-check/src/driver/checker.rs`. This chapter shows how a check gets its
 information, and walks through a real change: treating a callee that may panic as an exit.
 
 ## Definitions
