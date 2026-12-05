@@ -171,3 +171,11 @@ A change to what psync prints changes the book in the same commit.
   does to the original file.
 - **Stage by name.** `git add -A dir` also takes files that are untracked on purpose (the
   fixtures' `Cargo.lock`). Name the paths, then read `git status` before committing.
+- **A new check reads old fixtures too.** The *thread* check, written for a new fixture, also
+  warned on `nested`, a fixture that had passed for weeks: its second `enter` bumped a pool
+  thread's `thread_local!`. Before calling a new finding on old code a false positive, work out
+  what the code does on threads. Here it was a real bug that the older ordering warning had
+  named for the wrong reason.
+- **Read the toolchain file before blaming the code.** `cargo check` on `psync-check` reported
+  dozens of rustc API errors: system cargo had ignored `rust-toolchain.toml`. Put the pinned
+  nightly's `bin` first on `PATH` (no rustup proxy here), then build.
