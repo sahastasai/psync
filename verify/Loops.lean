@@ -510,7 +510,7 @@ theorem fission_needs_independence :
 
 /-! ## Distinct items: the prefixes must be pairwise independent
 
-`prefetch_correct` needs `hpp`: no two prefixes conflict. psync's rule (`loops.rs`, `refuses`)
+`prefetch_correct` needs `hpp`: no two prefixes conflict. psync's rule (`loops/shape.rs`, `refuses`)
 refuses a prefix write whose target does not mention the item, and *assumes* that targets that
 do mention it name different objects for different items (`book/src/safety/effects.md`, "Writes
 across iterations"). For files, URLs and Redis keys whose targets can be evaluated ahead, the

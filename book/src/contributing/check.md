@@ -119,7 +119,7 @@ rarely, and only where the fix is warranted.
 ## Checklist for a new check
 
 - Can the problem be seen from the markers and the summaries? If the check needs a fact the
-  macro did not record, add it to the marker first, in `schedule.rs` or `loops.rs` and in
+  macro did not record, add it to the marker first, in `schedule.rs` or `loops/` and in
   `graph_rt.rs`.
 - Is it a warning (behaviour differs from sequential code) or a note (worth knowing, often fine,
   shown with `--notes`)?

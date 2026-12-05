@@ -169,7 +169,7 @@ an await, when it names one of `NET_PATHS` (or `reqwest::blocking`) and calls on
 {{#include ../../../psync-graph/src/classify.rs:process-waits}}
 ```
 
-## Pure code (`classify.rs`, `loops.rs`)
+## Pure code (`classify.rs`, `loops/items.rs`)
 
 Logging macros are treated as pure, so a `debug!` between two awaits does not split them. The pure
 macros build values. `TOTAL_METHODS` are the methods an expression may call and still be
@@ -181,7 +181,7 @@ evaluated ahead of a loop for every item (to compute a file path for a run-time 
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/loops.rs:total-methods}}
+{{#include ../../../psync-graph/src/loops/items.rs:total-methods}}
 ```
 
 ## Hints (`classify.rs`)

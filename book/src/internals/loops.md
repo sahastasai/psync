@@ -1,6 +1,6 @@
 # Loop rewriting
 
-`loops.rs` handles `for` loops (always considered) and `while` loops (only with
+`loops/` handles `for` loops (always considered) and `while` loops (only with
 `#[psync::independent]`). For a `for` loop, `rewrite_loop` does three steps:
 
 1. **Flatten** a directly nested `for` into one loop over pairs, when that is the same loop.

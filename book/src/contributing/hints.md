@@ -108,7 +108,7 @@ into a **barrier**: the block is split there and nothing moves across it.
 
 ### Hints on loops
 
-On a `for` or `while` loop, `independent` and `speculate` are read in `loops.rs`, not in
+On a `for` or `while` loop, `independent` and `speculate` are read in `loops/`, not in
 `classify`. `independent` skips the checks that one iteration's awaited work does not depend on
 state an earlier iteration changed. `speculate` allows a prefetched prefix to write even when the
 body can end the loop early. The rule is the same: one flag, one check off.

@@ -121,7 +121,7 @@ check below, which is `loopHindB` when no key is the item.)
 `commit` (l17) and `route_data` (l18) are erased and translated too (`erase.py ... commit
 route_data`), with fission: for a loop psync split, `suite2lean.py` takes as the carried part the
 body's lines before the prefix and, on the prefix's first line, the condition of an `if` whose
-branch awaits (`published.insert(..)`), as `loops.rs` does. Each item writes the service at a key
+branch awaits (`published.insert(..)`), as `loops/` does. Each item writes the service at a key
 that is the item itself (`put_blob(upload)`, `write_data(table_name, ..)`): in the loop's template
 body that key is the mark `99999` (`(SVC, [svc, 99999])`), which item i's copy reads as its own key
 (`LoopFootprint.lean`, `segK`), so two items' keys never meet while the whole service still

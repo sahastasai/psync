@@ -44,7 +44,7 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    `&mut` handles or `#[psync::fresh]`), loads the compiler facts if `PSYNC_FACTS` is set
    (`facts.rs`), runs the `Rewriter`, strips the hints, and adds the `__PSYNC_GRAPH` marker.
 3. **`rewrite.rs`** `Rewriter` is a `VisitMut`. For each block of async code, innermost first, it
-   sends `for` and `while` loops to `loops.rs`, then calls the hoisting and scheduling steps.
+   sends `for` and `while` loops to `loops/`, then calls the hoisting and scheduling steps.
 4. **`hoist.rs`** splits statements so each hidden await becomes its own binding.
 5. **`classify.rs`** decides for each statement: node or barrier, and for a node, what it binds,
    whether it awaits, may exit or may panic, and its effects (from `effects/`) and accesses (from

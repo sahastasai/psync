@@ -58,7 +58,7 @@ For each block, the rewriter does five steps:
 
 ```text
  statements
-    │  for/while loops ──► loops.rs: prefetch, guards, fission, flattening
+    │  for/while loops ──► loops/: prefetch, guards, fission, flattening
     ▼
  hoist_tail          an awaited block value becomes `let t = ..; t`
     ▼
@@ -86,7 +86,7 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 | `schedule.rs` | edges, chain fusion, levels, and the generated join |
 | `gates.rs` | targets compared at run time: the relaxed plan and its gates |
 | `exits.rs` | how `?`/`return`/`break`/`continue` are recorded and replayed |
-| `loops.rs` | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
+| `loops/` (`shape.rs`: a body's scope and exits; `items.rs`: per-item code and target checks) | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
 | `rewrite.rs` | the walk that ties it together |
 
 The next chapters take them one at a time.
@@ -112,7 +112,7 @@ For each question, name the module (or step) where you would look first.
    ordinary statements.)
 2. `hoist.rs`. A binding whose value is itself awaited is already its own node, so there is
    nothing to split: `len()` runs right after the await in the same chain, and costs nothing.
-3. `loops.rs`, which takes the prefix and checks what the rest of the body writes.
+3. `loops/`, which takes the prefix and checks what the rest of the body writes.
 4. `exits.rs`, which records exits and replays them in source order. A wrong order there would
    break the guarantee that `replay_correct` in `verify/Schedule.lean` proves for the model.
 5. `psync-expand FILE LINE`, which runs `psync_graph::expand` outside the compiler. The proc macro

@@ -22,7 +22,7 @@
 //!    between ordinary statements.
 //! 4. **Schedule**: single-predecessor runs fuse into chains; the chains of each level run
 //!    concurrently, and their bindings are handed back in program order.
-//! 5. **Loops** (`loops.rs`): iterations' awaited prefixes run up to `bound` ahead while the rest of
+//! 5. **Loops** (`loops/`): iterations' awaited prefixes run up to `bound` ahead while the rest of
 //!    each body runs in order; loop-carried state is split into a first pass (*fission*); work
 //!    behind an early-exit guard runs ahead when the guard would not exit.
 //!
