@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["psync-graph", "psync-macros"]
+members = ["psync-graph", "psync-macros", "psync-play"]
 # Built with its own pinned nightly toolchain (it links rustc's internals).
 exclude = ["psync-check"]
 

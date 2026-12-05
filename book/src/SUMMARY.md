@@ -4,6 +4,7 @@
 [The literature, mapped](./literature.md)
 [Getting started](./getting-started.md)
 [Project: concurrency by hand](./by-hand.md)
+[Playground](./playground.md)
 
 # Guide
 
