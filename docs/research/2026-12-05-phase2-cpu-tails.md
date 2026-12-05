@@ -116,7 +116,42 @@ The spin is bounded by time, so these numbers measure overlap, not throughput un
   when two tails are ready. Tests: `threads_only_when_they_save_more_than_their_handoffs`,
   `cheap_tails_stay_on_the_polling_thread_once_timed`.
 
+## Audit: where would this pay? (2026-12-05)
+
+`scripts/audit/cpu_tails_scan.py` scans for async functions with at least two awaited `let`
+bindings at the top level of their body. Each binding must feed a later statement that calls
+something CPU-heavy: deserialize, parse, decode or decompress, hash or digest, sort, render,
+verify. It ran over the 13 audit repositories checked out here: atuin, binstall, datafusion,
+delta, iggy, kube, loco, matrix, mise, opendal, rustic, sqlx and tauri.
+
+It found 21 functions. None is a real opportunity:
+
+- **Tests (10).** atuin (2), datafusion (1), matrix (5), mise (1) and opendal (1).
+- **Dependent or ordered chains (7).** Each step uses the result or the session of the one
+  before, or must stay in order:
+  - mise's `pull_base_image` (one `&mut session`) and `update_mise_shim`;
+  - mise's `install`, `upgrade` and `apply_prune_plan`, which check, act, then check again (the
+    scan matched "verify" in an error message);
+  - kube's `request_events` and binstall's `fetch_crate_matched`.
+- **CPU work after the join, not in a tail (3).** mise's `generate`, `generate_windows` and
+  `wrap_with_bootstrap` fetch a script and its signature independently, which psync already
+  overlaps. Their one CPU step, `minisign::verify`, needs both, so it runs after the join.
+- **Trivial CPU work (1).** iggy's `get_runtime_stats` has two independent fetches, but the work
+  after them is parsing version strings: microseconds, which the cost rule keeps on the polling
+  thread.
+
+So in these repositories, the shape this feature parallelizes, independent fetches each followed
+by heavy CPU work, does not occur at the top level of a function. The scan has limits:
+
+- it sees only top-level statements and a fixed list of verbs;
+- it does not see CPU work hidden in a helper with another name.
+
+The likelier place is a loop. The rest of a prefetched loop runs on the polling task item by
+item, and in an audit loop that rest is often a parse of what the prefix fetched.
+
 ## Still open
 
-1. **Audit:** look for async functions with CPU work after their awaits, such as parsing and
-   hashing what was fetched. The 35-repository audit's region lists can find candidates.
+1. **Loop rests on threads:** apply the same within-the-poll rule to a prefetched loop's rest,
+   one item's rest per job. That is the shape the audit suggests.
+2. **Audit the rest:** run the scan on the other 22 of the 35 audit repositories, which are not
+   checked out here, and extend it to loop rests.

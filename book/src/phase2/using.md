@@ -256,7 +256,10 @@ returned as sequential code would return it. A panic in a tail is caught and rep
 statement, in program order.
 
 A chain is split only when it is in a level with other chains, has no gate, and its tail uses no
-`#[psync::fresh]` binding. Splitting needs psync's `std` feature. The design and its measurements
+`#[psync::fresh]` binding. Splitting needs psync's `std` feature. How often it pays is still open. In the 13 audit repositories
+checked so far, no async function has two independent fetches each followed by heavy CPU work at
+its top level: the candidates were tests, dependent chains, or CPU work that needs both results.
+The rest of a prefetched loop is the likelier place. The design and its measurements
 are in `docs/research/2026-12-05-phase2-cpu-tails.md`, and the tests are `async_tails` in
 `tests/multi.rs`.
 
