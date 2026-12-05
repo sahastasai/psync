@@ -60,7 +60,14 @@ def collect_dedup(x):
 
 
 def name_of(f):
-    return f["item_meta"]["name"][-1]["Ident"][0]
+    """The item's own name; a compiler-made item (a promoted constant's initializer) is named
+    after its kind and the function it was made in."""
+    last = f["item_meta"]["name"][-1]
+    if "Ident" in last:
+        return last["Ident"][0]
+    kind = next(iter(last.values()))[0]
+    owner = [x["Ident"][0] for x in f["item_meta"]["name"] if "Ident" in x][-1]
+    return f"{owner}_{kind}_{f['def_id']}"
 
 
 def const_value(c):

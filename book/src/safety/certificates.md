@@ -592,11 +592,12 @@ Every node mixes three kinds of places:
 | c22–c30, c32, c34, c36, c37 | fixture: `start`, `login`, `sizes`, `shared`, `snapshot`, `walk_then_read`, `tour`, `release`, `boot`, `stash_same`, `keep_same`, `gated::read_then_write`, `gated::read_then_log` | No: `async fn`, plus `dyn` (c26), mutual recursion through `Box::pin` (c27, c28), and other crates' functions (c24) | the planted files and the panic, and `shared`'s `RefCell`: refuted, except `sizes` and `gated::read_then_write` |
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
-| c44–c48 | `graph_suite`: `Discovery::run`, `fetch_extensions_from_blob_store`, `process_show_validators`, `disable`, `check_notifications_allowed` | c45 (`disable`): yes, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`). The others: not yet. c44's nodes are also the macro's own `join_all_bounded` code | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ` (observed). The world places are more than the stubs touch |
+| c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
+| c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
-Four are now tied to compiled code: c31 and c35 are proved against it under the premise
-`files = "distinct"` (as built, they are refuted), c32 is refuted, and c45, a real function's
-schedule, is proved under its library's specs (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
+Six are now tied to compiled code: c31 and c35 are proved against it under the premise
+`files = "distinct"` (as built, they are refuted), c32 is refuted, and c44, c45 and c46, three
+real functions' schedules, are proved under their libraries' specs (see [the route](#the-route)). The others do not fit the fragment yet. What changed is
 the other half of `hind`: before, 34 of the 41 certificates omitted real writes, so `hind` was
 false for them in the strict sense, and nothing said so. Now every certificate lists the state
 the driver found, and Lean decides each one with it (see [What this changed](#what-this-changed)):
@@ -627,7 +628,7 @@ from compiled code, that the places are complete.
    cells behind references are places, c25 (`shared`) and c38–c41 are refuted, and the tests that
    measure concurrency are proved with their observed state hidden (`Cert.hiding`). Extracting
    it needs models of `Cell::set`, `Mutex::lock` and `LocalKey::with` as writes to such places.
-3. **Coroutines, by erasure, and libraries, by specs** (c45): done for matrix-rust-sdk's
+3. **Coroutines, by erasure, and libraries, by specs** (c44–c46): done for matrix-rust-sdk's
    `Recovery::disable`. Charon does not translate coroutines. But awaits only sequence a body,
    so `scripts/charon/erase.py` writes the example with `async` and `.await` removed, on its own
    source lines: the same calls, in the same order. The stand-ins for the library move to a crate
@@ -650,6 +651,21 @@ from compiled code, that the places are complete.
    continuation it copies into both arms of an `if let` is kept once. And the red check: with
    `set_account_data = write`, a spec without a target, Lean refutes `hindB`, because then every
    write may touch every key.
+
+   agave's `process_show_validators` (c44) followed with the same scripts: four RPCs, each
+   `RpcClient::get_* = read` with no key, so all four touch the whole service and still commute,
+   being reads. It needed two more models, both stated in the output: `Vec::len` reads the vector
+   it is given, and a `format!` whose literal is on the line after `format!(`. Lean decides
+   `c44_hindB` and gives `c44_sound`. Its red check: with `get_vote_accounts = write`, Lean
+   refutes `c44_hindB`.
+
+   lemmy's `check_notifications_allowed` (c46) took a few more models, each stated in the
+   output: free functions whose first argument plays the receiver (`DbPool::read_block = read`),
+   indexing an array as a reference to the whole array, `ok`, `flatten`, `unwrap_or` and `!=`
+   as functions of their arguments, and a string constant the compiler promoted (`"mute"`). Its
+   `#[psync::fresh]` hint, one pooled connection per statement, is erased with the other hints:
+   the compiled code shares one `pool`, which no call writes under the specs, so the proof does
+   not rest on the hint. The red check: with `read_block = write`, Lean refutes `c46_hindB`.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the

@@ -52,16 +52,16 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
+    pub fn process_show_validators(rpc_client: &RpcClient) -> Result<String, String> {
+        let epoch_info = rpc_client.get_epoch_info()?;
+        let vote_accounts = rpc_client.get_vote_accounts()?;
+        let block_production = rpc_client.get_block_production()?;
+        let cluster_nodes = rpc_client.get_cluster_nodes()?;
+        Ok(format!(
+            "epoch {epoch_info}: {} vote accounts, {block_production} slots, {cluster_nodes} nodes",
+            vote_accounts.len()
+        ))
+    }
 
 
 
@@ -206,18 +206,18 @@
 
 
 
+    pub fn check_notifications_allowed(context: &LemmyContext, recipient: u32, ids: [u32; 4]) -> Result<bool, String> {
+        // Every query takes its own pooled connection rather than sharing this one.
 
-
-
-
-
-
-
-
-
-
-
-
+        let pool = &mut context.pool();
+        read_block(pool, recipient, ids[0])?;
+        read_block(pool, recipient, ids[1])?;
+        read_block(pool, recipient, ids[2])?;
+        read_block(pool, recipient, ids[3])?;
+        let post_mode = read_mode(pool, recipient, ids[0]).ok().flatten().unwrap_or("all");
+        let community_mode = read_mode(pool, recipient, ids[3]).ok().flatten().unwrap_or("all");
+        Ok(post_mode != "mute" && community_mode != "mute")
+    }
 
 
 
