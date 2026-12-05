@@ -54,6 +54,8 @@ struct LoopRun {
     ctx: Ctx,
     prefixes: Vec<Vec<usize>>,
     turns: Vec<bool>,
+    /// The plan streams the rests (`… streamed`): later items may start after the first turn.
+    streamed: bool,
     /// What the run did that its plan does not allow, as it happened.
     wrong: Option<String>,
 }
@@ -319,6 +321,7 @@ pub(crate) fn loop_begin(site: &'static Site) {
                 ctx,
                 prefixes: Vec::new(),
                 turns: Vec::new(),
+                streamed: site.0.ends_with(" streamed"),
                 wrong: None,
             },
         );
@@ -337,7 +340,9 @@ pub(crate) fn loop_item(index: usize) -> u64 {
         let Some(run) = s.loops.get_mut(&id) else {
             return 0;
         };
-        if !run.turns.is_empty() {
+        // Once turns have begun, only a streamed loop's join starts more of its items: a join
+        // run in some item's rest is not the loop's.
+        if !run.turns.is_empty() && !run.streamed {
             return 0;
         }
         if run.prefixes.len() <= index {
@@ -662,6 +667,7 @@ mod tests {
             ctx: Ctx::Job(0),
             prefixes: prefixes.iter().map(|p| p.to_vec()).collect(),
             turns: turns.to_vec(),
+            streamed: false,
             wrong: None,
         }
     }

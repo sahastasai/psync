@@ -57,8 +57,9 @@ Read from the bottom up, the theorems make one argument:
 3. **Exits are replayed correctly** (`Exits.lean`): recording each statement's outcome and
    replaying the first exit in program order gives the exit of sequential code, as long as only
    reads ran past it.
-4. **Loops** (`Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`): prefetching a
-   loop's prefixes, and splitting carried work off first, give the loop as written, with exits.
+4. **Loops** (`Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`,
+   `Streamed.lean`): prefetching a loop's prefixes, and splitting carried work off first, give
+   the loop as written, with exits. So does running each rest as soon as its prefix finishes.
 5. **A decidable checker is sound** (`Cert.lean`): if `check` accepts a certificate, and the
    certificate's independence is real, every run of the schedule equals the program.
 6. **The independence is real for compiled code** (`Footprint.lean`, `CharonDrain.lean`): when the
@@ -170,7 +171,7 @@ the outcome slots, which the generated code drops. **Premise:** nothing after a 
 writes before the exit is decided. That is the rule *exit before a write* in
 [Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
 
-## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`
+## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`, `StreamLane.lean`, `StreamRegion.lean`
 
 A prefetched loop splits each item into a *prefix* run ahead for every item, and a *rest* run in
 order; fission also splits off a *carried* part that later items need.
@@ -188,6 +189,18 @@ order; fission also splits off a *carried* part that later items need.
 | `fission_seq`, `fission_correct` | **Fission:** carried parts in order, then the prefixes in any interleaving, then the rests in order, is the loop as written, under the independence conditions. |
 | `fission_needs_independence` | Counterexample: a carried part that an *earlier* item's rest reads breaks fission. |
 | `prefetch_needs_distinct` | Counterexample: two items with the same key break prefetching. This is why items must name different objects. |
+| `indep_map_above`, `streamed_inv` (`Streamed.lean`) | Steps of the proof for streamed rests: what a schedule so far has run equals the first items as written, then the finished prefixes still waiting. |
+| `streamed_correct` | **Streamed rests:** prefixes finishing in any order, and each rest running as soon as its own prefix has finished, after the rests before it, ends as the loop as written. The conditions are those of `prefetch_correct`. This is the order a loop marked [`#[psync::stream]`](../guide/loops.md#streamed-rests-psyncstream) runs, so that its CPU work overlaps its I/O. |
+| `prefixes_first_streamed` | Today's order, every prefix then every rest, is one such schedule. |
+| `streamed_needs_own_prefix` | Counterexample: a rest run before its own prefix gives a different result. |
+| `fresh_fill`, `fill_self` (`StreamLane.lean`) | Streamed rests in the family: a prefix that finishes buffers what it computes from the state at that moment, and an item's turn always finds its own prefix finished. |
+| `stream_correct` | **Streamed rests as a member of the family:** for every loop psync accepts and every schedule of which prefixes finish before each item's turn, the streamed loop runs as the loop as written, carrying the same buffer. The invariant is that every buffered value of a later item still equals what its prefix would compute now. |
+| `streamSpec_state`, `stream_state_correct` | The buffer never reaches the program's state: from an empty buffer, the streamed loop's state after any number of items is the state of the loop as written. |
+| `stream_needs_indep` | Counterexample: when a rest writes what a later prefix reads, and that prefix finishes early, the streamed loop ends differently. |
+| `pend_congr`, `pend_split`, `mem_pend`, `pend_zero`, `cat_nil` (`StreamRegion.lean`) | Bookkeeping for the prefix steps run so far, item by item. |
+| `sexec_inv`, `sexec_correct` | A streamed execution step by step: prefix steps of later items in any interleaving, each rest as one block once its own prefix has finished. Every complete one runs as every prefix, then every rest. |
+| `LoopRegion.agree_streamed` | **A loop certificate covers streamed rests:** from the same certificate check and footprint premise as `LoopRegion.agree`, every streamed execution after the carried level ends as the loop as written. So `psync-cert` certifies a loop marked `#[psync::stream]` with the same check. |
+| `sexec_one` | Example: one item's prefix step, then its rest, is a streamed execution. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
 | `swap` | Two blocks whose steps are pairwise independent swap. |
 | `loop_seq` | Carried parts, prefixes, rests, in that order, is the loop as written. |

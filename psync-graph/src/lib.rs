@@ -538,6 +538,8 @@ pub struct LoopReport {
     pub guessed: Vec<(usize, String)>,
     /// For a prefetched loop, its certificate's places (P3, `verify/LoopCert.lean`).
     pub cert: Option<LoopCertNodes>,
+    /// Under `#[psync::stream]`: `streamed`, or why the rests still wait for every prefix.
+    pub stream: String,
 }
 
 /// A prefetched loop's certificate before interning: `PsyncLoop.LoopCert` with places as
@@ -755,6 +757,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         fresh: 0,
         refusal: None,
         loop_check: String::new(),
+        loop_stream: String::new(),
         loop_plan: String::new(),
         loop_guessed: Vec::new(),
         loop_cert: None,
@@ -1032,8 +1035,13 @@ pub fn explain(report: &Report) -> String {
             } else {
                 format!("; per-item targets {}", l.check)
             };
+            let stream = if l.stream.is_empty() {
+                String::new()
+            } else {
+                format!("; {}", l.stream)
+            };
             format!(
-                "prefetch [{}], {} at a time{check}",
+                "prefetch [{}], {} at a time{check}{stream}",
                 l.prefetched.join(", "),
                 l.bound
             )
@@ -2317,6 +2325,83 @@ mod tests {
                 }
             }),
             ""
+        );
+    }
+
+    #[test]
+    fn stream_streams_a_read_only_prefix_with_a_synchronous_rest() {
+        let streamed: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, tables: Vec<String>) -> usize {
+                let mut n = 0;
+                #[psync::stream]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    n += rows.len();
+                }
+                n
+            }
+        };
+        let r = report(Options::default(), streamed);
+        let l = &r.loops[0];
+        assert!(l.changed, "{l:?}");
+        assert_eq!(l.stream, "rests streamed");
+        assert!(l.plan.ends_with(" streamed"), "{}", l.plan);
+
+        // A prefix that writes: cancelling it mid-way, when a rest ends the loop, could leave
+        // half a write.
+        let writes: ItemFn = syn::parse_quote! {
+            async fn f(store: &Store, keys: Vec<String>) -> usize {
+                let mut n = 0;
+                #[psync::stream]
+                for k in keys {
+                    let r = store.upload(&k).await;
+                    n += r;
+                }
+                n
+            }
+        };
+        let l = &report(Options::default(), writes).loops[0];
+        assert!(l.changed, "{l:?}");
+        assert!(
+            l.stream.starts_with("rests not streamed: its prefix would"),
+            "{}",
+            l.stream
+        );
+        assert!(!l.plan.ends_with(" streamed"), "{}", l.plan);
+
+        // A rest that awaits: the remaining prefixes would not be polled meanwhile.
+        let awaits: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, tables: Vec<String>) -> usize {
+                let mut n = 0;
+                #[psync::stream]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    n += rows.len();
+                    let more = db.read_rows(&n.to_string()).await;
+                    n += more.len();
+                }
+                n
+            }
+        };
+        let l = &report(Options::default(), awaits).loops[0];
+        assert!(l.changed, "{l:?}");
+        assert_eq!(l.stream, "rests not streamed: its rest awaits");
+
+        // Without the hint: no stream report, today's plan.
+        let plain: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, tables: Vec<String>) -> usize {
+                let mut n = 0;
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    n += rows.len();
+                }
+                n
+            }
+        };
+        let l = &report(Options::default(), plain).loops[0];
+        assert!(
+            l.changed && l.stream.is_empty() && !l.plan.ends_with(" streamed"),
+            "{l:?}"
         );
     }
 

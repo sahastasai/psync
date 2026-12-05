@@ -310,9 +310,17 @@ after its whole prefix)"
     if !cert.dead.is_empty() {
         fields.push_str(&format!("  dead := {dead_text}\n"));
     }
+    // The same certificate covers both orders: `LoopRegion.agree` (every prefix first) and
+    // `LoopRegion.agree_streamed` (each rest once its own prefix has finished).
+    let streamed = if l.plan.ends_with(" streamed") {
+        "Its rests are streamed: `LoopRegion.agree_streamed` (`StreamRegion.lean`) gives the \
+         meaning of this certificate for that order.\n\n"
+    } else {
+        ""
+    };
     let _ = write!(
         out,
-        "\n/-- {title}\n\n{premises}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
+        "\n/-- {title}\n\n{premises}{streamed}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
     );
     // As for a region: the observed places stay in the blocks, and the certificate is checked
     // with them hidden, and also shown to matter (`_strict`) when they do.
@@ -1293,10 +1301,14 @@ mod tests {
     }
 
     fn verdict(cert: &LoopCertNodes) -> (Verdict, String) {
+        verdict_of(cert, "loop prefix 1 rest 1 exits 0")
+    }
+
+    fn verdict_of(cert: &LoopCertNodes, plan: &str) -> (Verdict, String) {
         let mut out = String::new();
         let mut interner = Interner(HashMap::new(), Default::default());
         let l = LoopReport {
-            plan: "loop prefix 1 rest 1 exits 0".into(),
+            plan: plan.into(),
             ..Default::default()
         };
         let v = emit_loop(&mut out, &mut interner, "l1", "t", &l, cert, "", false);
@@ -1622,5 +1634,21 @@ mod tests {
             loop_unqualified(&l, &guessed, true),
             "a prefetched loop, guessed: fetch (no complete fact) (line 3)"
         );
+    }
+
+    /// A loop with streamed rests is certified by the same check, and its Lean says which
+    /// theorem gives the certificate its meaning for that order.
+    #[test]
+    fn a_streamed_loop_is_certified_by_the_same_check() {
+        let (v, lean) = verdict_of(&fan_out(), "loop prefix 1 rest 1 exits 0 streamed");
+        assert_eq!(v, Verdict::Safe, "{lean}");
+        assert!(lean.contains("LoopRegion.agree_streamed"), "{lean}");
+        let (_, plain) = verdict(&fan_out());
+        assert!(!plain.contains("agree_streamed"), "{plain}");
+        // Mutant (`rp`) streamed: still rejected.
+        let mut c = fan_out();
+        c.pre.reads.push(place("p/out"));
+        let (v, lean) = verdict_of(&c, "loop prefix 1 rest 1 exits 0 streamed");
+        assert_ne!(v, Verdict::Safe, "{lean}");
     }
 }
