@@ -897,6 +897,57 @@ def l8_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.
   PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l8.hiding l8_observed) locals_l8 10 5 99999 pre_l8 rest_l8 carried_l8 count
     (Program.noKey prog_noKey) l8_loopHindB l8_ok
 
+/-- The compiled prefix of `nested`'s loop (lines [[668, 668], [671, 671]]): one item's. -/
+def pre_l9 : Stmt :=
+  (.seq (.seq (.assign (18, []) (fun a _ => a) (.place (16, [])) (.const 0))
+    (.seq (.assign (17, []) (fun a b => if a = b then 1 else 0) (.place (18, [])) (.const 0))
+      (.ite (17, [])
+        .nop
+        .nop)))
+    (.seq (.assign (24, []) (fun a _ => a) (.place (16, [])) (.const 0))
+      (.seq (.assign (25, []) (· * ·) (.place (24, [])) (.const 10))
+        (.seq (.assign (23, []) (fun a _ => a) (.place (25, [])) (.const 0))
+          (.seq (.assign (22, []) (fun a b => a + b) (.place (23, [])) (.const 0))
+            (.seq (.seq (.assign (21, []) (fun a b => a + b) (.place (996, [0])) (.const 0))
+              (.assign (21, []) (fun a b => a + b) (.place (21, [])) (.place (22, []))))
+              (.seq (.assign (20, []) (fun a _ => a) (.place (21, [])) (.const 0))
+                (.seq (.ite (20, [])
+                  .nop
+                  (.seq (.assign (26, []) (fun a _ => a) (.place (20, [0])) (.const 0))
+                    (.seq (.assign (27, []) (fun a _ => a) (.place (26, [])) (.const 0))
+                      (.assign (9999, []) (fun a _ => a) (.place (27, [])) (.const 0)))))
+                  (.seq (.assign (28, []) (fun a _ => a) (.place (20, [0])) (.const 0))
+                    (.assign (19, []) (fun a _ => a) (.place (28, [])) (.const 0)))))))))))
+
+/-- The compiled rest of the loop (lines [[669, 670], [672, 673]]). -/
+def rest_l9 : Stmt :=
+  (.seq .nop
+    (.seq (.assign (31, []) (fun a _ => a) (.place (19, [])) (.const 0))
+      (.seq (.assign (2, []) (fun a b => a + b) (.place (2, [])) (.place (31, [])))
+        (.assign (29, []) (fun a _ => a) (.place (2, [])) (.const 0)))))
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_l9 : Stmt :=
+  .nop
+
+/-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
+def locals_l9 : List Nat := [13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 9999]
+
+/-- $$\mathrm{loopHindK}(\mathtt{l9.hiding\ l9\_observed}) = \mathsf{true}$$
+
+For two different items (`_16`, the item, read as element i of `_99997`, psync's vector of the pairs of a loop in a loop, which the flattened loop runs over), every
+pair of blocks that `l9` lets move past each other has disjoint footprints in the compiled
+code, under the specs above. `l9` is certified safe but for observed state: its check runs without the places
+`l9_observed`, which the compiled model, under the specs, does not have. -/
+theorem l9_loopHindB :
+    loopHindK prog.sum (l9.hiding l9_observed) locals_l9 16 99997 99999 pre_l9 rest_l9 carried_l9 = true := by decide
+
+/-- **psync's prefetched loop in `nested`, compiled, as a step of the lane**: its certificate's
+check (`l9_ok`) and `l9_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def l9_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l9.hiding l9_observed) locals_l9 16 99997 99999 pre_l9 rest_l9 carried_l9 count
+    (Program.noKey prog_noKey) l9_loopHindB l9_ok
+
 /-- The compiled prefix of `tail_await_loop`'s loop (lines [[994, 994], [995, 995]]): one item's. -/
 def pre_l10 : Stmt :=
   (.seq (.seq (.assign (12, []) (fun a _ => a) (.place (9, [])) (.const 0))

@@ -171,7 +171,7 @@ python3 erase.py graph ../../tests/graph.rs fan_out let_else_and_continue run de
     =Error =T =Mode =Discovery '~io' '~record'
 (cd graph && charon cargo --preset=aeneas)
 SUITE_NAMESPACE=Graph python3 suite2lean.py graph/suite.llbc index.json ../../verify/Certs.lean \
-    graph/specs.txt l1 l2 l3 l5 l6 l7 l8 l10 > ../../verify/CharonGraph.lean
+    graph/specs.txt l1 l2 l3 l5 l6 l7 l8 l9 l10 > ../../verify/CharonGraph.lean
 ```
 
 What it took:
@@ -204,9 +204,18 @@ What it took:
   elements. So the item is that binding, the one body local the carried part wholly writes and
   the prefix reads, and it is element i of a pseudo-local, `99998`, standing for psync's vector.
 
-Red check: `io = write` refutes all eight. l4 is refuted under the real specs, as it should be:
-its items read the cache other items write. l9 is out: psync flattens its two loops into one over
-pairs, which the per-item model of the outer loop does not describe.
+- **A flattened loop** (l9, `nested`): psync rewrites `for a in xs { for b in f(a) { body } }` as
+  one loop over the pairs, collected into a vector, and the index says so (`flattened`). The
+  template is the inner loop's body. Its item `b` is pair n's, element n of a pseudo-local,
+  `99997`, for psync's vector. The inner `for` line, which advances an iterator the loop over pairs
+  does not have, is left out. The outer item `a`, the pair's other half, is not mapped, so an inner
+  body that names it is refused.
+- **Two more guards:** a prefix and a rest that share a line are an error. (Found while writing the
+  above: a range cut wrongly put the prefix into the rest as well, and the proof still went
+  through, so the guard is now there.)
+
+Red check: `io = write` refutes all nine. l4 is refuted under the real specs, as it should be:
+its items read the cache other items write.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

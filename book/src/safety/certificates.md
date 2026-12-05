@@ -599,7 +599,7 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
-| l1–l10 | `tests/graph.rs`: `fan_out`, `let_else_and_continue`, `Discovery::run`, `deduplicated`, `dedupe_then_upload`, `take_then_write`, `fill_pool`, `guard_then_search`, `nested`, `tail_await_loop` (loops) | l1–l3, l5–l8 and l10: yes, with the helpers as the macro declares them, `read(io, record)` (`verify/CharonGraph.lean`). Not l4: refuted, as it should be; its items read the cache that other items write, and only `#[psync::independent]` says that is harmless. Not l9, two loops flattened into one over pairs | `ACTIVE`, `PEAK`, `TICKS` (observed) |
+| l1–l10 | `tests/graph.rs`: `fan_out`, `let_else_and_continue`, `Discovery::run`, `deduplicated`, `dedupe_then_upload`, `take_then_write`, `fill_pool`, `guard_then_search`, `nested`, `tail_await_loop` (loops) | all but l4: yes, with the helpers as the macro declares them, `read(io, record)` (`verify/CharonGraph.lean`). Not l4: refuted, as it should be; its items read the cache that other items write, and only `#[psync::independent]` says that is harmless | `ACTIVE`, `PEAK`, `TICKS` (observed) |
 | l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
@@ -714,7 +714,8 @@ from compiled code, that the places are complete.
    body puts the callee's locals in a frame of each item's own, since a frame is fresh on every
    call. A split `while` loop (l7) has no item, but psync's first half collects each
    iteration's carried binding into a vector that the prefetched half runs over, so that binding
-   is the item. l4 is refuted, and should be: its items read the cache that later items write, which is
+   is the item. Likewise, a loop in a loop that psync flattens into one loop over pairs (l9)
+   runs the inner body once per pair, element n of psync's vector of pairs. l4 is refuted, and should be: its items read the cache that later items write, which is
    harmless only because writing the same value twice changes nothing. A footprint cannot see
    that; `#[psync::independent]` asserts it.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
@@ -840,7 +841,8 @@ Predict the answer, then check it against `verify/CharonGraph.lean` and `scripts
     into one over pairs, and the cut of the outer loop's body found none of the prefix, which was
     inside the inner loop. A proof about an empty model is vacuous. The generator now refuses an
     empty prefix, and a prefix inside a nested loop. A red check, which must fail, is what found
-    it.
+    it. The loop is now modelled as psync runs it: the index says it was flattened, and the
+    template is the inner body, once per pair.
 
 </details>
 

@@ -307,7 +307,9 @@ class Fn(F.Fn):
             out, prev_inside = [], False
             for s in ss:
                 kind = s["kind"]
-                if kind == "Return":
+                if kind == "Return" or isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                    # Leaving the branch: by `return`, or by `break`/`continue` (in a loop in a
+                    # loop, Charon reaches a `?`'s return by breaking out of both).
                     break
                 if isinstance(kind, dict) and "Switch" in kind:
                     sw = kind["Switch"]
@@ -605,6 +607,8 @@ EXIT = 9999
 # psync's vector of a split loop's carried bindings, which the prefetched loop runs over: no local
 # of the compiled function, so a place of its own.
 COLLECTED = 99998
+# psync's vector of a flattened loop's pairs.
+PAIRS = 99997
 
 # The key mark: in a loop's template body, the segment standing for the item's key.
 KEY = 99999
@@ -798,10 +802,29 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
     cands = [st for st in find_loops(stmts) if loop_line(st) == lo]
     if len(cands) != 1:
         sys.exit(f"{cid}: {len(cands)} compiled loops on lines {lo}-{hi}")
-    body = fn.block_stmts(cands[0]["kind"]["Loop"])
+    loop = cands[0]
+    body = fn.block_stmts(loop["kind"]["Loop"])
     items = [h for h in fn.items if h in storage_live(body, nested=False)]
     carried_item = not items and c.get("fission")
-    if carried_item:
+    if c.get("flattened"):
+        # psync rewrote `for a in xs { for b in f(a) { body } }` as one loop over the pairs
+        # `(a, b)`, collected into a vector: each pair runs the inner body. So the template is the
+        # inner loop's body, and its item `b` is pair n's, read as element n of a pseudo-local,
+        # PAIRS, for psync's vector. The outer item `a` is the pair's other half, which this model
+        # does not map: the inner body must not name it.
+        inner = list(find_loops(body))
+        if len(inner) != 1:
+            sys.exit(f"{cid}: a flattened loop with {len(inner)} inner loops")
+        outer_items = items
+        loop = inner[0]
+        body = fn.block_stmts(loop["kind"]["Loop"])
+        items = [h for h in fn.items if h in storage_live(body, nested=False)]
+        if len(items) != 1:
+            sys.exit(f"{cid}: a flattened loop whose inner loop has items {items}")
+        if set(outer_items) & mentions(body):
+            sys.exit(f"{cid}: the inner body names the outer item {outer_items}, not modelled")
+        H, A, apath = items[0], PAIRS, []
+    elif carried_item:
         # A split `while` loop (fission) has no item of its own: psync's first loop collects each
         # iteration's carried binding into a vector, and the second, prefetched loop runs over its
         # elements. The item is that binding (found below, once the carried part is translated),
@@ -884,6 +907,20 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         carried = L.seq(parts)
         body = without(body)
         rest_lines = [r for r in rest_lines if r[0] > p0]
+    if c.get("flattened"):
+        # The inner `for` line advances the inner iterator, which the loop over pairs has not.
+        head = loop_line(loop)
+        cut = []
+        for a, b in rest_lines:
+            if a <= head <= b:
+                cut += [r for r in ([a, head - 1], [head + 1, b]) if r[0] <= r[1]]
+            else:
+                cut.append([a, b])
+        rest_lines = cut
+    # Each line is cut once: the prefix's and the rest's lines never meet (a line split by columns
+    # is handled below, by span).
+    if covered & {x for a, b in rest_lines for x in range(a, b + 1)}:
+        sys.exit(f"{cid}: prefix and rest share lines")
     cols = [tuple(x) for x in c.get("prefix_cols", [])]
     if cols:
         # An await hoisted out of a statement's operands (`written += io(..).await`): on its
@@ -933,7 +970,7 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
     # A call's callee locals live in the frame region (`FRAME.site.j`): fresh on every call (Rust
     # initializes them before use, and borrowck keeps none past the call), so each item's own.
     frames = {L.FRAME} if any_call(whole) else set()
-    Ls = sorted((live | fresh_locals(stmts, cands[0], fn, whole) | frames) - {H}) + [EXIT]
+    Ls = sorted((live | fresh_locals(stmts, loop, fn, whole) | frames) - {H}) + [EXIT]
     if f"theorem {cid}_ok : PsyncLoop.checkLoop ({cid}.hiding {cid}_observed) = true" in certs_text:
         cert, note = f"({cid}.hiding {cid}_observed)", (
             f" `{cid}` is certified safe but for observed state: its check runs without the places\n"
@@ -942,7 +979,9 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         cert, note = cid, ""
     else:
         sys.exit(f"{cid}: Certs.lean proves no `checkLoop` for it")
-    coll = ("psync's vector of the carried binding, which the split loop's first half fills and "
+    coll = ("psync's vector of the pairs of a loop in a loop, which the flattened loop runs over"
+            if c.get("flattened") else
+            "psync's vector of the carried binding, which the split loop's first half fills and "
             "its prefetched half runs over" if carried_item else "the collection")
     tex = cert.strip("()").replace(" ", "\\ ").replace("_", "\\_")
     print(f"""/-- The compiled prefix of `{c['function']}`'s loop (lines {c['prefix']}): one item's. -/

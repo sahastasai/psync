@@ -115,7 +115,7 @@ no certificate (see [Certificates](../safety/certificates.md#running-it)). The o
 
 An `--index` entry for a region is `{id, file, function, region, lines}`, with `lines` one
 `[first, last]` per statement. For a prefetched loop it is `{id, file, function, loop, prefix,
-prefix_cols, fission}`:
+prefix_cols, fission, flattened}`:
 
 - `loop` is the loop's first and last line.
 - `prefix` lists the lines run ahead for each item. A guard psync hoists out of an `if` gives only
@@ -124,6 +124,8 @@ prefix_cols, fission}`:
   expression's `[line, column, end line, end column]` (0-based columns). In
   `x += f().await`, `f()` runs ahead and the `+=` stays.
 - `fission` says whether the loop was split.
+- `flattened` says whether it was a loop directly inside a loop, rewritten as one loop over the
+  pairs.
 
 Writes a Lean module with a certificate for every concurrent region of every `#[psync::graph]`
 function in the files (and every `example!` of `graph_suite`), each with a theorem
@@ -219,6 +221,7 @@ A loop:
 | `line`, `end_line` | number | its first and last line |
 | `prefetched[]`, `prefetched_lines[]` | strings, `[first, last]` | the statements run ahead for each item, and their lines |
 | `prefetched_cols[]` | `[line, column, end line, end column]` | of those, the awaits hoisted out of a statement's operands, with columns; omitted when there are none |
+| `flattened` | bool | a loop directly inside a loop, run as one loop over the pairs; omitted when false |
 | `bound` | number | how many items may be in flight |
 | `changed` | bool | it was prefetched |
 | `reason` | string | why it was left alone (empty when prefetched) |

@@ -513,6 +513,9 @@ pub struct LoopReport {
     /// statement stays in the body.
     #[cfg_attr(feature = "cli", serde(skip_serializing_if = "Vec::is_empty"))]
     pub prefetched_cols: Vec<(usize, usize, usize, usize)>,
+    /// It was a loop directly inside a loop, rewritten as one loop over the pairs.
+    #[cfg_attr(feature = "cli", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub flattened: bool,
     pub bound: usize,
     pub changed: bool,
     /// Why the loop was left alone.
