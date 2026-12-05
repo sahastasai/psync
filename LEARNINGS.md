@@ -158,3 +158,16 @@ A change to what psync prints changes the book in the same commit.
   is shared; one runaway build can take it down.
 - **Test a soundness rule by breaking it.** Delete or weaken the rule on purpose and confirm that
   a test fails. A test that passes under the old rule proves nothing.
+- **Test the commit, not the working tree.** Export it (`git archive HEAD | tar -x -C dir`) and
+  build there. Twice in one day a commit differed from the tested tree: an old file still in it
+  after a move, and a commit that was only a rename because `git add` had failed on one path and
+  staged nothing. Read `git show --stat HEAD` before pushing; a split that changes 0 lines is
+  not a split.
+- **Moving code breaks every open branch that edits it.** Git merges a modified file into a
+  renamed one, but not into the three files it was split into. Before moving code, simulate the
+  whole merge order (`git merge-tree --write-tree`, chained); after it, merge the branches that
+  edit the moved code into the move and apply their hunks where the code now lives. Then compare
+  what changed, not what is: the lines the merge adds and removes must equal what the branch
+  does to the original file.
+- **Stage by name.** `git add -A dir` also takes files that are untracked on purpose (the
+  fixtures' `Cargo.lock`). Name the paths, then read `git status` before committing.
