@@ -180,14 +180,14 @@ impl FactTable {
     pub fn parse(text: &str) -> &'static FactTable {
         Box::leak(Box::new(FactTable(parse(text))))
     }
+    /// How many call sites have a fact.
     pub fn len(&self) -> usize {
         self.0.len()
     }
+    /// Whether no call site has a fact.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
-    /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
     /// The names after `prefix` of the services read by calls on `lines` of `file`
     /// (`library:` gives the library crates the facts trusted to be opaque), sorted.
     pub fn services_read(
@@ -220,6 +220,8 @@ impl FactTable {
         out
     }
 
+    /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
+    /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
     pub fn reads_service(
         &self,
         file: &str,

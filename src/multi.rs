@@ -203,6 +203,7 @@ pub struct MultiExecutor {
 pub struct MultiHandle(Arc<Cell>);
 
 impl MultiHandle {
+    /// The task's current priority.
     pub fn priority(&self) -> u16 {
         self.0.priority.load(Ordering::Acquire)
     }
@@ -213,9 +214,11 @@ impl MultiHandle {
             self.0.shared.requeue(&self.0);
         }
     }
+    /// Wake the task, as its waker would.
     pub fn wake(&self) {
         wake(&self.0);
     }
+    /// Whether the task's future has returned.
     pub fn is_finished(&self) -> bool {
         self.0.state.load(Ordering::Acquire) == DONE
     }

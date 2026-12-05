@@ -1,7 +1,9 @@
 use alloc::boxed::Box;
 use core::{future::Future, pin::Pin};
 
+/// A boxed future that may move between threads.
 pub type BoxFuture<'t, T = ()> = Pin<Box<dyn Future<Output = T> + Send + 't>>;
+/// A boxed future that stays on its thread: what [`Executor`](crate::Executor) runs.
 pub type LocalBoxFuture<'t, T = ()> = Pin<Box<dyn Future<Output = T> + 't>>;
 
 /// Returns `Pending` once (after waking itself), letting the executor run other ready tasks.
