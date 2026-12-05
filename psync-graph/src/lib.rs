@@ -421,6 +421,7 @@ pub struct Report {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "cli", derive(serde::Serialize))]
 pub struct RegionReport {
+    /// The region's statements, in program order.
     pub nodes: Vec<NodeReport>,
     /// `(from, to, reason)`: `to` waits for `from`.
     pub edges: Vec<(usize, usize, String)>,
@@ -457,7 +458,9 @@ pub struct RegionReport {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(serde::Serialize))]
 pub struct CertNode {
+    /// The places it reads, each as its segments.
     pub reads: Vec<Vec<String>>,
+    /// The places it writes, each as its segments.
     pub writes: Vec<Vec<String>>,
     /// Those of its places that hold state measured on purpose (`#[psync::observed]`,
     /// `observe(..)`): listed, and hidden from the check that the schedule is equivalent.
@@ -468,15 +471,21 @@ pub struct CertNode {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "cli", derive(serde::Serialize))]
 pub struct NodeReport {
+    /// The statement as `explain` prints it.
     pub label: String,
+    /// It awaits: async I/O the schedule may overlap.
     pub awaits: bool,
     /// Synchronous code: it blocks, and may run on another thread.
     pub blocks: bool,
     /// Async code: CPU work marked `#[psync::par]`, which runs on a thread as its chain's tail.
     #[cfg_attr(feature = "cli", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub par: bool,
+    /// An ordinary statement with possible side effects: it keeps its order relative to other
+    /// effects, and if it can exit early, later statements wait for it.
     pub effect: bool,
+    /// It contains `?`, `return`, `break` or `continue` that leave the statement.
     pub exits: bool,
+    /// The statement's first source line (0 when spans carry no location).
     pub line: usize,
     /// The statement's last line (`line` for one on a single line).
     pub end_line: usize,
@@ -507,6 +516,7 @@ impl From<&classify::Node> for NodeReport {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "cli", derive(serde::Serialize))]
 pub struct LoopReport {
+    /// The loop as `explain` prints it.
     pub label: String,
     /// Labels of the statements run ahead for each iteration.
     pub prefetched: Vec<String>,
@@ -520,15 +530,18 @@ pub struct LoopReport {
     /// It was a loop directly inside a loop, rewritten as one loop over the pairs.
     #[cfg_attr(feature = "cli", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub flattened: bool,
+    /// How many items' prefixes may run at once (`#[psync::graph(bound = ..)]`).
     pub bound: usize,
+    /// Whether psync rewrote the loop (prefetched it); if not, `reason` says why.
     pub changed: bool,
     /// Why the loop was left alone.
     pub reason: String,
     /// For a prefetched loop whose items name their own files: `checked at run time`, or why
     /// that could not be checked and distinct items are assumed.
     pub check: String,
-    /// First and last source line of the loop (0 when spans carry no location).
+    /// First source line of the loop (0 when spans carry no location).
     pub line: usize,
+    /// Last source line of the loop.
     pub end_line: usize,
     /// Services the prefetched iterations call at once with no check (see
     /// [`RegionReport::relies`]).
@@ -560,10 +573,13 @@ pub struct LoopCertNodes {
     pub carried: CertNode,
     /// The prefix may exit (`?`, `return`, `break`, a panic).
     pub exits: bool,
+    /// `#[psync::speculate]`: its writes may run past a possible exit, by the user's promise.
     pub speculate: bool,
+    /// `#[psync::independent]`: items do not depend on each other, by the user's promise.
     pub independent: bool,
     /// The prefix's own places: its outputs and its exit slot.
     pub own: Vec<Vec<String>>,
+    /// The carried part may exit.
     pub carried_exits: bool,
     /// Places that die when the function exits early.
     pub dead: Vec<Vec<String>>,
@@ -980,6 +996,8 @@ fn relies_line(services: &[String]) -> String {
     )
 }
 
+/// The report as text: each region's statements, edges and levels, then each loop and what was
+/// done with it (the output of `#[psync::graph(explain)]`).
 pub fn explain(report: &Report) -> String {
     let mut out = String::new();
     for (r, region) in report.regions.iter().enumerate() {

@@ -1,6 +1,6 @@
 //! Facts from the compiler: what each call in an annotated function really does.
 //!
-//! The macro sees only tokens, so it judges calls by their names ([`crate::effects`]).
+//! The macro sees only tokens, so it judges calls by their names (`effects.rs`).
 //! `cargo psync build` first runs `psync-driver`, which reads the compiled bodies of every callee
 //! (MIR, across crates, with `dyn` calls resolved over the whole build) and writes one line per
 //! call site of every `#[psync::graph]` function. When the environment variable `PSYNC_FACTS`

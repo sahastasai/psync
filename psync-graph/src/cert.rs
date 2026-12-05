@@ -398,12 +398,15 @@ pub enum Verdict {
 /// A row of the report.
 #[derive(Clone, Debug)]
 pub struct Row {
+    /// The source file.
     pub file: String,
+    /// The function the region or loop is in.
     pub function: String,
     /// `region N`, or `loop at line L`.
     pub what: String,
     /// The certificate's name in the Lean module, if one was written.
     pub id: Option<String>,
+    /// What the certificate says.
     pub verdict: Verdict,
     /// Whether the verdict rests on more than the compiler's facts: on what the function declares
     /// (`effects(..)`, `calls = ..`) or on a shipped premise (RFC 9110, the `log` facade), each
@@ -427,6 +430,7 @@ pub struct Output {
     pub lean: String,
     /// Each certificate's function and its statements' source lines (`psync-cert --index`).
     pub index: Vec<serde_json::Value>,
+    /// One row per region and loop, for `verify/certified.tsv`.
     pub rows: Vec<Row>,
     /// One line: the counts.
     pub summary: String,

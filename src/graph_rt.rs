@@ -285,7 +285,7 @@ pub fn maybe_done_at<
     maybe_done(future)
 }
 
-/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+/// A job's future as the join polls it: itself, or with the `trace` feature `Traced`.
 #[cfg(not(feature = "trace"))]
 pub type Job<F> = F;
 /// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].

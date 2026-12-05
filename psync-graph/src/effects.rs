@@ -1202,7 +1202,9 @@ const REDIS_ORDERED: &[&str] = &[
 /// (`cargo psync check` classifies calls into other crates with the same lists).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verb {
+    /// Looks without changing anything.
     Read,
+    /// Changes something.
     Write,
     /// A write whose order relative to others on the same resource is observable.
     Ordered,
