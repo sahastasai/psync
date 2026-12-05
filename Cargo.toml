@@ -58,6 +58,10 @@ required-features = ["std"]
 name = "targets"
 required-features = ["std"]
 
+[[test]]
+name = "thread_local"
+required-features = ["std"]
+
 [[example]]
 name = "phase2"
 required-features = ["std"]
