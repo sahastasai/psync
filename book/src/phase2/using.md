@@ -233,6 +233,11 @@ each poll, the join polls every head. The tails whose heads finished during that
 together through `par_run`, before the poll returns. When both fetches finish in the same poll,
 the two `parse_and_index` calls run side by side, taking 30 ms in place of 60.
 
+It changes no result. A tail is part of its chain, and the chains of a level are independent of
+each other, so tails running side by side are one more interleaving of the level's chains, and
+`level_correct` ([What we proved](../safety/proved.md#schedules-in-memory-schedulelean)) covers every
+interleaving.
+
 Three properties follow from running the tails inside the poll:
 
 - **The tails may borrow.** `par_run` returns only when every tail has finished, so no borrow
