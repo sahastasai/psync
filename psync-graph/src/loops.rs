@@ -593,6 +593,7 @@ impl Rewriter<'_> {
                     changed: true,
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
+                    stream: std::mem::take(&mut self.loop_stream),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
                     prefetched_cols: std::mem::take(&mut self.loop_cols),
                     flattened: flat.is_some(),
@@ -644,6 +645,7 @@ impl Rewriter<'_> {
                     changed: true,
                     reason: String::new(),
                     check: std::mem::take(&mut self.loop_check),
+                    stream: std::mem::take(&mut self.loop_stream),
                     prefetched_lines: std::mem::take(&mut self.loop_lines),
                     prefetched_cols: std::mem::take(&mut self.loop_cols),
                     flattened: false,
@@ -739,15 +741,35 @@ impl Rewriter<'_> {
             .filter(|(_, s)| !s.idents().is_empty())
             .map(|(i, _)| i.to_string())
             .collect();
+        // `#[psync::stream]`: each rest runs as soon as its prefix has finished. Only when a
+        // prefix writes nothing (cancelling one that is still running, when a rest ends the
+        // loop, undoes nothing sequential code did) and the rest does not await (while it runs,
+        // the remaining prefixes are not polled).
+        let stream_asked = f.attrs.iter().any(|a| is_psync_attr(a, "stream"));
+        let stream_refused = if !stream_asked {
+            None
+        } else if let Some(w) = prefix
+            .iter()
+            .flat_map(|n| n.effects.iter())
+            .find(|e| e.real_write())
+        {
+            Some(format!("its prefix would {}", w.describe()))
+        } else if rest.iter().any(|s| has_await(s.to_token_stream())) {
+            Some("its rest awaits".to_string())
+        } else {
+            None
+        };
+        let streamed = stream_asked && stream_refused.is_none();
         let plan = format!(
-            "loop prefix {} rest {} exits {}",
+            "loop prefix {} rest {} exits {}{}",
             members.len(),
             rest.len(),
             if exits.is_empty() {
                 "none".to_string()
             } else {
                 exits.join(",")
-            }
+            },
+            if streamed { " streamed" } else { "" }
         );
         // A loop is certified only if no guess decided an effect, in its prefix or its rest.
         let loop_guessed: Vec<(usize, String)> = prefix
@@ -770,12 +792,20 @@ impl Rewriter<'_> {
         // Loops inside the rest report first: this loop's own report is set after them.
         self.visit_block_mut(&mut rest_block);
         self.loop_check = loop_check;
+        self.loop_stream = match (&stream_refused, streamed) {
+            (_, true) => "rests streamed".to_string(),
+            (Some(why), _) => format!("rests not streamed: {why}"),
+            (None, false) => String::new(),
+        };
         self.loop_plan = plan.clone();
         self.loop_guessed = loop_guessed;
         self.loop_cert = Some(loop_cert);
 
         let (pat, iter, bound) = (&f.pat, &f.expr, self.options.bound);
-        let attrs = f.attrs.iter().filter(|a| !is_psync_attr(a, "independent"));
+        let attrs = f
+            .attrs
+            .iter()
+            .filter(|a| !is_psync_attr(a, "independent") && !is_psync_attr(a, "stream"));
         let loop_label = &f.label;
         let (chain, slot_idents, bindings) =
             (&code.body, code.slot_idents(), code.binding_pattern());
@@ -791,6 +821,20 @@ impl Rewriter<'_> {
         let (terminates, speculate, independent) =
             (scope.terminates, scope.speculate, scope.independent);
         let function = &self.function;
+        // Prefixes first (every prefix joined, then the rests), or streamed: each item's outcome
+        // as soon as it and the earlier ones have finished, while later prefixes keep running.
+        let join_and_loop = if streamed {
+            quote! {
+                let mut __psync_join = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound);
+                #(#attrs)* #loop_label while let ::core::option::Option::Some(__psync_item) =
+                    #krate::__private::next_in_order(&mut __psync_join).await
+            }
+        } else {
+            quote! {
+                let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
+                #(#attrs)* #loop_label for __psync_item in __psync_items
+            }
+        };
         let prefetched_tokens = quote! {{
             #[allow(dead_code, non_upper_case_globals)]
             const #plan_name: &str = #plan;
@@ -806,8 +850,7 @@ impl Rewriter<'_> {
             let __psync_futures: #krate::__private::Vec<_> = ::core::iter::IntoIterator::into_iter(__psync_iter)
                 .map(|__psync_item| __psync_each(__psync_item))
                 .collect();
-            let __psync_items = #krate::__private::join_all_bounded_caught(__psync_futures.into_iter(), #bound).await;
-            #(#attrs)* #loop_label for __psync_item in __psync_items {
+            #join_and_loop {
                 #krate::__private::item_at(&#site);
                 // An item's prefix that panicked: resumed at its turn, after the items before it.
                 let (#(#slot_idents,)* __psync_out) = match __psync_item {
@@ -827,7 +870,9 @@ impl Rewriter<'_> {
             Ok(Some(distinct)) => {
                 let mut original = f.clone();
                 original.expr = syn::parse_quote!(__psync_iter);
-                original.attrs.retain(|a| !is_psync_attr(a, "independent"));
+                original
+                    .attrs
+                    .retain(|a| !is_psync_attr(a, "independent") && !is_psync_attr(a, "stream"));
                 quote! {{
                     let __psync_iter: #krate::__private::Vec<_> =
                         ::core::iter::IntoIterator::into_iter(#iter).collect();
@@ -1721,4 +1766,13 @@ fn breaks_own_loop(first: &[Stmt], label: Option<&syn::Lifetime>) -> bool {
         syn::visit::Visit::visit_stmt(&mut v, st);
     }
     v.found
+}
+
+/// Whether tokens hold an `.await` (outside nested closures and async blocks too: conservative).
+fn has_await(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|t| match t {
+        proc_macro2::TokenTree::Ident(i) => i == "await",
+        proc_macro2::TokenTree::Group(g) => has_await(g.stream()),
+        _ => false,
+    })
 }

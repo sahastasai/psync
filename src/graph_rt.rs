@@ -331,6 +331,7 @@ where
         results: Vec::new(),
         bound: bound.max(1),
         tokens: 0,
+        yielded: 0,
         parent: Arc::new(ParentWaker {
             lock: AtomicBool::new(false),
             waker: core::cell::UnsafeCell::new(None),
@@ -357,6 +358,8 @@ where
     bound: usize,
     /// Budget tokens held: one per active item beyond the first.
     tokens: usize,
+    /// Results already handed out by [`JoinAllBounded::poll_next_in_order`].
+    yielded: usize,
     /// Where the items' wakers forward a wake: the task polling this join.
     parent: Arc<ParentWaker>,
     /// With the `trace` feature, each started item's job key (0: not a loop's item).
@@ -438,6 +441,23 @@ where
     type Output = Vec<Result<<I::Item as Future>::Output, Payload>>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
+        this.advance(cx);
+        if this.running == 0 && this.iter.is_none() {
+            let results = core::mem::take(&mut this.results);
+            return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());
+        }
+        Poll::Pending
+    }
+}
+
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// Start items up to the bound and poll the woken ones, until nothing more finishes.
+    fn advance(&mut self, cx: &mut Context<'_>) {
+        let this = self;
         // The items forward their wakes to whichever task polls the join now.
         this.parent.with(|w| match w {
             Some(w) if w.will_wake(cx.waker()) => {}
@@ -526,16 +546,51 @@ where
                 give_tokens(this.tokens - keep);
                 this.tokens = keep;
             }
-            if this.running == 0 && this.iter.is_none() {
-                let results = core::mem::take(&mut this.results);
-                return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());
-            }
-            // Nothing finished, so nothing new can start: wait for a wake.
-            if this.running == before {
-                return Poll::Pending;
+            // Everything finished, or nothing did, so nothing new can start: wait for a wake.
+            if (this.running == 0 && this.iter.is_none()) || this.running == before {
+                return;
             }
         }
     }
+}
+
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// The next item's outcome in input order, as soon as that item has finished: the items
+    /// after it keep running meanwhile. `None` after the last started item. A streamed loop
+    /// (`#[psync::stream]`) runs each item's rest on it, so the rests overlap later prefixes.
+    pub fn poll_next_in_order(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<<I::Item as Future>::Output, Payload>>> {
+        self.advance(cx);
+        let next = self.yielded;
+        if let Some(slot) = self.results.get_mut(next) {
+            if let Some(r) = slot.take() {
+                self.yielded += 1;
+                return Poll::Ready(Some(r));
+            }
+            return Poll::Pending;
+        }
+        if self.running == 0 && self.iter.is_none() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    }
+}
+
+/// [`JoinAllBounded::poll_next_in_order`] as a future.
+pub async fn next_in_order<I>(
+    join: &mut JoinAllBounded<I>,
+) -> Option<Result<<I::Item as Future>::Output, Payload>>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    core::future::poll_fn(|cx| join.poll_next_in_order(cx)).await
 }
 
 /// `?`-style split of a `Result` or `Option` into its value or a residual to rethrow later.

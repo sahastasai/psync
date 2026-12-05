@@ -56,6 +56,7 @@ check and the certificates then accept with a note
 | `#[psync::independent]` | any other statement | its effects commute with those of the statements around it; data dependencies still apply |
 | `#[psync::par]` | a statement of a synchronous (`fn`) function | worth a thread: it may run on another thread beside independent statements; does nothing in async code |
 | `#[psync::speculate]` | statement or `for` loop | its writes may run before earlier exits, or for later items before an earlier item ends the loop |
+| `#[psync::stream]` | prefetched `for` loop in async code | each item's rest runs as soon as its prefix has finished, while later prefixes are pending ([Streamed rests](../guide/loops.md#streamed-rests-psyncstream)) |
 | `#[psync::observed]` | a `static` | the state is measured on purpose, as `observe(..)` says for a binding |
 | `#[psync::spec(access)]`, `#[psync::spec(method = access)]` | a statement | a [resource spec](../guide/specs.md) at its first use: the method's calls read, write or are ordered as declared, here and in later calls of the same method in the function |
 

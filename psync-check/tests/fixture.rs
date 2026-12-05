@@ -1063,7 +1063,12 @@ fn loop_prefixes_that_write_one_object_conflict() {
         .validated
         .iter()
         .any(|v| v.function == "plan_kept" && v.plan == "loop prefix 2 rest 1 exits none");
-    assert!(kept, "{:#?}", looper.validated);
+    assert!(kept, "{:#?}", looper.validated);    // A streamed loop (`#[psync::stream]`): its rests run as its prefixes finish, from a join
+    // that yields in order; the code still runs the plan.
+    let streamed = looper.validated.iter().any(|v| {
+        v.function.ends_with("streamed_lengths") && v.plan == "loop prefix 1 rest 1 exits none streamed"
+    });
+    assert!(streamed, "{:#?}", looper.validated);
 }
 
 /// Which crates the driver reads as published libraries. Reading the user's code as one drops

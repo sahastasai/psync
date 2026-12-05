@@ -115,6 +115,17 @@ fn loop_unqualified(l: &crate::LoopReport, guessed: &[(usize, String)], validate
     "a prefetched loop, validated (P5): its loop certificate is not generated yet (P3)".into()
 }
 
+/// Why a loop with streamed rests is not certified: a loop certificate's theorem
+/// (`loop_prefetch_correct`) runs every prefix before the first rest. Streamed rests are proved
+/// in `Streamed.lean` (`streamed_correct`), but no family theorem ties a certificate to them yet.
+fn streamed_unqualified(l: &crate::LoopReport) -> Option<String> {
+    l.plan.ends_with(" streamed").then(|| {
+        "a prefetched loop with streamed rests: loop certificates cover the prefixes-first \
+         order only (P3)"
+            .into()
+    })
+}
+
 /// `LoopCert.lean`'s `overlapAcross`: two places of different items. `$item` against `$item` at
 /// the same position never meets (P3a); against anything else it may, as a hole does.
 fn overlap_across(holes: &BTreeSet<usize>, item: usize, a: &[usize], b: &[usize]) -> bool {
@@ -884,6 +895,10 @@ pub fn certify(input: &Input) -> Output {
                     (None, _) => l.cert.as_ref(),
                 };
                 let (id, verdict) = match (is_validated && guessed.is_empty(), cert) {
+                    (true, Some(_)) if streamed_unqualified(l).is_some() => (
+                        None,
+                        Verdict::NotCertified(streamed_unqualified(l).unwrap_or_default()),
+                    ),
                     (true, Some(_)) if facts.is_none() => (
                         None,
                         Verdict::NotCertified(
@@ -1622,5 +1637,23 @@ mod tests {
             loop_unqualified(&l, &guessed, true),
             "a prefetched loop, guessed: fetch (no complete fact) (line 3)"
         );
+    }
+
+    /// A loop with streamed rests is not certified: its certificate's theorem is prefixes-first.
+    #[test]
+    fn a_streamed_loop_is_not_certified_yet() {
+        let streamed = LoopReport {
+            plan: "loop prefix 1 rest 1 exits none streamed".into(),
+            ..Default::default()
+        };
+        assert!(
+            streamed_unqualified(&streamed)
+                .is_some_and(|why| why.contains("prefixes-first order only")),
+        );
+        let plain = LoopReport {
+            plan: "loop prefix 1 rest 1 exits none".into(),
+            ..Default::default()
+        };
+        assert_eq!(streamed_unqualified(&plain), None);
     }
 }

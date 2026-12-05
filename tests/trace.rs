@@ -73,3 +73,46 @@ fn a_task_that_moves_reports_and_is_not_compared() {
         "the move was not reported: {after:?}"
     );
 }
+
+/// Pending for `ticks` polls, then `x`.
+async fn after(ticks: u32, x: u32) -> u32 {
+    let mut left = ticks;
+    std::future::poll_fn(move |cx| {
+        if left == 0 {
+            return Poll::Ready(x);
+        }
+        left -= 1;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await
+}
+
+// A streamed loop, two items at a time: item 0's rest runs while item 1 is pending, and item 2
+// starts after the loop's first turn. The trace must still attribute it to the loop's run.
+#[psync::graph(bound = 2, effects(read(after)))]
+async fn streamed_sum(ticks: Vec<u32>) -> u32 {
+    let mut total = 0;
+    #[psync::stream]
+    for (i, t) in ticks.into_iter().enumerate() {
+        let v = after(t, i as u32).await;
+        total += v;
+    }
+    total
+}
+
+#[test]
+fn a_streamed_loop_is_compared() {
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let before = psync::trace::summary();
+    let mut task = Box::pin(streamed_sum(vec![0, 5, 10, 3]));
+    let out = loop {
+        if let Poll::Ready(v) = poll_once(task.as_mut()) {
+            break v;
+        }
+    };
+    let after = psync::trace::summary();
+    assert_eq!(out, 6);
+    assert_eq!(after.checked, before.checked + 1, "{after:?}");
+    assert_eq!(after.untraceable, before.untraceable, "{after:?}");
+}

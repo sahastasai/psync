@@ -111,7 +111,7 @@ Three things to know about this shape:
 
 - **`bound` limits how many prefixes are in flight, not how far ahead they run.** Each item's
   prefix starts as soon as a slot frees. All prefixes complete before the rest of the body runs for
-  the first item.
+  the first item, unless the loop streams its rests (below).
 - **Errors are replayed in order.** If key 3 and key 7 both fail, the function returns key 3's
   error, as the sequential loop would. But keys 4 to 7 (and every later key) were still looked up.
   That is the speculation the attribute allows. For reads it does not matter. For writes, see
@@ -122,6 +122,40 @@ Three things to know about this shape:
   ([Memory](./patterns.md#memory)).
 
 `bound` defaults to 16. You set it per function: `#[psync::graph(bound = 4)]`.
+
+### Streamed rests: `#[psync::stream]`
+
+Because every prefix completes before the first rest, a loop takes its I/O time *plus* its CPU
+time. Take a loop that queries each table and then decodes the rows: all the queries run first,
+then all the decoding. `#[psync::stream]` on the loop runs each item's rest as soon as that item's
+prefix, and every earlier one, has finished, while later prefixes are still pending. The loop then
+takes about the longer of the two.
+
+```rust,ignore
+#[psync::stream]
+for t in tables {
+    let rows = db.read_rows(&t).await;   // the prefix: later tables' queries keep running
+    total += decode(&rows);              // the rest: runs as soon as this table's rows are in
+}
+```
+
+- **The rests stay in item order**, each after its own prefix. That order lies between the
+  sequential loop's and the prefixes-first one, and is proved to give the loop as written under
+  the same conditions as prefetching (`streamed_correct` in
+  [What we proved](../safety/proved.md)).
+- **psync streams only a loop whose prefix writes nothing and whose rest does not await.** When a
+  rest ends the loop (`?`, `return`, `break`) or panics, the prefixes still running are dropped,
+  which undoes nothing sequential code did only because they only read. A rest that awaits would
+  stop the remaining prefixes from being polled. `explain` says `rests streamed`, or
+  `rests not streamed:` and why.
+- **It is a hint, not the default,** because the prefixes' futures stay alive while the rests
+  run: the borrow checker may reject a loop whose prefixes borrow what its rest changes, where
+  the prefixes-first loop compiled.
+- **Not certified yet.** `psync-cert` reports a streamed loop as not certified, because a loop
+  certificate's theorem runs every prefix first.
+
+The tests are in `tests/streamed.rs`, and `tests/trace.rs` (`a_streamed_loop_is_compared`) checks
+the run against the plan.
 
 ## When a loop stays sequential
 

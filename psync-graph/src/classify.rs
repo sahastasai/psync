@@ -575,7 +575,15 @@ pub(crate) fn pat_has_ref(pat: &Pat) -> bool {
 
 // ANCHOR: hints
 /// The hint attributes psync reads and removes from its output.
-pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par", "spec"];
+pub(crate) const HINTS: &[&str] = &[
+    "seq",
+    "fresh",
+    "independent",
+    "speculate",
+    "par",
+    "spec",
+    "stream",
+];
 // ANCHOR_END: hints
 
 /// The attributes of an expression statement (`#[psync::speculate] api.delete(x).await?;`).

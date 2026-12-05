@@ -190,7 +190,7 @@ order; fission also splits off a *carried* part that later items need.
 | `fission_needs_independence` | Counterexample: a carried part that an *earlier* item's rest reads breaks fission. |
 | `prefetch_needs_distinct` | Counterexample: two items with the same key break prefetching. This is why items must name different objects. |
 | `indep_map_above`, `streamed_inv` (`Streamed.lean`) | Steps of the proof for streamed rests: what a schedule so far has run equals the first items as written, then the finished prefixes still waiting. |
-| `streamed_correct` | **Streamed rests:** prefixes finishing in any order, and each rest running as soon as its own prefix has finished, after the rests before it, ends as the loop as written. The conditions are those of `prefetch_correct`. This is the order that lets a loop's CPU work overlap its I/O; psync does not generate it yet. |
+| `streamed_correct` | **Streamed rests:** prefixes finishing in any order, and each rest running as soon as its own prefix has finished, after the rests before it, ends as the loop as written. The conditions are those of `prefetch_correct`. This is the order a loop marked [`#[psync::stream]`](../guide/loops.md#streamed-rests-psyncstream) runs, so that its CPU work overlaps its I/O. |
 | `prefixes_first_streamed` | Today's order, every prefix then every rest, is one such schedule. |
 | `streamed_needs_own_prefix` | Counterexample: a rest run before its own prefix gives a different result. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
