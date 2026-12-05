@@ -29,6 +29,8 @@ mod park;
 mod pool;
 pub mod profile;
 pub mod snapshot;
+#[cfg(feature = "std")]
+mod tails;
 mod task;
 #[cfg(feature = "trace")]
 pub mod trace;
