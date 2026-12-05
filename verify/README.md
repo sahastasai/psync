@@ -120,13 +120,14 @@ reference, with per-function summaries.
 | `Program.valid`, `prog_valid`, `callers_sound` | the link check decided for a finite program; a recursive callee called on two fields, in one level, proved equal to the calls in order |
 
 `LoopFootprint.lean` does the same for a prefetched loop. The body is compiled once; item `i`'s copy
-reads the item local `H` as element `i` of the collection `A`.
+reads the item local `H` as element `i` of the collection `A`, and the locals bound in the body as
+its own (each item's prefix runs in a future of its own).
 
 | Theorem | Statement |
 |---|---|
 | `overlapPl_inst`, `apartB_inst`, `disjoint_inst` | places the decidable `overlapH` calls apart stay apart in two different items' copies, so `disjointH` gives disjoint copies |
 | `hind_of_loopHindB`, `LoopRegion.ofStmts` | `loopHindB` decides `LoopRegion.hind` for compiled prefix, rest and carried part, so a loop with `checkLoop` is a step of the lane with no footprint premise left |
-| `exPre_apart`, `exRest_shared`, `exPre_writes_collection` | prefixes writing under their own items are apart; rests adding into one total are not; a prefix writing the collection is refused |
+| `exPre_apart`, `exRest_shared`, `exPre_writes_collection`, `exTemp_apart`, `exTemp_shared` | prefixes writing under their own items are apart; rests adding into one total are not; a prefix writing the collection is refused; a body temporary is each item's own |
 
 `Specs.lean` gives HTTP (RFC 9110), S3 and the Kubernetes API as server models and proves
 commutativity specifications sound for them.
