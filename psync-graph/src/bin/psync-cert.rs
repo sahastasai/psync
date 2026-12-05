@@ -1,5 +1,5 @@
-//! `psync-cert --validated RECORD... [--facts FACTS]... [--expect-unsafe PREFIX]... FILE... >
-//! Certs.lean`: certificates for every `#[psync::graph]` function in the given files, as a Lean
+//! `psync-cert --validated RECORD... [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE]
+//! [--table FILE] FILE... > Certs.lean`: certificates for every `#[psync::graph]` function in the given files, as a Lean
 //! module that `verify/Cert.lean`'s checker verifies.
 //!
 //! Only for regions `cargo psync check` validated (P5): whose compiled code, recovered from MIR,
@@ -37,8 +37,9 @@ fn main() {
         plan_run: PLAN_RUN_REPO.into(),
         ..Input::default()
     };
-    // `--index FILE`: each certificate's function and its statements' source lines, so that other
-    // tools can find the statements in compiled code (`scripts/charon/llbc2lean.py --cert`).
+    // `--index FILE`: each certificate's function and its statements' source lines (for a loop,
+    // the lines and hoisted spans it runs ahead), so that other tools can find the statements in
+    // compiled code (`scripts/charon/fixture2lean.py`, `scripts/charon/suite2lean.py`).
     let mut index_path: Option<String> = None;
     // `--table FILE`: one row per rewritten region and prefetched loop, certified or why not.
     let mut table_path: Option<String> = None;
