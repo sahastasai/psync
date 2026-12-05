@@ -321,7 +321,7 @@ pub(crate) fn loop_begin(site: &'static Site) {
                 ctx,
                 prefixes: Vec::new(),
                 turns: Vec::new(),
-                streamed: site.0.ends_with(" streamed"),
+                streamed: site.0.ends_with(" streamed") || site.0.ends_with(" streamed par"),
                 wrong: None,
             },
         );

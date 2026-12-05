@@ -2296,6 +2296,82 @@ mod tests {
         );
     }
 
+    /// `#[psync::par]` on a streamed loop: the ready rests run together on threads, when they
+    /// share nothing they write.
+    #[test]
+    fn par_runs_streamed_rests_on_threads_when_they_share_no_write() {
+        // Each rest writes its own table's file: compared at run time.
+        let own_files: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, to: &Path, tables: Vec<String>) {
+                #[psync::stream]
+                #[psync::par]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    let text = render(&rows);
+                    std::fs::write(to.join(format!("{t}.yaml")), text).unwrap();
+                }
+            }
+        };
+        let l = &report(Options::default(), own_files).loops[0];
+        assert!(l.changed, "{l:?}");
+        assert_eq!(l.stream, "rests streamed, on threads");
+        assert!(l.plan.ends_with(" streamed par"), "{}", l.plan);
+        assert_eq!(l.check, "checked at run time");
+
+        // A count every rest adds to: it outlives an item.
+        let shared: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, tables: Vec<String>) -> usize {
+                let mut n = 0;
+                #[psync::stream]
+                #[psync::par]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    n += rows.len();
+                }
+                n
+            }
+        };
+        let l = &report(Options::default(), shared).loops[0];
+        assert!(
+            l.stream
+                .starts_with("rests streamed, not on threads: its rest writes `n`"),
+            "{}",
+            l.stream
+        );
+        assert!(l.plan.ends_with(" streamed"), "{}", l.plan);
+
+        // A rest that may end the loop runs in a closure, which cannot.
+        let jumps: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, to: &Path, tables: Vec<String>) -> Result<(), E> {
+                #[psync::stream]
+                #[psync::par]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    std::fs::write(to.join(format!("{t}.yaml")), render(&rows))?;
+                }
+                Ok(())
+            }
+        };
+        let l = &report(Options::default(), jumps).loops[0];
+        assert_eq!(
+            l.stream,
+            "rests streamed, not on threads: its rest may end the loop (`?`, `return`, `break` or `continue`)"
+        );
+
+        // Without `#[psync::stream]`, `#[psync::par]` asks nothing of the loop.
+        let unstreamed: ItemFn = syn::parse_quote! {
+            async fn f(db: &Db, to: &Path, tables: Vec<String>) {
+                #[psync::par]
+                for t in tables {
+                    let rows = db.read_rows(&t).await;
+                    std::fs::write(to.join(format!("{t}.yaml")), render(&rows)).unwrap();
+                }
+            }
+        };
+        let l = &report(Options::default(), unstreamed).loops[0];
+        assert!(l.stream.is_empty() && !l.plan.contains("streamed"), "{l:?}");
+    }
+
     #[test]
     fn stream_streams_a_read_only_prefix_with_a_synchronous_rest() {
         let streamed: ItemFn = syn::parse_quote! {

@@ -192,8 +192,11 @@ fn emit_loop(
     let own_refs: Vec<&Vec<usize>> = own.iter().collect();
     let own_dead: Vec<&Vec<usize>> = own.iter().chain(&dead).collect();
     // `LoopCert.hiding`: the blocks without the places under an observed place.
+    // Rests on threads (`… streamed par`): `checkParRests` adds `rr`, the rests of two items.
+    let par = l.plan.ends_with(" streamed par");
+    let checker = if par { "checkParRests" } else { "checkLoop" };
     let failing_of = |pre: &Ids, rest: &Ids, carried: &Ids| -> Vec<&'static str> {
-        let checks = [
+        let mut checks = vec![
             ("pp", cert.independent || ind(pre, pre)),
             ("rp", cert.independent || ind(rest, pre)),
             ("pc", ind(pre, carried)),
@@ -206,6 +209,9 @@ fn emit_loop(
                         || carried.writes.iter().all(|w| covered(w, &own_dead))),
             ),
         ];
+        if par {
+            checks.push(("rr", ind(rest, rest)));
+        }
         checks
             .iter()
             .filter(|(_, ok)| !ok)
@@ -312,7 +318,11 @@ after its whole prefix)"
     }
     // The same certificate covers both orders: `LoopRegion.agree` (every prefix first) and
     // `LoopRegion.agree_streamed` (each rest once its own prefix has finished).
-    let streamed = if l.plan.ends_with(" streamed") {
+    let streamed = if l.plan.ends_with(" streamed par") {
+        "Its rests are streamed and the ready ones run together on threads: \
+         `ParLoopRegion.agree_par` (`ParRests.lean`) gives the meaning of this certificate for \
+         that order, with `rr`, the rests of two items, checked too.\n\n"
+    } else if l.plan.ends_with(" streamed") {
         "Its rests are streamed: `LoopRegion.agree_streamed` (`StreamRegion.lean`) gives the \
          meaning of this certificate for that order.\n\n"
     } else {
@@ -338,18 +348,18 @@ after its whole prefix)"
     if strict.is_empty() {
         let _ = write!(
             out,
-            "\n/-- $$\\mathrm{{checkLoop}}(\\mathtt{{{id}}}) = \\mathsf{{true}}$$ -/\n\
-             theorem {id}_ok : PsyncLoop.checkLoop {id} = true := by decide\n"
+            "\n/-- $$\\mathrm{{{checker}}}(\\mathtt{{{id}}}) = \\mathsf{{true}}$$ -/\n\
+             theorem {id}_ok : PsyncLoop.{checker} {id} = true := by decide\n"
         );
         Verdict::Safe
     } else if failing.is_empty() {
         let _ = write!(
             out,
-            "\n/-- $$\\mathrm{{checkLoop}}(\\mathrm{{hiding}}(\\mathtt{{{id}}})) = \\mathsf{{true}}$$ -/\n\
-             theorem {id}_ok : PsyncLoop.checkLoop {target} = true := by decide\n\n\
+            "\n/-- $$\\mathrm{{{checker}}}(\\mathrm{{hiding}}(\\mathtt{{{id}}})) = \\mathsf{{true}}$$ -/\n\
+             theorem {id}_ok : PsyncLoop.{checker} {target} = true := by decide\n\n\
              /-- With the observed state counted, the loop is rejected ({}): the order across items \
              changes that state as sequential code would not. -/\n\
-             theorem {id}_strict : PsyncLoop.checkLoop {id} = false := by decide\n",
+             theorem {id}_strict : PsyncLoop.{checker} {id} = false := by decide\n",
             strict.join(", ")
         );
         Verdict::SafeButObserved
@@ -357,7 +367,7 @@ after its whole prefix)"
         let _ = write!(
             out,
             "\n/-- Rejected: {} fail{}. -/\n\
-             theorem {id}_rejected : PsyncLoop.checkLoop {target} = false := by decide\n",
+             theorem {id}_rejected : PsyncLoop.{checker} {target} = false := by decide\n",
             failing.join(", "),
             if failing.len() == 1 { "s" } else { "" }
         );
@@ -1634,6 +1644,35 @@ mod tests {
             loop_unqualified(&l, &guessed, true),
             "a prefetched loop, guessed: fetch (no complete fact) (line 3)"
         );
+    }
+
+    /// Rests on threads (`… streamed par`): `checkParRests` adds `rr`. `fan_out`'s rests all
+    /// push to `out`, so they fail it; rests that write only their item's place pass.
+    #[test]
+    fn rests_on_threads_need_rr() {
+        let (v, lean) = verdict_of(&fan_out(), "loop prefix 1 rest 1 exits 0 streamed par");
+        assert!(
+            matches!(&v, Verdict::NotCertified(why) if why.contains("rr")),
+            "{v:?}\n{lean}"
+        );
+        assert!(
+            lean.contains("theorem l1_rejected : PsyncLoop.checkParRests l1 = false"),
+            "{lean}"
+        );
+        let own = LoopCertNodes {
+            rest: node(&["n/doubled/$item"], &["n/file/$item"]),
+            ..fan_out()
+        };
+        let (v, lean) = verdict_of(&own, "loop prefix 1 rest 1 exits 0 streamed par");
+        assert_eq!(v, Verdict::Safe, "{lean}");
+        assert!(
+            lean.contains("theorem l1_ok : PsyncLoop.checkParRests l1 = true")
+                && lean.contains("ParLoopRegion.agree_par"),
+            "{lean}"
+        );
+        // Streamed but on one thread, the same rests need no `rr`.
+        let (v, _) = verdict_of(&fan_out(), "loop prefix 1 rest 1 exits 0 streamed");
+        assert_eq!(v, Verdict::Safe);
     }
 
     /// A loop with streamed rests is certified by the same check, and its Lean says which

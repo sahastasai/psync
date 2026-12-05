@@ -203,7 +203,7 @@ order; fission also splits off a *carried* part that later items need.
 | `sexec_one` | Example: one item's prefix step, then its rest, is a streamed execution. |
 | `mem_segR`, `sexec_rests` (`ParRests.lean`) | Rests on threads: the ready rests of a batch, one after another, are a streamed execution. |
 | `pexec_sexec` | When the rests of different items are independent (`rr`), a batch of ready rests run interleaved, as threads run them, ends where the same rests one by one do. |
-| `ParLoopRegion.agree_par` | **Rests on threads, correct:** with the loop check, `rr`, and the footprint premise for rests, every execution whose ready rests run interleaved ends as the loop as written. Not used by generated code yet. |
+| `ParLoopRegion.agree_par` | **Rests on threads, correct:** with the loop check, `rr`, and the footprint premise for rests, every execution whose ready rests run interleaved ends as the loop as written. This is the order of a loop marked [`#[psync::stream]` and `#[psync::par]`](../guide/loops.md#rests-on-threads-psyncpar-on-a-streamed-loop). |
 | `par_needs_rr` | Counterexample: two rests where one reads what the other writes, run as a batch, can end differently. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
 | `swap` | Two blocks whose steps are pairwise independent swap. |

@@ -20,11 +20,6 @@ open PsyncWorld PsyncCert PsyncLane
 
 variable {S A : Type}
 
-/-- Rests of two different items are independent. -/
-def LoopCert.rr (c : LoopCert) : Bool := indAcross c.holes c.item c.rest c.rest
-
-/-- The checker for a loop whose ready rests run on threads. -/
-def checkParRests (c : LoopCert) : Bool := checkLoop c && c.rr
 
 /-- The rests of items `b, …, b+j-1`, as the chains of one level. -/
 def segR (r : Nat → List A) (b : Nat) : Nat → List (List A)
