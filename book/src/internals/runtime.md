@@ -1,8 +1,10 @@
 # Runtime support
 
 The generated code calls a few items in `psync::__private` (`src/graph_rt.rs`). They are not a
-public API. The macro's output is the only intended caller, and they may change freely. Everything
-here uses only `core` and `alloc`.
+public API. The macro's output is the only intended caller, and they may change freely. Most of it
+uses only `core` and `alloc`. The items for threads need the `std` feature: `par_run` and
+`par_rests` (synchronous levels and loop rests), `SyncGate`, the tails (`Tailed`, `join_tailed`),
+and file identity (`FileId`, `files_overlap`).
 
 | Item | Used for |
 |---|---|
@@ -21,8 +23,6 @@ here uses only `core` and `alloc`.
 | `files_overlap`, `FileId`, `urls_overlap`, `keys_overlap`, `Key`, `ItemTarget` | the comparisons a gate's condition and a loop's per-item check make: files by identity, URLs by path, keys by text |
 | `par_run`, `job_at`, `resume` | synchronous levels: run the jobs on threads, and replay a caught panic in program order |
 | `profile_start`, `profile_end` | `#[psync::graph(profile)]`: time each awaiting statement, for `psync-predict` |
-
-## `MaybeDone`
 
 ## Definitions
 
