@@ -1,3 +1,8 @@
 # delta-rs: a HEAD reads the object store (no object named: any two HEADs commute).
 ObjectStore::head = read
 ObjectStore::get = read
+# mise: a content-addressed blob upload and the action result (writes, each to its own object).
+CasClient::put_blob = write(target = 0)
+CasClient::put_action_result = write
+# iggy: writing a table's rows (a write to that table).
+Catalog::write_data = write(target = 0)

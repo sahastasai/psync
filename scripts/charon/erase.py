@@ -80,7 +80,9 @@ def main():
     os.makedirs(f"{out_dir}/stubs/src", exist_ok=True)
     with open(f"{out_dir}/src/lib.rs", "w") as f:
         # Line 1 and 2 are the header; the functions keep their lines from line 3 on.
-        f.write(header + "#![allow(unused, clippy::all)] use stubs::*;\n" + "\n".join(out[2:]))
+        # The file's `use std` imports go on line 2 too, so the functions keep their lines.
+        uses = " ".join(" ".join(u.split()) for u in re.findall(r"^use std::.*?;", text, re.S | re.M))
+        f.write(header + "#![allow(unused, clippy::all)] use stubs::*; " + uses + "\n" + "\n".join(out[2:]))
     with open(f"{out_dir}/stubs/src/lib.rs", "w") as f:
         f.write(header + "\n".join(stubs) + "\n")
 

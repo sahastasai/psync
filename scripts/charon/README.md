@@ -96,9 +96,10 @@ after them), and a continuation copied into both arms of an `if let` is kept onc
 
 ```sh
 python3 erase.py loops ../../examples/graph_suite/loops.rs check_files_available read_avro_schema \
-    infer_schema
+    infer_schema commit route_data
 cd loops && charon cargo --preset=aeneas --start-from suite::check_files_available \
-    --start-from suite::read_avro_schema --start-from suite::infer_schema && cd ..
+    --start-from suite::read_avro_schema --start-from suite::infer_schema --start-from suite::commit \
+    --start-from suite::route_data && cd ..
 SUITE_NAMESPACE=Loops python3 suite2lean.py loops/suite.llbc index.json ../../verify/Certs.lean \
     loops/specs.txt l15 l16 > ../../verify/CharonLoops.lean
 ```
@@ -115,6 +116,16 @@ order; its prefix reads only its own item and the store. The whole function is t
 also copies the file's enums and structs with fields, with its `use std` imports, into the stubs.
 The red checks: with `ObjectStore::head = write`, Lean refutes `l15_loopHindB`; with
 `ObjectStore::get = write`, `l16_loopHindB`.
+
+`commit` (l17) and `route_data` (l18) are erased and translated too (`erase.py ... commit
+route_data`), with fission: for a loop psync split, `suite2lean.py` takes as the carried part the
+body's lines before the prefix and, on the prefix's first line, the condition of an `if` whose
+branch awaits (`published.insert(..)`), as `loops.rs` does. Their `loopHindB` is refuted for now,
+and rightly under the current model: each item writes the service at a key that is the item itself
+(`put_blob(upload)`, `write_data(table_name, ..)`), and the model has no place for "item i's key",
+so two items' writes are two writes to the whole service. Proving them needs keys that depend on
+the item in `LoopFootprint.lean` (the certificate's `$item` segment inside a path, not only at a
+local).
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

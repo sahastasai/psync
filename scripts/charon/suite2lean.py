@@ -79,12 +79,25 @@ PURE_LIBRARY = {
     # Making values: `to_string` copies what it reads; `Vec::with_capacity` makes an empty vector.
     ("string", "to_string"),
     ("vec", "with_capacity"),
+    ("set", "new"),
+    ("set", "len"),
+    ("clone", "clone"),
+    ("string", "clone"),
+    ("Iterator", "collect"),
+}
+
+# Library functions that update the collection their first argument refers to.
+WRITE_LIBRARY = {
+    ("vec", "push"),
+    ("set", "insert"),
+    ("map", "remove"),
 }
 
 # Library functions returning a reference into their first argument (a part of it): the result
 # names the argument's place, as indexing does.
 REF_LIBRARY = {
     ("str", "trim_start_matches"),
+    ("vec", "deref"),
 }
 
 
@@ -139,12 +152,15 @@ class Fn(F.Fn):
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
-                if path[-2:] == ["vec", "push"] and len(args) == 2 and self.is_ref_operand(args[0]):
-                    # `Vec::push(&mut v, x)`: writes the vector, from itself and the value.
+                if tuple(path[-2:]) in WRITE_LIBRARY and len(args) == 2 and self.is_ref_operand(args[0]):
+                    # A collection's update (`push`, `insert`, `remove`): writes the collection,
+                    # from itself and the argument (a reference argument by the place it names),
+                    # and its result is read from the collection.
                     v = self.ref_operand(args[0])
+                    x = ("place", self.ref_operand(args[1])) if self.is_ref_operand(args[1]) else self.operand(args[1])
                     return ("seq",
-                            ("assign", v, "(fun a b => a + b)", ("place", v), self.operand(args[1])),
-                            ("assign", self.place(dest), "(fun _ _ => 0)", ("const", 0), ("const", 0)))
+                            ("assign", v, "(fun a b => a + b)", ("place", v), x),
+                            ("assign", self.place(dest), "(fun a _ => a)", ("place", v), ("const", 0)))
                 if tuple(path[-2:]) in REF_LIBRARY and args and self.is_ref_operand(args[0]):
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
                     return None
@@ -191,7 +207,7 @@ class Fn(F.Fn):
                     return ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
         if isinstance(kind, dict) and "Assign" in kind:
             dst, rv = kind["Assign"]
-            if ("Use" in rv and "Local" in dst["kind"] and self.is_ref(dst["kind"]["Local"])
+            if ("Use" in rv and "Local" in dst["kind"]
                     and "Projection" in json.dumps(rv["Use"][0])[:40]):
                 # The item of a `for` loop: the reference in `Some(x)` of what `next` returned. It
                 # names the item itself, a place of its own, `x` (`LoopFootprint.lean` reads it
@@ -370,6 +386,7 @@ def main():
     raw, ctx, ids, local, line_of = F.load(llbc)
     ctx["crate"] = raw["crate_name"]
     ctx["specs"] = parse_specs(specs_path)
+    CTX.update(ids=ids, specs=ctx["specs"])
     ctx["services"] = {}
     # `format!` calls: the literal before the first `{`, from their source line on.
     ctx["format_prefix"] = {}
@@ -518,6 +535,26 @@ def find_loops(stmts):
                         yield from find_loops(b["statements"])
 
 
+def spec_call_in(x):
+    """Some call in `x`, at any depth, is of a library function with a spec (an await)."""
+    if isinstance(x, dict):
+        k = x.get("kind")
+        if isinstance(k, dict) and "Call" in k:
+            func = k["Call"]["call"]["func"]["Regular"]["kind"]
+            if "Fun" in func:
+                t = CTX["ids"]["by_id"][func["Fun"]]
+                name = [list(y.values())[0][0] for y in t["item_meta"]["name"] if "Ident" in y][-1]
+                if name in CTX["specs"] and not t.get("body"):
+                    return True
+        return any(spec_call_in(y) for y in x.values())
+    if isinstance(x, list):
+        return any(spec_call_in(y) for y in x)
+    return False
+
+
+CTX = {}
+
+
 def storage_live(stmts):
     """The locals made live in these statements, at any depth: the ones scoped to them."""
     out = set()
@@ -581,6 +618,49 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
             return tuple(relocate(y) for y in x)
         return x
 
+    carried = L.seq([])
+    if c.get("fission"):
+        # Fission (`loops.md`): the first loop is every statement before the first await, and a
+        # leading `if` whose branch awaits contributes only its condition. By line: the body's
+        # lines before the prefix; and on the prefix's first line, the statements before an `if`
+        # there (its condition), which leave the prefix.
+        p0 = min(a for a, _ in prefix)
+        cond = []
+
+        def find(ss):
+            for i, st in enumerate(ss):
+                k = st["kind"]
+                if isinstance(k, dict) and "Switch" in k:
+                    if (line_of(st) == p0 or any(line_of(x) == p0 for x in ss[:i])) \
+                            and spec_call_in(k["Switch"]["branches"]):
+                        cond.extend(x for x in ss[:i] if line_of(x) == p0)
+                        return True
+                    for b in fn.arms(k["Switch"]):
+                        if find(b):
+                            return True
+            return False
+
+        find(body)
+        cut = {id(x) for x in cond}
+
+        def without(ss):
+            out = []
+            for st in ss:
+                if id(st) in cut:
+                    continue
+                k = st["kind"]
+                if isinstance(k, dict) and "Switch" in k:
+                    sw = dict(k["Switch"])
+                    sw["branches"] = [dict(b, statements=without(b["statements"])) for b in sw["branches"]]
+                    st = dict(st, kind={"Switch": sw})
+                out.append(st)
+            return out
+
+        parts = [part([(lo + 1, p0 - 1)])] if p0 > lo + 1 else []
+        parts.append(relocate(L.seq([x for x in (fn.statement(st["kind"]) for st in cond) if x is not None])))
+        carried = L.seq(parts)
+        body = without(body)
+        rest_lines = [r for r in rest_lines if r[0] > p0]
     pre, rest = part(prefix), part(rest_lines)
     if f"theorem {cid}_ok : PsyncLoop.checkLoop ({cid}.hiding {cid}_observed) = true" in certs_text:
         cert, note = f"({cid}.hiding {cid}_observed)", (
@@ -599,6 +679,10 @@ def pre_{cid} : Stmt :=
 def rest_{cid} : Stmt :=
   {L.lstmt(rest)}
 
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_{cid} : Stmt :=
+  {L.lstmt(carried)}
+
 /-- The locals bound in the loop's body, each item's own; `{EXIT}` is the item's exit slot. -/
 def locals_{cid} : List Nat := {Ls}
 
@@ -608,12 +692,12 @@ For two different items (`_{H}`, the item, read as element i of `_{A}`, the coll
 pair of blocks that `{cid}` lets move past each other has disjoint footprints in the compiled
 code, under the specs above.{note} -/
 theorem {cid}_loopHindB :
-    loopHindB prog.sum {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} .nop = true := by decide
+    loopHindB prog.sum {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} carried_{cid} = true := by decide
 
 /-- **psync's prefetched loop in `{c['function']}`, compiled, as a step of the lane**: its certificate's
 check (`{cid}_ok`) and `{cid}_loopHindB` are all `LoopRegion` needs, for any count of items. -/
 def {cid}_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
-  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} .nop count
+  PsyncLoop.LoopRegion.ofStmts (prog.valid prog_valid) n {cert} locals_{cid} {H} {A} pre_{cid} rest_{cid} carried_{cid} count
     {cid}_loopHindB {cid}_ok
 """)
 
