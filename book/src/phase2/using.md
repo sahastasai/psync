@@ -338,9 +338,12 @@ before the exit too (`stash_tail` in the fixture).
 - **Compiler facts.** `cargo psync build` records what each callee does, but the macro does not
   yet use those facts to decide which statements block, so helpers need `#[psync::par]`.
 - **The *thread* effect**, described above.
-- **The proof's last step.** The theorems are about whole statements, and threads interleave
-  finer. The [soundness argument](./design.md#soundness-argument) explains why data-race freedom
-  closes the gap. The Lean statement of it is still to be written.
+
+The step from whole statements to threads is proved: `micro_level_correct` in
+[`MicroSteps.lean`](../safety/proved.md#statements-on-threads-microstepslean) shows that any
+interleaving of a level's micro-steps ends as the level run statement by statement, given
+footprints that cover every micro-step. The [soundness argument](./design.md#soundness-argument)
+explains why data-race freedom lets threads be modelled that way.
 
 ## Exercises
 

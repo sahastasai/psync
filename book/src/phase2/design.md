@@ -2,8 +2,9 @@
 
 > **Status: prototype.** Regions of synchronous code run on threads (see
 > [Synchronous code](./using.md) for how to use it and what it measured). Not yet built: loops,
-> adaptive loops, compiler facts for blocking callees, the *thread* effect and the micro-step
-> proof. This chapter is the plan, and it records the measurements and decisions behind it.
+> adaptive loops, compiler facts for blocking callees and the *thread* effect. The micro-step
+> proof is done ([`MicroSteps.lean`](../safety/proved.md#statements-on-threads-microstepslean)).
+> This chapter is the plan, and it records the measurements and decisions behind it.
 
 ## Definitions
 
@@ -163,8 +164,10 @@ chains' machine instructions run at the same time. The argument that this change
    time, into whole statements in a level's order. `level_correct` covers the rest.
 
 Step 2 is the footprint-soundness obligation of Phase I, plus one new effect, *thread*. Step 4 is
-a small extension of `Schedule.lean`: operations as sequences of micro-steps. That proof is part
-of this work.
+a small extension of `Schedule.lean`: operations as sequences of micro-steps. It is proved in
+`MicroSteps.lean` (`micro_level_correct`): if each statement's micro-steps run as the statement
+does and stay inside its footprint, any interleaving of a level's micro-steps ends as the level
+run statement by statement.
 
 ## Experiments for the prototype and the audit
 

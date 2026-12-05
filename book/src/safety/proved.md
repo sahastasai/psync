@@ -98,6 +98,30 @@ what the function computes, if the edges are right. **Premise:** the footprints 
 and psync draws an edge between every pair that is not independent. The access and effect
 analyses are responsible for both; sections 5 and 6 below close most of that gap.
 
+### Statements on threads: `MicroSteps.lean`
+
+The theorems above interleave whole statements. Threads interleave finer: one chain's statement
+runs while another chain is in the middle of one. Here each statement is *refined* by the
+micro-steps the machine runs for it: in order they run as the statement does, and each stays
+inside the statement's footprint (it writes only what the statement writes, and reads only what
+the statement reads or writes, so a statement may read back a temporary it just wrote).
+
+| Theorem | In plain words |
+|---|---|
+| `refines_independent` | The micro-steps of two independent statements are independent of each other. |
+| `runAll_microChain` | A chain's micro-steps, in order, run as its statements do. |
+| `mem_microChain` | Every micro-step of a chain belongs to one of its statements. |
+| `pairwise_micro` | Pairwise independent chains stay pairwise independent at the grain of micro-steps. |
+| `runAll_microChains` | The chains' micro-steps, chain after chain, run as the chains' statements do. |
+| `micro_level_correct` | Any interleaving of all the chains' micro-steps, each chain's own in order, ends in the state of running the chains' statements one after another. |
+| `micro_needs_footprint` | The premise is needed. A statement that uses location 0 as a temporary and puts it back never changes it, so a footprint without it looks independent of a statement that reads location 0. On threads, that read can see the temporary, and the level ends differently. |
+
+**What it means for psync:** a level of [synchronous code on threads](../phase2/using.md) ends as
+the level does when its statements run whole and in order. **Premise:** a statement's footprint
+covers everything it touches, temporaries included, and the threads' execution is some
+interleaving of micro-steps. Safe Rust's guarantee for data-race-free programs gives the second;
+it is not modelled.
+
 ## The outside world: `World.lean`
 
 The model adds a server: a world is the client's memory, the server's state and a log of
