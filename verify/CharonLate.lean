@@ -33,7 +33,7 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
 
 /-- The body of `fetch_extensions_from_blob_store`, from LLBC. -/
 def body0 : Stmt :=
-  (.seq (.assign (5, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+  (.seq (.assign (5, []) (fun a b => a + b) (.place (996, [0])) (.place (997, [0])))
     (.seq (.assign (4, []) (fun a _ => a) (.place (5, [])) (.const 0))
       (.ite (4, [])
         (.seq (.assign (11, []) (fun a _ => a) (.place (4, [0])) (.const 0))
@@ -46,7 +46,7 @@ def body0 : Stmt :=
                       (.seq (.seq (.assign (16, []) (fun a _ => a) (.place (15, [])) (.const 0))
                         (.assign (15, []) (fun a _ => a + 1) (.place (15, [])) (.const 0)))
                         (.ite (16, [])
-                          (.seq (.assign (36, []) (fun a _ => a) (.place (996, [1])) (.const 0))
+                          (.seq (.assign (36, []) (fun a b => a + b) (.place (996, [1])) (.const 0))
                             (.seq (.assign (35, []) (fun a _ => a) (.place (36, [])) (.const 0))
                               (.ite (35, [])
                                 (.seq (.assign (40, []) (fun a _ => a) (.place (35, [0])) (.const 0))
@@ -60,7 +60,7 @@ def body0 : Stmt :=
                                 (.seq (.assign (38, []) (fun a _ => a) (.place (35, [0])) (.const 0))
                                   (.seq (.assign (39, []) (fun a _ => a) (.place (38, [])) (.const 0))
                                     (.assign (0, []) (fun a _ => a) (.place (39, [])) (.const 0)))))))
-                          (.seq (.assign (22, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+                          (.seq (.assign (22, []) (fun a b => a + b) (.place (996, [0])) (.place (19, [])))
                             (.seq (.assign (21, []) (fun a _ => a) (.place (22, [])) (.const 0))
                               (.ite (21, [])
                                 (.seq (.assign (30, []) (fun a _ => a) (.place (21, [0])) (.const 0))
@@ -76,7 +76,7 @@ def body0 : Stmt :=
             (.assign (0, []) (fun a _ => a) (.place (10, [])) (.const 0)))))))
 
 /-- The summary of `fetch_extensions_from_blob_store`. -/
-def sum0 : Fp := ([(0, []), (3, []), (4, []), (5, []), (9, []), (10, []), (11, []), (12, []), (13, []), (14, []), (15, []), (16, []), (20, []), (21, []), (22, []), (28, []), (29, []), (30, []), (31, []), (33, []), (34, []), (35, []), (36, []), (38, []), (39, []), (40, []), (41, []), (42, []), (43, []), (44, []), (45, []), (996, [0]), (996, [1])], [(0, []), (3, []), (4, []), (5, []), (9, []), (10, []), (11, []), (12, []), (13, []), (14, []), (15, []), (16, []), (20, []), (21, []), (22, []), (28, []), (29, []), (30, []), (31, []), (33, []), (34, []), (35, []), (36, []), (38, []), (39, []), (40, []), (41, []), (42, []), (43, []), (44, []), (45, [])])
+def sum0 : Fp := ([(0, []), (3, []), (4, []), (5, []), (9, []), (10, []), (11, []), (12, []), (13, []), (14, []), (15, []), (16, []), (19, []), (20, []), (21, []), (22, []), (28, []), (29, []), (30, []), (31, []), (33, []), (34, []), (35, []), (36, []), (38, []), (39, []), (40, []), (41, []), (42, []), (43, []), (44, []), (45, []), (996, [0]), (996, [1]), (997, [0])], [(0, []), (3, []), (4, []), (5, []), (9, []), (10, []), (11, []), (12, []), (13, []), (14, []), (15, []), (16, []), (20, []), (21, []), (22, []), (28, []), (29, []), (30, []), (31, []), (33, []), (34, []), (35, []), (36, []), (38, []), (39, []), (40, []), (41, []), (42, []), (43, []), (44, []), (45, [])])
 
 /-- The body of `call_mut`, from LLBC. -/
 def body1 : Stmt :=
@@ -106,7 +106,7 @@ theorem prog_noKey : prog.noKeyB 99999 = true := by decide
 
 /-- The compiled prefix of `fetch_extensions_from_blob_store`'s loop (lines [[186, 186]]): one item's. -/
 def pre_l14 : Stmt :=
-  (.seq (.assign (22, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+  (.seq (.assign (22, []) (fun a b => a + b) (.place (996, [0])) (.place (19, [])))
     (.seq (.assign (21, []) (fun a _ => a) (.place (22, [])) (.const 0))
       (.ite (21, [])
         (.seq (.assign (30, []) (fun a _ => a) (.place (21, [0])) (.const 0))

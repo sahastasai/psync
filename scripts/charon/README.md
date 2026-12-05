@@ -161,5 +161,46 @@ items' inserts into `groups` conflict and Lean refutes it. The cut keeps the que
 around it, so the model runs the query for every item: more than the code does, which can only make
 independence harder to prove. Red checks: `query_apis = write` and `is_queryable = write` refute l11.
 
+`graph/` holds `tests/graph.rs`'s loops. Its stand-ins are private free functions, and one loop
+is a method, so `erase.py` takes two more forms of name: `=Name` keeps a type, its `impl` blocks or
+a constant as written, and `~name` makes a free `async fn` a stub from its signature.
+
+```sh
+python3 erase.py graph ../../tests/graph.rs fan_out let_else_and_continue run deduplicated \
+    dedupe_then_upload take_then_write fill_pool guard_then_search nested tail_await_loop \
+    =Error =T =Mode =Discovery '~io' '~record'
+(cd graph && charon cargo --preset=aeneas)
+SUITE_NAMESPACE=Graph python3 suite2lean.py graph/suite.llbc index.json ../../verify/Certs.lean \
+    graph/specs.txt l1 l2 l3 l5 l6 l8 l10 > ../../verify/CharonGraph.lean
+```
+
+What it took:
+
+- **Specs.** A free function is named alone (`io = read`). A read's result now comes from the
+  service and from every argument (`io(T, value)` returns `value`). Before, it came from the
+  service alone, which would miss a read of carried state passed as an argument; every generated
+  file was regenerated and still proves.
+- **Per-item locals.** A local is each item's own if it is made live in the body, or if nothing
+  outside the loop names it and the body always writes it before reading it. Charon puts some
+  temporaries' `StorageLive` before the loop. A call to the crate's own function adds the frame
+  region (`999`), since a callee's locals are fresh on every call. A by-value argument to such a
+  call is passed as the caller's place when the callee never writes, borrows mutably or moves
+  out of that parameter.
+- **Cuts finer than lines**, from `psync-cert --index`:
+  - an inverted guard's condition and awaited lines (l8);
+  - `prefix_cols`, the span with columns of an await hoisted out of a statement's operands. In
+    `written += io(T, batch).await` (l6), the call is in the prefix and the `+=` in the rest.
+    Charon's columns are 0-based like proc-macro2's, and erasing `.await` only shortens a span.
+- **Translation.** Unsigned casts are `a % 2^w`. `/` and `%` are `Nat`'s, which go on where Rust
+  panics on a zero divisor (more effects, never fewer). Constants are read as `0`, since they name
+  no place.
+- **Guards against a vacuous proof.** A prefix line inside a nested loop (l9: psync flattened two
+  loops into one over pairs, which the per-item model of the outer loop does not describe) and an
+  empty prefix are errors. The red check found l9: with `io = write`, l9 alone still "proved",
+  because its prefix was empty.
+
+Red check: `io = write` refutes all seven. l4 is refuted under the real specs, as it should be:
+its items read the cache other items write. l7 is a `while` loop, with no item.
+
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

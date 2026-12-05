@@ -593,6 +593,7 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
+| l1–l10 | `tests/graph.rs`: `fan_out`, `let_else_and_continue`, `Discovery::run`, `deduplicated`, `dedupe_then_upload`, `take_then_write`, `fill_pool`, `guard_then_search`, `nested`, `tail_await_loop` (loops) | l1–l3, l5, l6, l8 and l10: yes, with the helpers as the macro declares them, `read(io, record)` (`verify/CharonGraph.lean`). Not l4: refuted, as it should be; its items read the cache that other items write, and only `#[psync::independent]` says that is harmless. Not l7, a `while` loop with no item, nor l9, two loops flattened into one over pairs | `ACTIVE`, `PEAK`, `TICKS` (observed) |
 | l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
@@ -696,6 +697,18 @@ from compiled code, that the places are complete.
    `Discovery::run` (l11) hoists a guard: psync runs the condition and the query ahead and leaves
    the map insert behind, on the same statement. The index records the guard's own lines, so the
    cut keeps the insert in the rest, where it belongs.
+
+   The loops of `tests/graph.rs` call its timers `io` and `record`, which the macro declares
+   `read`. The model takes that declaration as the spec, as psync does: `record` also pushes to
+   the log it is given, and the proof holds relative to the declaration. Three more pieces of
+   psync's rewriting show in the cut. `written += io(T, batch).await` runs the `io` call ahead and
+   leaves the `+=`, on one line (l6), so the index gives the hoisted await's span with columns. An
+   inverted guard, `if c { ..; continue }` followed by awaited work (l8), runs its condition and
+   the work ahead, and the index gives those lines. And a call to the crate's own function in the
+   body puts the callee's locals in a frame of each item's own, since a frame is fresh on every
+   call. l4 is refuted, and should be: its items read the cache that later items write, which is
+   harmless only because writing the same value twice changes nothing. A footprint cannot see
+   that; `#[psync::independent]` asserts it.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the

@@ -45,7 +45,7 @@ def body0 : Stmt :=
                     (.seq (.assign (12, []) (fun a b => a + b) (.place (44, [])) (.place (15, [])))
                       (.seq (.assign (11, []) (fun a b => a + b) (.place (12, [])) (.const 0))
                         (.seq (.assign (10, []) (fun a _ => a) (.place (11, [])) (.const 0))
-                          (.seq (.assign (22, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+                          (.seq (.assign (22, []) (fun a b => a + b) (.place (996, [0])) (.place (10, [])))
                             (.ite (22, [])
                               .nop
                               (.ite (22, [0])
@@ -86,7 +86,7 @@ def body2 : Stmt :=
               (.ite (9, [])
                 (.seq (.assign (45, []) (fun a b => a + b) (.place (3, [])) (.const 0))
                   (.assign (0, []) (fun a b => a + b) (.place (45, [])) (.const 0)))
-                (.seq (.assign (14, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+                (.seq (.assign (14, []) (fun a b => a + b) (.place (996, [0])) (.place (12, [])))
                   (.ite (14, [])
                     (.seq (.assign (19, []) (fun a _ => a) (.place (14, [0])) (.const 0))
                       (.seq (.assign (13, []) (fun a _ => a) (.place (19, [])) (.const 0))
@@ -198,7 +198,7 @@ def pre_l15 : Stmt :=
           (.seq (.assign (12, []) (fun a b => a + b) (.place (44, [])) (.place (15, [])))
             (.seq (.assign (11, []) (fun a b => a + b) (.place (12, [])) (.const 0))
               (.assign (10, []) (fun a _ => a) (.place (11, [])) (.const 0))))))))
-    (.seq (.assign (22, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+    (.seq (.assign (22, []) (fun a b => a + b) (.place (996, [0])) (.place (10, [])))
       (.ite (22, [])
         .nop
         (.ite (22, [0])
@@ -242,7 +242,7 @@ def l15_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane
 
 /-- The compiled prefix of `infer_schema`'s loop (lines [[85, 88]]): one item's. -/
 def pre_l16 : Stmt :=
-  (.seq (.assign (14, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+  (.seq (.assign (14, []) (fun a b => a + b) (.place (996, [0])) (.place (12, [])))
     (.seq (.ite (14, [])
       .nop
       (.seq (.assign (23, []) (fun a b => a + b) (.place (12, [])) (.const 0))
@@ -276,7 +276,7 @@ def carried_l16 : Stmt :=
   .nop
 
 /-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
-def locals_l16 : List Nat := [9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 9999]
+def locals_l16 : List Nat := [9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 999, 9999]
 
 /-- $$\mathrm{loopHindK}(\mathtt{l16.hiding\ l16\_observed}) = \mathsf{true}$$
 
@@ -364,7 +364,7 @@ def carried_l18 : Stmt :=
     .nop)
 
 /-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
-def locals_l18 : List Nat := [8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 9999]
+def locals_l18 : List Nat := [8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 9999]
 
 /-- $$\mathrm{loopHindK}(\mathtt{l18.hiding\ l18\_observed}) = \mathsf{true}$$
 

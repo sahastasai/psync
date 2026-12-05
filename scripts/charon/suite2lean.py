@@ -51,13 +51,14 @@ END = 0x110000
 
 def parse_specs(path):
     """`Type::method = read|write[(target = N)]|pure` per line: {method: (type, kind, target)}.
-    `pure`: a function of its receiver and arguments, touching nothing else (no service)."""
+    `pure`: a function of its receiver and arguments, touching nothing else (no service). A free
+    function is named alone (`io = read`): type `None`, its own service, and no receiver."""
     out = {}
     for line in open(path):
         line = line.split("#")[0].strip()
         if not line:
             continue
-        m = re.fullmatch(r"(\w+)::(\w+)\s*=\s*(read|write|pure)(?:\(\s*target\s*=\s*(\d+)\s*\))?", line)
+        m = re.fullmatch(r"(?:(\w+)::)?(\w+)\s*=\s*(read|write|pure)(?:\(\s*target\s*=\s*(\d+)\s*\))?", line)
         if not m:
             sys.exit(f"bad spec: {line}")
         ty, method, kind, target = m.groups()
@@ -90,6 +91,10 @@ PURE_LIBRARY = {
     ('string', 'from'),
     ("map", "len"),
     ("cmp", "impls", "max"),
+    ("map", "new"),
+    ("map", "contains_key"),
+    ("map", "into_iter"),
+    ("array", "iter", "into_iter"),
 }
 
 # Library functions that update the collection their first argument refers to.
@@ -99,6 +104,7 @@ WRITE_LIBRARY = {
     ("map", "remove"),
     ("map", "insert"),
     ("map", "clear"),
+    ("vec", "clear"),
 }
 
 # Library functions returning a reference into their first argument (a part of it): the result
@@ -158,7 +164,7 @@ class Fn(F.Fn):
                 name = path[-1]
                 spec = self.ctx["specs"].get(name)
                 if path[0] == "stubs" and spec:
-                    return self.spec_call(spec, args, dest)
+                    return self.spec_call(spec, args, dest, name)
                 if path[-2:] == ["string", "deref"] and len(args) == 1:
                     # `<String as Deref>::deref`, resolved: the identity on the reference.
                     self.refs[dest["kind"]["Local"]] = self.ref_operand(args[0])
@@ -197,7 +203,8 @@ class Fn(F.Fn):
                     return ("seq",
                             ("assign", self.place(dest), "(fun a _ => a)", ("place", it), ("const", 0)),
                             ("assign", it, "(fun a _ => a + 1)", ("place", it), ("const", 0)))
-                if tuple(path[-2:]) in (("vec", "into_iter"), ("slice", "iter")) and len(args) == 1:
+                if (tuple(path[-2:]) in (("vec", "into_iter"), ("slice", "iter"))
+                        or tuple(path[-3:]) == ("array", "iter", "into_iter")) and len(args) == 1:
                     # The collection a `for` loop iterates over: what the iterator reads (by
                     # reference, or the vector itself, moved in).
                     o = args[0]
@@ -284,7 +291,7 @@ class Fn(F.Fn):
     def arms(self, sw):
         return [self.block_stmts(b) for b in sw["branches"]]
 
-    def node(self, stmts, lines, line_of):
+    def node(self, stmts, lines, line_of, pick=None):
         """The compiled statements of the certificate node on source lines `lines`.
 
         Charon nests the rest of a block inside the arm of each `?` that continues, and gives the
@@ -294,7 +301,7 @@ class Fn(F.Fn):
         passed through. A continuation Charon copied into both arms compiles the same in each and
         is kept once; if the arms differ and both hold some of the node, it is an `ite` on the
         scrutinee."""
-        inside = lambda s: lines[0] <= line_of(s) <= lines[1]
+        inside = pick or (lambda s: lines[0] <= line_of(s) <= lines[1])
 
         def collect(ss):
             out, prev_inside = [], False
@@ -365,6 +372,8 @@ class Fn(F.Fn):
             raise L.Unsupported(f"global {gid} is not a string constant")
 
     def is_ref_operand(self, o):
+        if not any(k in o for k in ("Copy", "Move")):
+            return False  # a constant
         (_, p), = [(k, v) for k, v in o.items() if k in ("Copy", "Move")]
         p = p[0] if isinstance(p, list) else p
         return "Local" in p["kind"] and self.is_ref_local(p["kind"]["Local"])
@@ -383,25 +392,30 @@ class Fn(F.Fn):
                 return (base[0], base[1] + [proj["Field"][1]])
         raise L.Unsupported(f"reference to {json.dumps(p)[:80]}")
 
-    def spec_call(self, spec, args, dest):
+    def reads_into(self, dest, ops):
+        """`dest` computed from every operand in `ops`: what a call reads into its result."""
+        ops = list(ops) + [("const", 0)] * max(0, 2 - len(ops))
+        d = self.place(dest)
+        st = ("assign", d, "(fun a b => a + b)", ops[0], ops[1])
+        for o in ops[2:]:
+            st = ("seq", st, ("assign", d, "(fun a b => a + b)", ("place", d), o))
+        return st
+
+    def arg_ops(self, args):
+        """Each argument as data: a reference by the place it names."""
+        # A constant (`io(T, ..)`, `T` a `const`) reads no place.
+        return [("const", 0) if not any(k in a for k in ("Copy", "Move")) else
+                ("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
+                for a in args]
+
+    def spec_call(self, spec, args, dest, name):
         ty, kind, target = spec
         if kind == "pure":
-            ops = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
-                   for a in args]
-            st = None
-            # Reads every argument, the receiver included, into the result, two at a time.
-            ops += [("const", 0)] * (len(ops) % 2 or 2)
-            for k in range(0, len(ops), 2):
-                x = ("assign", self.place(dest), "(fun a b => a + b)", ops[k], ops[k + 1]) if k == 0 else \
-                    ("assign", self.place(dest), "(fun a b => a + b)", ("place", self.place(dest)), ops[k])
-                st = x if st is None else ("seq", st, x)
-                if k > 0 and ops[k + 1] != ("const", 0):
-                    st = ("seq", st, ("assign", self.place(dest), "(fun a b => a + b)",
-                                      ("place", self.place(dest)), ops[k + 1]))
-            return st
-        svc = self.service(ty)
+            # Reads every argument, the receiver included, into the result.
+            return self.reads_into(dest, self.arg_ops(args))
+        svc = self.service(ty if ty is not None else name)
         place = (SVC, [svc])
-        rest = args[1:]  # after the receiver
+        rest = args[1:] if ty is not None else args  # after the receiver, if any
         if target is not None:
             tp = self.ref_operand(rest[target])
             text = self.text_of(tp)
@@ -415,9 +429,11 @@ class Fn(F.Fn):
                 # prefix stays open and overlaps every text that starts with it.
                 place = (SVC, [svc] + [ord(c) for c in text[1]] + ([END] if text[0] == "lit" else []))
         if kind == "read":
-            return ("assign", self.place(dest), "(fun a _ => a)", ("place", place), ("const", 0))
-        data = [("place", self.ref_operand(a)) if self.is_ref_operand(a) else self.operand(a)
-                for i, a in enumerate(rest) if i != target]
+            # The result is read from the service and from every other argument (`io(T, value)`
+            # returns `value`; an argument that is carried state is read, not just the service).
+            return self.reads_into(dest, [("place", place)] +
+                                   self.arg_ops([a for i, a in enumerate(rest) if i != target]))
+        data = self.arg_ops([a for i, a in enumerate(rest) if i != target])
         data += [("const", 0), ("const", 0)]
         return ("assign", place, "(fun a b => a + b)", data[0], data[1])
 
@@ -488,7 +504,7 @@ def main():
     S = L.summaries(bodies)
     names = [L.name_of(f) for f in local]
     index = {c["id"]: c for c in json.load(open(index_path))}
-    specs = "; ".join(f"`{t}::{m} = {k}{'' if a is None else f'(target = {a})'}`"
+    specs = "; ".join(f"`{'' if t is None else t + '::'}{m} = {k}{'' if a is None else f'(target = {a})'}`"
                       for m, (t, k, a) in ctx["specs"].items())
     services = ", ".join(f"{i} = `{t}`" for t, i in ctx["services"].items())
     ns = os.environ.get("SUITE_NAMESPACE", "Suite")
@@ -645,6 +661,100 @@ def storage_live(stmts, nested=True):
     return out
 
 
+def mentions(x, skip=None):
+    """The locals named in places in `x`, outside the statement `skip` and storage markers."""
+    out = set()
+    def walk(y):
+        if y is skip:
+            return
+        if isinstance(y, dict):
+            k = y.get("kind")
+            if isinstance(k, dict) and ("StorageLive" in k or "StorageDead" in k):
+                return
+            if isinstance(k, dict) and "Local" in k and isinstance(k["Local"], int):
+                out.add(k["Local"])
+            for v in y.values():
+                walk(v)
+        elif isinstance(y, list):
+            for v in y:
+                walk(v)
+    walk(x)
+    return out
+
+
+def walk_stmts(ss):
+    """Every statement in `ss`, at any depth."""
+    for st in ss:
+        yield st
+        k = st.get("kind")
+        if isinstance(k, dict):
+            for v in k.values():
+                for y in (v if isinstance(v, list) else [v]):
+                    if isinstance(y, dict):
+                        for z in y.values():
+                            if isinstance(z, list) and z and isinstance(z[0], dict) and "kind" in z[0]:
+                                yield from walk_stmts(z)
+
+
+def any_effect(x):
+    """Whether a translated statement does anything (is not all `.nop`)."""
+    return isinstance(x, tuple) and bool(x) and x[0] != "nop" and (
+        x[0] != "seq" or any_effect(x[1]) or any_effect(x[2]))
+
+
+def any_call(x):
+    return isinstance(x, tuple) and bool(x) and (x[0] == "call" or any(any_call(y) for y in x[1:]))
+
+
+def fresh_locals(stmts, loop, fn, whole):
+    """Locals that are each item's own though not made live in the body (Charon may put a
+    temporary's `StorageLive` before the loop): named nowhere in the function outside the loop,
+    and in the compiled body (`whole`: the carried part, prefix and rest, in program order), read
+    only after being wholly written. No value
+    then flows from one iteration to another or out of the loop. A local this misses stays
+    shared, which can only make a proof fail."""
+    arity = fn.decl["body"]["Structured"]["locals"]["arg_count"]
+    outside = mentions(stmts, skip=loop) | set(range(arity + 1))  # the return slot, parameters
+    cand = mentions(fn.block_stmts(loop["kind"]["Loop"])) - outside
+    bad = set()
+
+    def root(p):
+        return p[0]
+
+    def read(o, d):
+        if o[0] == "place" and root(o[1]) in cand and root(o[1]) not in d:
+            bad.add(root(o[1]))
+
+    def go(x, d):
+        tag = x[0]
+        if tag == "nop":
+            return d
+        if tag == "assign":
+            _, dst, _, o1, o2 = x
+            read(o1, d); read(o2, d)
+            return d | {dst[0]} if not dst[1] else d
+        if tag == "seq":
+            return go(x[2], go(x[1], d))
+        if tag == "ite":
+            read(("place", x[1]), d)
+            return go(x[2], d) & go(x[3], d)
+        if tag == "while":
+            read(("place", x[1]), d)
+            go(x[2], d)
+            return d
+        if tag == "call":
+            sigma = x[2]
+            for j, q in sigma.items():
+                if j != 0:
+                    read(("place", q), d)
+            q = sigma.get(0)
+            return d | {q[0]} if q is not None and not q[1] else d
+        raise L.Unsupported(f"statement {tag} in a loop body")
+
+    go(whole, set())
+    return cand - bad
+
+
 def emit_loop(cid, c, names, fns, line_of, certs_text):
     """A loop certificate: the compiled body's prefix and rest (by source line), the item, the
     collection and the locals bound in the body, and `loopHindB` decided on them."""
@@ -671,7 +781,7 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
     A, apath = fn.item_coll[fn.item_of[H]]
     if apath:
         sys.exit(f"{cid}: the collection is a projection {apath}, which LoopFootprint does not model")
-    Ls = sorted(storage_live(body) - {H}) + [EXIT]
+    live = storage_live(body)
     prefix = [tuple(r) for r in c["prefix"]]
     covered = {x for a, b in prefix for x in range(a, b + 1)}
     rest_lines, run = [], None
@@ -741,7 +851,50 @@ def emit_loop(cid, c, names, fns, line_of, certs_text):
         carried = L.seq(parts)
         body = without(body)
         rest_lines = [r for r in rest_lines if r[0] > p0]
-    pre, rest = part(prefix), part(rest_lines)
+    cols = [tuple(x) for x in c.get("prefix_cols", [])]
+    if cols:
+        # An await hoisted out of a statement's operands (`written += io(..).await`): on its
+        # lines, the prefix is the compiled statements inside the awaited expression's span, and
+        # the rest the others (the `+=`). Elsewhere, lines decide, as before.
+        split = {x for a, _, b, _ in cols for x in range(a, b + 1)}
+        span = line_of.span
+
+        def in_cols(s):
+            l0, c0, l1, c1 = span(s)
+            return any((a, b) <= (l0, c0) and (l1, c1) <= (e, f) for a, b, e, f in cols)
+
+        rest_cover = {x for a, b in rest_lines for x in range(a, b + 1)}
+
+        def pick_pre(s):
+            l = line_of(s)
+            return in_cols(s) if l in split else l in covered
+
+        def pick_rest(s):
+            l = line_of(s)
+            return not in_cols(s) if l in split else l in rest_cover
+
+        def picked(pick):
+            fn.node_index = 0
+            return relocate(fn.node(body, None, line_of, pick))
+
+        pre, rest = picked(pick_pre), picked(pick_rest)
+        rest_lines = sorted(rest_lines + [[x, x] for x in sorted(split)])
+    else:
+        pre, rest = part(prefix), part(rest_lines)
+    # Guards against a vacuous model. A prefix line inside a nested loop: psync flattened the
+    # loops into one over pairs (`for a in xs { for b in f(a) { .. } }`), which the per-item model
+    # of the outer loop does not describe. And an empty prefix: the cut found none of it.
+    inner = [x for st in find_loops(body) for x in [st]]
+    inner_lines = {line_of(x) for st in inner for x in walk_stmts(st["kind"]["Loop"]["statements"])}
+    if inner_lines & covered:
+        sys.exit(f"{cid}: prefix lines inside a nested loop (a flattened loop over pairs), not modelled")
+    if not any_effect(pre):
+        sys.exit(f"{cid}: the compiled prefix is empty")
+    whole = L.seq([carried, pre, rest])
+    # A call's callee locals live in the frame region (`FRAME.site.j`): fresh on every call (Rust
+    # initializes them before use, and borrowck keeps none past the call), so each item's own.
+    frames = {L.FRAME} if any_call(whole) else set()
+    Ls = sorted((live | fresh_locals(stmts, cands[0], fn, whole) | frames) - {H}) + [EXIT]
     if f"theorem {cid}_ok : PsyncLoop.checkLoop ({cid}.hiding {cid}_observed) = true" in certs_text:
         cert, note = f"({cid}.hiding {cid}_observed)", (
             f" `{cid}` is certified safe but for observed state: its check runs without the places\n"

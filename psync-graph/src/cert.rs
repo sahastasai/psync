@@ -901,6 +901,7 @@ pub fn certify(input: &Input) -> Output {
                             "function": name,
                             "loop": [l.line, l.end_line],
                             "prefix": l.prefetched_lines,
+                            "prefix_cols": l.prefetched_cols,
                             "fission": cert.fission,
                         }));
                         let verdict = emit_loop(
