@@ -89,7 +89,19 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 | `loops/` (`shape.rs`: a body's scope and exits; `items.rs`: per-item code and target checks) | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
 | `rewrite.rs` | the walk that ties it together |
 
-The next chapters take them one at a time.
+The next chapters take them one at a time. The rest of `psync-graph/src` serves them:
+
+| File | What it holds |
+|---|---|
+| `lib.rs` | `expand`, the macro's entry, and `transform_fn`, which runs the steps above |
+| `options.rs` | the `#[psync::graph(..)]` options: what each means, and parsing them |
+| `report.rs` | what the analysis found (`Report`), and `explain`, which prints it |
+| `cert/` (`loops.rs`: prefetched loops) | certificates of the schedules, for `psync-cert` and `cargo psync cert` |
+| `predict.rs` | what psync's schedule would make of a measured run (`psync-predict`) |
+| `touches.rs` | effects verified at run time: what a statement really did, against its effect list |
+| `profile.rs` | `#[psync::graph(profile)]`: the function as written, every awaiting statement timed |
+| `cli.rs`, `bin/` | the command-line tools: `psync-expand`, `psync-scan`, `psync-predict`, `psync-cert` |
+| `tests.rs` | the unit tests of reports and edges ([Adding a test](../contributing/tests.md)) |
 
 ## Exercises
 
