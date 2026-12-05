@@ -445,6 +445,39 @@ above, and support nothing else.
 [What is checked, what is assumed](../internals/soundness.md) lists every premise with what
 covers it.
 
+## Exercises
+
+1. A colleague says "psync proves its generated Rust correct". What is proved, and what stands in
+   for a proof about the Rust?
+2. In one level, chain A ends in `fetch(..).await?` and chain B, later in program order, writes a
+   row. Which counterexample theorem says this schedule would be wrong, and what in psync refuses
+   it?
+3. Your function overlaps a write to key `x` and a read of key `y` on one Redis. Another client does
+   the same with the keys swapped. Which theorem says what both clients can now observe, and what
+   does psync do about it?
+4. A theorem is proved, and Lean prints only the standard axioms. Why does this chapter still pair
+   it with a counterexample?
+
+<details>
+<summary>Answers</summary>
+
+1. The theorems are about models of schedules: run in any interleaving psync allows, a schedule
+   ends where the program as written ends. No theorem is about Rust's semantics. rustc type-checks
+   and borrow-checks the generated code, and `cargo psync check` confirms that it follows the plan
+   Lean checked.
+2. `exits_need_specsafe`: if a statement after the first exit writes, the result differs from
+   sequential code. The rule *exit before a write* keeps B's write after A's exit is decided, and
+   the driver's `speculative-write` check confirms it in the compiled code.
+3. The litmus theorems of `Shared.lean`: `overlapped_both_old` shows both clients can read the old
+   values, which `sequential_sees_a_write` rules out for code run as written. psync reports premise
+   P11a for the overlap, and `snapshot(..)` with a guarded commit (`guarded_refines`) repairs it,
+   if the service versions every write and writes conditionally and atomically.
+4. A true theorem can say less than you think, for example if a premise can never hold. The
+   counterexample shows the premise is needed: drop it, and the conclusion fails for a concrete
+   program. It is also the reason psync has the rule or check that meets the premise.
+
+</details>
+
 ## What you can now decide yourself
 
 - Whether a guarantee you rely on is proved, tested or assumed: find its theorem here, then its
