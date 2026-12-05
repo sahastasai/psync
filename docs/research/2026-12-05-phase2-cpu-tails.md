@@ -187,9 +187,19 @@ Today a prefetched loop awaits **every** item's prefix (`join_all_bounded_caught
 the rests one by one. Its time is therefore I/O plus CPU: in `dump_tables`, every query first,
 then every decode. Two steps follow, the first needing no threads.
 
-**Step 1: stream the rests.** Run item *i*'s rest as soon as the prefixes of items 0..=*i* have
-finished, on the polling task, while later prefixes' I/O is still in flight. That takes about
-max(I/O, CPU) instead of their sum.
+**Step 1: stream the rests (built: `#[psync::stream]`).** Run item *i*'s rest as soon as the
+prefixes of items 0..=*i* have finished, on the polling task, while later prefixes' I/O is still in
+flight. That takes about max(I/O, CPU) instead of their sum.
+
+- **Status.** Built on claude/psync-streamed-rests, as an opt-in hint, for loops whose prefix
+  writes nothing and whose rest does not await.
+- **Proved.**
+  - `streamed_correct` (`Streamed.lean`) is the theorem this section asks for below.
+  - `stream_correct` (`StreamLane.lean`) makes the streamed loop a member of the family.
+  - `LoopRegion.agree_streamed` (`StreamRegion.lean`) gives a loop certificate its meaning for this order, so `psync-cert` certifies streamed loops with the same check.
+- **Measured.** With 16 tables and `bound = 4`, 202 ms became 172, 76 became 50, 170 became 163, and 162 became 103.
+
+The plan as written before it was built follows.
 
 - **Sound without a new proof obligation.**
   - The rests stay in item order.
