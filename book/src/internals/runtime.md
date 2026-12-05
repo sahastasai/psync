@@ -93,6 +93,27 @@ Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
 - Why a prefetched loop runs every item to completion after an error: errors are values,
   replayed in order.
 
+## The crate's files
+
+The table above is `src/graph_rt.rs`. The rest of `src/` is the executors and what the other
+features add:
+
+| File | What it holds |
+|---|---|
+| `lib.rs` | the public API: re-exports, `in_flight_beyond_first`, the RP2350 heap |
+| `executor.rs` | `Executor`: one thread, tasks by priority ([The executor](../guide/executor.md)) |
+| `multi.rs` (`std`) | `MultiExecutor`: worker threads, priorities, fairness |
+| `task.rs` | a scheduled future, and `TaskHandle`, which changes its priority and wakes it |
+| `pool.rs` | `Pool`, the ready queue, and `DefaultPool` |
+| `park.rs`, `os.rs` | `Park`, how an idle executor sleeps: WFE/SEV on the RP2350, a spin elsewhere |
+| `future.rs` | the boxed future types, and `yield_now` |
+| `par.rs` (`std`) | Phase II: a level of synchronous chains on threads (`par_run`) |
+| `tails.rs` (`std`) | Phase II in async code: a chain's synchronous tail on a thread |
+| `files.rs` (`std`) | file identity for `owned_files`: what the operating system says is one file |
+| `snapshot.rs` | `Versioned`, `Kv`, `Snapshot`: for `#[psync::graph(snapshot(kv))]`, a region's calls read at one snapshot and committed at one moment ([The shared world](../safety/shared-world.md)) |
+| `profile.rs` | traces from `#[psync::graph(profile)]`, for `psync-predict` |
+| `trace.rs` (`trace`) | plan = run: which statements ran, in which job and join |
+
 ## Where to start reading
 
 - Robert Halstead, *Multilisp: a language for concurrent symbolic computation*, ACM TOPLAS, 1985: futures.
