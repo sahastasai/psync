@@ -31,6 +31,7 @@ pub enum TouchDomain {
 pub struct Touch {
     /// The source line of the call that made it.
     pub line: usize,
+    /// What kind of thing it touched.
     pub domain: TouchDomain,
     /// It changed something (a write), rather than only looked (a read).
     pub write: bool,
@@ -56,7 +57,9 @@ impl Touch {
 
 /// A statement of the function, with the effects psync gives it.
 pub struct Statement {
+    /// Its first source line.
     pub line: usize,
+    /// Its last source line.
     pub end_line: usize,
     effects: Vec<Effect>,
 }
