@@ -140,7 +140,7 @@ python3 erase.py chains ../../examples/graph_suite/chains.rs run tenant_scan_rem
 SUITE_NAMESPACE=Late python3 suite2lean.py late/suite.llbc index.json ../../verify/Certs.lean \
     late/specs.txt l14 > ../../verify/CharonLate.lean
 SUITE_NAMESPACE=Chains python3 suite2lean.py chains/suite.llbc index.json ../../verify/Certs.lean \
-    chains/specs.txt l12 l13 > ../../verify/CharonChains.lean
+    chains/specs.txt l11 l12 l13 > ../../verify/CharonChains.lean
 ```
 
 They iterate owned vectors (`for key in keys`): the collection is the vector moved into
@@ -153,11 +153,13 @@ model does not run, is left out (`.nop`), and the script checks that no translat
 Red checks: `get_manifest = write` refutes l14, `download_index_part = write` l12,
 `list_remote_timelines = write` l13.
 
-kube-rs's `Discovery::run` (l11) is not done: psync hoists its guard, `if c { query_apis(..).await;
-groups.insert(..) }`, into a prefix that keeps the query and a rest that keeps the insert, and both
-are on the same source lines. Cutting by line puts the insert in the prefix, where two items' writes
-to `groups` conflict, so Lean refutes it. A faithful cut needs `psync-cert --index` to record the
-hoisted guard's own spans, not the statement's.
+kube-rs's `Discovery::run` (l11) has a guard psync hoists: `if c { query_apis(..).await;
+groups.insert(..) }` runs its condition and query ahead, and the insert stays behind. `psync-cert
+--index` records such a guard's own lines (the condition's and the awaited statements'), not the
+whole `if`'s, so the cut by line keeps the insert in the rest. With the whole `if` in the prefix, two
+items' inserts into `groups` conflict and Lean refutes it. The cut keeps the query but not the `if`
+around it, so the model runs the query for every item: more than the code does, which can only make
+independence harder to prove. Red checks: `query_apis = write` and `is_queryable = write` refute l11.
 
 Built with Charon 0.1.329. `fixture/` no longer builds as written (the hidden fixture's newer files
 import `axum`), so `CharonFixture.lean` is regenerated only after fixing that.

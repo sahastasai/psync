@@ -44,6 +44,9 @@ pub(crate) struct Rewriter<'a> {
     pub loop_cert: Option<crate::LoopCertNodes>,
     /// The source lines of the last prefetched loop's prefix, for its report.
     pub loop_lines: Vec<(usize, usize)>,
+    /// For each guard hoisted out of an `if` (`__psync_g<k>`), the lines it runs ahead: the
+    /// condition's and the awaited statements', not the whole `if` (whose rest stays behind).
+    pub guard_lines: std::collections::BTreeMap<usize, Vec<(usize, usize)>>,
     /// The prefetched statements' unchecked shared services, for the loop's report.
     pub loop_relies: Vec<String>,
     /// The function's name, for its regions' sites (`psync::trace`).

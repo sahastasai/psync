@@ -837,7 +837,36 @@ impl Rewriter<'_> {
             }},
         };
         let prefetched = prefix.iter().map(|n| n.label.clone()).collect();
-        self.loop_lines = prefix.iter().map(|n| (n.line, n.end_line)).collect();
+        // A hoisted guard runs ahead only its condition and awaited statements: those lines.
+        let guard_of = |n: &Node| {
+            n.defs.iter().find_map(|(d, _)| {
+                d.to_string()
+                    .strip_prefix("__psync_g")
+                    .and_then(|k| k.parse::<usize>().ok())
+                    .and_then(|k| self.guard_lines.get(&k).cloned())
+            })
+        };
+        self.loop_lines = prefix
+            .iter()
+            .flat_map(|n| {
+                // A condition built by an earlier hoist has no position of its own: its line is
+                // then the `if`'s first.
+                guard_of(n).map_or_else(
+                    || vec![(n.line, n.end_line)],
+                    |ls| {
+                        ls.into_iter()
+                            .map(|(a, b)| {
+                                if n.line <= a && b <= n.end_line {
+                                    (a, b)
+                                } else {
+                                    (n.line, n.line)
+                                }
+                            })
+                            .collect()
+                    },
+                )
+            })
+            .collect();
         // Iterations' prefetched calls run at once with each other's.
         let effects: Vec<Effect> = prefix.iter().flat_map(|n| n.effects.clone()).collect();
         self.loop_relies.clear();
@@ -1269,6 +1298,12 @@ impl Rewriter<'_> {
             .flat_map(|s| mentions(s.to_token_stream()))
             .collect();
         let k = self.next();
+        let mut lines = vec![(
+            crate::classify::line_of(i.cond.span()),
+            crate::classify::end_line_of(i.cond.span()),
+        )];
+        lines.extend(inner.iter().map(|n| (n.line, n.end_line)));
+        self.guard_lines.insert(k, lines);
         let krate = self.options.krate.clone();
         let members: Vec<&Node> = inner.iter().collect();
         let code = chain_code(

@@ -162,6 +162,53 @@ theorem prog_valid : prog.validB = true := by decide
 No summary uses the key mark `99999`, so a loop's keys are only its items' (`Program.noKey`). -/
 theorem prog_noKey : prog.noKeyB 99999 = true := by decide
 
+/-- The compiled prefix of `run`'s loop (lines [[76, 76], [77, 77], [78, 78]]): one item's. -/
+def pre_l11 : Stmt :=
+  (.seq (.assign (18, []) (fun a b => a + b) (.place (17, [])) (.const 0))
+    (.seq (.seq (.seq (.assign (20, []) (fun a b => a + b) (.place (1, [1])) (.place (18, [])))
+      (.assign (20, []) (fun a b => a + b) (.place (20, [])) (.const 0)))
+      (.ite (20, [])
+        .nop
+        .nop))
+      (.seq (.assign (28, []) (fun a _ => a) (.place (996, [0])) (.const 0))
+        (.seq (.assign (27, []) (fun a _ => a) (.place (28, [])) (.const 0))
+          (.ite (27, [])
+            (.seq (.assign (36, []) (fun a _ => a) (.place (27, [0])) (.const 0))
+              (.assign (26, []) (fun a _ => a) (.place (36, [])) (.const 0)))
+            (.seq (.assign (34, []) (fun a _ => a) (.place (27, [0])) (.const 0))
+              (.seq (.assign (35, []) (fun a _ => a) (.place (34, [])) (.const 0))
+                (.assign (9999, []) (fun a _ => a) (.place (35, [])) (.const 0)))))))))
+
+/-- The compiled rest of the loop (lines [[79, 80]]). -/
+def rest_l11 : Stmt :=
+  (.seq (.assign (39, []) (fun a _ => a) (.place (18, [])) (.const 0))
+    (.seq (.assign (40, []) (fun a _ => a) (.place (26, [])) (.const 0))
+      (.seq (.seq (.assign (1, [2]) (fun a b => a + b) (.place (1, [2])) (.place (39, [])))
+        (.assign (1, [2]) (fun a b => a + b) (.place (1, [2])) (.place (40, []))))
+        (.assign (37, []) (fun a _ => a) (.place (1, [2])) (.const 0)))))
+
+/-- The compiled carried part (fission: run for every item first; `.nop` without fission). -/
+def carried_l11 : Stmt :=
+  .nop
+
+/-- The locals bound in the loop's body, each item's own; `9999` is the item's exit slot. -/
+def locals_l11 : List Nat := [14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 9999]
+
+/-- $$\mathrm{loopHindK}(\mathtt{l11.hiding\ l11\_observed}) = \mathsf{true}$$
+
+For two different items (`_17`, the item, read as element i of `_12`, the collection), every
+pair of blocks that `l11` lets move past each other has disjoint footprints in the compiled
+code, under the specs above. `l11` is certified safe but for observed state: its check runs without the places
+`l11_observed`, which the compiled model, under the specs, does not have. -/
+theorem l11_loopHindB :
+    loopHindK prog.sum (l11.hiding l11_observed) locals_l11 17 12 99999 pre_l11 rest_l11 carried_l11 = true := by decide
+
+/-- **psync's prefetched loop in `run`, compiled, as a step of the lane**: its certificate's
+check (`l11_ok`) and `l11_loopHindB` are all `LoopRegion` needs, for any count of items. -/
+def l11_region (n : Nat) (count : Mem → Nat) : PsyncLoop.LoopRegion (PsyncLane.SysInv.ofSys (memSys (prog.valid prog_valid) n)) :=
+  PsyncLoop.LoopRegion.ofStmtsK (prog.valid prog_valid) n (l11.hiding l11_observed) locals_l11 17 12 99999 pre_l11 rest_l11 carried_l11 count
+    (Program.noKey prog_noKey) l11_loopHindB l11_ok
+
 /-- The compiled prefix of `tenant_scan_remote_handler`'s loop (lines [[147, 147]]): one item's. -/
 def pre_l12 : Stmt :=
   (.seq (.assign (31, []) (fun a _ => a) (.place (10, [])) (.const 0))

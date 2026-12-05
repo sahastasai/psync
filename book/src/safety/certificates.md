@@ -593,7 +593,7 @@ Every node mixes three kinds of places:
 | c31, c33, c35 | fixture: `stash_both`, `keep_both`, `stash_tail` (refuted; proved under `files = "distinct"`) | c31 and c35: yes, through Charon with models of `fs::write`, `as_ref` and `?` (`verify/CharonFixture.lean`). c33: no, `async fn` | each call's own file, `w/fs/t/a.json/` and so on: they never meet |
 | c38–c43 | fixture: `counted`, `journaled`, `nested`, `appended`, `hit_and_miss`, `probed` | Not yet: atomics, `Mutex` and `thread_local!` have no body | `h/app/HITS`, `h/app/JOURNAL`, `h/app/DEPTH`, `n/log/$state`, `h/app/MISSES`, `h/app/PROBES` (observed): c38–c41 refuted |
 | c44–c46 | `graph_suite`: `process_show_validators`, `disable`, `check_notifications_allowed` | yes, all three, with `async` erased and the library calls modelled by specs (`verify/CharonSuite.lean`) | the suite's timer, `h/graph_suite/runtime/TIMERS` and `SEQ`, and its call log `TOUCHES` (observed). The world places are more than the stubs touch |
-| l12–l18 | `graph_suite`: neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
+| l11–l18 | `graph_suite`: kube-rs's `Discovery::run`, neon's nested loops in `tenant_scan_remote_handler`, `fetch_extensions_from_blob_store`, `check_files_available`, `infer_schema`, `commit`, `route_data` (loops; `verify/CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`) | yes, with `async` erased: `loopHindB` on the compiled body (`verify/CharonLoops.lean`) | as c44–c46 |
 | c47–c54 | fixture: `peek_both`, `get_then_put`, `guessed::both`, `guessed::committed`, `two_gets`, `posted`, `chosen`, `queued` | No: `async fn` | the services their calls name |
 
 Six are now tied to compiled code: c31 and c35 are proved against it under the premise
@@ -693,9 +693,9 @@ from compiled code, that the places are complete.
 
    zed's `fetch_extensions_from_blob_store` (l14) and neon's `tenant_scan_remote_handler`, a loop
    over shards with a loop over timelines inside (l13 and l12), followed. kube-rs's
-   `Discovery::run` (l11) is not done yet: psync hoists its guard into a prefix that keeps the
-   query and a rest that keeps the map insert, both on the same source lines, so a cut by line
-   cannot separate them.
+   `Discovery::run` (l11) hoists a guard: psync runs the condition and the query ahead and leaves
+   the map insert behind, on the same statement. The index records the guard's own lines, so the
+   cut keeps the insert in the rest, where it belongs.
 4. **Coroutines as such.** Erasure assumes what the macro guarantees: a statement's footprint does
    not depend on where it is suspended. To drop that assumption, an extractor has to handle
    `async fn` directly: Charon's support for coroutines, or `psync-driver`, which already reads the

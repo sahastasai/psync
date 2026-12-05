@@ -751,6 +751,7 @@ pub fn transform_fn(function: &mut ItemFn, options: &Options) -> Report {
         loop_guessed: Vec::new(),
         loop_cert: None,
         loop_lines: Vec::new(),
+        guard_lines: Default::default(),
         loop_relies: Vec::new(),
         function: function.sig.ident.to_string(),
     };
