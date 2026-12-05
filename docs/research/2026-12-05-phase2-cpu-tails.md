@@ -198,8 +198,13 @@ max(I/O, CPU) instead of their sum.
   - Prefetch is proved by moving each prefix ahead of the earlier rests, which its independence
     allows (`prefetch_correct`). Streaming makes only some of those moves: any order between the
     sequential one and the prefixes-first one is reached by stopping part way.
-  - Before relying on this, I must check that the Lean statement allows such partial orders,
-    not only the prefixes-first order.
+  - **Checked: the Lean statement is not enough as it stands.** `prefetch_correct` (`Loops.lean`)
+    proves only the order `m ++ upTo r n`: the prefixes, interleaved, then every rest. Streaming
+    needs a new theorem, `prefetch_streamed_correct`.
+    - **Statement:** any list that holds each prefix's operations in order and the rests in item
+      order, with rest *i* after the prefixes of items 0..=*i*, runs as `seqLoop p r n`.
+    - **Hypotheses:** the same as `prefetch_correct`, `hp` and `h`.
+    - **Proof plan:** move each prefix to the front, past the earlier rests, using `h`.
 - **Only for rests without awaits.**
   - While a rest awaits, the generated loop does not poll the remaining prefixes. A rest that
     awaits could then make the loop slower than today.
