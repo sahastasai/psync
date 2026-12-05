@@ -42,6 +42,12 @@ async fn related(api: &Api, user_id: u64) -> Result<Vec<String>, Error> {
 From its name, psync guesses that `post_search` writes, so it waits for `posts`. The spec says it
 only reads, and the two overlap.
 
+The two graphs psync built, drawn from its reports. The guessed write orders the search after `posts`; the spec removes the edge:
+
+{{#include ../figures/graph-related_guessed.svg}}
+
+{{#include ../figures/graph-related.svg}}
+
 ## Definitions
 
 - A **resource** is something outside the function that calls act on: a file, a service, a

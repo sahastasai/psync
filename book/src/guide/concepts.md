@@ -26,6 +26,10 @@ The same four calls, in half the time. This chapter names the parts of what psyn
 **nodes** (the four `let`s), the **edge** (`avatar` needs `user`), and the **chains** and
 **level** that let `posts` and `friends` run beside `user`.
 
+Here is the graph psync built for it, drawn from its own report. Each column is a **chain** and each band a **level**; the rest of this chapter defines both:
+
+{{#include ../figures/graph-profile_page.svg}}
+
 ## What "the same" means
 
 Before any mechanism, the promise. A rewritten function is correct when nobody can tell it from
