@@ -151,8 +151,9 @@ for t in tables {
 - **It is a hint, not the default,** because the prefixes' futures stay alive while the rests
   run: the borrow checker may reject a loop whose prefixes borrow what its rest changes, where
   the prefixes-first loop compiled.
-- **Not certified yet.** `psync-cert` reports a streamed loop as not certified, because a loop
-  certificate's theorem runs every prefix first.
+- **Certified by the same check.** A streamed loop's certificate is the one a prefetched loop
+  gets, and `psync-cert` decides it the same way. Its meaning for the streamed order is
+  `LoopRegion.agree_streamed` (see [What we proved](../safety/proved.md)), from the same premises.
 
 Measured with 16 tables, `bound = 4`, a timer for each query and a spin for each decode (release
 build, `measure` in `tests/streamed.rs`, which is ignored by default; two runs agreed within 2 ms):

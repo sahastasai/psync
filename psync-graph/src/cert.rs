@@ -115,19 +115,6 @@ fn loop_unqualified(l: &crate::LoopReport, guessed: &[(usize, String)], validate
     "a prefetched loop, validated (P5): its loop certificate is not generated yet (P3)".into()
 }
 
-/// Why a loop with streamed rests is not certified: a loop certificate's theorem
-/// (`LoopRegion.agree`) allows the executions that run every prefix before the first rest.
-/// Streamed rests are proved in `Streamed.lean` (`streamed_correct`) and are a member of the
-/// family in `StreamLane.lean` (`stream_correct`), but `LoopRegion.agree` has no streamed
-/// executions yet, so no certificate covers them.
-fn streamed_unqualified(l: &crate::LoopReport) -> Option<String> {
-    l.plan.ends_with(" streamed").then(|| {
-        "a prefetched loop with streamed rests: loop certificates cover the prefixes-first \
-         order only (P3)"
-            .into()
-    })
-}
-
 /// `LoopCert.lean`'s `overlapAcross`: two places of different items. `$item` against `$item` at
 /// the same position never meets (P3a); against anything else it may, as a hole does.
 fn overlap_across(holes: &BTreeSet<usize>, item: usize, a: &[usize], b: &[usize]) -> bool {
@@ -323,9 +310,17 @@ after its whole prefix)"
     if !cert.dead.is_empty() {
         fields.push_str(&format!("  dead := {dead_text}\n"));
     }
+    // The same certificate covers both orders: `LoopRegion.agree` (every prefix first) and
+    // `LoopRegion.agree_streamed` (each rest once its own prefix has finished).
+    let streamed = if l.plan.ends_with(" streamed") {
+        "Its rests are streamed: `LoopRegion.agree_streamed` (`StreamRegion.lean`) gives the \
+         meaning of this certificate for that order.\n\n"
+    } else {
+        ""
+    };
     let _ = write!(
         out,
-        "\n/-- {title}\n\n{premises}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
+        "\n/-- {title}\n\n{premises}{streamed}-/\ndef {id} : PsyncLoop.LoopCert where\n{fields}"
     );
     // As for a region: the observed places stay in the blocks, and the certificate is checked
     // with them hidden, and also shown to matter (`_strict`) when they do.
@@ -897,10 +892,6 @@ pub fn certify(input: &Input) -> Output {
                     (None, _) => l.cert.as_ref(),
                 };
                 let (id, verdict) = match (is_validated && guessed.is_empty(), cert) {
-                    (true, Some(_)) if streamed_unqualified(l).is_some() => (
-                        None,
-                        Verdict::NotCertified(streamed_unqualified(l).unwrap_or_default()),
-                    ),
                     (true, Some(_)) if facts.is_none() => (
                         None,
                         Verdict::NotCertified(
@@ -1310,10 +1301,14 @@ mod tests {
     }
 
     fn verdict(cert: &LoopCertNodes) -> (Verdict, String) {
+        verdict_of(cert, "loop prefix 1 rest 1 exits 0")
+    }
+
+    fn verdict_of(cert: &LoopCertNodes, plan: &str) -> (Verdict, String) {
         let mut out = String::new();
         let mut interner = Interner(HashMap::new(), Default::default());
         let l = LoopReport {
-            plan: "loop prefix 1 rest 1 exits 0".into(),
+            plan: plan.into(),
             ..Default::default()
         };
         let v = emit_loop(&mut out, &mut interner, "l1", "t", &l, cert, "", false);
@@ -1641,21 +1636,19 @@ mod tests {
         );
     }
 
-    /// A loop with streamed rests is not certified: its certificate's theorem is prefixes-first.
+    /// A loop with streamed rests is certified by the same check, and its Lean says which
+    /// theorem gives the certificate its meaning for that order.
     #[test]
-    fn a_streamed_loop_is_not_certified_yet() {
-        let streamed = LoopReport {
-            plan: "loop prefix 1 rest 1 exits none streamed".into(),
-            ..Default::default()
-        };
-        assert!(
-            streamed_unqualified(&streamed)
-                .is_some_and(|why| why.contains("prefixes-first order only")),
-        );
-        let plain = LoopReport {
-            plan: "loop prefix 1 rest 1 exits none".into(),
-            ..Default::default()
-        };
-        assert_eq!(streamed_unqualified(&plain), None);
+    fn a_streamed_loop_is_certified_by_the_same_check() {
+        let (v, lean) = verdict_of(&fan_out(), "loop prefix 1 rest 1 exits 0 streamed");
+        assert_eq!(v, Verdict::Safe, "{lean}");
+        assert!(lean.contains("LoopRegion.agree_streamed"), "{lean}");
+        let (_, plain) = verdict(&fan_out());
+        assert!(!plain.contains("agree_streamed"), "{plain}");
+        // Mutant (`rp`) streamed: still rejected.
+        let mut c = fan_out();
+        c.pre.reads.push(place("p/out"));
+        let (v, lean) = verdict_of(&c, "loop prefix 1 rest 1 exits 0 streamed");
+        assert_ne!(v, Verdict::Safe, "{lean}");
     }
 }

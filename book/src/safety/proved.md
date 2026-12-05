@@ -171,7 +171,7 @@ the outcome slots, which the generated code drops. **Premise:** nothing after a 
 writes before the exit is decided. That is the rule *exit before a write* in
 [Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
 
-## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`, `StreamLane.lean`
+## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`, `StreamLane.lean`, `StreamRegion.lean`
 
 A prefetched loop splits each item into a *prefix* run ahead for every item, and a *rest* run in
 order; fission also splits off a *carried* part that later items need.
@@ -197,6 +197,10 @@ order; fission also splits off a *carried* part that later items need.
 | `stream_correct` | **Streamed rests as a member of the family:** for every loop psync accepts and every schedule of which prefixes finish before each item's turn, the streamed loop runs as the loop as written, carrying the same buffer. The invariant is that every buffered value of a later item still equals what its prefix would compute now. |
 | `streamSpec_state`, `stream_state_correct` | The buffer never reaches the program's state: from an empty buffer, the streamed loop's state after any number of items is the state of the loop as written. |
 | `stream_needs_indep` | Counterexample: when a rest writes what a later prefix reads, and that prefix finishes early, the streamed loop ends differently. |
+| `pend_congr`, `pend_split`, `mem_pend`, `pend_zero`, `cat_nil` (`StreamRegion.lean`) | Bookkeeping for the prefix steps run so far, item by item. |
+| `sexec_inv`, `sexec_correct` | A streamed execution step by step: prefix steps of later items in any interleaving, each rest as one block once its own prefix has finished. Every complete one runs as every prefix, then every rest. |
+| `LoopRegion.agree_streamed` | **A loop certificate covers streamed rests:** from the same certificate check and footprint premise as `LoopRegion.agree`, every streamed execution after the carried level ends as the loop as written. So `psync-cert` certifies a loop marked `#[psync::stream]` with the same check. |
+| `sexec_one` | Example: one item's prefix step, then its rest, is a streamed execution. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
 | `swap` | Two blocks whose steps are pairwise independent swap. |
 | `loop_seq` | Carried parts, prefixes, rests, in that order, is the loop as written. |
