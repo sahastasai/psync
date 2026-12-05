@@ -178,7 +178,7 @@ As with two `&mut` borrows in async code, this is a compile error, not a race. M
 
 One hazard has no type, and psync cannot see it yet: **thread-local state**. A callee that keeps a
 cache, a connection or a `tracing` span in a `thread_local!` sees a different one on a pool
-thread. `a_thread_local_read_on_a_pool_thread_sees_another_copy` in `tests/sync.rs` shows it:
+thread. `tests/thread_local.rs` shows it:
 two `#[psync::par]` lookups of a cache filled on the calling thread, where sequential code finds
 the value twice, and the lookup that runs on a pool thread finds the cache empty. The
 [design](./design.md#2-threads-are-not-tasks-three-new-hazards) plans a *thread* effect, which the
