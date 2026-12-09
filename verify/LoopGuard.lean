@@ -161,3 +161,120 @@ end PsyncLoop
 #print axioms PsyncLoop.mutant_fires
 #print axioms PsyncLoop.indep_silent
 #print axioms PsyncLoop.indep_via_guard
+
+/-! ## The guard as a literal `XOp.exit` over psync's operations
+
+Over `OpCfg` (LoopLane), item `i`'s prefetch is valid at use iff re-running the prefix changes
+nothing, `(p i).run s = s` (`Fresh`). Here that check is an Exits.lean exit: item `i` is the
+`XOp` whose op is the rest `r i` with its read footprint widened by the prefix's reads and writes
+(the locations the check inspects), and whose exit is `some i` iff the prefix is not fresh.
+`exit_dep` holds because freshness depends only on those locations.
+
+* `guardX_silent_correct`: if sequential execution with exits (`seqX`) records no exit over items
+  `0..k-1`, its state is the loop as written, `run (opSpec c) k s`. No `Fresh`, and `hrp` unused.
+* `fresh_silent`: from a prefetched state (`Fresh c 0`) no exit fires for `k ≤ n` (`hrp` keeps it).
+-/
+
+namespace PsyncLoop
+open Psync
+
+variable {Loc Val : Type}
+
+/-- `o` with its read footprint widened by `R'`: same run, same writes. -/
+def widenR (o : Op Loc Val) (R' : Loc → Prop) : Op Loc Val where
+  run := o.run
+  R l := o.R l ∨ R' l
+  W := o.W
+  frame := o.frame
+  local_dep s s' h := o.local_dep s s' (fun l hr => h l (Or.inl hr))
+
+/-- Freshness of `p` depends only on `p`'s reads and writes. -/
+theorem fresh_dep (p : Op Loc Val) (s s' : State Loc Val) (h : ∀ l, p.R l ∨ p.W l → s l = s' l) :
+    p.run s = s ↔ p.run s' = s' := by
+  have key : ∀ l, (p.run s l = s l ↔ p.run s' l = s' l) := by
+    intro l
+    by_cases hw : p.W l
+    · rw [p.local_dep s s' (fun l hr => h l (Or.inl hr)) l hw, h l (Or.inr hw)]
+    · rw [p.frame s l hw, p.frame s' l hw]; simp
+  constructor
+  · intro e; funext l; exact (key l).1 (congrFun e l)
+  · intro e; funext l; exact (key l).2 (congrFun e l)
+
+open Classical in
+/-- Item `i` as an Exits.lean statement: run the rest; exit `some i` iff the prefetch is stale. -/
+noncomputable def guardX (c : OpCfg Loc Val) (i : Nat) : XOp Loc Val Nat where
+  op := widenR (c.r i) (fun l => (c.p i).R l ∨ (c.p i).W l)
+  exit s := if (c.p i).run s = s then none else some i
+  exit_dep s s' h := by
+    have e := fresh_dep (c.p i) s s' (fun l hl => h l (Or.inr hl))
+    by_cases hs : (c.p i).run s = s
+    · rw [if_pos hs, if_pos (e.1 hs)]
+    · rw [if_neg hs, if_neg (fun h' => hs (e.2 h'))]
+
+/-- Items `a, a+1, …, a+m-1` as guarded statements, in program order. -/
+noncomputable def guardList (c : OpCfg Loc Val) : Nat → Nat → List (XOp Loc Val Nat)
+  | _, 0 => []
+  | a, m + 1 => guardX c a :: guardList c (a + 1) m
+
+theorem guardX_exit_none (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) :
+    (guardX c i).exit s = none ↔ (c.p i).run s = s := by
+  simp only [guardX]; split <;> simp_all
+
+theorem guardList_silent (c : OpCfg Loc Val) (s0 : State Loc Val) :
+    ∀ m a, a + m ≤ c.n → (seqX (guardList c a m) (run (opSpec c) a s0)).2 = none →
+      (seqX (guardList c a m) (run (opSpec c) a s0)).1 = run (opSpec c) (a + m) s0
+  | 0, a, _, _ => rfl
+  | m + 1, a, hk, h => by
+    have ha : a < c.n := by omega
+    simp only [guardList, seqX] at h ⊢
+    cases he : (guardX c a).exit (run (opSpec c) a s0) with
+    | some e => simp [he] at h
+    | none =>
+      simp only [he] at h ⊢
+      have hf := (guardX_exit_none c a _).1 he
+      have hstep : (guardX c a).op.run (run (opSpec c) a s0) = run (opSpec c) (a + 1) s0 := by
+        show (c.r a).run _ = opSpec c a _
+        simp only [opSpec, if_pos ha, hf]
+      rw [hstep] at h ⊢
+      rw [guardList_silent c s0 m (a + 1) (by omega) h]
+      congr 1; omega
+
+/-- $$k \le n \wedge \mathrm{seq}_X(\mathrm{guards}_{0..k}, s).\mathrm{exit} = \mathrm{none} \implies
+\mathrm{seq}_X(\mathrm{guards}_{0..k}, s).\mathrm{state} = \mathrm{run}(\mathrm{iterations}, k, s)$$
+
+**The guard as an exit.** Run the rests sequentially as Exits.lean statements; if no recorded
+exit fires, the state is the loop as written. No `Fresh` assumption. -/
+theorem guardX_silent_correct (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val) (hk : k ≤ c.n)
+    (h : (seqX (guardList c 0 k) s).2 = none) :
+    (seqX (guardList c 0 k) s).1 = run (opSpec c) k s := by
+  have := guardList_silent c s k 0 (by omega) h
+  simpa using this
+
+theorem guardList_fresh (c : OpCfg Loc Val) (s0 : State Loc Val) (h0 : Fresh c 0 s0) :
+    ∀ m a, a + m ≤ c.n → (seqX (guardList c a m) (run (opSpec c) a s0)).2 = none
+  | 0, _, _ => rfl
+  | m + 1, a, hk => by
+    have ha : a < c.n := by omega
+    have inv : Fresh c a (run (opSpec c) a s0) := by
+      clear hk ha
+      induction a with
+      | zero => exact h0
+      | succ a ih => exact (opLane Loc Val).keep c a _ ih
+    have hf : (c.p a).run (run (opSpec c) a s0) = run (opSpec c) a s0 := inv a (Nat.le_refl a) ha
+    simp only [guardList, seqX, (guardX_exit_none c a _).2 hf]
+    have hstep : (guardX c a).op.run (run (opSpec c) a s0) = run (opSpec c) (a + 1) s0 := by
+      show (c.r a).run _ = opSpec c a _
+      simp only [opSpec, if_pos ha, hf]
+    rw [hstep]; exact guardList_fresh c s0 h0 m (a + 1) (by omega)
+
+/-- **The macro's rule implies the exit never fires**: from a prefetched state, sequential
+execution of the guarded items `0..k-1` (`k ≤ n`) records no exit. -/
+theorem fresh_silent (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val) (hk : k ≤ c.n)
+    (h : Fresh c 0 s) : (seqX (guardList c 0 k) s).2 = none := by
+  have := guardList_fresh c s h k 0 (by omega)
+  simpa using this
+
+end PsyncLoop
+
+#print axioms PsyncLoop.guardX_silent_correct
+#print axioms PsyncLoop.fresh_silent
