@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 193 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 243 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -257,6 +257,69 @@ models the compiled code's memory behaviour (Charon's translation closes that ga
 `CharonDrain.lean` only). What the driver cannot see (function pointers, other crates' statics,
 `dyn` without an implementation in the build) is listed in [Certified
 schedules](./certificates.md).
+
+## Compiled loop footprints: `LoopFootprint.lean`
+
+A loop body is compiled once, but runs for many items. The model gives item `i` its own
+collection element and body locals. For example, `_3.1` in item 0 becomes `_2[0].1`, while
+item 1 uses `_2[1].1`. Shared locals stay shared. The template check can therefore establish
+independence for every pair of different items without enumerating a fixed item count.
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_cons_ne` | Paths starting with different item indices cannot be prefixes of one another. |
+| `overlapPl_inst` | If the template overlap test rules out a clash, places instantiated for different items do not overlap. |
+| `apartB_inst` | The same fact for lists of places. |
+| `touched_subst` | Substituting places in a statement substitutes its touched places too. |
+| `disjoint_inst` | An accepted template statement pair has disjoint footprints when instantiated for different items. |
+| `hind_of_loopHindB` | **The loop independence premise, proved:** an accepted template check supplies the independence required by the loop certificate, in the memory model with valid summaries. |
+| `exPre_apart` | The example prefixes access separate items and pass the check. |
+| `exRest_shared` | The example rests both write a shared total and fail the independence check. |
+| `exPre_writes_collection` | A prefix writing the whole collection clashes with another item's prefix. |
+| `exTemp_apart` | A temporary private to each item preserves independence. |
+| `exTemp_shared` | Treating that temporary as shared fails the check. |
+| `map_segK_of_not_mem` | Replacing a key marker leaves a path without that marker unchanged. |
+| `keyPl_subst` | Key replacement commutes with argument substitution when the substituted path has no key marker. |
+| `Op.reads_keyed` | Replacing an operand's keys replaces its read places in the same way. |
+| `fp_keyed` | Key replacement transforms a statement's footprint as expected, provided callee summaries contain no key marker. |
+| `lpreK_of` | If paths for two different items are prefix-related, the conservative template key test detects that possibility. |
+| `overlapPl_instK` | A negative keyed overlap test rules out overlap between different items' instantiated places. |
+| `apartB_instK` | The same fact for lists of keyed places. |
+| `fp_instK` | Instantiating both item locals and keys transforms the footprint accordingly, when summaries contain no key marker. |
+| `disjoint_instK` | An accepted keyed statement pair has disjoint instantiated footprints for different items, under that summary condition. |
+| `hind_of_loopHindK` | **The keyed loop premise, proved:** the keyed template check supplies the loop's independence premise with valid summaries that contain no key marker. |
+| `Program.noKey` | The program's decidable key-marker check establishes the summary condition. |
+| `exKeyed_apart` | Writes to separate item keys pass the independence check. |
+| `exKeyed_whole` | Reading the whole service clashes with an item-keyed write. |
+| `exKeyed_constant` | A constant key may equal an item's key, so the check refuses to assume independence. |
+
+**What it means:** `LoopRegion.ofStmts` and `LoopRegion.ofStmtsK` combine these footprint
+checks with the loop certificate check to construct a certified loop region. **Premises:**
+summaries cover their bodies, the instantiated statements model the compiled loop, body locals
+are private as specified, and different model items represent distinct real elements or keys.
+The keyed model represents item `i`'s key as `K + 1 + i`; it does not prove that arbitrary
+service keys in a real input are distinct. A service's commutativity specification also remains
+an assumption about that service.
+
+## Compiled loop examples: `CharonGraph.lean`, `CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`
+
+These examples apply the keyed check to translated loop bodies. Despite their names ending in
+`loopHindB`, the example theorems below evaluate `loopHindK`. Each uses the certificate with its
+listed observed places hidden; it does not establish independence for those omitted places.
+
+| Theorem | In plain words |
+|---|---|
+| `prog_noKey` (all four files) | Every summary in each example program passes the key-marker check for marker `99999`. |
+| `l1_loopHindB`, `l2_loopHindB`, `l3_loopHindB`, `l5_loopHindB`, `l6_loopHindB`, `l7_loopHindB`, `l8_loopHindB`, `l9_loopHindB`, `l10_loopHindB` (`CharonGraph.lean`) | The keyed footprint check accepts each listed graph example's compiled loop blocks, with its observed places hidden. |
+| `l11_loopHindB`, `l12_loopHindB`, `l13_loopHindB` (`CharonChains.lean`) | The same check accepts the three chain example loops. |
+| `l14_loopHindB` (`CharonLate.lean`) | The same check accepts the extension-fetching loop. |
+| `l15_loopHindB`, `l16_loopHindB`, `l17_loopHindB`, `l18_loopHindB` (`CharonLoops.lean`) | The same check accepts the file-availability, schema-inference, commit and routing loops. |
+
+**What it means:** these concrete footprint checks can feed `LoopRegion.ofStmtsK`, together
+with each loop's certificate check and the program's summary-validity proof, for any model item
+count. **Premises:** the translations and declared external-call specifications faithfully model
+the code, and hidden observed state is outside the claimed comparison. Passing a finite
+Boolean check proves its model statement; it does not validate a live service's behaviour.
 
 ## One theorem for the program: `Family.lean`, `Lane.lean`
 
