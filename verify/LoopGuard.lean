@@ -128,13 +128,14 @@ of the unguarded run (so `guard_silent_model` does not apply, and indeed the run
 theorem mutant_fires : fires mf 1 (run (modelStep 2 mg) 1 ((fun _ => 0), fun _ => 0)) := by
   simp [fires, run, modelStep, mf, mg]
 
-/-- Along the loop as written, `LoopLane`'s invariant holds at every item: `indep` keeps it. -/
 omit [DecidableEq B] in
+/-- Along the loop as written, `LoopLane`'s invariant holds at every item: `indep` keeps it. -/
 theorem spec_inv (c : Cfg Loc Val B) (w : (Loc → Val) × (Nat → B)) (h : Prefetched c.n c.f w) :
     ∀ i, (lane Loc Val B).Inv c i (run (specStep c.n c.f c.g) i w)
   | 0 => (lane Loc Val B).init_inv c w h
   | i + 1 => (lane Loc Val B).keep c i _ (spec_inv c w h i)
 
+omit [DecidableEq B] in
 /-- **The static rule implies the dynamic check.** For a loop the macro accepts (`indep`), started
 from a prefetched buffer, the recorded guard never fires at any item `i < n` along the unguarded
 run. So `guard_silent_model`'s hypothesis is discharged by `indep` for `k ≤ n`: the guard is a
