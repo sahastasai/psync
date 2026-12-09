@@ -51,8 +51,8 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
    `RUSTC_WRAPPER` set to `psync-driver` and the environment variables in `psync_check::env`.
-2. **`src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
-   and the `Analyzer` from `src/driver/analysis.rs`.
+2. **`psync-check/src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
+   and the `Analyzer` from `psync-check/src/driver/analysis.rs`.
 3. **`analysis.rs`**: `Analyzer::summarize` computes summaries from MIR. Each body's own effects
    come from `local` and `call`, and summaries are fixed points over call-graph components
    (`component`). `call_facts` writes a fact for every call site in annotated functions, and
