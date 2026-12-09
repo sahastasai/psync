@@ -3,6 +3,29 @@
 What building psync taught us: each item is a mistake we made or nearly made, the rule that
 prevents it, and where that rule now lives. Newest first.
 
+## A resolved call still needs an effect summary
+
+**What to distinguish.** MIR (Mid-level Intermediate Representation) represents a function as
+basic blocks: sequences of statements ending in a terminator that transfers control, such as
+a call or a return. Unlike the tokens a procedural macro receives, it exposes typed callees. For example, a helper named
+`stamp` can call `std::fs::write`; the name `stamp` alone does not reveal that write.
+
+**Rule.** Use MIR to find calls, then use summaries to describe their effects. A summary must
+cover every effect its function may have; unavailable bodies and unresolved calls cannot be
+treated as effect-free. Resolving a call does not establish that two remote requests commute:
+that still needs an explicit specification of the service's behavior. Two requests commute
+when either order leaves the same server state and gives each request the same response. A
+read may update a counter and still commute with another read; a request that observes the
+counter can make the order visible. The world proof assumes a sound specification for the
+server model; it does not prove that a deployed service follows that model.
+
+**Where.** Start with [From MIR to summaries across crates](book/src/internals/compiler.md)
+for the `stamp` example, summary fields and over-approximation requirement. The
+[`psync-driver` callback](psync-check/src/bin/psync-driver.rs) runs the analyzer after compiler
+analysis; [the analyzer](psync-check/src/driver/analysis.rs) queries `optimized_mir` and examines
+call terminators. See [world specifications](book/src/safety/world.md) for the outside-world
+assumptions.
+
 ## A check that lands after a branch was cut does not check that branch
 
 **What happened.** The theorem check (every Lean theorem named in the book) joined CI in one
@@ -95,7 +118,13 @@ and the l4 row of its table.
 ## A wasted read is garbage, not work
 
 **What happened.** When an early exit fired, the join still awaited reads started ahead of it.
-Their results were never used. In one audited function this cost about 100 ms.
+Their results were never used. Sarasvati board item #208 records 106 ms of wasted leaf-search
+time found via Quickwit under the resync baseline. That is a reported audit result, not a
+system-wide latency reduction. The separate Qdrant finding
+[`dba-07`](https://github.com/qdrant/qdrant/blob/222b2e44ab1c3f17e8246396ead6558e45041df7/lib/collection/src/shards/local_shard/query.rs#L68-L102)
+describes a barrier that
+waits for every root query plan's leaf searches before any plan can resolve; it does not support
+attributing the 106 ms measurement to Qdrant.
 
 **Rule.** Once the first exit in program order is decided, the work after it is unobservable.
 A chain that only reads and lies wholly after the exit is dropped. Writes still run to their end:
