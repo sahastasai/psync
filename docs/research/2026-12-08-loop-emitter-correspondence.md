@@ -45,6 +45,20 @@ These finite tests exercise binding identity, ordering and residual replay; they
 do not verify arbitrary Rust, effect inference, panic/cancellation, fission,
 iterator effects, or all interleavings.
 
+## Model lemma
+
+[`LoopSlots.lean`](../../verify/LoopSlots.lean) formalizes the indexed-slot
+bookkeeping as a hand-written model. `LoopSlots.run_final` proves that any
+normally terminating modeled run returns the inputs mapped in input order,
+regardless of completion order. `LoopSlots.final_mapM` then shows that ordered
+replay agrees with sequential replay, including the earliest input-order error.
+The model is included in the default `PsyncVerify` build.
+
+This establishes the model half of the obligation below. Prefixes are pure,
+total functions; panics, token accounting and wakers are outside its scope.
+There is no checked translation from `JoinAllBounded::poll` to these transitions,
+and no emitter binding correspondence: `gen_ok`/P5 remains OPEN.
+
 ## Next proof-sized obligation
 
 For a finite input list and total, normally completing prefix futures, show the
@@ -80,3 +94,6 @@ See the lane checkpoint for the final run on that exact revision.
 The strengthened tests plus the 38 graph tests passed (40/40) under
 `j261209003922566-1643253-0`. The reversed-order mutant failed both new tests
 (exit 101) under `j261209005414301-1742248-0`.
+
+With `LoopSlots` included as a root, the complete `lake build PsyncVerify` target
+passed under trs job `j261209055834763-3482639-0` (3 GiB, 2 CPUs, exit 0).
