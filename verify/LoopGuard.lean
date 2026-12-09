@@ -21,6 +21,9 @@ the sense of Exits.lean: an outcome checked at use, not assumed.
 * `guard_silent_model` (Exits-style replay): run the unguarded rewrite, record at each item whether
   the guard `fires`; if no recorded exit fires, the unguarded run = the spec's. No `indep`.
   `mutant_fires`: on the mutant the recorded exit fires at item 1.
+* `indep_silent`, `indep_via_guard`: on loops the macro accepts (`indep`, prefetched start) the
+  recorded guard never fires at any item `< n`, so the guard certificate is implied by the static
+  rule: it accepts every loop the macro accepts, and also loops (the mutant's guarded run) it rejects.
 
 Scope: a model. A real guard must recompute `f i s`, which costs the read that the prefetch was
 meant to hide; it pays only if comparison is cheaper (e.g. a version number or the read set's
@@ -125,6 +128,29 @@ of the unguarded run (so `guard_silent_model` does not apply, and indeed the run
 theorem mutant_fires : fires mf 1 (run (modelStep 2 mg) 1 ((fun _ => 0), fun _ => 0)) := by
   simp [fires, run, modelStep, mf, mg]
 
+/-- Along the loop as written, `LoopLane`'s invariant holds at every item: `indep` keeps it. -/
+omit [DecidableEq B] in
+theorem spec_inv (c : Cfg Loc Val B) (w : (Loc → Val) × (Nat → B)) (h : Prefetched c.n c.f w) :
+    ∀ i, (lane Loc Val B).Inv c i (run (specStep c.n c.f c.g) i w)
+  | 0 => (lane Loc Val B).init_inv c w h
+  | i + 1 => (lane Loc Val B).keep c i _ (spec_inv c w h i)
+
+/-- **The static rule implies the dynamic check.** For a loop the macro accepts (`indep`), started
+from a prefetched buffer, the recorded guard never fires at any item `i < n` along the unguarded
+run. So `guard_silent_model`'s hypothesis is discharged by `indep` for `k ≤ n`: the guard is a
+strictly weaker certificate than the macro's footprint rule, never a stronger one. -/
+theorem indep_silent (c : Cfg Loc Val B) (w : (Loc → Val) × (Nat → B)) (h : Prefetched c.n c.f w)
+    (i : Nat) (hi : i < c.n) : ¬ fires c.f i (run (modelStep c.n c.g) i w) := by
+  rw [loop_prefetch_correct c i w h]
+  intro hf; exact hf (spec_inv c w h i i (Nat.le_refl i) hi)
+
+/-- The two certificates agree on accepted loops: `indep` discharges `guard_silent_model` for
+every `k ≤ n`, giving `loop_prefetch_correct` back through the guard. -/
+theorem indep_via_guard (c : Cfg Loc Val B) (w : (Loc → Val) × (Nat → B)) (h : Prefetched c.n c.f w)
+    (k : Nat) (hk : k ≤ c.n) :
+    run (modelStep c.n c.g) k w = run (specStep c.n c.f c.g) k w :=
+  guard_silent_model c.n c.f c.g k w fun i hi => indep_silent c w h i (Nat.lt_of_lt_of_le hi hk)
+
 end PsyncLoop
 
 #print axioms PsyncLoop.guarded_prefetch_correct
@@ -132,3 +158,5 @@ end PsyncLoop
 #print axioms PsyncLoop.guard_fires_on_mutant
 #print axioms PsyncLoop.guard_silent_model
 #print axioms PsyncLoop.mutant_fires
+#print axioms PsyncLoop.indep_silent
+#print axioms PsyncLoop.indep_via_guard
