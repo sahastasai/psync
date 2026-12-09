@@ -84,7 +84,8 @@ theorem upTo_eq_map_range (p : Nat → Op Loc Val) (n : Nat) :
 [\![ p_{tr}\, r_{<n} ]\!](s) = [\![ \mathrm{seqLoop}(n) ]\!](s)$$
 Running the prefixes in the completion order of any finished `JoinAllBounded` run, then the rests
 in item order, gives the sequential loop's state, under `prefetch_correct`'s independence
-hypotheses. The outputs land in input order as well (`LoopSlots.run_final`). -/
+hypotheses. The outputs land in input order as well (`LoopSlots.run_final`). The run hypotheses
+`hrun`, `hlen`, `hidle` are satisfiable for every `xs` (`LoopSlots.join_run_exists`), so this is not vacuous. -/
 theorem join_prefetch_correct {X Y : Type} {xs : List X} {f : X → Y}
     {tr : List (Nat × X)} {t : LoopSlots.St X Y}
     (hrun : LoopSlots.TSteps xs f LoopSlots.St.init tr t)
@@ -105,3 +106,36 @@ end Psync
 
 #print axioms LoopSlots.trace_perm_range
 #print axioms Psync.join_prefetch_correct
+namespace LoopSlots
+variable {X Y : Type}
+
+/-- Admitting then completing items one at a time reaches the first `k` outputs, nothing in flight. -/
+theorem tsteps_seq (xs : List X) (f : X → Y) :
+    ∀ k, k ≤ xs.length → ∃ tr, TSteps xs f St.init tr ⟨(xs.take k).map (fun x => some (f x)), []⟩
+  | 0, _ => ⟨[], by simpa using TSteps.refl (xs := xs) (f := f) St.init⟩
+  | k + 1, hk => by
+    obtain ⟨tr, h⟩ := tsteps_seq xs f k (by omega)
+    have hkl : k < xs.length := by omega
+    have hlen : ((xs.take k).map (fun x => some (f x))).length = k := by simp; omega
+    have hx : xs[((xs.take k).map (fun x => some (f x))).length]? = some xs[k] := by
+      rw [hlen]; simp [hkl]
+    have h2 := TSteps.complete (xs := xs) (f := f) _ [] [] _ _ (TSteps.admit _ h hx)
+    have e : ((xs.take k).map (fun x => some (f x)) ++ [none]).set
+        ((xs.take k).map (fun x => some (f x))).length (some (f xs[k])) =
+        (xs.take (k + 1)).map (fun x => some (f x)) := by
+      rw [List.set_append_right _ _ (Nat.le_refl _), Nat.sub_self]
+      rw [List.take_succ, List.getElem?_eq_getElem hkl, List.map_append]
+      rfl
+    rw [e, List.nil_append] at h2
+    exact ⟨_, h2⟩
+
+/-- Non-vacuity of `join_prefetch_correct`: for every input list a finished traced run exists
+(all inputs admitted, nothing in flight), so its run hypotheses `hrun`, `hlen`, `hidle` are satisfiable. -/
+theorem join_run_exists (xs : List X) (f : X → Y) :
+    ∃ tr t, TSteps xs f St.init tr t ∧ t.results.length = xs.length ∧ t.active = [] := by
+  obtain ⟨tr, h⟩ := tsteps_seq xs f xs.length (Nat.le_refl _)
+  exact ⟨tr, _, h, by simp, rfl⟩
+
+end LoopSlots
+
+#print axioms LoopSlots.join_run_exists
