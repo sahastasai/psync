@@ -62,7 +62,54 @@ theorem prefetch_correct_perm (p r : Nat → Op Loc Val) (n : Nat)
     runAll (m ++ upTo r n) s = runAll (seqLoop p r n) s :=
   prefetch_correct p r n hp h (chains_eq_map p n ▸ interleaveAll_of_perm hm) s
 
+/-! ## Witness: the independence hypotheses hold for a real loop
+
+`prefetch_correct_perm` is not vacuous. Take `Loc = Val = Nat`, input `i` at `3i+1`, slot `i` at
+`3i+2`, accumulator at `0`. The prefix `p i` copies input `i` into slot `i`; the rest `r i` adds
+slot `i` to the accumulator. Every prefix changes the state, every rest reads what its own prefix
+wrote, and both hypotheses hold for every `n` (`witness_indep`). -/
+
+/-- Prefix `i`: copy input `i` (at `3i+1`) into slot `i` (at `3i+2`). -/
+def wPre (i : Nat) : Op Nat Nat where
+  run s l := if l = 3 * i + 2 then s (3 * i + 1) else s l
+  R l := l = 3 * i + 1
+  W l := l = 3 * i + 2
+  frame s l h := by simp [h]
+  local_dep s s' h l hw := by
+    subst hw; simp only [if_pos rfl]; exact h _ rfl
+
+/-- Rest `i`: add slot `i` to the accumulator at `0`. -/
+def wRest (i : Nat) : Op Nat Nat where
+  run s l := if l = 0 then s 0 + s (3 * i + 2) else s l
+  R l := l = 0 ∨ l = 3 * i + 2
+  W l := l = 0
+  frame s l h := by simp [h]
+  local_dep s s' h l hw := by
+    subst hw; simp only [if_pos rfl]
+    rw [h 0 (Or.inl rfl), h _ (Or.inr rfl)]
+
+/-- Both hypotheses of `prefetch_correct_perm` hold for the witness loop, for every `n`. -/
+theorem witness_indep (n : Nat) :
+    (∀ i j, i < j → j < n → Independent (wPre i) (wPre j)) ∧
+    (∀ i j, i < j → j < n → Independent (wRest i) (wPre j)) := by
+  refine ⟨fun i j hij _ => ⟨?_, ?_⟩, fun i j hij _ => ⟨?_, ?_⟩⟩ <;>
+    intro l hl <;> simp only [wPre, wRest] at * <;> omega
+
+/-- The witness is not trivial: the rest reads what the prefix wrote, and the prefix changes the
+state. -/
+theorem witness_nontrivial :
+    (wRest 0).R 2 ∧ (wPre 0).W 2 ∧
+    (wPre 0).run (fun l => if l = 1 then 7 else 0) 2 = 7 := by
+  refine ⟨Or.inr rfl, rfl, ?_⟩; rfl
+
+/-- `prefetch_correct_perm` instantiated on the witness loop. -/
+theorem witness_prefetch_correct (n : Nat) {m : List (Op Nat Nat)}
+    (hm : (upTo wPre n).Perm m) (s : State Nat Nat) :
+    runAll (m ++ upTo wRest n) s = runAll (seqLoop wPre wRest n) s :=
+  prefetch_correct_perm wPre wRest n (witness_indep n).1 (witness_indep n).2 hm s
+
 end Psync
 
 #print axioms Psync.interleaveAll_of_perm
 #print axioms Psync.prefetch_correct_perm
+#print axioms Psync.witness_prefetch_correct
