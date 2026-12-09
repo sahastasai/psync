@@ -1,0 +1,82 @@
+# From emitted loops to the prefetch model
+
+This trace concerns Panini's worktree at baseline `dea7589`, not a newly fetched
+compiler revision. It identifies a finite executable witness and the remaining
+proof boundary. It does not close `gen_ok` or P5 for loops.
+
+A prefix produces an item-local value; a rest consumes that value and changes
+the carried state. The source alternates prefix and rest. The emitted loop
+completes a bounded level of prefixes before replaying rests in input order.
+Completion order and replay order are different things.
+
+## Source correspondence
+
+- `psync-graph/src/loops.rs`, `Rewriter::prefetch` (around lines 440–544):
+  `chain_code` packages each item's prefix bindings; futures are collected in
+  input order, awaited with `join_all_bounded_caught`, and replayed by a `for`
+  over the returned vector. Slot residuals are rethrown before rest statements.
+  The runtime target check may instead select the original source loop.
+- `src/graph_rt.rs`, `JoinAllBounded::poll` (around lines 323–380): an input
+  index is allocated at admission; completion writes `results[index]`, and the
+  final vector is collected in index order. A freed slot admits the next item.
+  Thus completing item 1 before item 0 must not feed item 1 to rest 0.
+- `verify/Loops.lean`: `chains p n` and `InterleaveAll` describe the prefix
+  level; `upTo r n` describes input-ordered rests. `prefetch_correct` proves
+  equivalence given prefix independence and rest/later-prefix independence.
+  `prefetch_exits` additionally models recorded outcomes and dead speculative
+  outputs. Instrumentation is excluded from semantic equality.
+- `verify/LoopLane.lean`: `Prefetched`, `Fresh` and `prefetched_init` establish
+  the invariant needed at use. Both lane instances still set `impl := model`;
+  their reflexive `gen_ok` fields do not establish a fact about emitted Rust.
+
+## Smallest useful executable witness
+
+`tests/loop_correspondence.rs` uses the actual `#[graph]` expansion and executor.
+Three inputs under bound 2 exercise initial overlap and slot refill. The source
+and generated versions must return the same values, including duplicates, after
+prefixes complete out of order. Empty and singleton inputs cover boundaries.
+A second case has two distinct errors: the later input fails first in wall-clock
+order, but the earlier input's error must be rethrown. The observed completion
+trace makes fallback to the source loop detectable.
+
+The helper is declared read-only except for explicitly observed trace state.
+The trace is evidence of scheduling, not part of the state equivalence claim.
+These finite tests exercise binding identity, ordering and residual replay; they
+do not verify arbitrary Rust, effect inference, panic/cancellation, fission,
+iterator effects, or all interleavings.
+
+## Next proof-sized obligation
+
+For a finite input list and total, normally completing prefix futures, show the
+runtime's result slot at input index `i` contains the result of prefix `i`,
+regardless of completion permutation. A suitable invariant partitions admitted
+indices into active and completed slots, with each index allocated once and
+each completion filling only its own slot. Preserve this invariant across
+admission, pending polls and completion; at normal termination all input indices
+are completed. Then connect replay of those slots to `upTo r n`.
+
+This is a proposed runtime refinement obligation, not another assumption to hide
+inside `gen_ok`. It needs a semantics tied to `JoinAllBounded::poll` (or a checked
+translation), plus a binding/chain correspondence for the emitter. An independent
+model of indexed slots alone would still leave that translation boundary open.
+Panic stops admission and requires a separate started-prefix subset argument;
+do not apply the all-prefixes normal-termination statement to that case.
+
+A mutation check on an isolated copy (`git archive dea7589`, not this
+worktree) reversed the runtime's final result vector in `JoinAllBounded::poll`
+(`results.into_iter().rev()`). Both tests fail on that mutant: the success case
+returns `Ok([6, 2, 8])` instead of `Ok([8, 2, 6])`, and the error case returns
+`Err(92)` instead of `Err(91)`. Coordinate any compiler/runtime changes with
+Vyasa; this work changes neither.
+
+## Verification
+
+The first targeted run passed 2/2 tests under trs job
+`j261209003200729-1595709-0` (peak 0.57 GiB). The formatted tests and all 38
+existing graph tests passed under `j261209003514867-1625613-0` (peak 0.19 GiB).
+Review then strengthened the success witness to use three distinct values
+(a reversed vector must differ), keeping duplicate values as a separate case.
+See the lane checkpoint for the final run on that exact revision.
+The strengthened tests plus the 38 graph tests passed (40/40) under
+`j261209003922566-1643253-0`. The reversed-order mutant failed both new tests
+(exit 101) under `j261209005414301-1742248-0`.
