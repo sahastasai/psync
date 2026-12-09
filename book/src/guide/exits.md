@@ -168,6 +168,39 @@ These tools keep speculation away from code that must not speculate:
 The opposite hint, `#[psync::speculate]`, lets a write run ahead anyway, for idempotent
 operations where the extra work is harmless.
 
+### A lost bet is dropped
+
+When the exit does fire, the reads started ahead of it are wasted: sequential code would never have
+run them. psync does not wait for them. Take a guard and a search that both only read:
+
+```rust,ignore
+#[psync::graph(effects(read(guard, leaf_search)))]
+async fn plan(s: &Split, split: u64) -> Result<u64, String> {
+    let ok = s.guard(split).await?;
+    let hits = s.leaf_search(split).await?;
+    Ok(ok + hits)
+}
+```
+
+The two calls run in one join. If `guard` fails, the join drops the search's future, unfinished,
+and returns `guard`'s error at once. Without this it would wait for a search whose result nobody
+reads.
+
+The join drops a chain when all three of these hold:
+
+- the chain only reads: no write, no call psync could not classify;
+- every one of its statements comes after every statement of a chain that has just exited or
+  panicked;
+- that exit is replayed right after this join, so nothing later can read the dropped chain's
+  results.
+
+A chain that writes, `#[psync::speculate]` or not, still runs to its end. Dropping it halfway
+could leave half a write, which is a different question from whether the write should have run at
+all. A chain before the exit is still awaited, because it might exit first. The test file
+`tests/exit_cuts.rs` checks each case, and `cut_correct` in `verify/Exits.lean` proves that
+dropping reads past an exit gives sequential code's state and exit
+([What we proved](../safety/proved.md#early-exits-exitslean)).
+
 ## Loops
 
 In prefetched loops, each item's prefix records its own exits. The rest of the loop body replays
@@ -216,7 +249,9 @@ does not either. Reads still run ahead: they change nothing.
 
 **Finish what began.** Statements that run beside each other do not stop when one of them
 panics. psync catches the panic, lets the rest of the level run to its end, and then resumes the
-panic at the statement that raised it, in program order among the exits. In
+panic at the statement that raised it, in program order among the exits. (The one exception is
+the one above: reads wholly after the panicking statement are [dropped](#a-lost-bet-is-dropped),
+because sequential code never reaches them.) In
 
 ```rust,ignore
 db.put_row(1).await;                         // a write
