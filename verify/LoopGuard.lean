@@ -18,6 +18,9 @@ the sense of Exits.lean: an outcome checked at use, not assumed.
   guarded step is psync's unguarded `modelStep`: the guard costs a check, never a re-read.
 * `guard_fires_on_mutant`: on `lane_needs_indep`'s mutant the guard does fire at item 1, and the
   guarded run still equals the spec's, where the unguarded model's run does not.
+* `guard_silent_model` (Exits-style replay): run the unguarded rewrite, record at each item whether
+  the guard `fires`; if no recorded exit fires, the unguarded run = the spec's. No `indep`.
+  `mutant_fires`: on the mutant the recorded exit fires at item 1.
 
 Scope: a model. A real guard must recompute `f i s`, which costs the read that the prefetch was
 meant to hide; it pays only if comparison is cheaper (e.g. a version number or the read set's
@@ -90,8 +93,42 @@ theorem guard_fires_on_mutant :
       (run (modelStep 2 mg) 2 w0).1 2 ≠ (run (specStep 2 mf mg) 2 w0).1 2 := by
   exact ⟨by simp [guardStep, mf, mg], guarded_prefetch_correct ⟨2, mf, mg⟩ 2 _, lane_needs_indep.2⟩
 
+/-- The guard's exit at item `i`: the prefetched value disagrees with the prefix on the current state. -/
+def fires (f : Nat → (Loc → Val) → B) (i : Nat) (w : (Loc → Val) × (Nat → B)) : Prop :=
+  w.2 i ≠ f i w.1
+
+/-- One step: if the guard does not fire, the guarded step is the unguarded `modelStep`. -/
+theorem guard_silent_step (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val)) (i : Nat) (w : (Loc → Val) × (Nat → B))
+    (h : ¬ fires f i w) : guardStep n f g i w = modelStep n g i w := by
+  simp only [fires, Classical.not_not] at h
+  simp only [guardStep, modelStep, if_pos h]
+
+/-- **Exits-style replay for loops.** Run psync's unguarded rewrite and record, at each item, whether
+the guard would fire. If no recorded exit fires along the run, the unguarded run equals the loop as
+written. No `indep`, no `Prefetched`: the recorded check alone certifies the speculation. -/
+theorem guard_silent_model (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val)) (k : Nat) (w : (Loc → Val) × (Nat → B))
+    (h : ∀ i, i < k → ¬ fires f i (run (modelStep n g) i w)) :
+    run (modelStep n g) k w = run (specStep n f g) k w := by
+  have hg : run (modelStep n g) k w = run (guardStep n f g) k w := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      have ih' := ih (fun i hi => h i (Nat.lt_succ_of_lt hi))
+      show modelStep n g k (run (modelStep n g) k w) = guardStep n f g k (run (guardStep n f g) k w)
+      rw [← ih', guard_silent_step n f g k _ (h k (Nat.lt_succ_self k))]
+  rw [hg]; exact guarded_prefetch_correct ⟨n, f, g⟩ k w
+
+/-- The check is not vacuous: on `lane_needs_indep`'s mutant the recorded exit fires at item 1
+of the unguarded run (so `guard_silent_model` does not apply, and indeed the runs differ). -/
+theorem mutant_fires : fires mf 1 (run (modelStep 2 mg) 1 ((fun _ => 0), fun _ => 0)) := by
+  simp [fires, run, modelStep, mf, mg]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.guarded_prefetch_correct
 #print axioms PsyncLoop.guard_agrees
 #print axioms PsyncLoop.guard_fires_on_mutant
+#print axioms PsyncLoop.guard_silent_model
+#print axioms PsyncLoop.mutant_fires
