@@ -23,8 +23,15 @@ server model; it does not prove that a deployed service follows that model.
 for the `stamp` example, summary fields and over-approximation requirement. The
 [`psync-driver` callback](psync-check/src/bin/psync-driver.rs) runs the analyzer after compiler
 analysis; [the analyzer](psync-check/src/driver/analysis.rs) queries `optimized_mir` and examines
-call terminators. See [world specifications](book/src/safety/world.md) for the outside-world
-assumptions.
+call terminators. In the graph suite, [touches.rs](psync-graph/src/touches.rs) compares logged
+service and file accesses with the effects at their source lines; its tests include mismatched
+read/write kinds and uncovered calls. The [runtime stubs](examples/graph_suite/runtime.rs) show
+what gets logged. The checked invariant is `logged accesses ⊆ listed effects`: every logged
+access must be allowed by the effect list. The stubs supply the access kind and target; the
+checker does not discover hidden server mutations. A passing run means only that this run's
+logged footprint was covered. It cannot prove that an unexecuted branch, another input, or a production service has the same
+behavior. Static safety still relies on complete effect summaries and on the modeled world
+matching the service. See [world specifications](book/src/safety/world.md) for those assumptions.
 
 ## A check that lands after a branch was cut does not check that branch
 
