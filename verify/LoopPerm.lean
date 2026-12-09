@@ -76,7 +76,7 @@ def wPre (i : Nat) : Op Nat Nat where
   W l := l = 3 * i + 2
   frame s l h := by simp [h]
   local_dep s s' h l hw := by
-    subst hw; simp only [if_pos rfl]; exact h _ rfl
+    subst hw; simp only; exact h _ rfl
 
 /-- Rest `i`: add slot `i` to the accumulator at `0`. -/
 def wRest (i : Nat) : Op Nat Nat where
@@ -85,7 +85,7 @@ def wRest (i : Nat) : Op Nat Nat where
   W l := l = 0
   frame s l h := by simp [h]
   local_dep s s' h l hw := by
-    subst hw; simp only [if_pos rfl]
+    subst hw; simp only
     rw [h 0 (Or.inl rfl), h _ (Or.inr rfl)]
 
 /-- Both hypotheses of `prefetch_correct_perm` hold for the witness loop, for every `n`. -/
