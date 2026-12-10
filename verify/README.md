@@ -165,3 +165,9 @@ cd verify && lake build PsyncVerify   # everything, including Cert.lean and Foot
 
 The proofs use only Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`) and
 contain no `sorry`.
+
+CI enforces that sentence. The Lean job runs `lake build | tee build.log`, then
+`scripts/check-axioms.sh build.log`, which fails on any `sorry` warning or any `#print axioms`
+result outside `propext`, `Classical.choice`, `Quot.sound`, and fails when the log has no
+`#print axioms` output at all. `#print axioms` alone only prints, so the script is what makes the
+claim a gate (board #432).
