@@ -6,8 +6,8 @@
 `lake` is refused with exit 2. Only the wrapper contract was tested, so a silent fallback to the
 pinned toolchain would pass review. `tests/lean_gates.rs::lean_wrapper_toolchain_selection` adds
 five fake-process cases; the pinned fake exits 99 so any fallback is visible, and a refusal must
-exit 2 with no lake call and no log. Status: written and rustfmt-checked (tested); the compile/run
-and fallback mutant are pending the trs job queued behind the 32 GiB memory cap.
+exit 2 with no lake call and no log. Status (tested): all 4 lean_gates tests pass (trs j261210135735777-2635688-0). A mutant that
+ignores LEAN_BIN fails lean_wrapper_toolchain_selection (exit 99 vs 0; trs j261210153153374-3223766-0).
 
 ## See it better than it is
 
