@@ -31,3 +31,9 @@ This is the shape an emitter with a store buffer would use.
 - **See it as it is.** `bufLane` puts `bstep` into Family's `LaneInv` with steps = iterations. `opLane` needs `Inv = Fresh` (every later prefetch is in the state). The buffered step equals `opSpec` at every state (`bufStep_eq`), so its `Inv` is `True` and `bufLane_correct` needs no `Init`. Mutant `throughLane_breaks`: the write-through step fails `step_ok` (8 vs 5). Two proofs failed at first. `rw` would not match the `match` form of `recover_step`, so I used `exact`, then added the missing `s` argument. `through_breaks`' `let` state could not be inferred as `_`, so I wrote it out.
 - **See it better.** If an invariant is `True`, the step is a pointwise refinement. A stronger result needs no premise, and the lane form shows that directly.
 - **Make it so.** Compare lanes by their `Inv` when you report them: the weaker the invariant, the fewer runtime obligations.
+
+## Addendum (#739): pipelined items share one buffer
+
+- **See it as it is.** The rewrite issues item `i+1`'s reads before item `i` commits. `bufChain` folds `bufRun` over the items into one buffer that has not been committed. `view_bufChain` proves that committing once equals running the items in order. `bufChain_support` proves that the buffer has entries exactly on `W₁ ∪ … ∪ Wₖ`. Mutant `stale_chain_breaks`: a later item that reads the base copies 0 instead of the earlier write's 7. Every proof passed on the first build, since induction generalizing `b` reduces each step to `view_bufRun`. The only change after that was removing an unused simp argument, which the linter flagged.
+- **See it better.** A single-item lemma that holds for an arbitrary starting buffer `b` already contains the pipelined case. Generalizing over the accumulator turns it into a fold lemma.
+- **Make it so.** State per-step buffer lemmas for an arbitrary buffer, not the empty one, so chained and in-flight forms follow by induction.

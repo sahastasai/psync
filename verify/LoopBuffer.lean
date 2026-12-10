@@ -16,6 +16,9 @@ commits the buffer; a fired exit drops it and runs the item as written on the un
 * `bufRun_support`: an item's buffer holds an entry exactly at its write set, so a runtime needs
   `|W|` slots per item; `underbuffer_breaks` (mutant) keeps only read-and-written locations and
   loses a write-only one.
+* `bufChain`, `view_bufChain`, `bufChain_support`: pipelined items share one uncommitted buffer;
+  committing it once is the items in order, with entries at the union of write sets;
+  `stale_chain_breaks` (mutant) reads the base and loses the earlier write.
 * `bufLane`: the buffered loop as a `LaneInv` (iterations are steps; an item's commit-or-discard
   is the step). Its invariant is `True`: no prefetch-freshness or independence premise is needed,
   so `bufLane_correct` holds from any state. `throughLane_breaks` (mutant): the write-through step
@@ -172,6 +175,56 @@ theorem throughLane_breaks :
   rw [h8, ← bufStep_eq, bufStep, if_pos (by decide : 0 < (wCfg 1).n), h5] at h
   exact absurd h (by decide)
 
+/-! ## Pipelining: later items speculate through earlier uncommitted buffers
+
+The rewrite issues item `i+1`'s reads before item `i` commits. With one shared buffer, item `i+1`
+reads through item `i`'s pending writes, so nothing needs to commit between items. -/
+
+/-- Items `os` buffered in order into one buffer, none committed. -/
+noncomputable def bufChain (os : List (Op Loc Val)) (b : Buf Loc Val) (s : State Loc Val) :
+    Buf Loc Val :=
+  os.foldl (fun b o => bufRun o b s) b
+
+/-- Committing the chain once is running the items in order on the committed view. -/
+theorem view_bufChain (os : List (Op Loc Val)) (b : Buf Loc Val) (s : State Loc Val) :
+    view (bufChain os b s) s = os.foldl (fun t o => o.run t) (view b s) := by
+  induction os generalizing b with
+  | nil => rfl
+  | cons o os ih => simp only [bufChain, List.foldl] at ih ⊢; rw [ih, view_bufRun]
+
+/-- The chain's buffer holds an entry exactly at the union of the items' write sets. -/
+theorem bufChain_support (os : List (Op Loc Val)) (s : State Loc Val) (l : Loc) :
+    (bufChain os (fun _ => none) s l).isSome ↔ ∃ o ∈ os, o.W l := by
+  suffices ∀ b : Buf Loc Val, (bufChain os b s l).isSome ↔ (b l).isSome ∨ ∃ o ∈ os, o.W l by
+    simpa using this (fun _ => none)
+  induction os with
+  | nil => simp [bufChain]
+  | cons o os ih =>
+    intro b; simp only [bufChain, List.foldl] at ih ⊢; rw [ih]
+    by_cases hw : o.W l <;> simp [bufRun, hw]
+
+/-- Stale-pipeline mutant: the later item reads the base state, not the earlier item's buffer. -/
+noncomputable def bufRunStale (o : Op Loc Val) (b : Buf Loc Val) (s : State Loc Val) :
+    Buf Loc Val :=
+  open Classical in fun l => if o.W l then some (o.run s l) else b l
+
+/-- `loc 1 := loc 0`. -/
+def copy01 : Op Nat Nat where
+  run s l := if l = 1 then s 0 else s l
+  R l := l = 0
+  W l := l = 1
+  frame s l h := by simp [h]
+  local_dep s s' h l hl := by simp [hl, h 0 rfl]
+
+/-- `set0` then `copy01`: the chain gives `loc 1 = 7` (the loop as written); reading the stale
+base gives 0. -/
+theorem stale_chain_breaks :
+    view (bufChain [set0, copy01] (fun _ => none) (fun _ => 0)) (fun _ => 0) 1 = 7 ∧
+    view (bufRunStale copy01 (bufRun set0 (fun _ => none) (fun _ => 0)) (fun _ => 0))
+      (fun _ => 0) 1 = 0 := by
+  rw [view_bufChain]
+  simp [view, bufRunStale, set0, copy01]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -181,3 +234,6 @@ end PsyncLoop
 #print axioms PsyncLoop.underbuffer_breaks
 #print axioms PsyncLoop.bufLane_correct
 #print axioms PsyncLoop.throughLane_breaks
+#print axioms PsyncLoop.view_bufChain
+#print axioms PsyncLoop.bufChain_support
+#print axioms PsyncLoop.stale_chain_breaks
