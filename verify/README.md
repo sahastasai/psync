@@ -145,6 +145,7 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopPerm.lean` | `interleaveAll_of_perm`, `prefetch_correct_perm` | every permutation of the prefixes is an interleaving, so `prefetch_correct` holds for any completion order |
 | `LoopBridge.lean` | `trace_perm_range`, `join_prefetch_correct` | the completion order the `LoopSlots` model produces is such a permutation; the two results combined |
 | `LoopBound.lean` | `bsteps_steps`, `bsteps_bound`, `bounded_run_exists` | `JoinAllBounded`'s admission bound refines `LoopSlots`: bounded runs are slot runs, at most `b` in flight, and for `b ≥ 1` a finished run exists; mutant `bound_zero_no_finish` |
+| `LoopImpure.lean` | `run_in_order`, `run_reversed`, `no_pure_f` | allowing a completion to read a shared counter permits two finished runs with different slot vectors; no input-only `f` describes both (R2 counterexample) |
 | `LoopCert.lean` | `checkLoop`, `LoopCert.hiding_nil` | loop certificates and their decidable checker (split out so `Certs.lean` can import it) |
 | `LoopRegion.lean` | `LoopRegion.agree` | a certified loop is a step of psync's lane (`Lane.lean`), next to the regions; `fanOut_ok`, and the mutants `fanOutReadsOut_rejected`, `fanOutWrites_rejected`, `fanOutShared_rejected` |
 | `LoopGuard.lean` | `guarded_prefetch_correct` | the prefetch as a speculation: a guard recomputes the prefix at use and keeps the prefetched value only if they agree; correct from any buffer, with no independence premise |
@@ -154,8 +155,16 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopPanic.lean` | `poll_panic_final` | a panic writes its slot and stops admission; whether `poll` ends by a panic or by exhaustion, replaying the slots in order equals the sequential loop `xs.mapM g` (first panic in input order) |
 | `LoopPanic.lean` | `MStep` mutant, non-vacuity example | stopping admission without a panic breaks the theorem; the panic branch is reachable |
 
-`Loops` to `LoopPanic` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
+`Loops` to `LoopImpure` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
 `GeneratedCerts`.
+
+`LoopImpure` separates slot order from value independence. For inputs `[10, 20]`, a completion
+writes its input plus the number of earlier completions. Completing item 0 then 1 gives
+`[10, 21]`; completing 1 then 0 gives `[11, 20]`, still in input-slot order. **Proved:** these
+two model runs exist and no single input-only `f` explains both. This refutes the unrestricted
+claim after dropping R2; it does not classify every impure body or prove a Rust execution.
+The source-to-model obligation remains open. The three theorems print their axioms for the CI
+allowlist below.
 
 ```sh
 lean verify/Schedule.lean      # Lean 4.22; prints nothing when every proof checks

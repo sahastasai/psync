@@ -44,8 +44,9 @@ theorem run_reversed :
   .tail (.tail (.tail (.tail (.refl _) (.admit _ 0 10 rfl)) (.admit _ 0 20 rfl))
     (.complete _ [(0, 10)] [] 1 0 20)) (.complete _ [] [] 0 1 10)
 
-/-- **R2 is necessary.** With an order-dependent body, no pure `f` gives the input-order map
-for both finished runs, though both admit every input and end idle. -/
+/-- Dropping R2 permits a counterexample: no pure `f` gives the input-order map for both
+finished runs, though both admit every input and end idle. This does not say every impure body
+is order-dependent. -/
 theorem no_pure_f :
     ¬ ∃ f : Nat → Nat, [some 10, some 21] = [10, 20].map (fun x => some (f x)) ∧
       [some 11, some 20] = [10, 20].map (fun x => some (f x)) := by
@@ -54,3 +55,7 @@ theorem no_pure_f :
   omega
 
 end LoopImpure
+
+#print axioms LoopImpure.run_in_order
+#print axioms LoopImpure.run_reversed
+#print axioms LoopImpure.no_pure_f

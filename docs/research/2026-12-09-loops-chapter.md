@@ -1,6 +1,6 @@
 # Loops: what psync proves about a prefetched `for` loop
 
-*A reader's guide to `verify/Loops.lean` … `verify/LoopPanic.lean` (P3). Read it top to bottom:
+*A reader's guide to `verify/Loops.lean` … `verify/LoopImpure.lean` (P3). Read it top to bottom:
 each section uses only the ones before it. Every name below is a declaration in `verify/`; the
 file is given the first time a name appears. Companion: `2026-12-08-loop-emitter-correspondence.md`
 (what the emitted Rust does, line by line).*
@@ -37,8 +37,10 @@ that sentence precise, proves it, shows it is needed, and then removes it with a
 | a level of chains | `[[p 0], …, [p (n-1)]]` | `chains p n` (Loops.lean:50) |
 | an allowed run of a level | any interleaving of the chains | `InterleaveAll (chains p n) m` |
 
-The bound never appears in a theorem: it only chooses *which* interleaving runs, and the theorems
-hold for all of them.
+The bound does not appear in the reordering theorem L1: that theorem covers every allowed
+interleaving. `LoopBound.lean` separately models admission: `bsteps_bound` proves at most `b`
+items are active, and `bounded_run_exists` gives a finished run for `b ≥ 1`. With `b = 0`,
+`bound_zero_no_finish` rules out finishing a nonempty input list. These are hand-model results.
 
 ## 3. The smallest case, then all `n`
 
@@ -142,8 +144,31 @@ Example: inputs `[1, 2]`, item 1 panics. `poll` admits 1, the pass completes it 
 and stops admission; 2 is never consumed. The replay is `error ()`, as is `[1, 2].mapM g`.
 
 Limits: both files model `poll` by hand; tokens, wakers and `bound` are left out (they decide
-only *when* items are admitted). R2, that a future's output is `f` of its input, is a construal
-from the source, not a theorem.
+when items are admitted; the separate `LoopBound` results above cover bounded admission).
+R2, that a future's output is `f` of its input, remains a construal from the source.
+
+### Why input-only output matters: `LoopImpure.lean`
+
+Slot order alone does not make values independent of completion order. `LoopImpure.Step`
+retains the slot bookkeeping but lets a completion write `g x c`, where `c` is the number of
+earlier completions. Take inputs `[10, 20]` and `g x c = x + c`. Admit both before completing
+either:
+
+| Completion order | Item 0's slot | Item 1's slot | Final vector |
+|---|---|---|---|
+| 0, then 1 | 10 + 0 | 20 + 1 | `[10, 21]` |
+| 1, then 0 | 10 + 1 | 20 + 0 | `[11, 20]` |
+
+**Proved:** `run_in_order` and `run_reversed` construct these finished runs; both admit every
+input and end with no active items. `no_pure_f` proves there is no `f : Nat → Nat` for which
+both vectors equal `[10, 20].map f` (the formal statement wraps outputs in `some`). The runs
+use no axioms; `no_pure_f` uses `propext` and `Quot.sound`.
+
+This counterexample shows that dropping R2 permits failure of the input-only map conclusion.
+It does not show that every impure body fails: shared state might leave outputs unchanged.
+**Construal:** the shared-counter model illustrates the risk in a future reading mutable
+state. No Rust execution or checked translation is established by this witness; R2 and the
+runtime-to-model correspondence remain open.
 
 ## 10. Map
 
@@ -152,6 +177,7 @@ Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invarian
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)
                                               └► LoopPoll (poll body) ─► LoopPanic (panic, R3)
+                                              └► LoopImpure (R2 counterexample)
 ```
 
 What is proved: the rewrite equals the loop as written under (a)+(b), for every interleaving and
