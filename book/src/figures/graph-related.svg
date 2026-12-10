@@ -5,7 +5,7 @@
 <text x="12" y="64" fill="currentColor" font-size="11" opacity="0.7">level 0</text>
 <rect x="76" y="38" width="340" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="84" y="56" fill="currentColor">n0: posts = posts()?</text>
-<text x="84" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (posts)</text>
+<text x="84" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (posts; spec: effects(..) in t…</text>
 <rect x="444" y="38" width="340" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="452" y="56" fill="currentColor">n1: related = post_search()?</text>
 <text x="452" y="73" fill="currentColor" opacity="0.7" font-size="11">read api (post_search; spec: first use, line 27…</text>
