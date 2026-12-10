@@ -193,3 +193,16 @@ claim a gate (board #432).
 `scripts/lean-gate.sh [LOG] [TARGET...]` runs the same two steps locally. It takes `lake` from the
 toolchain pinned in `verify/lean-toolchain` (or `$LEAN_BIN`), so it also works where elan's shims
 are not on `PATH`, such as a batch job, and it fails if either step fails (board #526).
+
+The axiom gate also rejects unreadable logs and dependency lists that wrap across lines or
+end before `]`: it cannot allow a report whose axioms it did not inspect. Keep Lean's report
+on one line (or inspect and repair the log producer); do not bypass the gate. Rust regression
+fixtures exercise accepted standard reports, unknown axioms, `sorry`, missing/empty output,
+wrapped/truncated lists and documentation omissions:
+
+```sh
+cargo test --test lean_gates
+```
+
+These fixtures run the actual gate scripts without rebuilding Lean; the regular Rust CI test
+step includes them. They test log validation, not proof correctness or generator refinement.

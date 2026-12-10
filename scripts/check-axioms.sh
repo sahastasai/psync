@@ -4,6 +4,12 @@
 # Usage: lake build ... 2>&1 | tee build.log; scripts/check-axioms.sh build.log
 set -euo pipefail
 log=${1:?usage: check-axioms.sh BUILD_LOG}
+[ -f "$log" ] && [ -r "$log" ] || { echo "check-axioms: FAIL, unreadable log: $log"; exit 1; }
+# Count only reports whose entire dependency list we can inspect. A wrapped or
+# truncated list must not count as checked merely because its header was seen.
+reports=$(command grep -c 'depends on axioms:' "$log" || true)
+complete=$(command grep -c 'depends on axioms: \[[^]]*\]' "$log" || true)
+[ "$reports" = "$complete" ] || { echo "check-axioms: FAIL, incomplete or wrapped axiom report"; exit 1; }
 std='^(propext|Classical\.choice|Quot\.sound)$'
 bad=$(
   { command grep -n "declaration uses 'sorry'" "$log" || true
