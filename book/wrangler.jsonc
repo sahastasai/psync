@@ -1,6 +1,6 @@
 {
   // The psync book: mdBook's output served by a Worker (worker.js), which also redirects the old
-  // host psync.sahasta.com to psync.used.rs. Build with scripts/build-site.sh, then `wrangler deploy`.
+  // host psync.sahasta.com to psync.used.rs. Deploy with scripts/deploy-book.sh.
   "$schema": "https://unpkg.com/wrangler@4.168.0/config-schema.json",
   "name": "psync-book",
   "main": "worker.js",

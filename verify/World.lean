@@ -26,7 +26,7 @@ The spec is the only assumption about the server. It is explicit, and it is test
 server-side log in which two concurrent requests were applied in an order whose result differs is
 a counterexample to the spec.
 
-    lean verify/World.lean      # prints nothing when every proof checks
+    cd verify && lean World.lean      # prints nothing when every proof checks
 -/
 
 namespace PsyncWorld

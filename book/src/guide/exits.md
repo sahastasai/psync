@@ -197,7 +197,9 @@ The join drops a chain when all three of these hold:
 A chain that writes, `#[psync::speculate]` or not, still runs to its end. Dropping it halfway
 could leave half a write, which is a different question from whether the write should have run at
 all. A chain before the exit is still awaited, because it might exit first. The test file
-`tests/exit_cuts.rs` checks each case.
+`tests/exit_cuts.rs` checks each case, and `cut_correct` in `verify/Exits.lean` proves that
+dropping reads past an exit gives sequential code's state and exit
+([What we proved](../safety/proved.md#early-exits-exitslean)).
 
 ## Loops
 
