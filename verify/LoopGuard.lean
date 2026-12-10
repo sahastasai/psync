@@ -285,7 +285,7 @@ end PsyncLoop
 `guardX_silent_correct` and `fresh_silent` start from a state that is already prefetched. Here the
 prefix level is part of the statement: the prefixes complete in any order `m` (a permutation, as in
 `prefetch_correct_perm`), then the rests run as guarded Exits.lean items. No exit fires, and the
-state is the sequential loop's from `s0`. Discard and recovery after a fired exit are not modelled.
+state is the sequential loop's from `s0`. Discard and recovery after a fired exit: `LoopRecover.lean`.
 -/
 
 namespace PsyncLoop

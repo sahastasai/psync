@@ -161,11 +161,12 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopCounter.lean` | `counter_prefetch_correct`, `never_bump_breaks` | the stamp is a write counter carried in the world and bumped on every step reported dirty; if a clean step writes nothing (`Clean`, local to each write site), the counter-guarded run's state equals the loop as written, with no `Covers` read-set premise; mutant: a counter never bumped keeps a stale value |
 | `LoopCounter.lean` | `exactDirty_least`, `exact_prefetch_correct` | precision: the exact flag (dirty iff the step changes the state) is `Clean` and is the least clean flag, so it bumps the counter least often among flags `counter_prefetch_correct` accepts; with it that theorem has no premise left beyond the start invariant |
 | `LoopCounter.lean` | `rereads_mono`, `exactDirty_rereads_least` | precision: from one start with `CInv`, a clean flag dirty on fewer steps than another clean flag re-reads no more often over any number of steps (`rereads` sums rejected stamps along the actual run); the exact flag re-reads least. Built from `run_buf` (buffer fixed), `run_counter_mono` and the one-step `reread_mono`, `cstep_counter_mono` (#676). |
+| `LoopRecover.lean` | `recover_correct`, `recover_silent`, `keep_breaks` | the fired guard exit as the slow path: discard the speculative rest and re-run the item as written (prefix, then rest); the recovering run equals the loop as written from any state, with no `Fresh` or independence premise, and is the guarded `seqX` run when no exit fires; mutant: keeping the speculative output on a fired exit leaves the accumulator 0, not 5 (#700) |
 | `LoopPoll.lean` | `pollSteps_sim`, `poll_final` | `poll`'s loop body (admission, one `retain_mut` pass) is a run of `LoopSlots` steps, with a ghost count of consumed items; once `iter` is exhausted and nothing is in flight, the slots are `xs.map f` in input order |
 | `LoopPanic.lean` | `poll_panic_final` | a panic writes its slot and stops admission; whether `poll` ends by a panic or by exhaustion, replaying the slots in order equals the sequential loop `xs.mapM g` (first panic in input order) |
 | `LoopPanic.lean` | `MStep` mutant, non-vacuity example | stopping admission without a panic breaks the theorem; the panic branch is reachable |
 
-`Loops` to `LoopCounter` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
+`Loops` to `LoopRecover` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
 `GeneratedCerts`.
 
 `LoopImpure` separates slot order from value independence. For inputs `[10, 20]`, a completion
