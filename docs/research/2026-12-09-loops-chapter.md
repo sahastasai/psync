@@ -106,11 +106,52 @@ Question from the BRIEF: is a prefetch a speculation, discarded unless a guard a
   `OpCfg`, i.e. the disagreement is an exit in Exits.lean's own sense.
 
 Caveat in the file header: a real guard must recompute, which costs the read the prefetch hides.
-It pays only when comparison is cheaper (a version number, a footprint check).
+It pays only when comparison is cheaper (a version number, a footprint check); §7a proves both.
 
 **Status 2026-12-09:** `run_opModel`, `guard_prefetch_end_to_end`, `wCfg`, `wCfg_end_to_end`,
 `wCfg_two_example` (LoopGuard.lean:297–358, commits de43cfb/bd37116 on
 `claude/psync-p3-loops-2`) are **unbuilt**; board #316 waits on their build and a scope review.
+
+### 7a. A cheap guard: compare a stamp, not the value (`LoopVersion.lean`, `LoopCounter.lean`)
+
+The §7 guard recomputes the prefix, so it pays for the read the prefetch hid. A cheaper guard
+compares a **stamp**: a small value recorded with the prefetch and checked at use.
+
+**Definition.** A prefetch for item `i` is a pair `(value, stamp)`. At use, the guard keeps
+`value` if the stamp is unchanged, and otherwise discards it and reads again.
+
+There are two ways to choose the stamp. They differ in what the emitter must prove.
+
+1. **A stamp of the state, `σ s`** (`LoopVersion.lean`). For example, a footprint hash.
+   * `Covers σ f`: equal stamps ⇒ equal prefixes. The stamp must see every location a prefix reads.
+   * `honest_of_prefetch`: a buffer prefetched at one state is `Honest` when `Covers` holds.
+   * `stamp_prefetch_correct`: from an honest buffer, the stamp-guarded loop = the loop as written.
+     There is no independence premise (b).
+   * Mutant `blind_stamp_breaks`: a stamp blind to the location the prefix reads keeps a stale
+     value. `covering_stamp_ok` runs the same loop with a covering stamp, and it agrees.
+
+   `Covers` is a read-set analysis, so it is no cheaper to establish than (b).
+
+2. **A write counter `v`** (`LoopCounter.lean`). This is the stamp a seqlock uses. Every step
+   reports `dirty`, and dirty steps bump `v`.
+   * `Clean g d`: a step reported clean writes nothing. This obligation is local to each write
+     site, and it never mentions what a prefix reads.
+   * `CInv`: every buffered stamp is `≤ v`, and a stamp equal to `v` holds the prefix's value now.
+     A buffer prefetched at the start satisfies it (`prefetch_inv`).
+   * `counter_prefetch_correct`: `Clean ∧ CInv` ⇒ the counter-guarded run's state = the loop as
+     written. There is no `Covers` and no (b).
+   * Mutant `never_bump_breaks`: a counter that is never bumped (so `Clean` fails) keeps item 0's
+     stale prefetch for item 1, giving 1 where the spec gives 2. `always_bump_ok`: bumping on
+     every step agrees.
+
+**Example.** Take §4's mutant, where every item reads `s true` and writes `s true + 1`. Both items
+are prefetched at counter 0. Item 0 writes, so it is dirty and `v` becomes 1. At item 1 the
+stamp 0 ≠ 1, so the guard re-reads and gets 1. The result is 2, the spec's answer.
+
+**Limits.** Precision depends on `dirty`: one dirty step invalidates every outstanding prefetch.
+A counter that is always bumped is correct, but every prefetch after the first write is then
+wasted. Both files are models. That the emitted Rust bumps the counter at every write site
+(`Clean`) is part of P5 (`gen_ok`), which is OPEN.
 
 ## 8. Loops inside programs: `LoopRegion.lean`, `LoopCert.lean`
 
@@ -174,6 +215,7 @@ runtime-to-model correspondence remain open.
 
 ```text
 Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invariant) ─► LoopGuard (guard = exit)
+                                                                                   └► LoopVersion (stamp) ─► LoopCounter (write counter)
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)
                                               └► LoopPoll (poll body) ─► LoopPanic (panic, R3)
@@ -181,6 +223,7 @@ Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invarian
 ```
 
 What is proved: the rewrite equals the loop as written under (a)+(b), for every interleaving and
-item count; (b) is necessary; a guard makes (b) unnecessary. `poll`'s hand model
+item count; (b) is necessary; a guard makes (b) unnecessary, and a write-counter guard does so
+with only a per-write-site obligation (`Clean`). `poll`'s hand model
 refines the slot model, with and without a panic. What is open: that the emitted Rust is the
 model (`gen_ok`, P5), including R2 and the hand model of `poll` itself.
