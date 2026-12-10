@@ -32,6 +32,8 @@ jobs:
       run: ./scripts/check-book-examples.py
     - name: Book deploy wrapper fails closed (stubbed, no network)
       run: bash scripts/test-deploy-book.sh
+    - name: API link preflight passes valid and fails broken fixtures (offline)
+      run: bash scripts/test-check-api-links.sh
 
   psync-check:
     # `cargo psync check` links rustc's internals; rustup installs the nightly pinned in

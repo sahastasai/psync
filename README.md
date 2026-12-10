@@ -174,3 +174,6 @@ update it: `scripts/deploy-book.sh` builds the site, checks every `/api/` link a
 `wrangler deploy --dry-run`; add `--deploy` (with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 set) to publish, subject to existing release authorization. Test the wrapper's
 failure gates without network access using `bash scripts/test-deploy-book.sh`.
+After changing the link preflight, run `bash scripts/test-check-api-links.sh`: nine tiny
+fixture trees check exit 0 (valid links), 1 (unresolved) and 2 (no input) in under a second,
+without building the site.
