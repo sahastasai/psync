@@ -17,6 +17,9 @@ to check a change before you send it.
 | `tests/` | behaviour tests of the macro and the executors | stable |
 | `examples/graph_suite/` | sixteen real-world shapes, each run sequentially and with psync | stable |
 | `book/` | this book (mdBook) | `mdbook` |
+| `learning/` | one dated entry per solved problem: what happened, what would have been better, and the change that followed | none (Markdown) |
+| `docs/` | research notes (`docs/research/`) and the slide decks (`docs/slides/`) | none (Markdown, PDF) |
+| `scripts/` | the site build (`build-site.sh`) and its link preflight (`check-api-links.sh`) | `bash` |
 
 `psync-check` is outside the Cargo workspace (`exclude` in the root `Cargo.toml`), because it
 links rustc's internal crates and needs its own toolchain.
