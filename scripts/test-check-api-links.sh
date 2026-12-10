@@ -37,7 +37,15 @@ run() {  # run EXPECTED_EXIT DESCRIPTION [EXPECTED_OUTPUT_LINE]
 }
 
 fixture; run 0 "valid absolute and relative links, fragments, queries, directory indexes" \
-  "checked 3 unique /api/ hrefs, 0 unresolved"
+  "checked 3 unique api hrefs, 0 unresolved"
+fixture; echo '<a href="../api/psync/index.html#top">' > "$tmp/book/guide/page.html"
+echo '<a href="api/psync/sub/">' > "$tmp/book/intro.html"
+run 0 "relative-only links resolve per page directory (regression: 46a545b)" \
+  "checked 2 unique api hrefs, 0 unresolved"
+fixture; echo '<a href="../api/psync/index.html">' > "$tmp/book/intro.html"
+run 1 "relative link climbing above the book root" "unresolved: ../api/psync/index.html (in intro.html)"
+fixture; echo '<a href="api/psync/index.html">' >> "$tmp/book/guide/page.html"
+run 1 "relative link resolved against the wrong directory" "unresolved: api/psync/index.html (in guide/page.html)"
 fixture; echo '<a href="/api/psync/missing.html#x">' >> "$tmp/book/guide/page.html"
 run 1 "missing absolute target behind a fragment" "unresolved: /api/psync/missing.html#x"
 fixture; echo '<a href="/api/psync/gone/?q">' >> "$tmp/book/guide/page.html"
