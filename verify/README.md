@@ -125,6 +125,33 @@ commutativity specifications sound for them.
 | `kube_writes_not_commute` | Kubernetes writes to different objects do not commute exactly: the global `resourceVersion` |
 | `kube_simulation`, `kubeSpec_sound`, `kube_commutes_up_to_rv` | erasing resourceVersions is a simulation; on the erased server the spec is sound, so allowed requests commute up to resourceVersions |
 
+## Loops: prefetching a loop's prefix (P3)
+
+`#[psync::graph]` rewrites a `for` loop so that every item's *prefix* (its leading awaited
+statements) runs first, at most `bound` at a time (`join_all_bounded`), and then every item's
+*rest*, in item order (`book/src/guide/loops.md`). These files prove that rewrite equals the loop
+as written when no rest writes what a later prefix reads, and show it fails when that rule is
+broken. A reader's guide that walks through them in order is
+`docs/research/2026-12-09-loops-chapter.md`.
+
+| File | Theorem | Statement |
+|---|---|---|
+| `Loops.lean` | `prefetch_correct` | prefixes pairwise independent and each rest independent of every later prefix: any interleaving of the prefixes, then the rests in order, equals the loop as written (`seqLoop`) |
+| `Loops.lean` | `prefetch_needs_independence` | mutant: a rest that writes what the next prefix reads gives a different state |
+| `LoopLane.lean` | `loop_prefetch_correct`, `op_prefetch_correct` | the same as a family member (`LaneInv`): the iterations are the steps, and the invariant is "the prefetched value equals the state's value at use" |
+| `LoopLane.lean` | `lane_needs_indep` | the lane's mutant: model and spec differ after two iterations |
+| `LoopSlots.lean` | `inv_step`, `final_eq_map`, `final_mapM` | a model of `JoinAllBounded::poll`: whatever order the futures complete in, slot `j` holds the output of input `j` |
+| `LoopPerm.lean` | `interleaveAll_of_perm`, `prefetch_correct_perm` | every permutation of the prefixes is an interleaving, so `prefetch_correct` holds for any completion order |
+| `LoopBridge.lean` | `trace_perm_range`, `join_prefetch_correct` | the completion order the `LoopSlots` model produces is such a permutation; the two results combined |
+| `LoopCert.lean` | `checkLoop`, `LoopCert.hiding_nil` | loop certificates and their decidable checker (split out so `Certs.lean` can import it) |
+| `LoopRegion.lean` | `LoopRegion.agree` | a certified loop is a step of psync's lane (`Lane.lean`), next to the regions; `fanOut_ok`, and the mutants `fanOutReadsOut_rejected`, `fanOutWrites_rejected`, `fanOutShared_rejected` |
+| `LoopGuard.lean` | `guarded_prefetch_correct` | the prefetch as a speculation: a guard recomputes the prefix at use and keeps the prefetched value only if they agree; correct from any buffer, with no independence premise |
+| `LoopGuard.lean` | `guard_fires_on_mutant`, `fresh_silent` | on the mutant the guard fires; under the macro's rule it never does |
+| `LoopGuard.lean` | `guardX_silent_correct` | the guard as an `Exits.lean` exit: if no recorded exit fires, the state is the loop as written |
+
+`Loops` to `LoopGuard` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
+`GeneratedCerts`.
+
 ```sh
 lean verify/Schedule.lean      # Lean 4.22; prints nothing when every proof checks
 lean verify/Tutorial.lean      # the book's Lean introduction (Foundations, "Proofs") and its exercise solutions
