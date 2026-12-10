@@ -172,4 +172,5 @@ The book is served at <https://psync.used.rs> by a Cloudflare Worker with static
 (`book/wrangler.jsonc`, `book/worker.js`; the old host psync.sahasta.com redirects there), with the Rustdoc of every crate under [/api/](https://psync.used.rs/api/). To
 update it: `scripts/deploy-book.sh` builds the site, checks every `/api/` link and runs
 `wrangler deploy --dry-run`; add `--deploy` (with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-set) to publish.
+set) to publish, subject to existing release authorization. Test the wrapper's
+failure gates without network access using `bash scripts/test-deploy-book.sh`.

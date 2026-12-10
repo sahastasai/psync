@@ -30,6 +30,8 @@ jobs:
         git diff --exit-code verify/Certs.lean
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
+    - name: Book deploy wrapper fails closed (stubbed, no network)
+      run: bash scripts/test-deploy-book.sh
 
   psync-check:
     # `cargo psync check` links rustc's internals; rustup installs the nightly pinned in
