@@ -1329,4 +1329,30 @@ mod tests {
         let s: syn::Stmt = parse_quote!(counter.bump_hits(1).await;);
         assert!(of_stmt(&s, &config).effects[0].writes());
     }
+
+    #[test]
+    fn a_declared_verb_says_where_it_came_from() {
+        let config = Config {
+            reads: vec!["post_search".into()],
+            writes: vec!["stamp".into()],
+            ..Default::default()
+        };
+        let s: syn::Stmt = parse_quote!(let x = es.post_search(a).await?;);
+        let shown = of_stmt(&s, &config).effects[0].describe();
+        assert!(
+            shown.contains("spec: `effects(..)` in the attribute"),
+            "{shown}"
+        );
+        let s: syn::Stmt = parse_quote!(helpers::stamp(me).await?;);
+        let found = of_stmt(&s, &config);
+        assert!(found.effects[0].writes() && found.guessed.is_empty());
+        assert!(
+            found.effects[0]
+                .describe()
+                .contains("`effects(..)` in the attribute")
+        );
+        // A verb psync guesses from the name is not declared.
+        let s: syn::Stmt = parse_quote!(let y = es.get_doc(a).await?;);
+        assert!(of_stmt(&s, &config).effects[0].origin.is_none());
+    }
 }

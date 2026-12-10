@@ -113,6 +113,10 @@ pub(super) fn plain_place(e: &Expr) -> Option<String> {
     }
 }
 
+/// Where the report says an effect's kind came from when the function's own `effects(read(..),
+/// write(..), ordered(..))` lists gave it.
+const DECLARED: &str = "`effects(..)` in the attribute";
+
 impl Target {
     /// The binding a computed target is, when it is just a name (`path`, `&path`).
     pub fn single_name(&self) -> Option<&str> {
@@ -330,6 +334,21 @@ impl Finder<'_> {
         });
     }
 
+    /// Push the effect the function's own `effects(..)` lists give a call, saying so in the
+    /// report.
+    fn push_declared(
+        &mut self,
+        domain: Domain,
+        (kind, ordered): (Kind, bool),
+        target: Target,
+        op: String,
+    ) {
+        self.push(domain, kind, target, op, ordered);
+        if let Some(e) = self.found.effects.last_mut() {
+            e.origin = Some(DECLARED.into());
+        }
+    }
+
     /// Push the effect a spec declares for a call of `name` whose arguments are `args`.
     fn push_spec(
         &mut self,
@@ -502,6 +521,10 @@ impl Finder<'_> {
         }
         if self.awaited > 0 {
             // An awaited free function or associated function: a service behind any receiver.
+            if let Some(verb) = self.config.user_verb(&last) {
+                self.push_declared(Domain::Service(None), verb, target_of(arg0), op);
+                return true;
+            }
             match self.config.verb(&last) {
                 Some((kind, ordered)) => {
                     self.guess_by(&last);
@@ -654,8 +677,8 @@ impl Finder<'_> {
             let name = m.method.to_string();
             // The function's own `effects(..)` lists first, then psync's shipped specs for open
             // standards, then the verb the name starts with.
-            if let Some((kind, ordered)) = self.config.user_verb(&name) {
-                self.push(domain, kind, target_of(m.args.first()), name, ordered);
+            if let Some(verb) = self.config.user_verb(&name) {
+                self.push_declared(domain, verb, target_of(m.args.first()), name);
                 return;
             }
             if let Some(spec) = crate::specs::shipped_for(&name, first_word(&name)) {
