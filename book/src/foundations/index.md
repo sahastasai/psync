@@ -67,6 +67,12 @@ the *idea* behind the schedule is right, whatever the program.
 | [Dynamic dispatch and class hierarchies](./dispatch.md) | traits, `dyn`, monomorphization; closed-world resolution | the link step, `facts.rs` |
 | [Proofs](./proofs.md) | what a proof assistant checks; reading Lean | `verify/Schedule.lean` |
 
+The path from zero runs through three projects. [Project: concurrency by
+hand](../by-hand.md) comes before this part: you rewrite one function yourself, with no compiler
+words. This part gives you the words. [How psync works](../internals/overview.md) then applies
+them stage by stage, and ends with [Project: the compiler by hand](../internals/by-hand.md), where
+you run every stage of psync on paper and compare your answers with the macro's output.
+
 ## psync's vocabulary, in brief
 
 The chapters use a few words from psync itself. Each is defined in full in
@@ -118,17 +124,18 @@ Three ideas come back in every chapter.
 2. **When an analysis does not know, it should assume the worst.** An analysis of "what may
    this code do?" is *sound* if it never leaves out something that can happen, and *precise* if it
    never includes something that cannot. psync is sound almost everywhere: a file write with an
-   unknown path may be any file, and a child process may touch anything. Hints and compiler facts
-   win back the precision this costs. There are exactly two places where psync assumes the
-   *best* instead, both deliberate and both reported:
-   - **The macro, on an awaited call it cannot classify by name** (`api.user(id)`): assumed to
-     only read, so it may overlap other work. The report lists every such call as
-     `unclassified`, `strict` turns the assumption off, and `cargo psync check` checks it
-     against the callee's body.
+   unknown path may be any file, a child process may touch anything, and an awaited call psync
+   cannot classify by name (`api.user(id)`) is an ordered write to anything. Declarations, hints
+   and compiler facts win back the precision this costs. The places where psync assumes more than
+   it knows are deliberate and reported:
+   - **A name's verb.** A call named `fetch_*` or `get` is taken to read. The report lists what
+     decided each call, and `cargo psync check` checks it against the callee's body.
    - **The driver, on a callee it cannot see through** (a function pointer, a `dyn` trait of
      another crate): it marks the summary *opaque*. With facts, the macro then keeps its own
-     name-based guess as well as the compiler's effects. The guess is no worse than having no
+     name-based decision as well as the compiler's effects. That is no worse than having no
      facts, but it is not "assume it writes everything".
+   - **What you declare**: `effects(read(..))`, a spec, `calls = read`. psync takes your word,
+     and a certificate lists it as a premise.
 3. **Facts are checked where they can be.** The macro's guesses are checked by the driver, the
    generated code is checked by the type and borrow checkers, and the scheduling argument is
    checked by Lean. What is left unchecked is listed in
