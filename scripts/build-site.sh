@@ -3,6 +3,13 @@
 # (public API and internals) under /api/. Deploy with `cd book && npx wrangler@4 deploy`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Fail fast, before any slow build: a dangling `.lake` symlink (its target disk unmounted or
+# cleaned) makes Lake fail late, after the book and Rustdoc builds.
+LAKE_DIR=verify/docbuild/.lake
+if [[ -L "$LAKE_DIR" && ! -d "$LAKE_DIR" ]]; then
+  echo "build-site: $LAKE_DIR -> $(readlink "$LAKE_DIR") is missing; create it or remove the link" >&2
+  exit 1
+fi
 mdbook_build() { if command -v mdbook >/dev/null; then mdbook build; else nix-shell -p mdbook --run 'mdbook build'; fi; }
 (cd book && mdbook_build)
 
@@ -34,13 +41,15 @@ if [[ -n "$ORIGIN" && "$ORIGIN" != *github.com* ]]; then
 fi
 (cd verify/docbuild && PATH="$LEAN_BIN:$PATH" lake build PsyncVerify:docs GeneratedCerts:docs)
 
+LEAN_DOC_SRC=verify/docbuild/.lake/build/doc
+[[ -d "$LEAN_DOC_SRC" ]] || { echo "build-site: Lake wrote no $LEAN_DOC_SRC" >&2; exit 1; }
 rm -rf book/book/api && mkdir -p book/book/api
 cp -r "$TARGET/doc/." book/book/api/
 mkdir -p book/book/api/check && cp -r "$CHECK_TARGET/doc/." book/book/api/check/
 mkdir -p book/book/api/lean
 # An absolute destination: `.lake` may be a symlink to another disk, where `..` leads elsewhere.
 LEAN_DOCS_DEST="$PWD/book/book/api/lean"
-(cd verify/docbuild/.lake/build/doc && find . -type f ! -name '*.hash' ! -name '*.trace' -print0 \
+(cd "$LEAN_DOC_SRC" && find . -type f ! -name '*.hash' ! -name '*.trace' -print0 \
   | xargs -0 -I{} cp --parents {} "$LEAN_DOCS_DEST/")
 cat > book/book/api/index.html <<'HTML'
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
