@@ -3,9 +3,6 @@ import LoopSlots
 /-!
 # LoopPoll: `JoinAllBounded::poll`'s loop body refines `LoopSlots.Steps` (P5 bridge, R1)
 
-DRAFT (board #402), checked 2026-12-10 by `lake env lean` against LoopSlots @52f7de9 (axioms: propext, Quot.sound). To land: copy to `verify/LoopPoll.lean`, add `` `LoopPoll `` to the
-first `roots` in `verify/lakefile.lean`, build through trs only.
-
 `LoopSlots.Step.admit` gives the new item as `xs[results.length]`. The runtime instead calls
 `iter.next()`, which yields `xs[k]` for `k` = the number of items consumed so far. This file
 carries `k` as a ghost counter and proves the two agree (obligation R1 of
@@ -16,7 +13,7 @@ carries `k` as a ghost counter and proves the two agree (obligation R1 of
 * exhaustion (`next() == None`) gives `results.length = xs.length`, the `hlen` of
   `run_final` (R4), so `poll`'s final vector is `xs.map f` (`poll_final`).
 
-Scope: as in `LoopSlots`, panics (R3), tokens and wakers are left out, and the runtime side is a
+Scope: as in `LoopSlots`, tokens and wakers are left out (panics, R3, are in `LoopPanic`), and the runtime side is a
 hand model of `src/graph_rt.rs`, not a checked translation.
 -/
 
