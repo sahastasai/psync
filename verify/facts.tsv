@@ -177,8 +177,8 @@ psync-check/tests/fixtures/hidden/app/src/lib.rs:462:13	hit	0	0	state:app::HITS
 psync-check/tests/fixtures/hidden/app/src/lib.rs:464:13	hit	0	0	state:app::HITSw
 psync-check/tests/fixtures/hidden/app/src/lib.rs:472:13	note	0	0	state:app::JOURNALw
 psync-check/tests/fixtures/hidden/app/src/lib.rs:474:13	note	0	0	state:app::JOURNALw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:482:13	enter	0	0	state:app::DEPTHw
-psync-check/tests/fixtures/hidden/app/src/lib.rs:484:13	enter	0	0	state:app::DEPTHw
+psync-check/tests/fixtures/hidden/app/src/lib.rs:482:13	enter	0	0	state:app::DEPTHwthread:app::DEPTHr
+psync-check/tests/fixtures/hidden/app/src/lib.rs:484:13	enter	0	0	state:app::DEPTHwthread:app::DEPTHr
 psync-check/tests/fixtures/hidden/app/src/lib.rs:492:13	tally	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:494:13	tally	0	0	state:w0
 psync-check/tests/fixtures/hidden/app/src/lib.rs:502:13	hit	0	0	state:app::HITSw
@@ -202,6 +202,12 @@ psync-check/tests/fixtures/hidden/app/src/requests.rs:59:17	fetch_with	0	0	svc:H
 psync-check/tests/fixtures/hidden/app/src/requests.rs:60:17	fetch_with	0	0	svc:HTTPo
 psync-check/tests/fixtures/hidden/app/src/requests.rs:66:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:downstream of channel tokio::sync::mpscofswstate:wsvc:HTTPr
 psync-check/tests/fixtures/hidden/app/src/requests.rs:67:19	fetch	0	0	svc:channel tokio::sync::mpscosvc:downstream of channel tokio::sync::mpscofswstate:wsvc:HTTPr
+psync-check/tests/fixtures/hidden/app/src/threads.rs:21:13	stash	0	0	fsw0
+psync-check/tests/fixtures/hidden/app/src/threads.rs:21:34	map_or	0	0	
+psync-check/tests/fixtures/hidden/app/src/threads.rs:23:13	cached	0	0	state:app::threads::CACHEwthread:app::threads::CACHEr
+psync-check/tests/fixtures/hidden/app/src/threads.rs:31:13	cached	0	0	state:app::threads::CACHEwthread:app::threads::CACHEr
+psync-check/tests/fixtures/hidden/app/src/threads.rs:33:13	stash	0	0	fsw0
+psync-check/tests/fixtures/hidden/app/src/threads.rs:33:34	map_or	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:22	request	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:36:46	send	0	0	
 psync-check/tests/fixtures/hidden/app/src/urls.rs:38:12	request	0	0	

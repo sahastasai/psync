@@ -29,6 +29,8 @@ mod park;
 mod pool;
 pub mod profile;
 pub mod snapshot;
+#[cfg(feature = "std")]
+mod tails;
 mod task;
 #[cfg(feature = "trace")]
 pub mod trace;
@@ -39,7 +41,7 @@ pub use future::{BoxFuture, LocalBoxFuture, YieldNow, yield_now};
 pub use multi::{MultiExecutor, MultiHandle};
 pub use park::{DefaultPark, Park};
 pub use pool::{DefaultPool, Pool};
-pub use psync_macros::{fresh, graph, independent, observed, par, seq, spec, speculate};
+pub use psync_macros::{fresh, graph, independent, observed, par, seq, spec, speculate, stream};
 pub use task::{Task, TaskHandle};
 
 /// Limit how many prefetched loop items may be in flight at once across the whole process,

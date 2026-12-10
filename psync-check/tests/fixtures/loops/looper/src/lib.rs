@@ -87,3 +87,21 @@ pub async fn plan_kept(names: Vec<String>) -> usize {
     }
     total
 }
+
+/// Reads its file's length: no write, so a streamed loop may cancel it when a rest ends the loop.
+async fn read_len(name: &str) -> usize {
+    std::fs::read(name).map_or(0, |b| b.len())
+}
+
+/// `#[psync::stream]`: each item's rest runs as soon as its prefix has finished. The plan says
+/// `streamed`, and the compiled code still runs it (P5 for loops).
+#[graph]
+pub async fn streamed_lengths(names: Vec<String>) -> usize {
+    let mut total = 0;
+    #[psync::stream]
+    for n in names {
+        let len = read_len(&n).await;
+        total += len;
+    }
+    total
+}

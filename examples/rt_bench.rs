@@ -4,7 +4,7 @@
 //!    number of ticks of a simulated reactor that wakes only the item whose I/O finished, as a
 //!    real reactor does. Reports wall time and how many times items were polled.
 //! 2. The prefetched loop's distinct-targets check: every item's target compared with every
-//!    earlier one's, as `loops.rs` generates it, for URL, key and path targets.
+//!    earlier one's, as `loops/items.rs` generates it, for URL, key and path targets.
 //!
 //! `cargo run --release --example rt_bench --features std` prints one JSON line per case.
 
@@ -126,7 +126,7 @@ fn bench_join(n: u64, bound: usize) {
     );
 }
 
-/// The generated check, verbatim in shape (psync-graph/src/loops.rs).
+/// The generated check, verbatim in shape (psync-graph/src/loops/items.rs).
 fn distinct(items: &[ItemTarget]) -> bool {
     let mut seen = Vec::<(&ItemTarget, bool)>::new();
     items.iter().all(|k| {

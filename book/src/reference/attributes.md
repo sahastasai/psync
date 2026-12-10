@@ -37,7 +37,7 @@ works when `psync::graph` is imported.
 
 Options are comma-separated: `#[psync::graph(bound = 4, explain)]`. Anything else is a compile
 error that lists every option. The list comes from the same table the parser matches
-(`OPTIONS` in `psync-graph/src/lib.rs`), so it is always this one.
+(`OPTIONS` in `psync-graph/src/options.rs`), so it is always this one.
 
 A crate's `psync.toml` holds its [resource specs](../guide/specs.md), and two settings that
 `cargo psync check` reads: `consistency = "strict"` makes the check fail wherever an overlap
@@ -54,8 +54,9 @@ check and the certificates then accept with a note
 | `#[psync::fresh]` | `let x = init;` with one binding | the `let` stays in place, and each concurrent chain that uses `x` begins with its own `let x = init;`; uses of `x` are not conflicts |
 | `#[psync::independent]` | `for` or `while` loop | skip loop-carried-state and cross-iteration effect checks for prefetch and fission; required for `while` loops |
 | `#[psync::independent]` | any other statement | its effects commute with those of the statements around it; data dependencies still apply |
-| `#[psync::par]` | a statement of a synchronous (`fn`) function | worth a thread: it may run on another thread beside independent statements; does nothing in async code |
+| `#[psync::par]` | a statement of a synchronous (`fn`) function, a statement after the last await of a chain in async code, or a `#[psync::stream]` loop | worth a thread: it may run on another thread beside independent statements; in async code, beside the CPU tails of other chains ([CPU work after the I/O](../phase2/using.md#in-async-code-cpu-work-after-the-io)); on a streamed loop, the rests ready together run on threads ([Rests on threads](../guide/loops.md#rests-on-threads-psyncpar-on-a-streamed-loop)) |
 | `#[psync::speculate]` | statement or `for` loop | its writes may run before earlier exits, or for later items before an earlier item ends the loop |
+| `#[psync::stream]` | prefetched `for` loop in async code | each item's rest runs as soon as its prefix has finished, while later prefixes are pending ([Streamed rests](../guide/loops.md#streamed-rests-psyncstream)) |
 | `#[psync::observed]` | a `static` | the state is measured on purpose, as `observe(..)` says for a binding |
 | `#[psync::spec(access)]`, `#[psync::spec(method = access)]` | a statement | a [resource spec](../guide/specs.md) at its first use: the method's calls read, write or are ordered as declared, here and in later calls of the same method in the function |
 

@@ -46,6 +46,9 @@ pub(crate) struct Node {
     pub awaits: bool,
     /// Synchronous code: it blocks on the network or a process, or carries `#[psync::par]`.
     pub blocks: bool,
+    /// Async code: `#[psync::par]` on a statement that does not await. Its CPU work may run on a
+    /// thread, beside other chains' tails (see `tailed` in `schedule.rs`).
+    pub par: bool,
     /// An ordinary statement with possible side effects: it keeps its order relative to other
     /// effects, and if it can exit early, later nodes wait for it.
     pub effect: bool,
@@ -433,6 +436,11 @@ impl<'ast> Visit<'ast> for Exits {
     }
 }
 
+/// Why a synchronous statement that reaches a `thread_local!` keeps its place, as the report's
+/// barrier list ends it.
+pub(crate) const THREAD_BARRIER: &str =
+    "reaches a `thread_local!`, the compiler says: it stays on the calling thread";
+
 pub(crate) fn macro_name(m: &syn::Macro) -> String {
     m.path
         .segments
@@ -575,7 +583,15 @@ pub(crate) fn pat_has_ref(pat: &Pat) -> bool {
 
 // ANCHOR: hints
 /// The hint attributes psync reads and removes from its output.
-pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par", "spec"];
+pub(crate) const HINTS: &[&str] = &[
+    "seq",
+    "fresh",
+    "independent",
+    "speculate",
+    "par",
+    "spec",
+    "stream",
+];
 // ANCHOR_END: hints
 
 /// The attributes of an expression statement (`#[psync::speculate] api.delete(x).await?;`).
@@ -827,8 +843,11 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     {
         return Class::Barrier(None);
     }
-    let awaits = x.awaits || blocks;
-    let shaped = shaped || blocks;
+    // Async code: `#[psync::par]` on CPU work lets it join a chain, as a blocking statement
+    // does in synchronous code; it becomes the chain's tail, run on a thread (`schedule.rs`).
+    let par = !scope.sync && !x.awaits && attrs.iter().any(|a| is_psync_attr(a, "par"));
+    let awaits = x.awaits || blocks || par;
+    let shaped = shaped || blocks || par;
     let pure_value = value.is_some_and(is_pure) || matches!(stmt, Stmt::Macro(_));
     let mut effect = !shaped || (!awaits && !relaxed && !pure_value);
     let mut defs = Vec::new();
@@ -871,7 +890,24 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         }
         effect = false;
     }
-    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync);
+    // A `#[psync::par]` tail in async code awaits nothing and runs as synchronous code does, so
+    // its calls are classified as synchronous calls (and the compiler's facts apply to them).
+    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync || par);
+    // Synchronous code: a statement that reaches a `thread_local!` must run on the calling
+    // thread, where sequential code runs it; a pool thread has its own copy.
+    if scope.sync && found.thread {
+        // Described even though it awaits nothing: `cargo psync cert` reads the reason.
+        let text: String = stmt
+            .to_token_stream()
+            .to_string()
+            .chars()
+            .take(60)
+            .collect();
+        return Class::Barrier(Some(format!(
+            "line {}: `{text}`: {THREAD_BARRIER}",
+            line_of(stmt.span())
+        )));
+    }
     // A blocking statement whose calls psync cannot classify is what an unclassified awaited call
     // is in async code: reported, and under `strict` a write to anything.
     if blocks && found.effects.is_empty() {
@@ -936,6 +972,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         acc,
         awaits,
         blocks: blocks && !x.awaits,
+        par,
         effect,
         exits: x.exits,
         line: stmt_line(stmt),

@@ -66,7 +66,7 @@ in program order then gives the sequential state and the sequential exit.
 
 **By name.** The macro sees only `s.get_token()`. It splits the name into words and looks for a
 verb: `get`, `list` and `read` read, `put`, `delete` and `create` write, `send` and `append` are
-ordered. That is `effects.rs`, and the table of verbs is in
+ordered. That is `effects/`, and the table of verbs is in
 [Side effects](../safety/effects.md). Names are a good guess and nothing more. `get_token`, it
 turns out, writes a file.
 

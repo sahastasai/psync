@@ -36,6 +36,8 @@ pub(crate) struct Rewriter<'a> {
     pub refusal: Option<String>,
     /// How the last prefetched loop's per-item files are kept apart, for its report.
     pub loop_check: String,
+    /// The prefetched loop's `stream` report (see [`crate::LoopReport::stream`]).
+    pub loop_stream: String,
     /// The last prefetched loop's embedded plan (`__PSYNC_LOOP_<k>`), for its report.
     pub loop_plan: String,
     /// The last prefetched loop's guessed calls, prefix and rest, for its report.

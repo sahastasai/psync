@@ -256,7 +256,9 @@ When cargo compiles `app`, `helpers` was compiled before it, by the same driver,
 need it to generate code: generic functions, which are compiled anew for each type they are used
 with, and `#[inline]` functions, whose body is copied into the caller. An ordinary function is
 compiled once, in its own crate, and only linked. Even for a generic callee, the driver reads the
-callee's summary rather than its MIR, so that every crate is analysed once. The driver looks
+callee's summary rather than its MIR, so that every crate is analysed once, and because the
+summary already holds what the callee's own callees do, which may be in crates with no MIR
+available either. The driver looks
 the call up instead:
 
 ```text
@@ -675,6 +677,31 @@ what the summaries contain and how the macro uses them.
 3. Why can `app`'s compilation not simply call `tcx.optimized_mir` on `helpers::stamp`? (Hint:
    `tcx.is_mir_available`.) Which functions of `helpers` would have MIR in `app`'s compilation,
    and why does the driver still use their summaries?
+
+<details>
+<summary>Answers</summary>
+
+1. The key is `DefPathHash(Fingerprint(C, L))`: `C` is `helpers`'s `StableCrateId`, the file's
+   `crate_id`, and `L` hashes the path `stamp` within the crate. The numbers depend on
+   `-C metadata`, so yours differ from the ones above (one build gave
+   `15678596267798304425`). The call `helpers::stamp(&d)` in `app/src/lib.rs` gets
+   `{"domain": "Fs", "access": "Write", "target": null}`: a file write, with no target, because
+   `stamp` writes `format!("{dir}/.synced")`, a path computed at run time. So it may conflict with
+   any file access.
+2. The link step takes the union over the implementations: `checkpoint` now reads `store.db`
+   (`ReadOnlyStore`) and writes it (`FileStore`), `"impls": 2` in `linked.json`. The conflict
+   remains: `cargo psync check` still warns that `inspect_db()` reads `store.db` while
+   `Store::checkpoint` may write it. A `dyn` call may reach any implementation, so one writer is
+   enough.
+3. `optimized_mir` of another crate's function reads it from that crate's metadata, and rustc
+   writes MIR there only when another crate may need to compile the function itself:
+   `tcx.is_mir_available(def_id)` is true for generic functions and `#[inline]` ones (and the
+   closures and coroutines inside them). `helpers::stamp` is neither, so `app`'s compilation has
+   only its signature. A generic or `#[inline]` helper would have MIR, and the driver still
+   uses its summary: the summary already holds what the function's own callees do, which may
+   be in crates whose MIR is not available either, and it is computed once, the same for every
+   caller, instead of re-walking the body in every crate that calls it.
+</details>
 
 ## What you can now decide yourself
 

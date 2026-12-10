@@ -113,7 +113,7 @@ runs, and a `?` inside a closure leaves the closure, not the function.
 
 psync reads each statement twice, in two different ways:
 
-- **As a tree** (`classify.rs`, `hoist.rs`, `loops.rs`). Questions about structure need the
+- **As a tree** (`classify.rs`, `hoist.rs`, `loops/`). Questions about structure need the
   tree: is this a `let` or an expression? Is there an `.await` in the scrutinee of this `match`?
   Is the value of this block an `if`? Does a `?` sit inside a closure, where it would leave the
   closure rather than the function?

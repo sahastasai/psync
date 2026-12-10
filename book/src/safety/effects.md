@@ -43,7 +43,7 @@ and a write never runs before an earlier statement that might leave.
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
 | **5** | of them need a one-line hint to rewrite at all (79 of 90 automatic and 10 with hints as of 2026-11-24, before verb-less calls were ordered; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
-| **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
+| **2.79×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28), and psync's own loop join is not one of them (2026-12-03; 2.66× in between); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 
 ## Domains and targets
 
@@ -90,7 +90,7 @@ Some details:
   override it; mark such a statement `#[psync::seq]`.
 - **Redis commands are known by name.** The `redis` crate names its methods after the commands,
   and most command names are not verbs: `hget`, `zcard`, `lpush`. psync knows them (the list is on
-  [Names psync knows](../reference/names.md#redis-effectsrs)), matched before the verbs, because `get_del`
+  [Names psync knows](../reference/names.md#redis-effectsnamesrs)), matched before the verbs, because `get_del`
   deletes although its first word reads. `redis::cmd("HGET").arg(key)` is classified by its
   command, like an SQL statement, with the key as the target; `redis::cmd(name)` with a command
   psync cannot read is a write (test `redis_commands_classify`). In the audit this mattered.
@@ -133,7 +133,7 @@ Some details:
   The two `SELECT`s run together, and the `DELETE` waits for both. (It would wait anyway, for
   their `?`s, but the `SELECT` edge is also the reason under `speculate`.)
 
-The lists live in `psync-graph/src/effects.rs`.
+The lists live in `psync-graph/src/effects/names.rs`.
 
 ## When two effects conflict
 
@@ -357,7 +357,7 @@ pub async fn two_queries(pool: &mut Pool) -> u32 {
 ```
 
 `guess = none` is the planned default, once psync's own benchmarks declare their specs (today
-they would lose every speedup: 2.66× falls to 1.00× without declarations).
+they would lose every speedup: when the mean was 2.66×, it fell to 1.00× without declarations).
 
 ## Checked against a run
 

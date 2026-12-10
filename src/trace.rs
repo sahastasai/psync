@@ -54,6 +54,8 @@ struct LoopRun {
     ctx: Ctx,
     prefixes: Vec<Vec<usize>>,
     turns: Vec<bool>,
+    /// The plan streams the rests (`… streamed`): later items may start after the first turn.
+    streamed: bool,
     /// What the run did that its plan does not allow, as it happened.
     wrong: Option<String>,
 }
@@ -89,6 +91,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 std::thread_local! {
     static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
+    static LAST_CREATED: Cell<u64> = const { Cell::new(0) };
 }
 
 fn ctx() -> Ctx {
@@ -176,8 +179,15 @@ pub(crate) fn create() -> u64 {
         s.creating.insert(ctx, join);
         let key = s.fresh();
         s.jobs.insert(key, Job { instance, join });
+        LAST_CREATED.with(|l| l.set(key));
         key
     })
+}
+
+/// The key [`create`] made last on this thread: `tailed` takes it for the tail of the job just
+/// created, its argument.
+pub(crate) fn last_created() -> u64 {
+    LAST_CREATED.with(|l| l.get())
 }
 
 /// `par_run` runs `n` jobs together: their keys.
@@ -319,6 +329,7 @@ pub(crate) fn loop_begin(site: &'static Site) {
                 ctx,
                 prefixes: Vec::new(),
                 turns: Vec::new(),
+                streamed: site.0.ends_with(" streamed") || site.0.ends_with(" streamed par"),
                 wrong: None,
             },
         );
@@ -337,7 +348,9 @@ pub(crate) fn loop_item(index: usize) -> u64 {
         let Some(run) = s.loops.get_mut(&id) else {
             return 0;
         };
-        if !run.turns.is_empty() {
+        // Once turns have begun, only a streamed loop's join starts more of its items: a join
+        // run in some item's rest is not the loop's.
+        if !run.turns.is_empty() && !run.streamed {
             return 0;
         }
         if run.prefixes.len() <= index {
@@ -662,6 +675,7 @@ mod tests {
             ctx: Ctx::Job(0),
             prefixes: prefixes.iter().map(|p| p.to_vec()).collect(),
             turns: turns.to_vec(),
+            streamed: false,
             wrong: None,
         }
     }

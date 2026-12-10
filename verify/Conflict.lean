@@ -6,7 +6,7 @@ import World
 `World.lean` proves the schedule correct relative to any commutativity specification that is
 `Sound` for the server. `Specs.lean` proves such specifications for models of HTTP, S3 and
 Kubernetes. This file closes the link between the two: the rule the macro actually runs
-(`effects::conflict` in `psync-graph/src/effects.rs`) only lets two effects overlap when they
+(`effects::conflict` in `psync-graph/src/effects/mod.rs`) only lets two effects overlap when they
 commute. It needs four facts, each about a single kind of resource, and nothing about the program:
 
 1. `reads_pure`: an effect that does not write leaves the state unchanged.

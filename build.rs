@@ -1,3 +1,5 @@
+//! For the RP2350 (`thumbv8m.main-none-eabihf`): put `memory.x` on the linker's search path and
+//! link the examples with `link.x`. Other targets need nothing.
 use std::{env, fs, path::PathBuf};
 fn main() {
     println!("cargo:rerun-if-changed=memory.x");

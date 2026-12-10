@@ -42,15 +42,15 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 
 1. **`psync-macros/src/lib.rs`** `graph(attr, item)` converts the token streams and calls
    `psync_graph::expand`.
-2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`), honours `off` and
+2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`, in `options.rs`), honours `off` and
    `PSYNC_GRAPH=off`, and calls `transform_fn`. That builds the `Scope` (which bindings are `mut`,
    `&mut` handles or `#[psync::fresh]`), loads the compiler facts if `PSYNC_FACTS` is set
    (`facts.rs`), runs the `Rewriter`, strips the hints, and adds the `__PSYNC_GRAPH` marker.
 3. **`rewrite.rs`** `Rewriter` is a `VisitMut`. For each block of async code, innermost first, it
-   sends `for` and `while` loops to `loops.rs`, then calls the hoisting and scheduling steps.
+   sends `for` and `while` loops to `loops/`, then calls the hoisting and scheduling steps.
 4. **`hoist.rs`** splits statements so each hidden await becomes its own binding.
 5. **`classify.rs`** decides for each statement: node or barrier, and for a node, what it binds,
-   whether it awaits, may exit or may panic, and its effects (from `effects.rs`) and accesses (from
+   whether it awaits, may exit or may panic, and its effects (from `effects/`) and accesses (from
    `access.rs`).
 6. **`schedule.rs`** `plan` draws the edges (`depends`), fuses chains and assigns levels. `emit`
    generates each level's join, with `exits.rs` providing the code that records exits and replays
@@ -60,7 +60,7 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    plumbing), and the markers `job_at` and `gated_by`. In a synchronous function, `par_run`
    (`src/par.rs`, with the `std` feature) runs a level's chains on psync's thread pool.
 
-`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `lib.rs`), and
+`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `report.rs`), and
 `psync-expand` prints it as JSON with the generated code.
 
 ## The life of `cargo psync build`
@@ -68,12 +68,14 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
    `RUSTC_WRAPPER` set to `psync-driver` and the environment variables in `psync_check::env`.
 2. **`psync-check/src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
-   and the `Analyzer` from `psync-check/src/driver/analysis.rs`.
+   and the `Analyzer`, from `psync-check/src/driver/` (`checker.rs` and `analysis.rs`).
 3. **`analysis.rs`**: `Analyzer::summarize` computes summaries from MIR. Each body's own effects
    come from `local` and `call`, and summaries are fixed points over call-graph components
    (`component`). `call_facts` writes a fact for every call site in annotated functions, and
-   `write_summaries` writes the crate's summary file. `Checker::run` finds the macro's markers
-   (`markers`) and checks each level and loop prefix.
+   `write_summaries` writes the crate's summary file. What a call does by its resolved path
+   (`io_effect`) is in `calls.rs`, and hidden state (`Held`, `Statics`) in `state.rs`. In
+   `checker.rs`, `Checker::run` finds the macro's markers (`markers`) and checks each level and
+   loop prefix.
 4. **`src/lib.rs`** (`psync_check`, no compiler dependency) holds the shared model: `Effect`,
    `conflict`, the summary and findings file formats, and `link`, which resolves deferred `dyn`
    calls over the whole build. `facts_text` writes `facts.tsv`.
@@ -127,10 +129,13 @@ cargo run --example graph_suite --no-default-features -- --brief    # speedups: 
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
 ./scripts/check-book-examples.py                                    # every report in it is psync's
+./scripts/check-book-files.py                                       # every source file is named in it
 ```
 
 If your change alters what psync does, it changes the book too. Update the chapter that
-describes the behaviour, and the report output it shows. The rest of this part gives the
+describes the behaviour, and the report output it shows. A new source file needs a row in a
+file table ([the analysis](../internals/overview.md#the-modules), [the runtime](../internals/runtime.md#the-crates-files),
+or `psync-check/README.md`). The rest of this part gives the
 recipes for the most common changes:
 
 - [Adding an effect rule](./effect-rule.md): teach the macro or the driver what a call does.

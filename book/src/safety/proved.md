@@ -57,8 +57,9 @@ Read from the bottom up, the theorems make one argument:
 3. **Exits are replayed correctly** (`Exits.lean`): recording each statement's outcome and
    replaying the first exit in program order gives the exit of sequential code, as long as only
    reads ran past it.
-4. **Loops** (`Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`): prefetching a
-   loop's prefixes, and splitting carried work off first, give the loop as written, with exits.
+4. **Loops** (`Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`,
+   `Streamed.lean`): prefetching a loop's prefixes, and splitting carried work off first, give
+   the loop as written, with exits. So does running each rest as soon as its prefix finishes.
 5. **A decidable checker is sound** (`Cert.lean`): if `check` accepts a certificate, and the
    certificate's independence is real, every run of the schedule equals the program.
 6. **The independence is real for compiled code** (`Footprint.lean`, `CharonDrain.lean`): when the
@@ -96,6 +97,30 @@ writes.
 what the function computes, if the edges are right. **Premise:** the footprints are complete,
 and psync draws an edge between every pair that is not independent. The access and effect
 analyses are responsible for both; sections 5 and 6 below close most of that gap.
+
+### Statements on threads: `MicroSteps.lean`
+
+The theorems above interleave whole statements. Threads interleave finer: one chain's statement
+runs while another chain is in the middle of one. Here each statement is *refined* by the
+micro-steps the machine runs for it: in order they run as the statement does, and each stays
+inside the statement's footprint (it writes only what the statement writes, and reads only what
+the statement reads or writes, so a statement may read back a temporary it just wrote).
+
+| Theorem | In plain words |
+|---|---|
+| `refines_independent` | The micro-steps of two independent statements are independent of each other. |
+| `runAll_microChain` | A chain's micro-steps, in order, run as its statements do. |
+| `mem_microChain` | Every micro-step of a chain belongs to one of its statements. |
+| `pairwise_micro` | Pairwise independent chains stay pairwise independent at the grain of micro-steps. |
+| `runAll_microChains` | The chains' micro-steps, chain after chain, run as the chains' statements do. |
+| `micro_level_correct` | Any interleaving of all the chains' micro-steps, each chain's own in order, ends in the state of running the chains' statements one after another. |
+| `micro_needs_footprint` | The premise is needed. A statement that uses location 0 as a temporary and puts it back never changes it, so a footprint without it looks independent of a statement that reads location 0. On threads, that read can see the temporary, and the level ends differently. |
+
+**What it means for psync:** a level of [synchronous code on threads](../phase2/using.md) ends as
+the level does when its statements run whole and in order. **Premise:** a statement's footprint
+covers everything it touches, temporaries included, and the threads' execution is some
+interleaving of micro-steps. Safe Rust's guarantee for data-race-free programs gives the second;
+it is not modelled.
 
 ## The outside world: `World.lean`
 
@@ -176,7 +201,7 @@ dropped](../guide/exits.md#a-lost-bet-is-dropped)): `cut_correct`. **Premise:** 
 writes before the exit is decided. That is the rule *exit before a write* in
 [Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
 
-## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`
+## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`, `Streamed.lean`, `StreamLane.lean`, `StreamRegion.lean`, `ParRests.lean`
 
 A prefetched loop splits each item into a *prefix* run ahead for every item, and a *rest* run in
 order; fission also splits off a *carried* part that later items need.
@@ -194,6 +219,22 @@ order; fission also splits off a *carried* part that later items need.
 | `fission_seq`, `fission_correct` | **Fission:** carried parts in order, then the prefixes in any interleaving, then the rests in order, is the loop as written, under the independence conditions. |
 | `fission_needs_independence` | Counterexample: a carried part that an *earlier* item's rest reads breaks fission. |
 | `prefetch_needs_distinct` | Counterexample: two items with the same key break prefetching. This is why items must name different objects. |
+| `indep_map_above`, `streamed_inv` (`Streamed.lean`) | Steps of the proof for streamed rests: what a schedule so far has run equals the first items as written, then the finished prefixes still waiting. |
+| `streamed_correct` | **Streamed rests:** prefixes finishing in any order, and each rest running as soon as its own prefix has finished, after the rests before it, ends as the loop as written. The conditions are those of `prefetch_correct`. This is the order a loop marked [`#[psync::stream]`](../guide/loops.md#streamed-rests-psyncstream) runs, so that its CPU work overlaps its I/O. |
+| `prefixes_first_streamed` | Today's order, every prefix then every rest, is one such schedule. |
+| `streamed_needs_own_prefix` | Counterexample: a rest run before its own prefix gives a different result. |
+| `fresh_fill`, `fill_self` (`StreamLane.lean`) | Streamed rests in the family: a prefix that finishes buffers what it computes from the state at that moment, and an item's turn always finds its own prefix finished. |
+| `stream_correct` | **Streamed rests as a member of the family:** for every loop psync accepts and every schedule of which prefixes finish before each item's turn, the streamed loop runs as the loop as written, carrying the same buffer. The invariant is that every buffered value of a later item still equals what its prefix would compute now. |
+| `streamSpec_state`, `stream_state_correct` | The buffer never reaches the program's state: from an empty buffer, the streamed loop's state after any number of items is the state of the loop as written. |
+| `stream_needs_indep` | Counterexample: when a rest writes what a later prefix reads, and that prefix finishes early, the streamed loop ends differently. |
+| `pend_congr`, `pend_split`, `mem_pend`, `pend_zero`, `cat_nil` (`StreamRegion.lean`) | Bookkeeping for the prefix steps run so far, item by item. |
+| `sexec_inv`, `sexec_correct` | A streamed execution step by step: prefix steps of later items in any interleaving, each rest as one block once its own prefix has finished. Every complete one runs as every prefix, then every rest. |
+| `LoopRegion.agree_streamed` | **A loop certificate covers streamed rests:** from the same certificate check and footprint premise as `LoopRegion.agree`, every streamed execution after the carried level ends as the loop as written. So `psync-cert` certifies a loop marked `#[psync::stream]` with the same check. |
+| `sexec_one` | Example: one item's prefix step, then its rest, is a streamed execution. |
+| `mem_segR`, `sexec_rests` (`ParRests.lean`) | Rests on threads: the ready rests of a batch, one after another, are a streamed execution. |
+| `pexec_sexec` | When the rests of different items are independent (`rr`), a batch of ready rests run interleaved, as threads run them, ends where the same rests one by one do. |
+| `ParLoopRegion.agree_par` | **Rests on threads, correct:** with the loop check, `rr`, and the footprint premise for rests, every execution whose ready rests run interleaved ends as the loop as written. This is the order of a loop marked [`#[psync::stream]` and `#[psync::par]`](../guide/loops.md#rests-on-threads-psyncpar-on-a-streamed-loop). |
+| `par_needs_rr` | Counterexample: two rests where one reads what the other writes, run as a batch, can end differently. |
 | `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
 | `swap` | Two blocks whose steps are pairwise independent swap. |
 | `loop_seq` | Carried parts, prefixes, rests, in that order, is the loop as written. |
@@ -229,7 +270,7 @@ different objects, checked at run time for files and assumed for services (assum
 that the schedule is correct. **Premise:** the certificate's places are complete, which the next
 section proves for compiled code.
 
-## Compiled code: `Footprint.lean`, `CharonDrain.lean`
+## Compiled code: `Footprint.lean`, `CharonDrain.lean`, `LoopFootprint.lean`
 
 The model is a small MIR: places (a local and a path of projections), statements, calls, and a
 *summary* per function, the places it may read and write. A program is **valid** when every summary
@@ -255,6 +296,28 @@ covers its function's body.
 | `prog_wrong_invalid` | Counterexample: a summary that forgets a write fails the link check. |
 | `callers_shared_hindB` | Counterexample: two calls sharing a field are caught by `hindB`, although the certificate called them independent. |
 | `prog_valid`, `cert_ok`, `cert_covers`, `schedule_sound` (`CharonDrain.lean`) | **End to end on a real crate:** `drain`, compiled by rustc and translated by Charon, passes the link check, its certificate checks and covers its statements, and its callers' calls in one level equal the calls in order, for every memory. |
+
+### Loops against compiled code: `LoopFootprint.lean`
+
+A loop's premise (`LoopRegion.hind`) is about two *different* items, and there are unboundedly
+many. The body is compiled once. Item `i`'s copy of a statement reads the item local as element `i`
+of the collection, and gives each local bound in the body a copy of its own. `loopHindB` compares
+two places of the one compiled body as two different items' copies would.
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_cons_ne`, `overlapPl_inst`, `apartB_inst`, `touched_subst`, `disjoint_inst` | Two different items' copies of places the template keeps apart do not overlap, and statements the template keeps apart have disjoint footprints in every pair of different items. |
+| `hind_of_loopHindB` | **The loop's premise, decided:** when `loopHindB` accepts the compiled body, every pair of different items' prefixes, rests and carried parts is independent, as `LoopRegion.hind` needs. |
+| `exPre_apart`, `exTemp_apart` | Examples: two items' prefixes that touch their own items, or each their own temporary, are apart. |
+| `exRest_shared`, `exPre_writes_collection`, `exTemp_shared` | Counterexamples the check refuses: two rests writing one total, a prefix writing the collection itself, and a temporary shared by all items. |
+| `map_segK_of_not_mem`, `keyPl_subst`, `Op.reads_keyed`, `fp_keyed`, `lpreK_of`, `overlapPl_instK`, `apartB_instK`, `fp_instK`, `disjoint_instK` | **Keys inside a path:** an item's key may sit in the middle of a place (a service's object named by the item). A key mark in the template stands for it, and each item's copy puts its own key there, so different items' keys do not overlap. |
+| `hind_of_loopHindK`, `Program.noKey` | The loop's premise with keys, decided by `loopHindK`, for summaries that never use the key mark, which `noKeyB` checks. |
+| `exKeyed_apart` | Example: two items' writes at their own keys are apart. |
+| `exKeyed_whole`, `exKeyed_constant` | Counterexamples: a read of the whole service, or a write at a constant key, may meet some item's key, and is refused. |
+
+The certificates of real loops that use these checks (`l1`–`l18`) are generated, with one
+`lN_loopHindB` per loop and a `prog_noKey` per file, in `CharonGraph.lean`, `CharonChains.lean`,
+`CharonLate.lean` and `CharonLoops.lean`. [Certified schedules](./certificates.md) lists them.
 
 **What it means:** for code the driver can see, the checker's premise is a theorem, not an
 assumption. The compiler driver writes the summaries, the link check validates them, and a

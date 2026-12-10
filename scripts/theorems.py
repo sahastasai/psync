@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """List every theorem of the hand-written Lean files in verify/, and check the book names them all.
 
-The generated files (`Certs.lean`, `CharonFixture.lean`, `CharonSuite.lean`) are left out: their
+The generated files (`Certs.lean`, `CharonFixture.lean`, and the `scripts/charon/suite2lean.py`
+output `CharonSuite.lean`, `CharonGraph.lean`, `CharonChains.lean`, `CharonLate.lean`,
+`CharonLoops.lean`) are left out: their
 theorems are one per certificate, described together in the book.
 
     scripts/theorems.py            # print `file<TAB>name<TAB>first docstring line` per theorem
@@ -13,7 +15,10 @@ import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-GENERATED = {"Certs.lean", "CharonFixture.lean", "CharonSuite.lean", "lakefile.lean"}
+GENERATED = {
+    "Certs.lean", "CharonFixture.lean", "CharonSuite.lean", "CharonGraph.lean", "CharonChains.lean",
+    "CharonLate.lean", "CharonLoops.lean", "lakefile.lean",
+}
 CHAPTER = root / "book" / "src" / "safety" / "proved.md"
 
 # A declaration starts a line: attributes and modifiers, then `theorem` or `lemma` and its name.
@@ -28,11 +33,12 @@ COMMENT = re.compile(r"/-.*?-/", re.S)
 DOC = re.compile(r"/--((?:(?!/--).)*?)-/\s*$", re.S)
 
 
-def theorems():
-    """(file, qualified name as written, short name, docstring) for every theorem."""
+def theorems(generated=False):
+    """(file, qualified name as written, short name, docstring) for every theorem; with
+    `generated`, also those of the generated files."""
     out = []
     for f in sorted((root / "verify").glob("*.lean")):
-        if f.name in GENERATED:
+        if f.name in GENERATED and not (generated and f.name != "lakefile.lean"):
             continue
         text = f.read_text()
         comments = [c.span() for c in COMMENT.finditer(text)]
@@ -58,7 +64,8 @@ def main():
     for f, n in missing:
         print(f"missing from {CHAPTER.relative_to(root)}: {f} `{n}`")
     # Names the chapter lists as theorems (in its tables' first column) that do not exist.
-    known = {n for _, n, _, _ in found} | {s for _, _, s, _ in found}
+    # A generated theorem may be named, but is not required.
+    known = {x for _, n, s, _ in theorems(generated=True) for x in (n, s)}
     # Every name in a table's first column, except file names (`Loops.lean`).
     first = re.findall(r"^\| ([^|]*`[^|]*) \|", chapter, re.M)
     listed = [

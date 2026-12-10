@@ -20,6 +20,7 @@ static LAST_LEN: AtomicUsize = AtomicUsize::new(0);
 pub struct Output {
     /// Empty when the source was understood; otherwise the reason it was not.
     pub error: String,
+    /// The name of the function psync ran on.
     pub function: String,
     /// psync's dependence graph, as `#[psync::graph(explain)]` prints it.
     pub explain: String,
@@ -36,7 +37,9 @@ pub struct Output {
 /// One level of a region: how long it takes, and the lines of its slowest chain.
 #[derive(Debug, Default, Serialize)]
 pub struct Level {
+    /// The level's time in simulated milliseconds: its slowest chain's.
     pub ms: u64,
+    /// The source lines of that chain's statements, in chain order.
     pub lines: Vec<usize>,
 }
 

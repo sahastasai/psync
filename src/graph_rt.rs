@@ -285,7 +285,7 @@ pub fn maybe_done_at<
     maybe_done(future)
 }
 
-/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+/// A job's future as the join polls it: itself, or with the `trace` feature `Traced`.
 #[cfg(not(feature = "trace"))]
 pub type Job<F> = F;
 /// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
@@ -358,6 +358,7 @@ where
         results: Vec::new(),
         bound: bound.max(1),
         tokens: 0,
+        yielded: 0,
         parent: Arc::new(ParentWaker {
             lock: AtomicBool::new(false),
             waker: core::cell::UnsafeCell::new(None),
@@ -384,6 +385,8 @@ where
     bound: usize,
     /// Budget tokens held: one per active item beyond the first.
     tokens: usize,
+    /// Results already handed out by [`JoinAllBounded::poll_next_in_order`].
+    yielded: usize,
     /// Where the items' wakers forward a wake: the task polling this join.
     parent: Arc<ParentWaker>,
     /// With the `trace` feature, each started item's job key (0: not a loop's item).
@@ -465,6 +468,23 @@ where
     type Output = Vec<Result<<I::Item as Future>::Output, Payload>>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
+        this.advance(cx);
+        if this.running == 0 && this.iter.is_none() {
+            let results = core::mem::take(&mut this.results);
+            return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());
+        }
+        Poll::Pending
+    }
+}
+
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// Start items up to the bound and poll the woken ones, until nothing more finishes.
+    fn advance(&mut self, cx: &mut Context<'_>) {
+        let this = self;
         // The items forward their wakes to whichever task polls the join now.
         this.parent.with(|w| match w {
             Some(w) if w.will_wake(cx.waker()) => {}
@@ -553,16 +573,92 @@ where
                 give_tokens(this.tokens - keep);
                 this.tokens = keep;
             }
-            if this.running == 0 && this.iter.is_none() {
-                let results = core::mem::take(&mut this.results);
-                return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());
-            }
-            // Nothing finished, so nothing new can start: wait for a wake.
-            if this.running == before {
-                return Poll::Pending;
+            // Everything finished, or nothing did, so nothing new can start: wait for a wake.
+            if (this.running == 0 && this.iter.is_none()) || this.running == before {
+                return;
             }
         }
     }
+}
+
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// The next item's outcome in input order, as soon as that item has finished: the items
+    /// after it keep running meanwhile. `None` after the last started item. A streamed loop
+    /// (`#[psync::stream]`) runs each item's rest on it, so the rests overlap later prefixes.
+    pub fn poll_next_in_order(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<<I::Item as Future>::Output, Payload>>> {
+        self.advance(cx);
+        let next = self.yielded;
+        if let Some(slot) = self.results.get_mut(next) {
+            if let Some(r) = slot.take() {
+                self.yielded += 1;
+                return Poll::Ready(Some(r));
+            }
+            return Poll::Pending;
+        }
+        if self.running == 0 && self.iter.is_none() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    }
+}
+
+impl<I> JoinAllBounded<I>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    /// Every item ready in order from the next one not yielded yet, at least one: the rests a
+    /// streamed loop may run together on threads (`verify/ParRests.lean`, `pexec_sexec`).
+    /// `None` once every item has been yielded.
+    #[allow(clippy::type_complexity)]
+    pub fn poll_ready_in_order(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Vec<Result<<I::Item as Future>::Output, Payload>>>> {
+        self.advance(cx);
+        let mut batch = Vec::new();
+        while let Some(r) = self.results.get_mut(self.yielded).and_then(Option::take) {
+            self.yielded += 1;
+            batch.push(r);
+        }
+        if !batch.is_empty() {
+            return Poll::Ready(Some(batch));
+        }
+        if self.yielded >= self.results.len() && self.running == 0 && self.iter.is_none() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    }
+}
+
+/// [`JoinAllBounded::poll_ready_in_order`] as a future.
+#[allow(clippy::type_complexity)]
+pub async fn next_ready_in_order<I>(
+    join: &mut JoinAllBounded<I>,
+) -> Option<Vec<Result<<I::Item as Future>::Output, Payload>>>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    core::future::poll_fn(|cx| join.poll_ready_in_order(cx)).await
+}
+
+/// [`JoinAllBounded::poll_next_in_order`] as a future.
+pub async fn next_in_order<I>(
+    join: &mut JoinAllBounded<I>,
+) -> Option<Result<<I::Item as Future>::Output, Payload>>
+where
+    I: Iterator,
+    I::Item: Future,
+{
+    core::future::poll_fn(|cx| join.poll_next_in_order(cx)).await
 }
 
 /// `?`-style split of a `Result` or `Option` into its value or a residual to rethrow later.
@@ -666,6 +762,43 @@ pub fn profile_end(start: Option<u64>, line: u32) {
 pub use crate::files::{FileId, files_overlap, paths_overlap};
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
+#[cfg(feature = "std")]
+pub use crate::tails::{RunTail, TailBranch, TailCost, Tailed, join_tailed, poll_tailed, tailed};
+
+/// Run a streamed loop's ready rests together, one job per item (`#[psync::par]` on a
+/// `#[psync::stream]` loop): the first on this thread, the others on the pool. One `rest`, shared
+/// by every job, so a rest that changes a local it captures does not compile: what the rests of
+/// two items may share, they only read (`rr`, `verify/ParRests.lean`). Each job catches its own
+/// panic; the first, in item order, is resumed once every job has finished.
+#[cfg(feature = "std")]
+pub fn par_rests<T: Send, F: Fn(T) + Sync>(items: Vec<T>, rest: &F) {
+    let mut cells: Vec<Option<T>> = items.into_iter().map(Some).collect();
+    let mut caught: Vec<Option<Payload>> = cells.iter().map(|_| None).collect();
+    {
+        let mut jobs: Vec<_> = cells
+            .iter_mut()
+            .zip(caught.iter_mut())
+            .map(|(cell, err)| {
+                move || {
+                    let Some(item) = cell.take() else { return };
+                    if let Err(p) =
+                        std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| rest(item)))
+                    {
+                        *err = Some(p);
+                    }
+                }
+            })
+            .collect();
+        let mut refs: Vec<&mut (dyn FnMut() + Send)> = jobs
+            .iter_mut()
+            .map(|j| j as &mut (dyn FnMut() + Send))
+            .collect();
+        par_run(&mut refs);
+    }
+    if let Some(p) = caught.into_iter().flatten().next() {
+        resume(p);
+    }
+}
 
 /// [`Gate`] for synchronous code: a job on a thread blocks until the earlier job it waits for has
 /// ended. Opened by the guard [`SyncGate::opener`] returns, so it opens even when the earlier job

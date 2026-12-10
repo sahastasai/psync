@@ -1,15 +1,17 @@
 # Runtime support
 
 The generated code calls a few items in `psync::__private` (`src/graph_rt.rs`). They are not a
-public API. The macro's output is the only intended caller, and they may change freely. Everything
-here uses only `core` and `alloc`.
+public API. The macro's output is the only intended caller, and they may change freely. Most of it
+uses only `core` and `alloc`. The items for threads need the `std` feature: `par_run` and
+`par_rests` (synchronous levels and loop rests), `SyncGate`, the tails (`Tailed`, `join_tailed`),
+and file identity (`FileId`, `files_overlap`).
 
 | Item | Used for |
 |---|---|
 | `maybe_done(future) -> MaybeDone<Pin<Box<F>>>` | one branch of a level's join |
 | `MaybeDone::poll_step(cx) -> bool` | poll if still pending; `true` once the output is available |
 | `MaybeDone::take()` | take the output (panics if called before completion, which generated code never does) |
-| `MaybeDone::cut()`, `take_caught_or(..)` | drop a chain that only reads once a chain wholly before it has exited or panicked, and give its output as empty slots (see [A lost bet is dropped](../guide/exits.md#a-lost-bet-is-dropped)) |
+| `MaybeDone::cut()`, `take_caught_or(..)` (and `Tailed`'s, for a split chain, with `Tailed::result()` to see whether it exited) | drop a chain that only reads once a chain wholly before it has exited or panicked, and give its output as empty slots (see [A lost bet is dropped](../guide/exits.md#a-lost-bet-is-dropped)) |
 | `join_all_bounded(iter, bound)` | a prefetched loop: run at most `bound` futures, outputs in input order |
 | `over(&iter, f)` | type the async closure's parameter from the iterator |
 | `maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>`, `job_at::<..>` (synchronous jobs), `over_at::<LOOP, TERMINATES, SPEC, INDEP, ..>` | what generated code calls: the same helpers, tagged with the macro's assumptions for [`cargo psync check`](../safety/check.md); free at run time |
@@ -21,8 +23,6 @@ here uses only `core` and `alloc`.
 | `files_overlap`, `FileId`, `urls_overlap`, `keys_overlap`, `Key`, `ItemTarget` | the comparisons a gate's condition and a loop's per-item check make: files by identity, URLs by path, keys by text |
 | `par_run`, `job_at`, `resume` | synchronous levels: run the jobs on threads, and replay a caught panic in program order |
 | `profile_start`, `profile_end` | `#[psync::graph(profile)]`: time each awaiting statement, for `psync-predict` |
-
-## `MaybeDone`
 
 ## Definitions
 
@@ -92,6 +92,27 @@ Test `book_bounded_join_refills_slots` in `tests/graph.rs`.
 - What a run-time gate costs: an atomic flag and a waker, plus the comparisons of its pairs.
 - Why a prefetched loop runs every item to completion after an error: errors are values,
   replayed in order.
+
+## The crate's files
+
+The table above is `src/graph_rt.rs`. The rest of `src/` is the executors and what the other
+features add:
+
+| File | What it holds |
+|---|---|
+| `lib.rs` | the public API: re-exports, `in_flight_beyond_first`, the RP2350 heap |
+| `executor.rs` | `Executor`: one thread, tasks by priority ([The executor](../guide/executor.md)) |
+| `multi.rs` (`std`) | `MultiExecutor`: worker threads, priorities, fairness |
+| `task.rs` | a scheduled future, and `TaskHandle`, which changes its priority and wakes it |
+| `pool.rs` | `Pool`, the ready queue, and `DefaultPool` |
+| `park.rs`, `os.rs` | `Park`, how an idle executor sleeps: WFE/SEV on the RP2350, a spin elsewhere |
+| `future.rs` | the boxed future types, and `yield_now` |
+| `par.rs` (`std`) | Phase II: a level of synchronous chains on threads (`par_run`) |
+| `tails.rs` (`std`) | Phase II in async code: a chain's synchronous tail on a thread |
+| `files.rs` (`std`) | file identity for `owned_files`: what the operating system says is one file |
+| `snapshot.rs` | `Versioned`, `Kv`, `Snapshot`: for `#[psync::graph(snapshot(kv))]`, a region's calls read at one snapshot and committed at one moment ([The shared world](../safety/shared-world.md)) |
+| `profile.rs` | traces from `#[psync::graph(profile)]`, for `psync-predict` |
+| `trace.rs` (`trace`) | plan = run: which statements ran, in which job and join |
 
 ## Where to start reading
 

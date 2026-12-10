@@ -443,6 +443,23 @@ pub(crate) fn chain_code_with(
     progress: Option<&Ident>,
     marks: Option<&[TokenStream]>,
 ) -> ChainCode {
+    chain_code_from(krate, fresh, members, needed, k, extra, progress, marks, 0)
+}
+
+/// [`chain_code_with`] for the members of a chain from its member `first` on: the tail of a
+/// chain split at its last await. Slot names and progress count members from the chain's start.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn chain_code_from(
+    krate: &TokenStream,
+    fresh: &std::collections::BTreeMap<String, (Ident, TokenStream)>,
+    members: &[&Node],
+    needed: &Set,
+    k: usize,
+    extra: &[(Ident, bool)],
+    progress: Option<&Ident>,
+    marks: Option<&[TokenStream]>,
+    first: usize,
+) -> ChainCode {
     let label = syn::Lifetime::new(&format!("'__psync_chain{k}"), Span::call_site());
     // Bindings are only mutated after the chain hands them back, so `mut` is dropped inside the
     // chain unless the chain itself writes them (the handed-back binding keeps it).
@@ -452,7 +469,8 @@ pub(crate) fn chain_code_with(
         .collect();
     let mut stmts = Vec::new();
     let mut slots = Vec::new();
-    for (m, node) in members.iter().enumerate() {
+    for (local, node) in members.iter().enumerate() {
+        let m = first + local;
         let mut stmt = node.stmt.clone();
         StripHints.visit_stmt_mut(&mut stmt);
         if let Stmt::Local(l) = &mut stmt {
@@ -481,7 +499,7 @@ pub(crate) fn chain_code_with(
             stmts.push(quote!(#p.store(#m, ::core::sync::atomic::Ordering::Relaxed);));
         }
         if let Some(marks) = marks {
-            stmts.push(marks[m].clone());
+            stmts.push(marks[local].clone());
         }
         stmts.push(stmt.into_token_stream());
         slots.push(rewriter.slots);
@@ -711,6 +729,9 @@ pub(crate) fn emit(
         let cuts = cuts(level, l, plan, &nodes, positions, sync);
         // Each chain's output, as the join takes it.
         let mut outputs = Vec::new();
+        let mut tailed_level = false;
+        // Whether each chain of the level is split into a head and a tail (a `Tailed`).
+        let mut tailed = Vec::new();
         *ids += 1;
         let level_id = proc_macro2::Literal::usize_unsuffixed(*ids);
         let gate_of = |c: usize| format_ident!("__psync_gate{}_{}", *ids, c);
@@ -737,16 +758,79 @@ pub(crate) fn emit(
                 .collect();
             let progress = format_ident!("__psync_at{}", chain_no);
             let marks: Vec<TokenStream> = plan.chains[c].iter().map(|&v| mark(v)).collect();
-            let code = chain_code_with(
-                krate,
-                fresh,
-                &members,
-                &needed,
-                chain_no,
-                &[],
-                Some(&progress),
-                Some(&marks),
-            );
+            // Phase II in async code: a chain whose members after its last await include one
+            // marked `#[psync::par]` is split there. Its tail runs on a thread, beside the tails
+            // of other chains whose heads finish in the same poll (`poll_tailed`). Not for a
+            // chain with a gate (its opener must outlive the tail) or one whose tail uses a
+            // `#[psync::fresh]` binding (the tail would make a second copy).
+            let split =
+                (!sync && level.len() > 1 && !gates.iter().any(|g| g.on == c || g.waits == c))
+                    .then(|| {
+                        members
+                            .iter()
+                            .rposition(|n| n.awaits && !n.par)
+                            .map_or(0, |i| i + 1)
+                    })
+                    .filter(|&h| {
+                        members[h..].iter().any(|n| n.par)
+                            && !fresh
+                                .keys()
+                                .any(|f| members[h..].iter().any(|n| n.acc.uses.contains(f)))
+                    });
+            let mut tail_code = None;
+            let code = match split {
+                None => chain_code_with(
+                    krate,
+                    fresh,
+                    &members,
+                    &needed,
+                    chain_no,
+                    &[],
+                    Some(&progress),
+                    Some(&marks),
+                ),
+                Some(h) => {
+                    // The head hands the tail what the tail mentions, and what is needed later.
+                    let mut head_needed = needed.clone();
+                    for &p in &chain_positions[h..] {
+                        head_needed.extend(mentions[p].iter().cloned());
+                    }
+                    let head = chain_code_with(
+                        krate,
+                        fresh,
+                        &members[..h],
+                        &head_needed,
+                        chain_no,
+                        &[],
+                        Some(&progress),
+                        Some(&marks[..h]),
+                    );
+                    let tail = chain_code_from(
+                        krate,
+                        fresh,
+                        &members[h..],
+                        &needed,
+                        chain_no,
+                        &head.bindings,
+                        Some(&progress),
+                        Some(&marks[h..]),
+                        h,
+                    );
+                    tail_code = Some((
+                        head.slot_idents(),
+                        tail.slot_idents(),
+                        head.binding_pattern(),
+                        tail.body,
+                    ));
+                    ChainCode {
+                        body: head.body,
+                        slots: head.slots.into_iter().chain(tail.slots).collect(),
+                        bindings: tail.bindings,
+                    }
+                }
+            };
+            tailed_level |= tail_code.is_some();
+            tailed.push(tail_code.is_some());
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
                 format_ident!("__psync_out{}", chain_no),
@@ -846,7 +930,33 @@ pub(crate) fn emit(
                     #opener
                     #body
                 };
-                futures.push(quote!(let mut #f = #krate::__private::maybe_done_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(async { #body });));
+                let head = quote!(#krate::__private::maybe_done_at::<#level_id, #order, #last, #exits, #exit_at, #spec, #indep, _>(async { #body }));
+                match &tail_code {
+                    None => futures.push(quote!(let mut #f = #head;)),
+                    Some((hs, ts, pattern, tail_body)) => {
+                        let nones = ts.iter().map(|_| quote!(::core::option::Option::None));
+                        futures.push(quote! {
+                            let mut #f = #krate::__private::tailed(#head, |(#(#hs,)* __psync_head)| {
+                                match __psync_head {
+                                    #[allow(unused_mut)]
+                                    ::core::option::Option::Some(#pattern) => {
+                                        let (#(#ts,)* __psync_out) = { #tail_body };
+                                        (#(#hs,)* #(#ts,)* __psync_out)
+                                    }
+                                    ::core::option::Option::None => {
+                                        (#(#hs,)* #(#nones,)* ::core::option::Option::None)
+                                    }
+                                }
+                            }, {
+                                // This chain's tail's recent run times: threads only when they
+                                // save more than they cost.
+                                static __PSYNC_COST: #krate::__private::TailCost =
+                                    #krate::__private::TailCost::new();
+                                &__PSYNC_COST
+                            });
+                        });
+                    }
+                }
                 let nones = slot_idents
                     .iter()
                     .map(|_| quote!(::core::option::Option::None));
@@ -900,29 +1010,56 @@ pub(crate) fn emit(
         let taken = (0..level.len()).map(|k| format_ident!("__psync_taken{}", k));
         // A chain the join may cut: dropped once a chain before it has exited, its output then
         // every slot empty.
-        let cut_checks = level
+        let cut_checks: Vec<(TokenStream, TokenStream)> = level
             .iter()
             .enumerate()
             .filter(|(_, c)| !cuts[c].is_empty())
             .map(|(k, c)| {
+                let exited: Vec<TokenStream> = cuts[c]
+                    .iter()
+                    .map(|i| {
+                        let pos = level.iter().position(|x| x == i).unwrap();
+                        let fi = &fs[pos];
+                        if tailed[pos] {
+                            // A split chain exited if its tail (or its head) ended in an exit, or
+                            // either panicked.
+                            quote! {
+                                ::core::matches!(
+                                    #fi.result(),
+                                    ::core::option::Option::Some(
+                                        ::core::result::Result::Err(_)
+                                            | ::core::result::Result::Ok((.., ::core::option::Option::None))
+                                    )
+                                )
+                            }
+                        } else {
+                            quote! {
+                                ::core::matches!(
+                                    &#fi,
+                                    #krate::__private::MaybeDone::Panicked(_)
+                                        | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
+                                )
+                            }
+                        }
+                    })
+                    .collect();
                 let (f, d) = (&fs[k], &done[k]);
-                let exited = cuts[c].iter().map(|i| {
-                let fi = &fs[level.iter().position(|x| x == i).unwrap()];
-                quote! {
-                    ::core::matches!(
-                        &#fi,
-                        #krate::__private::MaybeDone::Panicked(_)
-                            | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
-                    )
-                }
-            });
-                quote! {
-                    if !#d && (false #(|| #exited)*) {
-                        #f.cut();
-                        #d = true;
-                    }
-                }
-            });
+                (
+                    quote! {
+                        if !#d && (false #(|| #exited)*) {
+                            #f.cut();
+                            #d = true;
+                        }
+                    },
+                    quote! {
+                        if !#krate::__private::TailBranch::finished(&#f) && (false #(|| #exited)*) {
+                            #f.cut();
+                        }
+                    },
+                )
+            })
+            .collect();
+        let (cut_checks, tailed_cut_checks): (Vec<_>, Vec<_>) = cut_checks.into_iter().unzip();
         let progress: Vec<Ident> = (chain_no - level.len()..chain_no)
             .map(|c| format_ident!("__psync_at{}", c))
             .collect();
@@ -955,6 +1092,34 @@ pub(crate) fn emit(
                 #(#binds)*
             }}
         } else {
+            // With a split chain, one poll polls every head, then runs the tails whose heads
+            // finished in it side by side, before it returns (`poll_tailed`).
+            let poll = if tailed_level {
+                quote! {
+                    ::core::future::poll_fn(|__psync_cx| {
+                        // A chain is cut once a chain before it has exited, as below; a split
+                        // chain only while its head is pending.
+                        #krate::__private::poll_tailed(
+                            &mut [#(&mut #fs as &mut dyn #krate::__private::TailBranch),*],
+                            __psync_cx,
+                        );
+                        #(#tailed_cut_checks)*
+                        if true #(&& #krate::__private::TailBranch::finished(&#fs))* {
+                            ::core::task::Poll::Ready(())
+                        } else {
+                            ::core::task::Poll::Pending
+                        }
+                    })
+                }
+            } else {
+                quote! {
+                    ::core::future::poll_fn(|__psync_cx| {
+                        #(#[allow(unused_mut)] let mut #done = #fs.poll_step(__psync_cx);)*
+                        #(#cut_checks)*
+                        if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
+                    })
+                }
+            };
             // The futures live in an inner block: they (and whatever they borrow) are dropped as
             // soon as their outputs are taken, so later statements may move what they borrowed.
             // Each chain's output, or its caught panic with the member it reached.
@@ -962,11 +1127,8 @@ pub(crate) fn emit(
                 let (#(#taken,)*) = {
                     #(let #progress = ::core::sync::atomic::AtomicUsize::new(0);)*
                     #(#futures)*
-                    ::core::future::poll_fn(|__psync_cx| {
-                        #(#[allow(unused_mut)] let mut #done = #fs.poll_step(__psync_cx);)*
-                        #(#cut_checks)*
-                        if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
-                    }).await;
+                    #poll
+                    .await;
                     (#((
                         #outputs,
                         #progress.load(::core::sync::atomic::Ordering::Relaxed),

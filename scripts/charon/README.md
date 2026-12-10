@@ -58,8 +58,8 @@ the certificates.
 
 ## Real example functions with library specs: `erase.py` and `suite2lean.py`
 
-`suite/` is graph_suite's `process_show_validators` (c44), `disable` (c45) and
-`check_notifications_allowed` (c46) compiled with `async` erased: Charon does not translate
+`suite/` is graph_suite's `process_show_validators` (c46), `disable` (c47) and
+`check_notifications_allowed` (c48) compiled with `async` erased: Charon does not translate
 coroutines, and awaits only sequence a body. `erase.py` writes the function with `async` and
 `.await` removed, on its own source lines, and the stand-ins for the library, as declarations, into
 the crate `suite/stubs`: Charon translates no body of another crate, so each is body-less.
@@ -73,7 +73,7 @@ python3 erase.py suite ../../examples/graph_suite/sequential_awaits.rs disable p
 cd suite && charon cargo --preset=aeneas --start-from suite::disable \
     --start-from suite::process_show_validators --start-from suite::check_notifications_allowed && cd ..   # writes suite.llbc
 psync-cert --validated verify/validated.tsv --facts verify/facts.tsv --index index.json FILES... > /dev/null
-python3 suite2lean.py suite/suite.llbc index.json ../../verify/Certs.lean suite/specs.txt c44 c45 c46 \
+python3 suite2lean.py suite/suite.llbc index.json ../../verify/Certs.lean suite/specs.txt c46 c47 c48 \
     > ../../verify/CharonSuite.lean
 ```
 
@@ -87,9 +87,9 @@ return writes its own exit slot, as psync's exits do; formatting reads its argum
 array. `erase.py` also stubs free functions and blanks psync's hint attributes on their lines. Charon nests the rest of a block inside the arm of each `?` that
 continues, so a node is cut by structure (its statements, at any depth, and the `match` right
 after them), and a continuation copied into both arms of an `if let` is kept once. Lean decides
-`c44_hindB`, `c45_hindB` and `c46_hindB`, and gives `c44_sound`, `c45_sound` and `c46_sound`. The red checks: with
-`set_account_data = write` (no target), Lean refutes `c45_hindB`; with `get_vote_accounts = write`,
-`c44_hindB`; with `read_block = write`, `c46_hindB`.
+`c46_hindB`, `c47_hindB` and `c48_hindB`, and gives `c46_sound`, `c47_sound` and `c48_sound`. The red checks: with
+`set_account_data = write` (no target), Lean refutes `c47_hindB`; with `get_vote_accounts = write`,
+`c46_hindB`; with `read_block = write`, `c48_hindB`.
 
 `loops/` does the same for loop certificates, graph_suite's `check_files_available` (l15) and
 `infer_schema` (l16), with the synchronous helper `read_avro_schema` kept as written:
@@ -121,7 +121,7 @@ check below, which is `loopHindB` when no key is the item.)
 `commit` (l17) and `route_data` (l18) are erased and translated too (`erase.py ... commit
 route_data`), with fission: for a loop psync split, `suite2lean.py` takes as the carried part the
 body's lines before the prefix and, on the prefix's first line, the condition of an `if` whose
-branch awaits (`published.insert(..)`), as `loops.rs` does. Each item writes the service at a key
+branch awaits (`published.insert(..)`), as `loops/` does. Each item writes the service at a key
 that is the item itself (`put_blob(upload)`, `write_data(table_name, ..)`): in the loop's template
 body that key is the mark `99999` (`(SVC, [svc, 99999])`), which item i's copy reads as its own key
 (`LoopFootprint.lean`, `segK`), so two items' keys never meet while the whole service still

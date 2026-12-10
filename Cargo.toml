@@ -43,6 +43,10 @@ name = "multi"
 required-features = ["std"]
 
 [[test]]
+name = "par_rests"
+required-features = ["std"]
+
+[[test]]
 name = "trace"
 required-features = ["trace"]
 
@@ -52,6 +56,10 @@ required-features = ["std"]
 
 [[test]]
 name = "targets"
+required-features = ["std"]
+
+[[test]]
+name = "thread_local"
 required-features = ["std"]
 
 [[example]]

@@ -173,7 +173,7 @@ third, profiled run of each predicts the rewrite's time ([Predicting the speedup
 ## The JSON report
 
 `psync-expand` prints one object. Its `report` is the `Report` struct of `psync-graph`
-(`psync-graph/src/lib.rs`), serialized field by field; indices are 0-based, lines 1-based, and a
+(`psync-graph/src/report.rs`), serialized field by field; indices are 0-based, lines 1-based, and a
 line is 0 when the tokens carry no location (only the `cli` feature turns locations on).
 
 | Field | Type | Meaning |

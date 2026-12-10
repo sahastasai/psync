@@ -62,8 +62,8 @@ the *idea* behind the schedule is right, whatever the program.
 | [Syntax trees](./syntax-trees.md) | parsing; `syn`; visitors | `classify.rs`, `access.rs` |
 | [Procedural macros](./macros.md) | rewriting a tree; `quote!`; hygiene; errors | `psync-macros`, `rewrite.rs`, `schedule.rs` |
 | [Inside rustc: HIR, THIR, MIR](./rustc.md) | desugaring; types; control-flow graphs; how `async` and `?` really compile | what `psync-driver` reads |
-| [Dependencies and dataflow](./dataflow.md) | read/write sets; dependence; graphs, chains, levels; fixed points | `schedule.rs`, `loops.rs` |
-| [Effects and summaries](./effects.md) | side effects; interprocedural analysis; soundness and precision | `effects.rs`, `analysis.rs` |
+| [Dependencies and dataflow](./dataflow.md) | read/write sets; dependence; graphs, chains, levels; fixed points | `schedule.rs`, `loops/` |
+| [Effects and summaries](./effects.md) | side effects; interprocedural analysis; soundness and precision | `effects/`, `analysis.rs` |
 | [Dynamic dispatch and class hierarchies](./dispatch.md) | traits, `dyn`, monomorphization; closed-world resolution | the link step, `facts.rs` |
 | [Proofs](./proofs.md) | what a proof assistant checks; reading Lean | `verify/Schedule.lean` |
 

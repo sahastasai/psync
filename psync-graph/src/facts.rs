@@ -1,6 +1,6 @@
 //! Facts from the compiler: what each call in an annotated function really does.
 //!
-//! The macro sees only tokens, so it judges calls by their names ([`crate::effects`]).
+//! The macro sees only tokens, so it judges calls by their names (`effects/`).
 //! `cargo psync build` first runs `psync-driver`, which reads the compiled bodies of every callee
 //! (MIR, across crates, with `dyn` calls resolved over the whole build) and writes one line per
 //! call site of every `#[psync::graph]` function. When the environment variable `PSYNC_FACTS`
@@ -33,6 +33,9 @@ pub(crate) struct Fact {
     pub effects: Vec<Effect>,
     /// For each effect: its target is the call's argument `j` (0 is a method's receiver).
     pub on_arg: Vec<Option<usize>>,
+    /// It reaches a `thread_local!` (a `thread:` effect): on another thread it would see another
+    /// copy, so in synchronous code it stays on the calling thread.
+    pub thread: bool,
 }
 
 fn table() -> &'static HashMap<String, Fact> {
@@ -59,8 +62,8 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
         ) else {
             continue;
         };
-        let (effects, on_arg): (Vec<Effect>, Vec<Option<usize>>) = effects
-            .unwrap_or("")
+        let effects_text = effects.unwrap_or("");
+        let (effects, on_arg): (Vec<Effect>, Vec<Option<usize>>) = effects_text
             .split('\x1e')
             .filter(|e| !e.is_empty())
             .filter_map(|e| {
@@ -88,6 +91,7 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                         };
                         (Domain::State(State { at, observed }), false)
                     }
+                    th if th.starts_with("thread:") => return None,
                     svc => (
                         Domain::Service(Some(format!("type:{}", svc.strip_prefix("svc:")?))),
                         false,
@@ -120,12 +124,16 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                 ))
             })
             .unzip();
+        // `thread:` effects order nothing: they only say where the call may run. (A macro
+        // older than them drops them as malformed, below.)
+        let thread = effects_text.split('\x1e').any(|e| e.starts_with("thread:"));
         let fact = Fact {
             name: name.to_string(),
             panics: panics == "1",
             opaque: opaque == "1",
             effects,
             on_arg,
+            thread,
         };
         // A site listed twice (two builds of one crate): keep everything either says.
         match out.get_mut(site) {
@@ -133,6 +141,7 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                 let old: &mut Fact = old;
                 old.panics |= fact.panics;
                 old.opaque |= fact.opaque;
+                old.thread |= fact.thread;
                 old.effects.extend(fact.effects);
                 old.on_arg.extend(fact.on_arg);
             }
@@ -180,14 +189,14 @@ impl FactTable {
     pub fn parse(text: &str) -> &'static FactTable {
         Box::leak(Box::new(FactTable(parse(text))))
     }
+    /// How many call sites have a fact.
     pub fn len(&self) -> usize {
         self.0.len()
     }
+    /// Whether no call site has a fact.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
-    /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
     /// The names after `prefix` of the services read by calls on `lines` of `file`
     /// (`library:` gives the library crates the facts trusted to be opaque), sorted.
     pub fn services_read(
@@ -220,6 +229,8 @@ impl FactTable {
         out
     }
 
+    /// Whether some call in `file` (canonical path) between `lines` reads the service `domain`
+    /// (`HTTP`: a request with an RFC 9110 safe method), according to the compiler's facts.
     pub fn reads_service(
         &self,
         file: &str,

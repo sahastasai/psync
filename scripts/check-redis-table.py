@@ -5,7 +5,7 @@ Usage: redis-cli --json COMMAND > command.json; scripts/check-redis-table.py com
 (or with no argument, it starts a throwaway redis-server through nix-shell).
 
 Fails if psync would take a command that Redis flags `write` for a read. The classification is
-`Config::verb` in psync-graph/src/effects.rs, mirrored here: psync's Redis tables first, then,
+`Config::verb` in psync-graph/src/effects/names.rs, mirrored here: psync's Redis tables first, then,
 with `guess` on (the most permissive setting), the verb lists by whole name or first word; a
 command that nothing names is a write. So a module command (`TS.ADD`, `BF.ADD`, `JSON.SET`) is
 a write unless a list says otherwise. Commands with `-` in their names are skipped.
@@ -13,7 +13,7 @@ a write unless a list says otherwise. Commands with `-` in their names are skipp
 import json, pathlib, re, subprocess, sys, tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-src = (root / "psync-graph/src/effects.rs").read_text()
+src = (root / "psync-graph/src/effects/names.rs").read_text()
 def names(const):
     m = re.search(r"const %s: &\[&str\] = &\[(.*?)\];" % const, src, re.S)
     return set(re.findall(r'"([^"]+)"', m.group(1)))

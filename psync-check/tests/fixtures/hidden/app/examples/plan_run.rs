@@ -65,6 +65,8 @@ fn main() {
         ("keep_both", Box::new(|| format!("{:?}", block_on(app::keep_both())))),
         ("keep_same", Box::new(|| format!("{:?}", block_on(app::keep_same())))),
         ("stash_tail", Box::new(|| format!("{:?}", app::stash_tail()))),
+        ("thread_cache", Box::new(|| format!("{:?}", app::threads::thread_cache()))),
+        ("thread_cache_first", Box::new(|| format!("{:?}", app::threads::thread_cache_first()))),
         ("peek_both", Box::new(|| format!("{:?}", app::exit_at::peek_both()))),
         (
             "get_then_put",

@@ -1,6 +1,8 @@
+examples/graph_suite/chains.rs	run	0;1|3,4;2;5 gates 	tokens
 examples/graph_suite/chains.rs	run	loop prefix 2 rest 1 exits none	tokens
 examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop prefix 1 rest 1 exits 0	tokens
 examples/graph_suite/chains.rs	tenant_scan_remote_handler	loop prefix 1 rest 4 exits 0	tokens
+examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	1;0|3;2 gates 	tokens
 examples/graph_suite/late_start.rs	fetch_extensions_from_blob_store	loop prefix 1 rest 1 exits 0	tokens
 examples/graph_suite/loops.rs	check_files_available	loop prefix 2 rest 0 exits 1	tokens
 examples/graph_suite/loops.rs	commit	loop prefix 1 rest 0 exits 0	tokens
@@ -40,6 +42,8 @@ psync-check/tests/fixtures/hidden/app/src/requests.rs	chosen	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	posted	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	queued	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/requests.rs	two_gets	0|1 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache	0|1 gates 	tokens
+psync-check/tests/fixtures/hidden/app/src/threads.rs	thread_cache_first	0|1 gates 	tokens
 psync-check/tests/fixtures/hidden/app/src/urls.rs	get_then_put	0|1 gates 1<0:1	tokens
 tests/graph.rs	await_inside_a_binding	0,4|1|2|5;3;6;7 gates 	tokens
 tests/graph.rs	awaited_arguments	0;1|3;2;4 gates 	tokens

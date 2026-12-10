@@ -34,7 +34,7 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 30, "regions validated without facts");
+    assert_eq!(app.validated_regions, 33, "regions validated without facts");
     // The book's "What the facts change" quotes this run's counts.
     let chapter = facts_chapter();
     let warned: Vec<(&str, &str)> = crates
@@ -49,6 +49,15 @@ fn finds_effects_hidden_in_callees() {
         (warned.len(), functions.len()),
         "book/src/safety/facts.md: warnings and functions without facts"
     );
+    // A `thread_local!` read or written in a job that runs on a pool thread, not in the first
+    // job: `nested`'s second `enter` bumps a pool thread's `DEPTH`, not the caller's.
+    let thread: Vec<&str> = app
+        .findings
+        .iter()
+        .filter(|f| f.kind == "thread")
+        .map(|f| f.function.as_str())
+        .collect();
+    assert_eq!(thread, ["nested", "threads::thread_cache"], "{:#?}", app.findings);
     // The dependence graphs: which calls run only on some branch.
     let graphs: Vec<psync_check::pdg::CratePdg> =
         psync_check::read_all(&target.join("psync").join("pdg"));
@@ -334,6 +343,14 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
+    // The same through two async chains' CPU tails: a tail's effects are its chain's.
+    assert!(
+        app.findings
+            .iter()
+            .any(|f| f.kind == "conflict" && f.function.ends_with("stash_same_tails")),
+        "{:#?}",
+        app.findings
+    );
     // A gate compares `src` and `dst` at run time: not a conflict. A helper's file write next to
     // it is not compared, and still is.
     assert!(
@@ -411,7 +428,14 @@ fn finds_effects_hidden_in_callees() {
         "{:#?}",
         app.findings
     );
-    assert_eq!(app.validated_regions, 15, "regions validated with facts");
+    assert_eq!(app.validated_regions, 16, "regions validated with facts");
+    // Two async chains' CPU tails write one file: with facts the second write waits for the
+    // first, and the chains' awaits still overlap, so the region still changes.
+    assert!(
+        app.functions.contains_key("tails::stash_same_tails"),
+        "{:?}",
+        app.functions
+    );
     assert!(
         app.findings.iter().all(|f| f.severity != Severity::Warning),
         "{:#?}",
@@ -435,6 +459,14 @@ fn finds_effects_hidden_in_callees() {
         "nested",
         "appended",
     ];
+    // A call that reaches a `thread_local!` stays on the calling thread.
+    for sequential in ["threads::thread_cache", "threads::thread_cache_first"] {
+        assert!(
+            !app.functions.contains_key(sequential),
+            "{sequential}: {:?}",
+            app.functions
+        );
+    }
     for sequential in in_order {
         assert!(
             !app.functions.contains_key(sequential),
@@ -501,11 +533,12 @@ fn finds_effects_hidden_in_callees() {
         "probed",
         "two_gets",
     ];
-    // The book names `requests`' functions bare; they are checked above by their paths.
+    // The book names `requests`' and `threads`' functions bare; they are checked above by their
+    // paths.
     let in_order: Vec<&str> = in_order
         .iter()
         .copied()
-        .chain(["posted", "chosen", "queued"])
+        .chain(["posted", "chosen", "queued", "thread_cache", "thread_cache_first"])
         .collect();
     assert_eq!(
         sorted(
@@ -880,7 +913,7 @@ fn fix_inserts_seq_hints_until_clean() {
     let run = |command: &str| run(&[command]).1;
     let fixed = run("fix");
     assert!(
-        fixed.contains("inserted 22 `#[psync::seq]` hint(s) in 2 file(s)"),
+        fixed.contains("inserted 24 `#[psync::seq]` hint(s) in 4 file(s)"),
         "{fixed}"
     );
     let source = std::fs::read_to_string(work.join("app/src/lib.rs")).expect("source");
@@ -1063,7 +1096,13 @@ fn loop_prefixes_that_write_one_object_conflict() {
         .validated
         .iter()
         .any(|v| v.function == "plan_kept" && v.plan == "loop prefix 2 rest 1 exits none");
-    assert!(kept, "{:#?}", looper.validated);
+    assert!(kept, "{:#?}", looper.validated); // A streamed loop (`#[psync::stream]`): its rests run as its prefixes finish, from a join
+    // that yields in order; the code still runs the plan.
+    let streamed = looper.validated.iter().any(|v| {
+        v.function.ends_with("streamed_lengths")
+            && v.plan == "loop prefix 1 rest 1 exits none streamed"
+    });
+    assert!(streamed, "{:#?}", looper.validated);
 }
 
 /// Which crates the driver reads as published libraries. Reading the user's code as one drops

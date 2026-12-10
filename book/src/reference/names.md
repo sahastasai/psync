@@ -42,23 +42,23 @@ A name in none of them is **unclassified**: the call is taken as a read, or as a
 The other lists match a method or macro name exactly, except the read prefixes, which match the
 start of a method name.
 
-## Service verbs (`effects.rs`)
+## Service verbs (`effects/names.rs`)
 
 Used for any awaited call that is not a file, network, environment, process or SQL operation.
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:read-verbs}}
+{{#include ../../../psync-graph/src/effects/names.rs:read-verbs}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:write-verbs}}
+{{#include ../../../psync-graph/src/effects/names.rs:write-verbs}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:ordered-verbs}}
+{{#include ../../../psync-graph/src/effects/names.rs:ordered-verbs}}
 ```
 
-## Redis (`effects.rs`)
+## Redis (`effects/names.rs`)
 
 The `redis` crate's methods are named after the commands, and most command names are not verbs.
 These lists are tried before the verbs, by the whole name or its first word, so `get_del` (which
@@ -66,10 +66,10 @@ deletes) is a write. A `redis::cmd("..")` with a literal command is looked up he
 verbs; one psync cannot read is a write. See [Side effects](../safety/effects.md).
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:redis}}
+{{#include ../../../psync-graph/src/effects/names.rs:redis}}
 ```
 
-## Files and the network (`effects.rs`)
+## Files and the network (`effects/names.rs`)
 
 A call through `fs`, `File`, `OpenOptions` or `DirBuilder` reads if its last path segment is in
 `FS_READS` (and it is not built with `OpenOptions`), and writes otherwise. A method of a
@@ -78,33 +78,33 @@ A call through `fs`, `File`, `OpenOptions` or `DirBuilder` reads if its last pat
 `NET_WRITES`, and reads otherwise.
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:fs-reads}}
+{{#include ../../../psync-graph/src/effects/names.rs:fs-reads}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:path-fs-reads}}
+{{#include ../../../psync-graph/src/effects/names.rs:path-fs-reads}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:net-writes}}
+{{#include ../../../psync-graph/src/effects/names.rs:net-writes}}
 ```
 
-## SQL statements (`effects.rs`)
+## SQL statements (`effects/names.rs`)
 
 For a call that runs SQL from a string literal, the statement's first word decides (a `WITH` is
 read through to the statement it introduces). Any word of `SQL_WRITE_WORDS` in a reading statement
 makes it a write. A first word in neither list, or a statement psync cannot read, is a write.
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:sql-reads}}
+{{#include ../../../psync-graph/src/effects/names.rs:sql-reads}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:sql-writes}}
+{{#include ../../../psync-graph/src/effects/names.rs:sql-writes}}
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/effects.rs:sql-write-words}}
+{{#include ../../../psync-graph/src/effects/names.rs:sql-write-words}}
 ```
 
 ## Reads and writes of variables (`access.rs`)
@@ -169,7 +169,7 @@ an await, when it names one of `NET_PATHS` (or `reqwest::blocking`) and calls on
 {{#include ../../../psync-graph/src/classify.rs:process-waits}}
 ```
 
-## Pure code (`classify.rs`, `loops.rs`)
+## Pure code (`classify.rs`, `loops/items.rs`)
 
 Logging macros are treated as pure, so a `debug!` between two awaits does not split them. The pure
 macros build values. `TOTAL_METHODS` are the methods an expression may call and still be
@@ -181,7 +181,7 @@ evaluated ahead of a loop for every item (to compute a file path for a run-time 
 ```
 
 ```rust,ignore
-{{#include ../../../psync-graph/src/loops.rs:total-methods}}
+{{#include ../../../psync-graph/src/loops/items.rs:total-methods}}
 ```
 
 ## Hints (`classify.rs`)
