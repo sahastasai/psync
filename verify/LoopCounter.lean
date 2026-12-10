@@ -1,0 +1,109 @@
+import LoopVersion
+
+/-!
+# A write counter as the stamp: no read-set analysis (P3, discharges `LoopVersion`'s `Covers`)
+
+`LoopVersion` keeps a prefetch iff its stamp `σ s` is unchanged, and needs `Covers σ f`: equal
+stamps ⇒ equal prefixes, a read-set analysis. Here the stamp is a **write counter** `v` carried in
+the world (a seqlock's sequence number). A prefetch records `v`; the guard keeps it iff `v` is
+unchanged at use. Every step reports `dirty`, and the counter is bumped on dirty steps.
+
+* `Clean g d`: a step reported clean writes nothing. This is the emitter's obligation, and it is
+  local to each write site; it does not mention what any prefix reads.
+* `CInv f w`: every buffered stamp is `≤ v`, and a stamp equal to `v` holds the prefix's value now.
+* `cstep_inv`: one counter-guarded step keeps `CInv` and its state equals the loop as written.
+* `counter_prefetch_correct`: from `CInv` (for instance a buffer prefetched at the start state,
+  `prefetch_inv`), the counter-guarded run's state = the loop as written. No `Covers`, no `indep`.
+* `never_bump_breaks` (mutant): a counter never bumped (`Clean` false) keeps a stale prefetch;
+  `always_bump_ok`: bumping on every step agrees with the spec.
+
+Cost: a dirty step invalidates every outstanding prefetch, so precision depends on `dirty`.
+Scope: a model; the emitted Rust is P5 (`gen_ok`), OPEN.
+-/
+
+namespace PsyncLoop
+
+variable {Loc Val B : Type}
+
+/-- The loop as written, on the state alone. -/
+def sstep (n : Nat) (f : Nat → (Loc → Val) → B) (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (i : Nat) (s : Loc → Val) : Loc → Val :=
+  if i < n then g i (f i s) s else s
+
+/-- World `(state, counter, buffer of (value, stamp))`. Keep the prefetch iff the counter is
+unchanged; bump the counter iff the step reports itself dirty. -/
+def cstep (n : Nat) (f : Nat → (Loc → Val) → B) (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (d : Nat → B → (Loc → Val) → Bool) (i : Nat) (w : (Loc → Val) × Nat × (Nat → B × Nat)) :
+    (Loc → Val) × Nat × (Nat → B × Nat) :=
+  if i < n then
+    let b := if (w.2.2 i).2 = w.2.1 then (w.2.2 i).1 else f i w.1
+    (g i b w.1, if d i b w.1 then w.2.1 + 1 else w.2.1, w.2.2)
+  else w
+
+def Clean (g : Nat → B → (Loc → Val) → (Loc → Val)) (d : Nat → B → (Loc → Val) → Bool) : Prop :=
+  ∀ i b s, d i b s = false → g i b s = s
+
+def CInv (f : Nat → (Loc → Val) → B) (w : (Loc → Val) × Nat × (Nat → B × Nat)) : Prop :=
+  ∀ i, (w.2.2 i).2 ≤ w.2.1 ∧ ((w.2.2 i).2 = w.2.1 → (w.2.2 i).1 = f i w.1)
+
+theorem prefetch_inv (f : Nat → (Loc → Val) → B) (s : Loc → Val) (v : Nat) :
+    CInv f (s, v, fun i => (f i s, v)) :=
+  fun _ => ⟨Nat.le_refl _, fun _ => rfl⟩
+
+theorem cstep_inv (n : Nat) (f : Nat → (Loc → Val) → B) (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (d : Nat → B → (Loc → Val) → Bool) (hc : Clean g d) (i : Nat)
+    (w : (Loc → Val) × Nat × (Nat → B × Nat)) (h : CInv f w) :
+    CInv f (cstep n f g d i w) ∧ (cstep n f g d i w).1 = sstep n f g i w.1 := by
+  obtain ⟨s, v, buf⟩ := w
+  have hb : (if (buf i).2 = v then (buf i).1 else f i s) = f i s := by
+    split
+    · exact (h i).2 ‹_›
+    · rfl
+  simp only [cstep, sstep]
+  split
+  · simp only [hb]
+    refine And.intro ?_ (by first | rfl | trivial)
+    cases hd : d i (f i s) s
+    · have e := hc i (f i s) s hd
+      simp only [Bool.false_eq_true, if_false, e]
+      exact h
+    · simp only [if_true]
+      intro j
+      exact ⟨Nat.le_succ_of_le (h j).1, fun e => absurd e (Nat.ne_of_lt (Nat.lt_succ_of_le (h j).1))⟩
+  · exact ⟨h, rfl⟩
+
+/-- $$\mathrm{Clean}(g,d) \land \mathrm{CInv}(w) \Rightarrow
+\mathrm{run}(\mathrm{counter}, k, w).\mathrm{state} = \mathrm{run}(\mathrm{spec}, k, w.\mathrm{state})$$ -/
+theorem counter_prefetch_correct (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val)) (d : Nat → B → (Loc → Val) → Bool) (hc : Clean g d)
+    (k : Nat) (w : (Loc → Val) × Nat × (Nat → B × Nat)) (h : CInv f w) :
+    (run (cstep n f g d) k w).1 = run (sstep n f g) k w.1 ∧ CInv f (run (cstep n f g d) k w) := by
+  induction k with
+  | zero => exact ⟨rfl, h⟩
+  | succ k ih =>
+    have ⟨hi, he⟩ := cstep_inv n f g d hc k _ ih.2
+    exact ⟨by simp only [run]; rw [he, ih.1], hi⟩
+
+/-! ## The mutant: a counter that is never bumped
+
+Same loop as `LoopVersion`'s mutant: state `Bool → Nat`, every item reads `s true` and writes
+`s true + 1`. Both items are prefetched at the start state `0` with counter `0`. -/
+
+def cw : (Bool → Nat) × Nat × (Nat → Nat × Nat) := (fun _ => 0, 0, fun i => (mf i (fun _ => 0), 0))
+
+/-- Never bumped: `Clean` fails (the step writes), and item 1 keeps item 0's stale prefetch. -/
+theorem never_bump_breaks :
+    (run (cstep 2 mf mg fun _ _ _ => false) 2 cw).1 true = 1 ∧ (run (sstep 2 mf mg) 2 cw.1) true = 2 := by
+  decide
+
+/-- Bumped on every step: `Clean` holds trivially and the theorem gives the spec's answer. -/
+theorem always_bump_ok : (run (cstep 2 mf mg fun _ _ _ => true) 2 cw).1 true = 2 := by
+  rw [(counter_prefetch_correct 2 mf mg (fun _ _ _ => true) (fun _ _ _ e => Bool.noConfusion e) 2 cw
+    (prefetch_inv mf (fun _ => 0) 0)).1]
+  decide
+
+end PsyncLoop
+
+#print axioms PsyncLoop.counter_prefetch_correct
+#print axioms PsyncLoop.never_bump_breaks
+#print axioms PsyncLoop.always_bump_ok
