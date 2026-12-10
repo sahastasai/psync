@@ -37,3 +37,14 @@ This is the shape an emitter with a store buffer would use.
 - **See it as it is.** The rewrite issues item `i+1`'s reads before item `i` commits. `bufChain` folds `bufRun` over the items into one buffer that has not been committed. `view_bufChain` proves that committing once equals running the items in order. `bufChain_support` proves that the buffer has entries exactly on `W₁ ∪ … ∪ Wₖ`. Mutant `stale_chain_breaks`: a later item that reads the base copies 0 instead of the earlier write's 7. Every proof passed on the first build, since induction generalizing `b` reduces each step to `view_bufRun`. The only change after that was removing an unused simp argument, which the linter flagged.
 - **See it better.** A single-item lemma that holds for an arbitrary starting buffer `b` already contains the pipelined case. Generalizing over the accumulator turns it into a fold lemma.
 - **Make it so.** State per-step buffer lemmas for an arbitrary buffer, not the empty one, so chained and in-flight forms follow by induction.
+
+## Addendum #741: pipelined discard
+
+- *As it is:* with per-item layers the question was what a fired exit invalidates. Item `a`'s exit is
+  checked on the committed state, which equals the stacked view only because every layer below was
+  committed; layers above `a` were speculated over `a`'s discarded write, so they must go too.
+  `pipe` = speculate all, scan, drop `≥ a`, recover, re-speculate; `pipe_eq_recover` by induction on
+  the item count, the step being `view_bufRun`.
+- *Better:* the first build failed only in the concrete mutant (`omega` on a nested `if` state);
+  case-split on the `wPre` write location first instead of handing `omega` a function equation.
+- *Make it so:* concrete mutants on `wCfg` prove "fresh" by `funext; split` on the written location.

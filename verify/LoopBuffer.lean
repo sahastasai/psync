@@ -19,6 +19,10 @@ commits the buffer; a fired exit drops it and runs the item as written on the un
 * `bufChain`, `view_bufChain`, `bufChain_support`: pipelined items share one uncommitted buffer;
   committing it once is the items in order, with entries at the union of write sets;
   `stale_chain_breaks` (mutant) reads the base and loses the earlier write.
+* `specLayers`, `scan`, `pipe`: one layer per item; commit in order, and on a fired exit at item
+  `a` drop layers `≥ a`, run `a` as written, re-speculate the rest. `pipe_eq_recover`, so
+  `pipe_correct` holds from any state; `keep_layers_breaks` (mutant) keeps the later layers and
+  gives 4, not 6.
 * `bufLane`: the buffered loop as a `LaneInv` (iterations are steps; an item's commit-or-discard
   is the step). Its invariant is `True`: no prefetch-freshness or independence premise is needed,
   so `bufLane_correct` holds from any state. `throughLane_breaks` (mutant): the write-through step
@@ -225,6 +229,87 @@ theorem stale_chain_breaks :
   rw [view_bufChain]
   simp [view, bufRunStale, set0, copy01]
 
+/-! ## Pipelined discard: one layer per item
+
+Each item speculates into its own layer, reading through the layers below it. The runtime then
+commits layers in order; when item `a`'s exit fires on the committed state, it drops layers `≥ a`,
+runs `a` as written, and re-speculates the rest from the true state. -/
+
+/-- Items `a, …, a+m-1` speculated in layers, each over the view through the ones below. -/
+noncomputable def specLayers (c : OpCfg Loc Val) : Nat → Nat → State Loc Val → List (Buf Loc Val)
+  | _, 0, _ => []
+  | a, m + 1, t =>
+    let b := bufRun (guardX c a).op (fun _ => none) t
+    b :: specLayers c (a + 1) m (view b t)
+
+/-- Commit layers in order; on a fired exit drop this and later layers, recover, re-speculate. -/
+noncomputable def scan (c : OpCfg Loc Val) : Nat → Nat → List (Buf Loc Val) → State Loc Val →
+    State Loc Val
+  | _, 0, _, s => s
+  | a, m + 1, ls, s =>
+    match (guardX c a).exit s with
+    | none => scan c (a + 1) m ls.tail (view (ls.headD fun _ => none) s)
+    | some _ =>
+      let t := (c.r a).run ((c.p a).run s)
+      scan c (a + 1) m (specLayers c (a + 1) m t) t
+
+/-- The pipelined runtime: speculate all items, then scan. -/
+noncomputable def pipe (c : OpCfg Loc Val) (a m : Nat) (s : State Loc Val) : State Loc Val :=
+  scan c a m (specLayers c a m s) s
+
+theorem pipe_eq_recover (c : OpCfg Loc Val) :
+    ∀ m a s, pipe c a m s = recover c a m s
+  | 0, _, _ => rfl
+  | m + 1, a, s => by
+    have hv : view (bufRun (guardX c a).op (fun _ => none) s) s = (guardX c a).op.run s :=
+      view_bufRun _ _ _
+    simp only [pipe, specLayers, scan, recover, List.tail, List.headD]
+    cases (guardX c a).exit s with
+    | none => simp only; rw [hv]; exact pipe_eq_recover c m (a + 1) _
+    | some _ => exact pipe_eq_recover c m (a + 1) _
+
+/-- **Pipelined discard is correct from any state.** -/
+theorem pipe_correct (c : OpCfg Loc Val) (k : Nat) (hk : k ≤ c.n) (s : State Loc Val) :
+    pipe c 0 k s = run (opSpec c) k s := by
+  rw [pipe_eq_recover, recover_correct c k hk]
+
+/-- Mutant: on a fired exit, recover the item but keep the later layers speculated from the
+wrong state. -/
+noncomputable def scanKeep (c : OpCfg Loc Val) : Nat → Nat → List (Buf Loc Val) → State Loc Val →
+    State Loc Val
+  | _, 0, _, s => s
+  | a, m + 1, ls, s =>
+    match (guardX c a).exit s with
+    | none => scanKeep c (a + 1) m ls.tail (view (ls.headD fun _ => none) s)
+    | some _ => scanKeep c (a + 1) m ls.tail ((c.r a).run ((c.p a).run s))
+
+/-- On `wCfg 2`, slot 0 stale (3, input 5), slot 1 fresh (1): the loop gives 6; keeping item 1's
+layer, speculated over the stale 3, gives 4. -/
+theorem keep_layers_breaks :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 2 then 3 else
+      if l = 4 ∨ l = 5 then 1 else 0
+    pipe (wCfg 2) 0 2 s0 0 = 6 ∧
+    scanKeep (wCfg 2) 0 2 (specLayers (wCfg 2) 0 2 s0) s0 0 = 4 := by
+  intro s0
+  have fire : ∀ i s, (wPre i).run s ≠ s → (guardX (wCfg 2) i).exit s = some i := by
+    intro i s hne
+    cases he : (guardX (wCfg 2) i).exit s with
+    | none => exact absurd ((guardX_exit_none (wCfg 2) i s).1 he) hne
+    | some e => simp only [guardX] at he; split at he <;> simp_all
+  have quiet : ∀ i s, (wPre i).run s = s → (guardX (wCfg 2) i).exit s = none :=
+    fun i s h => (guardX_exit_none (wCfg 2) i s).2 h
+  have h0 : (guardX (wCfg 2) 0).exit s0 = some 0 :=
+    fire 0 s0 (fun e => by have := congrFun e 2; simp [wPre, s0] at this)
+  constructor
+  · rw [pipe_correct (wCfg 2) 2 (by decide)]
+    simp [run, opSpec, wCfg, wPre, wRest, s0]
+  · simp only [specLayers, scanKeep, h0, List.tail, List.headD]
+    rw [quiet 1 _ (by
+      funext l; simp only [wPre]; split
+      · subst_vars; simp [wCfg, wPre, wRest, s0]
+      · rfl)]
+    simp [view, bufRun, guardX, widenR, wCfg, wPre, wRest, s0]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -237,3 +322,6 @@ end PsyncLoop
 #print axioms PsyncLoop.view_bufChain
 #print axioms PsyncLoop.bufChain_support
 #print axioms PsyncLoop.stale_chain_breaks
+#print axioms PsyncLoop.pipe_correct
+#print axioms PsyncLoop.pipe_eq_recover
+#print axioms PsyncLoop.keep_layers_breaks
