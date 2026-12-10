@@ -27,3 +27,8 @@ same claim review as its prose; its old counts and unconditional labels drifted.
 Keep the existing report checker as a regression gate for the four new examples.
 Before merging this port, require green CI on its exact head and read the queued
 executable result. Publishing remains gated by existing owner approval (#151).
+
+## CI drift after porting (2026-12-10)
+- *As it is:* PR 87's `build` job failed at `check-book-examples.py` (22/26): the ported by-hand chapter's reports predate psync printing spec provenance (`; spec: \`effects(..)\` in the attribute`).
+- *Better:* run `check-book-examples.py` locally on every ported chapter that contains reports, not only the link and file gates.
+- *Make it so:* updated the 16 report lines; the checker now passes 26/26 locally.

@@ -211,10 +211,10 @@ async fn quote(api: &Api, id: u64) -> Result<Quote, Error> {
 
 ```text
   region 0:
-    n0: order = order()? [await] {read `api` `id` (order)}
-    n1: customer = customer()? [await] {read `api` `order . customer_id` (customer)}
-    n2: stock = stock()? [await] {read `api` `order . items` (stock)}
-    n3: rates = rates()? [await] {read `api` `order . currency` (rates)}
+    n0: order = order()? [await] {read `api` `id` (order; spec: `effects(..)` in the attribute)}
+    n1: customer = customer()? [await] {read `api` `order . customer_id` (customer; spec: `effects(..)` in the attribute)}
+    n2: stock = stock()? [await] {read `api` `order . items` (stock; spec: `effects(..)` in the attribute)}
+    n3: rates = rates()? [await] {read `api` `order . currency` (rates; spec: `effects(..)` in the attribute)}
     n4: total = price (& order . items …
     n0 -> n1 (reads `order`)
     n0 -> n2 (reads `order`)
@@ -289,11 +289,11 @@ checked against psync on every build of this book.
 
    ```text
      region 0:
-       n0: order = order()? [await] {read `api` `id` (order)}
+       n0: order = order()? [await] {read `api` `id` (order; spec: `effects(..)` in the attribute)}
        n1: audit . push (id) ;
-       n2: customer = customer()? [await] {read `api` `order . customer_id` (customer)}
-       n3: stock = stock()? [await] {read `api` `order . items` (stock)}
-       n4: rates = rates()? [await] {read `api` `order . currency` (rates)}
+       n2: customer = customer()? [await] {read `api` `order . customer_id` (customer; spec: `effects(..)` in the attribute)}
+       n3: stock = stock()? [await] {read `api` `order . items` (stock; spec: `effects(..)` in the attribute)}
+       n4: rates = rates()? [await] {read `api` `order . currency` (rates; spec: `effects(..)` in the attribute)}
        n5: total = price (& order . items …
        n0 -> n1 (may exit before `audit . push (id)` runs)
        n0 -> n2 (reads `order`)
@@ -334,13 +334,13 @@ checked against psync on every build of this book.
 
    ```text
      region 0 (unchanged):
-       n0: order = order()? [await] {read `api` `id` (order)}
-       n1: customer = customer()? [await] {read `api` `order . customer_id` (customer)}
+       n0: order = order()? [await] {read `api` `id` (order; spec: `effects(..)` in the attribute)}
+       n1: customer = customer()? [await] {read `api` `order . customer_id` (customer; spec: `effects(..)` in the attribute)}
        n0 -> n1 (reads `order`)
        level 0: n0->n1
      region 1:
-       n0: stock = stock()? [await] {read `api` `order . items` (stock)}
-       n1: rates = rates()? [await] {read `api` (rates)}
+       n0: stock = stock()? [await] {read `api` `order . items` (stock; spec: `effects(..)` in the attribute)}
+       n1: rates = rates()? [await] {read `api` (rates; spec: `effects(..)` in the attribute)}
        n2: total = price (& order . items …
        n0 -> n2 (may exit before `total = price (& order . items …` runs)
        n1 -> n2 (reads `rates`)
@@ -373,11 +373,11 @@ checked against psync on every build of this book.
 
    ```text
      region 0:
-       n0: order = order()? [await] {read `api` `id` (order)}
+       n0: order = order()? [await] {read `api` `id` (order; spec: `effects(..)` in the attribute)}
        n1: if order . items . is_em?
-       n2: customer = customer()? [await] {read `api` `order . customer_id` (customer)}
-       n3: stock = stock()? [await] {read `api` `order . items` (stock)}
-       n4: rates = rates()? [await] {read `api` `order . currency` (rates)}
+       n2: customer = customer()? [await] {read `api` `order . customer_id` (customer; spec: `effects(..)` in the attribute)}
+       n3: stock = stock()? [await] {read `api` `order . items` (stock; spec: `effects(..)` in the attribute)}
+       n4: rates = rates()? [await] {read `api` `order . currency` (rates; spec: `effects(..)` in the attribute)}
        n5: total = price (& order . items …
        n0 -> n1 (reads `order`)
        n0 -> n2 (reads `order`)
