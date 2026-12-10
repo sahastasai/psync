@@ -181,11 +181,11 @@ works. Answer from the two "life of" lists above.
 <details>
 <summary>Answers</summary>
 
-1. `psync-graph/src/effects.rs`: the verb tables (`READ_VERBS` already lists `head`, so look at
+1. `psync-graph/src/effects/names.rs`: the verb tables (`READ_VERBS` already lists `head`, so look at
    how the call was classified: `#[psync::graph(explain)]` or `psync-expand` shows the effect and
    where it came from). Check with `cargo test -p psync-graph --features cli --lib`, adding a unit
    test for the call.
-2. The driver: `psync-check/src/driver/analysis.rs`, `Checker::run`, which compares the macro's
+2. The driver: `psync-check/src/driver/checker.rs`, `Checker::run`, which compares the macro's
    markers with what MIR says. It builds with the pinned nightly, so check with
    `(cd psync-check && cargo test)`.
 3. `psync-graph/src/exits.rs`, which records exits and replays them in program order, and the `?`
