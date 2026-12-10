@@ -22,12 +22,26 @@ The effect analysis closes this gap. It gives every statement a list of **effect
 read or a write of a *target* in a *domain*. Statements whose effects conflict keep their order,
 and a write never runs before an earlier statement that might leave.
 
+## Definitions
+
+- An **effect** is one thing a statement does outside the program: a read or a write of a
+  **target** (a file path, a URL, a key, an object name) in a **domain** (files, the network, a
+  service, processes, the environment, hidden state).
+- Two effects **conflict** when they are in one domain, their targets may overlap, and at least
+  one writes. A target psync cannot tell apart from another may overlap it.
+- An **ordered write** must keep its place among the other operations on its resource, even
+  against another ordered write.
+- A call is **classified** when something says what it does: its verb, a spec, a declaration,
+  or the compiler's facts. An **unclassified** call is an ordered write to anything.
+- **Speculation** runs a statement before it is known that sequential code would reach it.
+  psync speculates reads, and a write only where you say so (`#[psync::speculate]`).
+
 ## In numbers
 
 | | |
 |---|---|
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
-| **5** | of them need a one-line hint to rewrite at all (now 79 of 90 automatic and 10 with hints; 1 is still impossible) |
+| **5** | of them need a one-line hint to rewrite at all (79 of 90 automatic and 10 with hints as of 2026-11-24, before verb-less calls were ordered; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
 | **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 
@@ -345,6 +359,31 @@ pub async fn two_queries(pool: &mut Pool) -> u32 {
 `guess = none` is the planned default, once psync's own benchmarks declare their specs (today
 they would lose every speedup: 2.66× falls to 1.00× without declarations).
 
+## Checked against a run
+
+An effect list is a claim about what a statement may do. The graph suite tests the claim. Each of
+its stand-ins for a real library logs what the call it replaces really does (a listing or a `GET`
+reads, an upload or a `PUT` writes, an index build writes a local file), with the source line of
+the call. After each example runs, as written and rewritten, every logged call must be allowed by
+an effect psync lists for the innermost statement on that line: the same domain, the same call for
+a service, a write where the run wrote, and a target that includes what was touched
+(`psync_graph::touches`). The suite fails otherwise.
+
+```text
+footprints: 268 calls, 0 outside psync's effect list
+```
+
+The first run found one call outside its list. `connect` was a read verb, and sqlx's pool
+`connect` starts a database session: the server's connection count changes, and another client
+can see it. A read must change nothing (`reads_pure`, the premise of `conflict_sound` in
+`verify/Conflict.lean`), so `connect` on a service client is now a write verb. `TcpStream::connect` keeps its own rule in the
+network table above. The sqlx example keeps its speedup with `#[psync::speculate]` on the connect,
+which is safe there because fission runs every early return of the loop before any connect.
+
+What this does not check: the stand-ins are written from each library's documentation, so the
+check is as good as that reading; and it sees only the calls a run makes, not every call a
+statement could make.
+
 ## Marking a whole function
 
 `calls = ..` says, for the whole function, what you know about its calls:
@@ -424,8 +463,11 @@ This is still a token-level analysis:
   default). An unclassified call is no longer trusted: it is an ordered write to anything.
   `strict` removes the second risk. Only types can remove the first (see the
   [roadmap](./roadmap.md)).
-- **Aliasing outside the program is invisible.** Two receivers that reach the same server, a
-  symlink, or two paths to one file are treated as different.
+- **Aliasing outside the program is invisible, except for files.** Two receivers that reach the
+  same server are treated as different. Files are compared by identity by default: a symlink or
+  a hard link makes two paths one file at run time, and a pair the macro cannot compare stays in
+  order ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)). Under
+  `path_text`, two spellings are two files.
 - **Callees are opaque to the macro.** An awaited call to your own helper is classified by the
   helper's name, not by what its body does. [`cargo psync check`](./check.md) reads the bodies and
   reports where that guess was wrong.
@@ -440,7 +482,7 @@ This is still a token-level analysis:
 |---|---|---|
 | ReSynchronizer (ECOOP 2021, Table 1) | Models the file system and the network as one pseudo-variable each; `exec`, `spawn` and `eval` touch everything. | psync's effects have *targets*: a path, a URL, a key. A file read waits only for writes that may touch the same file, not for every file write. |
 | Deterministic Parallel Java (OOPSLA 2009) | Methods declare reads and writes of nested regions, and the compiler checks that parallel tasks do not interfere. Regions nest, and overlap by prefix. | psync infers its effects instead of asking for annotations, and its places (`w/fs/t/<path>`, see [Certified schedules](./certificates.md)) resemble DPJ's region paths: nested, overlapping by prefix, here for files, URLs and keys. |
-| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and since #197 file identity: device and inode), for resources outside the program. |
+| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and now file identity: device and inode), for resources outside the program. |
 | Commutativity analysis (Rinard and Diniz, 1997) | Proves that in-memory operations commute, by symbolic execution. | psync takes commutativity of outside services as a *specification* ([The outside world](./world.md)). |
 
 ## Exercises
@@ -524,6 +566,13 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    (Check with `psync-expand`.)
 
 </details>
+
+## What you can now decide yourself
+
+- Whether two calls with no variable in common must stay ordered: their effects conflict.
+- What psync takes an unrecognized call for (an ordered write to anything), and which
+  declaration changes that (`effects(..)`, `calls = ..`, a spec).
+- Whether a write may run before an earlier exit: never, unless it is marked `speculate`.
 
 ## Where to start reading
 

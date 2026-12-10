@@ -3,7 +3,8 @@
 `#[psync::graph]` sees the tokens of one function. When that function calls `helpers::stamp(&d)`,
 the macro knows only the name `stamp`. The macro classifies a call by the verb its name starts
 with (`get` and `list` read, `put` and `delete` write; [Effects](../safety/effects.md) has the
-list), and `stamp` is not one, so it guesses "reads". The body of
+list), and `stamp` is not one. So the macro orders it as a write to anything, which is safe but
+slow, unless the function declares `calls = read`, and then it trusts a read. The body of
 `stamp`, in another crate, writes a file. This chapter explains how psync gets the truth from the
 compiler: what a **summary** is, how `psync-driver` computes one from MIR, how summaries cross
 crate boundaries, how the link step resolves `dyn` calls over the whole build, and how the result
@@ -12,6 +13,18 @@ reaches the macro as **facts**.
 It assumes [Inside rustc: HIR, THIR, MIR](../foundations/rustc.md), which shows the three forms
 on a small function. Every example below is real output, from the test fixture in
 `psync-check/tests/fixtures/hidden` (`cargo psync build` on it).
+
+## Definitions
+
+- A **summary** of a function lists the effects of calling it: its own, and its callees'.
+- A call is **opaque** when the driver cannot see its body (a foreign function, a `dyn` call with
+  no implementation in the build). Its effects are unknown, and the summary says so.
+- The **link step** joins every crate's summaries after compilation, and resolves `dyn` calls
+  over the whole build (a **closed world**: every implementation is in it).
+- A **fact** is the linked summary of one call site in an annotated function, handed to the
+  macro.
+- An effect is **passed** when its target is exactly what the call passes, not a path the callee
+  names itself: the macro's run-time gate compares such a target, keyed on the call's argument.
 
 ## What a summary is
 
@@ -216,7 +229,8 @@ async fn keep(path: &str, data: &str) -> std::io::Result<()> {
 ```
 
 Its summary is `Fs Write arg 0`. `keep("x.json", ..)` and `keep("y.json", ..)` are two different
-files (`keep_both`, accepted), and `keep("x.json", ..)` twice is a conflict (`keep_same`). An
+names (`keep_both`: two files under `files = "distinct"`, otherwise a conflict, since a link can
+make them one), and `keep("x.json", ..)` twice is a conflict (`keep_same`). An
 async closure's body is another coroutine, built by the closure. It is not followed yet.
 
 The edges form a call graph, and a function's summary is its own effects plus the summaries of
@@ -343,7 +357,12 @@ The columns are the call site (file, line and column of the callee's name), the 
 whether it may panic, whether some callee was opaque, and the effects (`␟` separates domain,
 access and target; an empty target is unknown). A fourth field `j` says the target is the call's
 argument `j`, where 0 is a method's receiver. The macro then takes the target from the argument
-as written: `write_and_make_executable(&apprun, &data)` writes whatever `apprun` names. `cargo psync build` runs the compiler with `PSYNC_FACTS` set to the
+as written: `write_and_make_executable(&apprun, &data)` writes whatever `apprun` names, and the
+argument is what a run-time gate compares. A target is an argument only when the operation's
+path is that parameter's own value (through `as_ref`, `deref`, `to_path_buf` and the like): a
+helper that writes `p.join("x")` writes any file, since comparing two `p`s says nothing about
+`p/x` if `x` holds `..`. `cargo psync check` marks the effects whose target was passed
+(`Effect::passed`), and takes them as gated where the macro's marker says the pair is. `cargo psync build` runs the compiler with `PSYNC_FACTS` set to the
 file's path, and the macro opens and reads it. It does so twice: once under `cargo check`, so the
 driver can check the schedule built from the facts, and finally under `cargo build`, which
 produces the program. The macro computes the same `file:line:column` key from its
@@ -656,6 +675,13 @@ what the summaries contain and how the macro uses them.
 3. Why can `app`'s compilation not simply call `tcx.optimized_mir` on `helpers::stamp`? (Hint:
    `tcx.is_mir_available`.) Which functions of `helpers` would have MIR in `app`'s compilation,
    and why does the driver still use their summaries?
+
+## What you can now decide yourself
+
+- What the macro knows of a call without the facts (its name), and with them (its summary,
+  across crates and through `dyn`).
+- Whether a fact still applies after an edit: only if the call site's name still matches.
+- Whether a helper's file is compared at run time: only when it is the argument itself.
 
 ## Where to start reading
 

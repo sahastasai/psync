@@ -10,6 +10,17 @@ analysis, the schedule and the [certificates](../safety/certificates.md) are the
 async code. Only the way a level runs changes: its chains become jobs on a pool of threads instead
 of futures in one task.
 
+## Definitions
+
+- A statement **blocks** when its thread waits on something outside the program: the network, a
+  child process, a disk.
+- A **job** is one chain of a synchronous level, run as a closure on a thread. The calling thread
+  runs the first; psync's own pool runs the others.
+- A **worker** is a thread of that pool. It is **parked** while it has no job, so waking it is
+  cheaper than creating a thread.
+- A panic is **caught** in the job that raised it and **replayed** after the level, in program
+  order, as an exit is.
+
 It needs psync's `std` feature:
 
 ```toml
@@ -237,7 +248,9 @@ this marker, synchronous rewrites were not checked at all. Two differences:
 - with per-argument effects, a helper that writes the path it is given, such as
   `stash("a.json", ..)` next to `stash("b.json", ..)`, is checked per file.
 
-`psync-check/tests/fixtures/hidden` has both cases: `stash_both` (two files, accepted) and
+`psync-check/tests/fixtures/hidden` has both cases: `stash_both` (two names, accepted only if
+they are two files: [Two spellings, one file](../safety/check.md#two-spellings-one-file); with
+the facts, the macro compares them at run time and orders the two jobs if they are one file) and
 `stash_same` (one file twice, a conflict that `cargo psync fix` resolves with `#[psync::seq]`).
 
 The checker knows where each chain may first exit and where it ends, so a chain that ends in
@@ -294,6 +307,15 @@ before the exit too (`stash_tail` in the fixture).
    itself keeps the two updates from overlapping.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a synchronous function can gain anything: only from statements that block, found by
+  path or marked `#[psync::par]`.
+- Whether two blocking statements may run on two threads: by the same rules as in async code,
+  plus `Send` for what the jobs share.
+- What psync does with a panic in a job: catches it, and replays it where sequential code would
+  have panicked.
 
 ## Where to start reading
 

@@ -4,6 +4,30 @@ A `?` is a branch. You might expect it to stop psync from moving anything past i
 lets awaits run concurrently even when they contain `?`, `return`, `break` or `continue`, and still
 exits exactly where the sequential code would.
 
+## Run it first
+
+The guide's running example is `profile_page` from [Project: concurrency by hand](../by-hand.md),
+grown one chapter at a time in
+[`examples/profile.rs`](https://github.com/sahastasai/psync/blob/main/examples/profile.rs). It runs
+each function as written (`#[psync::graph(off)]`) and with psync, and checks that both return the
+same value. Every API call takes 100 ms. User 0 does not exist:
+
+```sh
+cargo run --example profile --no-default-features -- exits
+```
+
+```text
+exits: profile_page(0), a user that does not exist
+  as written                  100 ms  1 calls
+  psync                       100 ms  3 calls
+  both return Err("no user 0")
+```
+
+Both versions return the same error. psync made two more calls: it started `posts` and
+`friends` beside `user`, before it knew that `user`'s `?` would leave the function. Those calls
+only read, so making them changes nothing anyone can see. This chapter shows how psync gets the
+same exit, and why it never runs a *write* that the sequential code would have skipped.
+
 ## Definitions
 
 - An **exit** leaves a block before its end: `?` on an error, `return`, `break` or `continue`. A
@@ -127,7 +151,9 @@ later ordinary statement waits for it (`effect order`).
 For reads this is harmless. For writes it is not, so psync does not speculate the writes it
 recognizes: an awaited `delete`, `put`, `upload`, `create`, a file write or a process waits for
 every earlier statement that may exit. So does an awaited call psync could *not* classify: it is
-an ordered write to anything. What you still assert is what you declared: a call you declared a
+an ordered write to anything. So does an ordinary statement that may change something, such as
+`audit.push(id)` or `println!(..)`: the caller would see the push even though the function
+returned an error before reaching it. What you still assert is what you declared: a call you declared a
 read (`effects(read(..))`, `calls = read`, a [spec](./specs.md)) may run speculatively.
 
 These tools keep speculation away from code that must not speculate:
@@ -141,6 +167,39 @@ These tools keep speculation away from code that must not speculate:
 
 The opposite hint, `#[psync::speculate]`, lets a write run ahead anyway, for idempotent
 operations where the extra work is harmless.
+
+### A lost bet is dropped
+
+When the exit does fire, the reads started ahead of it are wasted: sequential code would never have
+run them. psync does not wait for them. Take a guard and a search that both only read:
+
+```rust,ignore
+#[psync::graph(effects(read(guard, leaf_search)))]
+async fn plan(s: &Split, split: u64) -> Result<u64, String> {
+    let ok = s.guard(split).await?;
+    let hits = s.leaf_search(split).await?;
+    Ok(ok + hits)
+}
+```
+
+The two calls run in one join. If `guard` fails, the join drops the search's future, unfinished,
+and returns `guard`'s error at once. Without this it would wait for a search whose result nobody
+reads.
+
+The join drops a chain when all three of these hold:
+
+- the chain only reads: no write, no call psync could not classify;
+- every one of its statements comes after every statement of a chain that has just exited or
+  panicked;
+- that exit is replayed right after this join, so nothing later can read the dropped chain's
+  results.
+
+A chain that writes, `#[psync::speculate]` or not, still runs to its end. Dropping it halfway
+could leave half a write, which is a different question from whether the write should have run at
+all. A chain before the exit is still awaited, because it might exit first. The test file
+`tests/exit_cuts.rs` checks each case, and `cut_correct` in `verify/Exits.lean` proves that
+dropping reads past an exit gives sequential code's state and exit
+([What we proved](../safety/proved.md#early-exits-exitslean)).
 
 ## Loops
 
@@ -190,7 +249,9 @@ does not either. Reads still run ahead: they change nothing.
 
 **Finish what began.** Statements that run beside each other do not stop when one of them
 panics. psync catches the panic, lets the rest of the level run to its end, and then resumes the
-panic at the statement that raised it, in program order among the exits. In
+panic at the statement that raised it, in program order among the exits. (The one exception is
+the one above: reads wholly after the panicking statement are [dropped](#a-lost-bet-is-dropped),
+because sequential code never reaches them.) In
 
 ```rust,ignore
 db.put_row(1).await;                         // a write

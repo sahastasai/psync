@@ -13,6 +13,8 @@
    - performs a write before an earlier statement that may exit (`speculative-write`),
    - prefetches loop items whose prefix writes, in a loop that can end early
      (`loop-speculative-write`),
+   - prefetches loop items whose prefixes, running at once, all write one object: a constant
+     target or a workspace `static`, reached through any callee (`loop-prefix-conflict`),
    - touches the same hidden state from two concurrent chains: a `static` or `thread_local!`
      reached through any callee, or a cell, lock or atomic behind the same reference
      (`shared-state`; `#[psync::observed]` and `observe(..)` mark state measured on purpose),

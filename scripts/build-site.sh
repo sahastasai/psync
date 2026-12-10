@@ -13,6 +13,18 @@ fi
 mdbook_build() { if command -v mdbook >/dev/null; then mdbook build; else nix-shell -p mdbook --run 'mdbook build'; fi; }
 (cd book && mdbook_build)
 
+# The playground (book/src/playground.md): psync-graph compiled to WebAssembly. A toolchain whose
+# linker for wasm32 is missing (a distribution rustc without lld) can point
+# CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER at the rust-lld of a rustup toolchain.
+if [[ -z "${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER:-}" ]] && ! command -v rust-lld >/dev/null \
+  && ! command -v lld >/dev/null; then
+  LLD=$(ls "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/rust-lld 2>/dev/null | head -1 || true)
+  [[ -n "$LLD" ]] && export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER="$LLD"
+fi
+cargo build --release -p psync-play --target wasm32-unknown-unknown
+mkdir -p book/book/playground
+cp "${CARGO_TARGET_DIR:-$PWD/target}/wasm32-unknown-unknown/release/psync_play.wasm" book/book/playground/
+
 # Build output follows CARGO_TARGET_DIR (keep it on a fast disk). psync-check builds with another
 # toolchain, so it gets a directory of its own: PSYNC_CHECK_TARGET_DIR, by default next to it.
 TARGET=${CARGO_TARGET_DIR:-$PWD/target}
@@ -57,7 +69,7 @@ cat > book/book/api/index.html <<'HTML'
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#182c3c}
 a{color:#006d77}li{margin:.4rem 0}@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}a{color:#6cc}}</style>
 <h1>psync API reference (Rustdoc)</h1>
-<p>Generated from the source, internals included. Back to <a href="/">the book</a>.</p>
+<p>Generated from the source, internals included. Back to <a href="../index.html">the book</a>.</p>
 <ul>
 <li><a href="psync/index.html">psync</a>: the attributes, the executors, runtime support for generated code</li>
 <li><a href="psync_macros/index.html">psync-macros</a>: the attribute entry points</li>

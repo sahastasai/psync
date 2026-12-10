@@ -1,0 +1,10 @@
+# kube-rs: listing and querying API groups reads the API server; whether a group is queryable is
+# `group != self.skip` (pure).
+ApiClient::list_api_groups = read
+ApiClient::query_apis = read
+ApiClient::list_core_api_versions = read
+Mode::is_queryable = pure
+# neon: listing timelines and downloading index parts and manifests read remote storage.
+RemoteStorage::list_remote_timelines = read
+RemoteStorage::download_index_part = read
+RemoteStorage::download_tenant_manifest = read

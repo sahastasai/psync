@@ -4,20 +4,21 @@
 #[cfg(feature = "std")]
 extern crate std;
 
-use alloc::boxed::Box;
 /// For generated code, which cannot name `alloc` itself.
 pub use alloc::vec::Vec;
+use alloc::{boxed::Box, sync::Arc, task::Wake};
 use core::{
     future::Future,
     pin::Pin,
-    sync::atomic::{AtomicUsize, Ordering},
-    task::{Context, Poll},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    task::{Context, Poll, Waker},
 };
 
 /// One branch of a concurrent join: a boxed future, its output, its panic, or nothing (taken).
 ///
 /// A chain that panics is caught (wherever a panic can unwind: see `catch`), so the join runs every other chain of the level to
-/// its end, and the generated code resumes the panic at the statement that raised it, in program
+/// its end (except chains that only read and lie wholly after it, which it cuts: see
+/// [`MaybeDone::cut`]), and the generated code resumes the panic at the statement that raised it, in program
 /// order among the exits: the first panic or exit sequential code would hit wins. Unwinding out
 /// of the join instead would cancel the other chains halfway, including writes that come
 /// *before* the panicking statement in the program and that sequential code had finished.
@@ -25,6 +26,9 @@ pub enum MaybeDone<F: Future + Unpin> {
     Pending(F),
     Done(F::Output),
     Panicked(Payload),
+    /// Dropped unfinished: an earlier chain's exit decided the result first (see
+    /// [`MaybeDone::cut`]).
+    Cut,
     Taken,
 }
 
@@ -103,6 +107,29 @@ impl<F: Future + Unpin> MaybeDone<F> {
             Err(payload) => resume(payload),
         }
     }
+    /// Drop the chain's future if it has not finished. The join calls this on a chain that only
+    /// reads once a chain wholly before it in the program has exited or panicked: sequential code
+    /// would never run the chain's statements, and nothing uses what it read. A dropped read is
+    /// harmless; the join never cuts a chain that writes.
+    pub fn cut(&mut self) {
+        if let MaybeDone::Pending(_) = self {
+            *self = MaybeDone::Cut;
+        }
+    }
+    /// [`MaybeDone::take_caught`], or `cut()`'s output for a chain that was cut (every slot
+    /// empty: the code that would read them is never reached).
+    pub fn take_caught_or(
+        &mut self,
+        cut: impl FnOnce() -> F::Output,
+    ) -> Result<F::Output, Payload> {
+        match self {
+            MaybeDone::Cut => {
+                *self = MaybeDone::Taken;
+                Ok(cut())
+            }
+            _ => self.take_caught(),
+        }
+    }
     /// Take the output, or the chain's panic, for the generated code to resume in program order.
     pub fn take_caught(&mut self) -> Result<F::Output, Payload> {
         match core::mem::replace(self, MaybeDone::Taken) {
@@ -114,9 +141,106 @@ impl<F: Future + Unpin> MaybeDone<F> {
 }
 
 /// In a chain that waits, at run time, for the chain whose first statement is `ON` when their
-/// file paths turn out to overlap (a gate). It does nothing; `cargo psync check` reads `ON`.
+/// file paths turn out to overlap (a gate), comparing `PAIRS` pairs of targets. It does nothing;
+/// `cargo psync check` reads `ON`, and takes the pair as gated only if `PAIRS > 0`.
 #[inline(always)]
-pub fn gated_by<const ON: usize>() {}
+pub fn gated_by<const ON: usize, const PAIRS: usize>() {}
+
+/// Names the statement that follows it: statement `POS` (its index in its block) of region
+/// `REGION` of the enclosing function. It names, and nothing else: `cargo psync check` recovers
+/// which job runs the statement, in which join and in which order, from where this call is, and
+/// compares that with the plan the macro embedded (`__PSYNC_PLAN_<REGION>`). It costs nothing,
+/// unless the `trace` feature records the run (see `psync::trace`).
+#[inline(always)]
+pub fn stmt_at<const REGION: usize, const POS: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::stmt(_site, POS);
+}
+
+/// Names the statement whose recorded exit the code after it replays: statement `POS` of region
+/// `REGION`. `cargo psync check` derives which jobs can exit from where these are (P5). It costs
+/// nothing.
+#[inline(always)]
+pub fn exit_at<const REGION: usize, const POS: usize>() {}
+
+/// Names the statement that follows it: statement `POS` of the prefix of prefetched loop `LOOP`
+/// (`__PSYNC_LOOP_<LOOP>`, its plan, in `_site`). `cargo psync check` reads from where these are
+/// which statements each item's prefix runs, and in which order (P5). It costs nothing, unless the
+/// `trace` feature records the run.
+#[inline(always)]
+pub fn prefix_at<const LOOP: usize, const POS: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_prefix(_site, POS);
+}
+
+/// The rest of prefetched loop `LOOP` starts here, for one item: its `REST` statements follow, in
+/// order. `cargo psync check` reads that it runs after the prefixes' join and after the item's
+/// recorded exits are replayed (P5). It costs nothing, unless the `trace` feature records the run.
+#[inline(always)]
+pub fn rest_at<const LOOP: usize, const REST: usize>(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_rest(_site);
+}
+
+/// A prefetched loop (its plan in `_site`) starts here, before its items' prefixes are joined. It
+/// costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn loop_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_begin(_site);
+}
+
+/// The next item's turn starts here, in the loop over the joined prefixes: its recorded exits are
+/// replayed, then its rest runs. It costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn item_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_turn(_site);
+}
+
+/// The prefetched loop ran every item's turn: with the `trace` feature, its run is compared with
+/// its plan here. A loop that ends otherwise (an exit, a `break`, a panic) is not compared.
+#[inline(always)]
+pub fn loop_end(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::loop_end(_site);
+}
+
+/// A region of a rewritten function: its embedded plan, and the function's file, line and name.
+/// One `static` per region, so that the `trace` feature tells regions of different functions apart.
+pub struct Site(
+    pub &'static str,
+    pub &'static str,
+    pub u32,
+    pub &'static str,
+);
+
+/// The region at `site` starts here. It costs nothing without the `trace` feature.
+#[inline(always)]
+pub fn region_at(_site: &'static Site) {
+    #[cfg(feature = "trace")]
+    crate::trace::begin(_site);
+}
+
+/// With the `trace` feature, a job's future runs as that job, so the statements it runs are
+/// recorded as its own.
+#[cfg(feature = "trace")]
+pub struct Traced<F> {
+    key: u64,
+    future: F,
+}
+
+#[cfg(feature = "trace")]
+impl<F: Future> Future for Traced<F> {
+    type Output = F::Output;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        // SAFETY: `future` is structurally pinned: it is never moved out of `self`.
+        let this = unsafe { self.get_unchecked_mut() };
+        let key = this.key;
+        let future = unsafe { Pin::new_unchecked(&mut this.future) };
+        crate::trace::enter(key, || future.poll(cx))
+    }
+}
 
 /// A synchronous chain's job, tagged for `cargo psync check` as [`maybe_done_at`] tags a future.
 /// It returns the closure unchanged.
@@ -152,9 +276,21 @@ pub fn maybe_done_at<
     F: Future,
 >(
     future: F,
-) -> MaybeDone<Pin<Box<F>>> {
+) -> MaybeDone<Pin<Box<Job<F>>>> {
+    #[cfg(feature = "trace")]
+    let future = Traced {
+        key: crate::trace::create(),
+        future,
+    };
     maybe_done(future)
 }
+
+/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+#[cfg(not(feature = "trace"))]
+pub type Job<F> = F;
+/// A job's future as the join polls it: itself, or with the `trace` feature [`Traced`].
+#[cfg(feature = "trace")]
+pub type Job<F> = Traced<F>;
 
 /// The process-wide budget of extra loop items in flight (see [`crate::set_in_flight_budget`]).
 static BUDGET: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -216,10 +352,18 @@ where
 {
     JoinAllBounded {
         iter: Some(Box::new(iter)),
-        active: Vec::new(),
+        slots: Vec::new(),
+        free: Vec::new(),
+        running: 0,
         results: Vec::new(),
         bound: bound.max(1),
         tokens: 0,
+        parent: Arc::new(ParentWaker {
+            lock: AtomicBool::new(false),
+            waker: core::cell::UnsafeCell::new(None),
+        }),
+        #[cfg(feature = "trace")]
+        keys: Vec::new(),
     }
 }
 
@@ -229,11 +373,75 @@ where
 {
     // Boxed: the iterator is never pinned, so it need not be `Unpin`.
     iter: Option<Box<I>>,
-    active: Vec<(usize, Pin<Box<I::Item>>)>,
+    /// Slots for items in flight. A slot keeps its box and waker for the next item, so a loop
+    /// of `n` items allocates `min(n, bound)` boxes, not `n`.
+    slots: Vec<Slot<I::Item>>,
+    /// Slots whose item finished, ready for the next one.
+    free: Vec<usize>,
+    /// Items in flight.
+    running: usize,
     results: Vec<Option<Result<<I::Item as Future>::Output, Payload>>>,
     bound: usize,
     /// Budget tokens held: one per active item beyond the first.
     tokens: usize,
+    /// Where the items' wakers forward a wake: the task polling this join.
+    parent: Arc<ParentWaker>,
+    /// With the `trace` feature, each started item's job key (0: not a loop's item).
+    #[cfg(feature = "trace")]
+    keys: Vec<u64>,
+}
+
+/// One item in flight, with a waker of its own: a wake polls this item only, not all `bound`.
+struct Slot<F> {
+    index: usize,
+    future: Pin<Box<Option<F>>>,
+    wake: Arc<SlotWake>,
+    waker: Waker,
+}
+
+/// The task polling a join, as the items' wakers see it. Only that task stores it, and wakes from
+/// other threads only clone it, so the lock is held for a clone at most.
+struct ParentWaker {
+    lock: AtomicBool,
+    waker: core::cell::UnsafeCell<Option<Waker>>,
+}
+
+// SAFETY: `waker` is only touched while `lock` is held.
+unsafe impl Sync for ParentWaker {}
+
+impl ParentWaker {
+    fn with<R>(&self, f: impl FnOnce(&mut Option<Waker>) -> R) -> R {
+        while self
+            .lock
+            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            core::hint::spin_loop();
+        }
+        // SAFETY: the lock is held.
+        let r = f(unsafe { &mut *self.waker.get() });
+        self.lock.store(false, Ordering::Release);
+        r
+    }
+}
+
+struct SlotWake {
+    /// Set by a wake, cleared just before the item is polled: a wake during that poll is kept.
+    woken: AtomicBool,
+    parent: Arc<ParentWaker>,
+}
+
+impl Wake for SlotWake {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        // Wake outside the lock: the task's waker may run arbitrary code.
+        if let Some(w) = self.parent.with(|w| w.clone()) {
+            w.wake();
+        }
+    }
 }
 
 impl<I: Iterator> Drop for JoinAllBounded<I>
@@ -257,11 +465,16 @@ where
     type Output = Vec<Result<<I::Item as Future>::Output, Payload>>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
+        // The items forward their wakes to whichever task polls the join now.
+        this.parent.with(|w| match w {
+            Some(w) if w.will_wake(cx.waker()) => {}
+            _ => *w = Some(cx.waker().clone()),
+        });
         loop {
             // Start new items up to the bound, so each starts as soon as a slot frees.
-            while this.active.len() < this.bound && this.iter.is_some() {
+            while this.running < this.bound && this.iter.is_some() {
                 // Beyond the first item in flight, each needs a token from the budget.
-                let token = !this.active.is_empty();
+                let token = this.running > 0;
                 if token && !take_token() {
                     break;
                 }
@@ -273,41 +486,79 @@ where
                     break;
                 };
                 this.tokens += token as usize;
-                this.active.push((this.results.len(), Box::pin(next)));
+                let index = this.results.len();
+                // With the `trace` feature, an item of a prefetched loop's join runs as its job.
+                #[cfg(feature = "trace")]
+                this.keys.push(crate::trace::loop_item(index));
                 this.results.push(None);
+                this.running += 1;
+                match this.free.pop() {
+                    Some(s) => {
+                        let slot = &mut this.slots[s];
+                        slot.index = index;
+                        slot.future.set(Some(next));
+                        // A new item is polled once before it can have been woken.
+                        slot.wake.woken.store(true, Ordering::Relaxed);
+                    }
+                    None => {
+                        let wake = Arc::new(SlotWake {
+                            woken: AtomicBool::new(true),
+                            parent: this.parent.clone(),
+                        });
+                        this.slots.push(Slot {
+                            index,
+                            future: Box::pin(Some(next)),
+                            waker: Waker::from(wake.clone()),
+                            wake,
+                        });
+                    }
+                }
             }
-            let before = this.active.len();
-            let results = &mut this.results;
+            let before = this.running;
             let mut panicked = false;
-            this.active
-                .retain_mut(|(index, future)| match catch::poll(future, cx) {
-                    Ok(Poll::Ready(output)) => {
-                        results[*index] = Some(Ok(output));
-                        false
-                    }
-                    Ok(Poll::Pending) => true,
-                    Err(payload) => {
-                        results[*index] = Some(Err(payload));
-                        panicked = true;
-                        false
-                    }
+            for (s, slot) in this.slots.iter_mut().enumerate() {
+                // Only items woken since their last poll (or new ones) are polled again.
+                if slot.future.is_none() || !slot.wake.woken.swap(false, Ordering::AcqRel) {
+                    continue;
+                }
+                let mut item_cx = Context::from_waker(&slot.waker);
+                let mut future = slot.future.as_mut().as_pin_mut().expect("in flight");
+                #[cfg(feature = "trace")]
+                let polled = crate::trace::enter(this.keys[slot.index], || {
+                    catch::poll(&mut future, &mut item_cx)
                 });
+                #[cfg(not(feature = "trace"))]
+                let polled = catch::poll(&mut future, &mut item_cx);
+                let done = match polled {
+                    Ok(Poll::Ready(output)) => Ok(output),
+                    Ok(Poll::Pending) => continue,
+                    Err(payload) => {
+                        panicked = true;
+                        Err(payload)
+                    }
+                };
+                this.results[slot.index] = Some(done);
+                // Dropped now, as soon as it finished (or panicked: it never runs again).
+                slot.future.set(None);
+                this.free.push(s);
+                this.running -= 1;
+            }
             // After a panic, start nothing new: the loop as written stops at that item.
             if panicked {
                 this.iter = None;
             }
             // Keep one token per active item beyond the first.
-            let keep = this.active.len().saturating_sub(1);
+            let keep = this.running.saturating_sub(1);
             if this.tokens > keep {
                 give_tokens(this.tokens - keep);
                 this.tokens = keep;
             }
-            if this.active.is_empty() && this.iter.is_none() {
+            if this.running == 0 && this.iter.is_none() {
                 let results = core::mem::take(&mut this.results);
                 return Poll::Ready(results.into_iter().map(|r| r.expect("completed")).collect());
             }
             // Nothing finished, so nothing new can start: wait for a wake.
-            if this.active.len() == before {
+            if this.running == before {
                 return Poll::Pending;
             }
         }
@@ -412,7 +663,7 @@ pub fn profile_end(start: Option<u64>, line: u32) {
     }
 }
 #[cfg(feature = "std")]
-pub use crate::files::{FileId, files_overlap};
+pub use crate::files::{FileId, files_overlap, paths_overlap};
 #[cfg(feature = "std")]
 pub use crate::par::par_run;
 
@@ -586,6 +837,12 @@ impl<T: ?Sized> NoKeyText for &Key<'_, T> {
 /// query or fragment) are equal or one contains the other, segment by segment, as files are
 /// compared. A URL without text overlaps everything.
 pub fn urls_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::String>) -> bool {
+    url_texts_overlap(a.as_deref(), b.as_deref())
+}
+
+/// [`urls_overlap`] on borrowed text: the prefetched loop compares every pair of items, so it
+/// must not copy two strings per pair.
+pub fn url_texts_overlap(a: Option<&str>, b: Option<&str>) -> bool {
     let (Some(a), Some(b)) = (a, b) else {
         return true;
     };
@@ -600,7 +857,7 @@ pub fn urls_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::S
         };
         url.trim_end_matches('/')
     }
-    let (a, b) = (path(&a), path(&b));
+    let (a, b) = (path(a), path(b));
     let within = |long: &str, short: &str| {
         long.strip_prefix(short)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -610,6 +867,11 @@ pub fn urls_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::S
 
 /// Whether two Redis keys are one key. A key without text overlaps everything.
 pub fn keys_overlap(a: Option<alloc::string::String>, b: Option<alloc::string::String>) -> bool {
+    key_texts_overlap(a.as_deref(), b.as_deref())
+}
+
+/// [`keys_overlap`] on borrowed text.
+pub fn key_texts_overlap(a: Option<&str>, b: Option<&str>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => a == b,
         _ => true,
@@ -650,14 +912,37 @@ impl ItemTarget {
     pub fn overlaps(&self, other: &Self) -> bool {
         use ItemTarget::*;
         match (self, other) {
-            (Path(a), Path(b)) => a.starts_with(b) || b.starts_with(a),
+            (Path(a), Path(b)) => path_within(a, b) || path_within(b, a),
             (File(a), File(b)) => a.overlaps(b),
             (Path(_) | File(_), Path(_) | File(_)) => true,
-            (Url(a), Url(b)) => urls_overlap(a.clone(), b.clone()),
-            (Key(a), Key(b)) => keys_overlap(a.clone(), b.clone()),
+            (Url(a), Url(b)) => url_texts_overlap(a.as_deref(), b.as_deref()),
+            (Key(a), Key(b)) => key_texts_overlap(a.as_deref(), b.as_deref()),
             (Path(_) | File(_), _) | (_, Path(_) | File(_)) => false,
             _ => true,
         }
+    }
+}
+
+/// `long.starts_with(short)` for paths normalized by [`ItemTarget::path`] (no `.`, no repeated or
+/// trailing separator), without parsing components: the prefetched loop compares every pair of
+/// items. Equal to `Path::starts_with` on such paths (tested exhaustively below).
+#[cfg(feature = "std")]
+fn path_within(long: &std::path::Path, short: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let (l, s) = (long.as_os_str().as_bytes(), short.as_os_str().as_bytes());
+        if s.is_empty() {
+            return true;
+        }
+        match l.strip_prefix(s) {
+            None => false,
+            Some(rest) => rest.is_empty() || rest[0] == b'/' || s.ends_with(b"/"),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        long.starts_with(short)
     }
 }
 
@@ -707,5 +992,45 @@ mod key_tests {
         assert_eq!(hidden, None);
         assert!(!keys_overlap(shown.clone(), Some("k:2".to_string())));
         assert!(keys_overlap(shown, hidden));
+    }
+    /// The fast path test equals `Path::starts_with` on every pair of normalized paths built from
+    /// up to three components (including root, `.`, `..` and names that prefix each other).
+    #[cfg(feature = "std")]
+    #[test]
+    fn path_within_equals_path_starts_with() {
+        use std::path::{Path, PathBuf};
+        use std::{format, string::String, vec, vec::Vec};
+        let parts = ["/", "a", "ab", "..", ".", "b"];
+        let mut paths: Vec<PathBuf> = vec![PathBuf::new()];
+        let mut words: Vec<String> = vec![String::new()];
+        for _ in 0..3 {
+            let mut next = Vec::new();
+            for w in &words {
+                for p in parts {
+                    next.push(if w.is_empty() || p == "/" {
+                        format!("{w}{p}")
+                    } else {
+                        format!("{w}/{p}")
+                    });
+                    next.push(format!("{w}{p}/"));
+                }
+            }
+            words.extend(next.iter().cloned());
+            words.sort();
+            words.dedup();
+        }
+        for w in &words {
+            if let ItemTarget::Path(p) = ItemTarget::path(&Path::new(w)) {
+                paths.push(p);
+            }
+        }
+        paths.sort();
+        paths.dedup();
+        assert!(paths.len() > 100, "{} paths", paths.len());
+        for a in &paths {
+            for b in &paths {
+                assert_eq!(path_within(a, b), a.starts_with(b), "{a:?} within {b:?}");
+            }
+        }
     }
 }

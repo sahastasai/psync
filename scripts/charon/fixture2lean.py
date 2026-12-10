@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Tie psync's generated certificates for the driver fixture's synchronous functions to the
-compiled code: Charon's LLBC of `stash_both`, `stash_same` and `stash_tail` (c28, c29, c32),
+compiled code: Charon's LLBC of `stash_both`, `stash_same` and `stash_tail` (c31, c32, c35),
 translated into the MIR fragment of verify/Footprint.lean, one statement per certificate node.
 
     cd scripts/charon/fixture && charon cargo --preset=aeneas \\
         --start-from fixture::app::stash_both --start-from fixture::app::stash_same \\
         --start-from fixture::app::stash_tail                       # writes fixture.llbc
-    psync-cert --facts verify/facts.tsv --index index.json FILE... > verify/Certs.lean
-    psync-cert --index index-tokens.json FILE... > certs-tokens.lean   # without the facts
-    fixture2lean.py fixture.llbc index.json verify/Certs.lean certs-tokens.lean c28 c29 c32 \
+    psync-cert --validated verify/validated.tsv --facts verify/facts.tsv --index index.json FILE... > verify/Certs.lean
+    psync-cert --validated verify/validated.tsv --index index-tokens.json FILE... > certs-tokens.lean   # without the facts
+    fixture2lean.py fixture.llbc index.json verify/Certs.lean certs-tokens.lean c31 c32 c35 \
         > verify/CharonFixture.lean
 
 Lean then decides `hindB` for each certificate as `psync-cert` wrote it (`PsyncCerts.cN`) against
-the compiled statements of its nodes, found by the source lines in the index. For c29 it also
+the compiled statements of its nodes, found by the source lines in the index. For c32 (`stash_same`) it also
 decides it for the certificate psync wrote from the tokens alone, before the driver's facts.
 
 It extends `llbc2lean.py` with models of what the fragment has no body for (stated in the
@@ -115,11 +115,25 @@ class Fn(L.Fn):
             if func["Fun"] in self.ids["local"]:
                 sigma = {0: self.place(dest)}
                 for j, a in enumerate(args, start=1):
-                    sigma[j] = self.ref_operand(a)
+                    if self.is_ref_arg(a):
+                        sigma[j] = self.ref_operand(a)
+                    elif any(k in a for k in ("Copy", "Move")) and not touches_param(target, j):
+                        # By value (`is_queryable(g)`), into a parameter the callee only reads:
+                        # reading it is reading the caller's place.
+                        sigma[j] = self.place(a.get("Copy") or a.get("Move"))
+                    else:
+                        raise L.Unsupported("by-value argument the callee may write")
                 self.sites += 1
                 return ("call", self.ids["local"][func["Fun"]], sigma, self.sites)
             raise L.Unsupported(f"call of body-less {'::'.join(path)}")
         return super().statement(kind)
+
+    def is_ref_arg(self, a):
+        try:
+            self.ref_operand(a)
+            return True
+        except L.Unsupported:
+            return False
 
     def scrutinee(self, sw):
         c = sw["data"]["scrutinee"]
@@ -135,8 +149,16 @@ class Fn(L.Fn):
         out = []
         for i, s in enumerate(stmts):
             kind = s["kind"]
-            if kind == "Return":
+            if kind == "Return" or isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                # A `break` or `continue` ends its branch, as a return does: the loop body is
+                # modelled up to it (`Loop` below).
                 return L.seq(out), True
+            if isinstance(kind, dict) and "Loop" in kind:
+                # `loop { .. }`: the body as a `while` on the return place, whose footprint is the
+                # body's (the loop's exits are its branches' ends).
+                body, _ = self.translate(self.block_stmts(kind["Loop"]))
+                out.append(("while", (0, []), body))
+                continue
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
                 c = self.scrutinee(sw)
@@ -176,9 +198,9 @@ class Fn(L.Fn):
         return L.seq(out)
 
 
-def main():
-    llbc, index_path, certs_path, tokens_path, *ids_wanted = sys.argv[1:]
-    certs_text = open(certs_path).read()
+def load(llbc):
+    """Charon's LLBC of a crate: the raw JSON, the translation context, the crate's functions with
+    a body and the source line of a statement."""
     raw = json.load(open(llbc))["translated"]
     L.collect_dedup(raw)
     spans = {}
@@ -234,6 +256,17 @@ def main():
             sp = sp["Value"][1]
         return sp["data"]["beg"]["line"]
 
+    def span_of(s):
+        """A statement's first line and column and last line and column (0-based columns)."""
+        sp = s["span"]
+        if "Deduplicated" in sp:
+            sp = spans[sp["Deduplicated"]]
+        elif "Value" in sp:
+            sp = sp["Value"][1]
+        b, e = sp["data"]["beg"], sp["data"]["end"]
+        return (b["line"], b["col"], e["line"], e["col"])
+
+    line_of.span = span_of
     crate = raw["crate_name"]
     by_id = {f["def_id"]: f for f in raw["fun_decls"] if f}
     local = [f for f in raw["fun_decls"]
@@ -252,6 +285,13 @@ def main():
     ctx = {"globals": {g["def_id"]: g for g in raw["global_decls"] if g},
            "files": {f["id"]: f.get("contents", "") for f in raw["files"]},
            "strings": {}, "trait_name": trait_name, "values": values, "types": types}
+    return raw, ctx, ids, local, line_of
+
+
+def main():
+    llbc, index_path, certs_path, tokens_path, *ids_wanted = sys.argv[1:]
+    certs_text = open(certs_path).read()
+    raw, ctx, ids, local, line_of = load(llbc)
     fns = [Fn(f, ids, ctx) for f in local]
     bodies = []
     for fn in fns:
@@ -279,6 +319,10 @@ Models of what has no body (the script's, and so assumed): a string constant is 
 own (`{STR}.k`, one per text: {', '.join(f'{k} = {s!r}' for s, k in ctx['strings'].items()) or 'none'});
 `fs::write(p, d)` writes the file `*p.0` and reads `*p` and `*d`; `AsRef::as_ref` is the identity
 on the reference; `Result::and`, `Try::branch` and `from_residual` move values; drops do nothing.
+For file paths, a constant as its own place is the premise `files = "distinct"`: two spellings are
+two files. The build does not check it, so where `psync-cert` refutes a certificate as built and
+proves its premise certificate (`cN_files_distinct`), the theorems below are about the latter and
+say so in their names.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
 line): every pair of nodes that the certificate, as `psync-cert` wrote it, calls independent has
@@ -310,27 +354,37 @@ open PsyncFootprint PsyncCert PsyncWorld PsyncCerts
         nodes = [fn.node(stmts, lines, line_of) for lines in c["lines"]]
         print(f"/-- The compiled statements of `{c['function']}`'s certificate nodes (lines {c['lines']}). -/")
         print(f"def st_{cid} : List Stmt := [\n  " + ",\n  ".join(L.lstmt(s, '  ') for s in nodes) + "]\n")
-        print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{cid}}}, \\mathrm{{st}}) = \\mathsf{{true}}$$
+        # Under the premise where the certificate as built is refuted and the premise one proved.
+        d = f"{cid}_files_distinct"
+        premised = f"theorem {d}_ok : check {d} = true" in certs_text
+        cert = d if premised else cid
+        tex = cert.replace("_", "\\_")
+        both = ", with the two path constants as two places (the premise)" if premised else ""
+        print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{tex}}}, \\mathrm{{st}}) = \\mathsf{{true}}$$
 
-Every pair of nodes that `{cid}` calls independent has disjoint footprints in the compiled code. -/
-theorem {cid}_hindB : hindB prog.sum {cid} st_{cid} = true := by decide
+Every pair of nodes that `{cert}` calls independent has disjoint footprints in the compiled code{both}. -/
+theorem {cert}_hindB : hindB prog.sum {cert} st_{cid} = true := by decide
 """)
-        if f"theorem {cid}_ok : check {cid} = true" in certs_text:
+        if f"theorem {cert}_ok : check {cert} = true" in certs_text:
+            claim = (f"**If its two paths name two files, psync's schedule for `{c['function']}`, as compiled, equals its\nstatements in order**"
+                     if premised else f"**psync's schedule for `{c['function']}`, as compiled, equals its statements in order**")
+            name = f"{cid}_sound_if_files_distinct" if premised else f"{cid}_sound"
+            tail = f" Without the premise, `{cid}_rejected`." if premised else ""
             print(f"""/-- $$\\mathrm{{run}}(\\mathrm{{schedule}}) = \\mathrm{{run}}(\\mathrm{{st}}_0; \\dots)$$
 
-**psync's schedule for `{c['function']}`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `{cid}_hindB` and `{cid}_ok` (`check`, in `Certs.lean`). -/
-theorem {cid}_sound (n : Nat) {{ms : List (List Stmt)}}
-    (hx : Execs ({cid}.levels.map (List.map (List.map (stmtAt st_{cid})))) ms) (m : Mem) :
+{claim}, for every fuel and every memory: the link check, `{cert}_hindB` and `{cert}_ok`
+(`check`, in `Certs.lean`).{tail} -/
+theorem {name} (n : Nat) {{ms : List (List Stmt)}}
+    (hx : Execs ({cert}.levels.map (List.map (List.map (stmtAt st_{cid})))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range {cid}.nodes.length).map (stmtAt st_{cid})) m :=
-  cert_schedule_sound (prog.valid prog_valid) n {cid} st_{cid} {cid}_hindB {cid}_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range {cert}.nodes.length).map (stmtAt st_{cid})) m :=
+  cert_schedule_sound (prog.valid prog_valid) n {cert} st_{cid} {cert}_hindB {cert}_ok hx m
 """)
-        if cid == "c29":
+        if c["function"] == "stash_same":
             # The certificate psync wrote from the tokens alone.
             start = tokens_text.index(f"def {cid} : Cert where")
             end = tokens_text.index("\n\n", start)
-            print("/-- `c29` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it\nnames no file. -/")
+            print(f"/-- `{cid}` as `psync-cert` wrote it from the tokens alone, before the driver's facts: it\nnames no file. -/")
             print(tokens_text[start:end].replace(f"def {cid} :", f"def {cid}_tokens :") + "\n")
             print(f"""/-- $$\\mathrm{{hindB}}(\\mathtt{{{cid}\\_tokens}}, \\mathrm{{st}}) = \\mathsf{{false}}$$
 
@@ -345,3 +399,30 @@ TRAIT_REFS = {}
 
 if __name__ == "__main__":
     main()
+
+
+def touches_param(decl, j):
+    """Whether function `decl`'s body may write local `j` (a parameter): assigns to it or a part
+    of it, borrows it mutably, or moves out of it."""
+    def root(p):
+        while "Projection" in p["kind"]:
+            p = p["kind"]["Projection"][0]
+        return p["kind"].get("Local")
+    def walk(x):
+        if isinstance(x, dict):
+            k = x.get("kind")
+            if isinstance(k, dict) and "Assign" in k and root(k["Assign"][0]) == j:
+                return True
+            if isinstance(k, dict) and "Call" in k and root(k["Call"]["dest"]) == j:
+                return True
+            if "Ref" in x and isinstance(x["Ref"], dict) and "place" in x["Ref"] \
+                    and x["Ref"].get("kind") != "Shared" and root(x["Ref"]["place"]) == j:
+                return True
+            if "Move" in x and isinstance(x["Move"], dict) and "kind" in x["Move"] \
+                    and root(x["Move"]) == j:
+                return True
+            return any(walk(y) for y in x.values())
+        if isinstance(x, list):
+            return any(walk(y) for y in x)
+        return False
+    return walk(decl.get("body"))

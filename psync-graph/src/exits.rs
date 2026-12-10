@@ -25,6 +25,11 @@ pub(crate) struct Slots {
 }
 
 impl Slots {
+    /// A recorded `break` or `continue` that leaves the loop outward: the function goes on.
+    pub fn leaves_outward(&self) -> bool {
+        self.ctl.is_some()
+    }
+
     /// All slot variables, in declaration order.
     pub fn idents(&self) -> Vec<Ident> {
         self.tries
@@ -36,7 +41,17 @@ impl Slots {
     }
 
     /// Statements that perform the recorded exit, if any, through `krate`'s runtime helpers.
-    pub fn reraise(&self, krate: &TokenStream) -> TokenStream {
+    /// `at` (region, statement) names the statement whose exit each one replays, with an
+    /// `exit_at` marker, for `cargo psync check` (P5).
+    pub fn reraise(&self, krate: &TokenStream, at: Option<(usize, usize)>) -> TokenStream {
+        let mark = at.map(|(r, p)| {
+            let (r, p) = (
+                proc_macro2::Literal::usize_unsuffixed(r),
+                proc_macro2::Literal::usize_unsuffixed(p),
+            );
+            quote!(#krate::__private::exit_at::<#r, #p>();)
+        });
+        let mark = mark.unwrap_or_default();
         let tries = &self.tries;
         let ret = self.ret.iter();
         let ctl = self.ctl.iter().map(|c| {
@@ -44,12 +59,12 @@ impl Slots {
                 .ctl_targets
                 .iter()
                 .enumerate()
-                .map(|(k, t)| quote!(::core::option::Option::Some(#k) => { #t; }));
+                .map(|(k, t)| quote!(::core::option::Option::Some(#k) => { #mark #t; }));
             quote!(match #c { #(#arms)* _ => {} })
         });
         quote! {
-            #(if let ::core::option::Option::Some(r) = #tries { #krate::__private::Rethrow::rethrow(r)?; })*
-            #(if let ::core::option::Option::Some(v) = #ret { return v; })*
+            #(if let ::core::option::Option::Some(r) = #tries { #mark #krate::__private::Rethrow::rethrow(r)?; })*
+            #(if let ::core::option::Option::Some(v) = #ret { #mark return v; })*
             #(#ctl)*
         }
     }

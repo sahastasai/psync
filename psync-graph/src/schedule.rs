@@ -61,7 +61,23 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         let op = w.op.strip_suffix(", per the compiler").unwrap_or(&w.op);
         return Some(format!("may exit before `{op}` runs"));
     }
+    // Nor is an ordinary statement that may change something: psync cannot see what it changes,
+    // and memory outside the function (`audit.push(id)` on a `&mut` parameter, a global, standard
+    // output) outlives the exit just as a file does.
+    if (a.exits || a.panics) && b.may_write() && !b.speculate {
+        let op = b.label.trim_end_matches(';').trim_end();
+        return Some(format!("may exit before `{op}` runs"));
+    }
     // ANCHOR_END: hint_edges
+    // A move and another use of the same value: they cannot overlap (the borrow checker rejects
+    // it). Passing a name whole to a call may move it; whether its type is `Copy` is not known
+    // from the tokens, so two such statements keep their order. Two moves need no edge: of a value
+    // that is not `Copy` they would not compile in sequence either.
+    for (m, o) in [(a, b), (b, a)] {
+        if let Some(x) = m.acc.moves().find(|x| o.acc.uses_otherwise(x)) {
+            return Some(format!("moves `{x}`"));
+        }
+    }
     // Ordinary statements keep their order relative to each other. A binding or await may still
     // run ahead of one that might leave the block: that is the speculation the attribute allows,
     // and the exit is still performed in program order.
@@ -69,6 +85,50 @@ pub(crate) fn depends(a: &Node, b: &Node) -> Option<String> {
         return Some("effect order".into());
     }
     None
+}
+
+/// Whether `v` binds a name whose initializer may borrow a binding of `members` (`&x`, `&mut x`,
+/// or a method call on `x`): handed back from one chain, both would leave the chain's block
+/// together, the borrow with the value it borrows (E0515). Conservative: the tokens do not say
+/// whether a method's result borrows its receiver. An awaited initializer (`get(&key).await?`,
+/// the pipeline chains exist for) is not counted: its value is a call's output, which borrows
+/// its argument only if the callee's signature says so, and then rustc rejects the code.
+fn borrows_from<'a>(v: &Node, members: impl Iterator<Item = &'a Node>) -> bool {
+    use proc_macro2::TokenTree;
+    let Stmt::Local(syn::Local {
+        init: Some(init), ..
+    }) = &v.stmt
+    else {
+        return false;
+    };
+    if v.awaits {
+        return false;
+    }
+    let bound: Set = members
+        .flat_map(|m| m.defs.iter().map(|(d, _)| d.to_string()))
+        .collect();
+    if bound.is_empty() {
+        return false;
+    }
+    fn walk(ts: TokenStream, bound: &Set) -> bool {
+        let tts: Vec<TokenTree> = ts.into_iter().collect();
+        tts.iter().enumerate().any(|(i, tt)| match tt {
+            TokenTree::Group(g) => walk(g.stream(), bound),
+            TokenTree::Ident(x) if bound.contains(&x.to_string()) => {
+                let amp = |k: usize| matches!(tts.get(k), Some(TokenTree::Punct(p)) if p.as_char() == '&');
+                let after_amp = i >= 1 && amp(i - 1)
+                    || i >= 2
+                        && amp(i - 2)
+                        && matches!(&tts[i - 1], TokenTree::Ident(m) if m == "mut");
+                let receiver = matches!(tts.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '.')
+                    && matches!(tts.get(i + 2), Some(TokenTree::Ident(_)))
+                    && matches!(tts.get(i + 3), Some(TokenTree::Group(g)) if g.delimiter() == proc_macro2::Delimiter::Parenthesis);
+                after_amp || receiver
+            }
+            _ => false,
+        })
+    }
+    walk(init.expr.to_token_stream(), &bound)
 }
 
 /// The schedule of one region.
@@ -108,6 +168,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     for v in 0..n {
         if let Some(&u) = preds[v].iter().max()
             && chains[chain_of[u]].last() == Some(&u)
+            && !borrows_from(&nodes[v], chains[chain_of[u]].iter().map(|&m| &nodes[m]))
             && preds[v].iter().all(|p| chain_of[*p] == chain_of[u])
             && (succs[u].len() == 1
                 || !nodes[u].awaits && {
@@ -131,33 +192,73 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
     // only grow, so this settles.
     let mut level = vec![0usize; chains.len()];
     let mut release = vec![0usize; chains.len()];
+    // A chain that neither waits nor leaves gains nothing from a join: it runs to completion on
+    // its first poll. In a level with other chains it runs first, as written, in a level of its
+    // own (one of the orders the join allows: it is independent of them), and what waits for it
+    // may join the rest. A chain that may exit or panic stays in the join, which replays its exit
+    // only after the statements before it.
+    let solo = |c: usize| {
+        chains[c].iter().all(|&v| {
+            let n = &nodes[v];
+            !(n.awaits || n.blocks || n.exits || n.panics)
+        })
+    };
     loop {
-        let mut changed = false;
-        for (c, members) in chains.iter().enumerate() {
-            let mut l = level[c];
-            for &v in members {
-                for &p in &preds[v] {
-                    if chain_of[p] != c {
-                        l = l.max(release[chain_of[p]] + 1);
+        loop {
+            let mut changed = false;
+            for (c, members) in chains.iter().enumerate() {
+                let mut l = level[c];
+                for &v in members {
+                    for &p in &preds[v] {
+                        if chain_of[p] != c {
+                            l = l.max(release[chain_of[p]] + 1);
+                        }
                     }
                 }
+                changed |= l != level[c];
+                level[c] = l;
             }
-            changed |= l != level[c];
-            level[c] = l;
-        }
-        for (c, members) in chains.iter().enumerate() {
-            let mut r = level[c];
-            for &v in members.iter().filter(|&&v| nodes[v].exits) {
-                for u in 0..v {
-                    r = r.max(level[chain_of[u]]);
+            for (c, members) in chains.iter().enumerate() {
+                let mut r = level[c];
+                for &v in members.iter().filter(|&&v| nodes[v].exits) {
+                    for u in 0..v {
+                        r = r.max(level[chain_of[u]]);
+                    }
                 }
+                changed |= r != release[c];
+                release[c] = r;
             }
-            changed |= r != release[c];
-            release[c] = r;
+            if !changed {
+                break;
+            }
         }
-        if !changed {
+        let depth = level.iter().max().map_or(0, |m| m + 1);
+        let mut renumbered = vec![0usize; chains.len()];
+        let (mut next, mut split) = (0, false);
+        for l in 0..depth {
+            let members: Vec<usize> = (0..chains.len()).filter(|c| level[*c] == l).collect();
+            let (alone, rest): (Vec<usize>, Vec<usize>) = if members.len() >= 2 {
+                members.iter().partition(|c| solo(**c))
+            } else {
+                (Vec::new(), members)
+            };
+            split |= !alone.is_empty();
+            for c in alone {
+                renumbered[c] = next;
+                next += 1;
+            }
+            if !rest.is_empty() {
+                for c in rest {
+                    renumbered[c] = next;
+                }
+                next += 1;
+            }
+        }
+        if !split {
             break;
         }
+        level = renumbered;
+        release.clone_from(&level);
     }
     let depth = level.iter().max().map_or(0, |m| m + 1);
     let levels: Vec<Vec<usize>> = (0..depth)
@@ -183,12 +284,18 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
             .iter()
             .flat_map(|n| n.unclassified.iter().map(move |u| (n.line, u.clone())))
             .collect(),
+        guessed: nodes
+            .iter()
+            .flat_map(|n| n.guessed.iter().map(move |u| (n.line, u.clone())))
+            .collect(),
         edges,
         chains: chains.clone(),
         levels: levels.clone(),
         changed: levels.iter().any(|l| l.len() > 1),
         cert: cert_nodes(nodes),
         runtime_checks: 0,
+        // Set once the gates are known (`plan_text`).
+        plan: String::new(),
     };
     Plan {
         chains,
@@ -201,7 +308,7 @@ pub(crate) fn plan(nodes: &[Node]) -> Plan {
 /// Each node's places, for the region's certificate: one place per reason `depends` can give,
 /// so that two nodes have no edge only if neither writes a place the other touches (the checker
 /// in `verify/Cert.lean` may be stricter than `depends`, never more lenient).
-fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
+pub(crate) fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
     let one = |ns: &str, rest: &[&str]| -> Vec<String> {
         std::iter::once(ns)
             .chain(rest.iter().copied())
@@ -254,7 +361,7 @@ fn cert_nodes(nodes: &[Node]) -> Vec<crate::CertNode> {
             if n.exits || n.panics {
                 c.writes.push(one("x", &[&j.to_string()]));
             }
-            if !n.speculate && n.effects.iter().any(|e| e.real_write()) {
+            if !n.speculate && (n.may_write() || n.effects.iter().any(|e| e.real_write())) {
                 for (i, m) in nodes[..j].iter().enumerate() {
                     if m.exits || m.panics {
                         c.reads.push(one("x", &[&i.to_string()]));
@@ -319,11 +426,13 @@ pub(crate) fn chain_code(
     k: usize,
     extra: &[(Ident, bool)],
 ) -> ChainCode {
-    chain_code_with(krate, fresh, members, needed, k, extra, None)
+    chain_code_with(krate, fresh, members, needed, k, extra, None, None)
 }
 
 /// [`chain_code`], optionally storing the index of the member about to run in the atomic
-/// `progress` (a caught panic is replayed at the member that raised it).
+/// `progress` (a caught panic is replayed at the member that raised it), and putting each
+/// member's `stmt_at` marker (`marks`, one per member) before it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chain_code_with(
     krate: &TokenStream,
     fresh: &std::collections::BTreeMap<String, (Ident, TokenStream)>,
@@ -332,6 +441,7 @@ pub(crate) fn chain_code_with(
     k: usize,
     extra: &[(Ident, bool)],
     progress: Option<&Ident>,
+    marks: Option<&[TokenStream]>,
 ) -> ChainCode {
     let label = syn::Lifetime::new(&format!("'__psync_chain{k}"), Span::call_site());
     // Bindings are only mutated after the chain hands them back, so `mut` is dropped inside the
@@ -369,6 +479,9 @@ pub(crate) fn chain_code_with(
         if let Some(p) = progress {
             let m = proc_macro2::Literal::usize_unsuffixed(m);
             stmts.push(quote!(#p.store(#m, ::core::sync::atomic::Ordering::Relaxed);));
+        }
+        if let Some(marks) = marks {
+            stmts.push(marks[m].clone());
         }
         stmts.push(stmt.into_token_stream());
         slots.push(rewriter.slots);
@@ -418,6 +531,108 @@ pub(crate) fn chain_code_with(
     }
 }
 
+/// The plan a region's code was generated from, as `const __PSYNC_PLAN_<region>: &str`, for
+/// `cargo psync check` to compare with the schedule it recovers from the compiled code. Levels
+/// are separated by `;`, a level's chains by `|`, a chain's statements (their positions in the
+/// block) by `,`. After ` gates `, each gate as `waits<on:pairs`, chains named by their first
+/// statement.
+fn plan_const(
+    region: usize,
+    plan: &Plan,
+    positions: &[usize],
+    gates: &[crate::gates::Gate],
+) -> Stmt {
+    let text = plan_text(plan, positions, gates);
+    let name = format_ident!("__PSYNC_PLAN_{}", region);
+    syn::parse_quote! {
+        #[allow(dead_code, non_upper_case_globals)]
+        const #name: &str = #text;
+    }
+}
+
+/// The plan as the build carries it: levels `;`, chains `|`, statement positions `,`, then
+/// ` gates ` and `waits<on:pairs` per gate, each chain named by its first statement.
+pub(crate) fn plan_text(plan: &Plan, positions: &[usize], gates: &[crate::gates::Gate]) -> String {
+    let chain = |c: usize| {
+        plan.chains[c]
+            .iter()
+            .map(|&v| positions[v].to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let levels = plan
+        .levels
+        .iter()
+        .map(|l| l.iter().map(|&c| chain(c)).collect::<Vec<_>>().join("|"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let gates = gates
+        .iter()
+        .map(|g| {
+            format!(
+                "{}<{}:{}",
+                positions[plan.chains[g.waits][0]], positions[plan.chains[g.on][0]], g.pairs
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("{levels} gates {gates}")
+}
+
+/// For each chain of `level` (level number `l`), the chains of the level that may **cut** it: once
+/// one of them has exited or panicked, the join drops the chain instead of awaiting it.
+///
+/// A chain `c` can be cut by a chain `i` when
+/// - every statement of `c` comes after every statement of `i` in the program, so sequential
+///   code, leaving at `i`'s exit, never runs any of `c`;
+/// - `i` may exit (or panic on purpose), and its exits are replayed right after this join
+///   (`release[i] == l`), so the function leaves before anything reads `c`'s output;
+/// - `c` only reads: no write, no call psync could not classify, nothing blocking. Dropping a read
+///   halfway is harmless; a write is always run to its end, as written.
+///
+/// Synchronous jobs are never cut: a job runs to its end on its thread.
+pub(crate) fn cuts(
+    level: &[usize],
+    l: usize,
+    plan: &Plan,
+    nodes: &[Node],
+    positions: &[usize],
+    sync: bool,
+) -> std::collections::BTreeMap<usize, Vec<usize>> {
+    let span = |c: usize| {
+        let p = plan.chains[c].iter().map(|&v| positions[v]);
+        (p.clone().min().unwrap_or(0), p.max().unwrap_or(0))
+    };
+    let reads_only = |c: usize| {
+        plan.chains[c].iter().all(|&v| {
+            let n = &nodes[v];
+            !n.blocks && n.unclassified.is_empty() && n.effects.iter().all(|e| !e.writes())
+        })
+    };
+    let exits = |i: usize| {
+        plan.chains[i]
+            .iter()
+            .any(|&v| nodes[v].exits || nodes[v].panics)
+    };
+    level
+        .iter()
+        .map(|&c| {
+            let by = if sync || !reads_only(c) {
+                Vec::new()
+            } else {
+                level
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        i != c && plan.release[i] == l && exits(i) && span(i).1 < span(c).0
+                    })
+                    .collect()
+            };
+            (c, by)
+        })
+        .collect()
+}
+
 /// Generate a region's statements from its plan. `positions` are the nodes' statement indices
 /// in the block and `mentions` what each statement of the block mentions.
 #[allow(clippy::too_many_arguments)]
@@ -431,6 +646,7 @@ pub(crate) fn emit(
     mentions: &[Set],
     ids: &mut usize,
     gates: &[crate::gates::Gate],
+    function: &str,
 ) -> Vec<Stmt> {
     let mut out = Vec::new();
     // Exit replays and bindings deferred to a later level: (level, position, tokens).
@@ -438,6 +654,26 @@ pub(crate) fn emit(
     let mut late_binds: Vec<(usize, TokenStream)> = Vec::new();
     // Chains are numbered across the region, so a deferred chain's slots are not shadowed.
     let mut chain_no = 0usize;
+    // The region's number, for its `stmt_at` markers and its embedded plan: the id its first join
+    // will take. A region psync changed has at least one join, so no other region takes it.
+    let region = *ids + 1;
+    // The region's site: its plan, as a `static` the `trace` feature tells regions apart by.
+    let site = format_ident!("__PSYNC_SITE_{}", region);
+    let mark = |v: usize| -> TokenStream {
+        let (r, p) = (
+            proc_macro2::Literal::usize_unsuffixed(region),
+            proc_macro2::Literal::usize_unsuffixed(positions[v]),
+        );
+        quote!(#krate::__private::stmt_at::<#r, #p>(&#site);)
+    };
+    out.push(plan_const(region, plan, positions, gates));
+    let plan_name = format_ident!("__PSYNC_PLAN_{}", region);
+    out.push(syn::parse_quote! {
+        #[allow(non_upper_case_globals)]
+        static #site: #krate::__private::Site =
+            #krate::__private::Site(#plan_name, ::core::file!(), ::core::line!(), #function);
+    });
+    out.push(syn::parse_quote!(#krate::__private::region_at(&#site);));
     for (l, level) in plan.levels.iter().enumerate() {
         let mut reraises: Vec<(usize, TokenStream)> = Vec::new();
         let mut binds = Vec::new();
@@ -459,7 +695,10 @@ pub(crate) fn emit(
         if let [only] = level[..]
             && plan.release[only] == l
         {
-            out.extend(plan.chains[only].iter().map(|&v| nodes[v].stmt.clone()));
+            for &v in &plan.chains[only] {
+                out.push(syn::parse2(mark(v)).expect("psync::graph generated an invalid marker"));
+                out.push(nodes[v].stmt.clone());
+            }
             reraises.sort_by_key(|(p, _)| *p);
             let (r, b) = (reraises.into_iter().map(|(_, r)| r), binds);
             let block: syn::Block = syn::parse2(quote!({ #(#r)* #(#b)* }))
@@ -469,6 +708,9 @@ pub(crate) fn emit(
         }
         let mut futures = Vec::new();
         let mut takes = Vec::new();
+        let cuts = cuts(level, l, plan, &nodes, positions, sync);
+        // Each chain's output, as the join takes it.
+        let mut outputs = Vec::new();
         *ids += 1;
         let level_id = proc_macro2::Literal::usize_unsuffixed(*ids);
         let gate_of = |c: usize| format_ident!("__psync_gate{}_{}", *ids, c);
@@ -494,6 +736,7 @@ pub(crate) fn emit(
                 .flat_map(|(_, m)| m.iter().cloned())
                 .collect();
             let progress = format_ident!("__psync_at{}", chain_no);
+            let marks: Vec<TokenStream> = plan.chains[c].iter().map(|&v| mark(v)).collect();
             let code = chain_code_with(
                 krate,
                 fresh,
@@ -502,6 +745,7 @@ pub(crate) fn emit(
                 chain_no,
                 &[],
                 Some(&progress),
+                Some(&marks),
             );
             let (f, out_k) = (
                 format_ident!("__psync_f{}", k),
@@ -527,16 +771,28 @@ pub(crate) fn emit(
             let spec = members.iter().any(|n| n.speculate);
             let indep = members.iter().any(|n| n.independent);
             let slot_idents = code.slot_idents();
+            let f_k = format_ident!("__psync_f{}", k);
+            outputs.push(if cuts[&c].is_empty() {
+                quote!(#f_k.take_caught())
+            } else {
+                // A cut chain's output: every slot empty, as `cut_checks` below explains.
+                let nones = slot_idents
+                    .iter()
+                    .map(|_| quote!(::core::option::Option::None));
+                quote!(#f_k.take_caught_or(|| (#(#nones,)* ::core::option::Option::None)))
+            });
             let taken = format_ident!("__psync_taken{}", k);
             // Gated: wait for an earlier chain whose targets turned out to overlap this one's,
-            // and let later chains waiting for this one go when it ends. `gated_by::<ORDER>()`
-            // names the chain waited on (by its first statement) for `cargo psync check`, which
-            // then knows the pair's targets are compared.
+            // and let later chains waiting for this one go when it ends.
+            // `gated_by::<ORDER, PAIRS>()` names the chain waited on (by its first statement) for
+            // `cargo psync check`, which then knows the pair's targets are compared, and how many
+            // pairs the condition compares (at least one; check trusts no marker with zero).
             let waits: Vec<TokenStream> = gates
                 .iter()
                 .filter(|g| g.waits == c)
                 .map(|g| {
                     let (gate, cond) = (gate_of(g.on), &g.cond);
+                    let pairs = proc_macro2::Literal::usize_unsuffixed(g.pairs.get());
                     let on =
                         proc_macro2::Literal::usize_unsuffixed(positions[plan.chains[g.on][0]]);
                     let wait = if sync {
@@ -545,7 +801,7 @@ pub(crate) fn emit(
                         quote!(#gate.wait().await;)
                     };
                     quote! {
-                        #krate::__private::gated_by::<#on>();
+                        #krate::__private::gated_by::<#on, #pairs>();
                         if #cond { #wait }
                     }
                 })
@@ -620,7 +876,7 @@ pub(crate) fn emit(
             for (m, (slots, pos)) in code.slots.iter().zip(chain_positions).enumerate() {
                 let mut r = TokenStream::new();
                 r.extend(panic_at(m));
-                r.extend(slots.reraise(krate));
+                r.extend(slots.reraise(krate, Some((region, pos))));
                 if at == l {
                     reraises.push((pos, r));
                 } else {
@@ -642,6 +898,31 @@ pub(crate) fn emit(
             .collect();
         let fs: Vec<Ident> = fs.collect();
         let taken = (0..level.len()).map(|k| format_ident!("__psync_taken{}", k));
+        // A chain the join may cut: dropped once a chain before it has exited, its output then
+        // every slot empty.
+        let cut_checks = level
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !cuts[c].is_empty())
+            .map(|(k, c)| {
+                let (f, d) = (&fs[k], &done[k]);
+                let exited = cuts[c].iter().map(|i| {
+                let fi = &fs[level.iter().position(|x| x == i).unwrap()];
+                quote! {
+                    ::core::matches!(
+                        &#fi,
+                        #krate::__private::MaybeDone::Panicked(_)
+                            | #krate::__private::MaybeDone::Done((.., ::core::option::Option::None))
+                    )
+                }
+            });
+                quote! {
+                    if !#d && (false #(|| #exited)*) {
+                        #f.cut();
+                        #d = true;
+                    }
+                }
+            });
         let progress: Vec<Ident> = (chain_no - level.len()..chain_no)
             .map(|c| format_ident!("__psync_at{}", c))
             .collect();
@@ -682,11 +963,12 @@ pub(crate) fn emit(
                     #(let #progress = ::core::sync::atomic::AtomicUsize::new(0);)*
                     #(#futures)*
                     ::core::future::poll_fn(|__psync_cx| {
-                        #(let #done = #fs.poll_step(__psync_cx);)*
+                        #(#[allow(unused_mut)] let mut #done = #fs.poll_step(__psync_cx);)*
+                        #(#cut_checks)*
                         if true #(&& #done)* { ::core::task::Poll::Ready(()) } else { ::core::task::Poll::Pending }
                     }).await;
                     (#((
-                        #fs.take_caught(),
+                        #outputs,
                         #progress.load(::core::sync::atomic::Ordering::Relaxed),
                     ),)*)
                 };
@@ -699,6 +981,7 @@ pub(crate) fn emit(
             syn::parse2(tokens).expect("psync::graph generated an invalid level");
         out.extend(block.stmts);
     }
+    debug_assert!(*ids >= region, "a changed region has a join");
     out
 }
 

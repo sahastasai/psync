@@ -3,6 +3,17 @@
 The heart of the dependency analysis is `access::scan`. It approximates what a statement reads
 and writes from its tokens alone. There are no types and no name resolution.
 
+## Definitions
+
+- An **access path** is a variable followed by fields and indexes: `self.groups`, `conn.inner`,
+  `buf`. It names a place in the program's memory.
+- Two paths **overlap** when one is a prefix of the other: `self.groups` overlaps `self` and
+  `self.groups.len`, not `self.group`.
+- An **ordered method** is one whose calls on one receiver must keep their order even through a
+  shared reference: `send`, `next`, `write_all`.
+- An **edge** `a -> b` says `b` must wait for `a`. Its **reason** is the first rule that requires
+  it, and the report prints it.
+
 ## Access paths
 
 ```rust,ignore
@@ -70,9 +81,15 @@ Uses of `#[psync::fresh]` bindings are removed entirely, because each branch mak
    that `a` reads;
 5. **side-effect conflict**: their effects on files, services or other outside resources conflict
    (`effects::conflicts`, see [Side effects](../safety/effects.md)), unless either is marked
-   `#[psync::independent]`. The reason names both effects;
-6. **exit before a write**: `a` may exit or panic and `b` writes something outside the program,
-   unless `b` is marked `#[psync::speculate]`. The reason is ``may exit before `op` runs``;
+   `#[psync::independent]`. Under `consistency = strict`, a declared independence does not
+   exempt two calls on a service, since another client may still see their order
+   ([The shared world](../safety/shared-world.md)). The reason names both effects;
+6. **exit before a write**: `a` may exit or panic, and `b` writes something outside the program
+   or is an ordinary statement that may change something (it writes a path, or calls a function,
+   method or macro not known to be pure), unless `b` is marked `#[psync::speculate]`. The reason
+   is ``may exit before `op` runs``. An ordinary statement counts because psync cannot see what it
+   changes: `audit.push(id)` on a `&mut` parameter outlives the exit as a file does. A guard such
+   as `if stop { return Ok(0); }` changes nothing, so it may still run ahead;
 7. **effect order**: both are ordinary statements.
 
 Two reads of the same path never conflict.
@@ -129,6 +146,14 @@ async fn f(&mut self, api: &Api) -> usize {
    `n0->n3 || n1->n2 || n4`, then `n5 || n6`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether two statements touch the same place, from their access paths, and which edge rule
+  orders them.
+- Whether a method on a `mut` binding counts as a write: it does unless it is pure or starts
+  with a read-only prefix.
+- Which limits of tokens matter for your code, and which the borrow checker covers for you.
 
 ## Where to start reading
 

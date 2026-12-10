@@ -13,6 +13,16 @@ binding, the order stays the same, and the await becomes a node that can overlap
 is `hoist.rs`. `Rewriter::expose_awaits` applies it to every statement that hides an await,
 repeatedly, up to a depth of 8, because a hoisted value may itself hide another await.
 
+## Definitions
+
+- To **hoist** a subexpression is to evaluate it in a binding of its own, just before its
+  statement, and use the binding in its place.
+- The **scrutinee** is the value a `match`, `if let` or `let .. else` inspects.
+- An **operand** is an argument of a call, the right side of an assignment, or an element of an
+  array, tuple or `vec!`.
+- A hoist is **unobservable** when nothing can tell the order changed: what it moves was going
+  to be evaluated first anyway, or is pure.
+
 ## The splits
 
 | Split | Before | After |
@@ -96,6 +106,14 @@ Predict the nodes and levels, then check with `psync-expand FILE LINE`.
    binding that can overlap `one`, and only the plain value `__psync_t1` stays last.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether an await inside a larger statement can overlap other work: it can when one of the
+  five splits applies.
+- When to bind an await yourself: the operands of a binary operator are not split.
+- Why `psync-expand` sometimes shows no `__psync_h` bindings: hoisting is undone where nothing
+  overlaps.
 
 ## Where to start reading
 

@@ -11,6 +11,15 @@ whole function with `calls = ..`, or mark one statement with a hint. To change a
 everyone, see [Adding an effect rule](../contributing/effect-rule.md): every list change needs a
 test.
 
+## Definitions
+
+- A **name list** is a Rust constant in psync's source whose entries psync compares names
+  against: verbs, pure methods, barriers, blocking calls.
+- A **verb** is the first `_`-separated word of a method or function name (`delete` in
+  `delete_pod`).
+- A name **decides** a call when psync takes it as a fact about the call's effect, in place of
+  a spec or a compiler fact.
+
 ## How a name is matched
 
 For the **verbs** (the first three lists), psync takes the called method's name, and its *first
@@ -203,6 +212,13 @@ The attribute names psync reads on statements, as `#[psync::NAME]` (only `graph`
 3. The first (a clock call) and the second (a lock guard bound with `let`). `to_string` is pure.
 
 </details>
+
+## What you can now decide yourself
+
+- Why psync took a call as a read, a write or a barrier: find its name, or its verb, in a list
+  here.
+- Whether to add a name to a list (for everyone, with a test) or declare it for your own API
+  (`effects(..)`, a spec).
 
 ## Where to start reading
 

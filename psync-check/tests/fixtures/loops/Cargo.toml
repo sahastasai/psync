@@ -1,0 +1,4 @@
+# Prefetched loops whose prefixes hide writes in callees, for `cargo psync check` (P3).
+[workspace]
+members = ["looper"]
+resolver = "3"

@@ -1,0 +1,403 @@
+# What we proved
+
+psync's repository holds 243 theorems, written by hand in Lean 4, in the `verify/` directory. A
+tool generates more, one for each certificate. This chapter names every hand-written theorem
+and says, in plain words, what it states, what it means for psync, and why we believe it is the
+right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
+Lean, and [Certified schedules](./certificates.md) shows the checker at work.
+
+A script, `scripts/theorems.py --check`, lists the theorems of `verify/` and fails if this chapter
+misses one or names one that no longer exists, so the map cannot fall behind the proofs.
+
+## Definitions
+
+- A **theorem** is a statement Lean has checked from the definitions, step by step. If the file
+  builds, the statement holds, for every value of its variables.
+- A **lemma** is a theorem proved as a step towards another. Here they are listed with the theorem
+  they serve.
+- A **counterexample** theorem proves that a statement is *false* for one concrete case. They show
+  that a premise of a main theorem cannot be dropped.
+- A **model** is the Lean definition a theorem talks about: a program as a list of operations on a
+  state, a server as a function from a request and a state to a response and a new state. A theorem
+  about the model says nothing about Rust until something ties the model to the code.
+- A **premise** is an assumption of a theorem. Whether psync's code meets it is a separate
+  question, answered by the macro, the compiler driver, a test or nobody. Each section says which.
+
+## How we know they are right
+
+1. **Lean checks every proof.** `lake build PsyncVerify GeneratedCerts` in `verify/` rebuilds them
+   all, and CI runs it on every change. Lean's kernel is small and checks each step, whatever
+   tactic produced it.
+2. **Nothing is left open.** No file contains `sorry`, a proof left for later, or declares an
+   `axiom` of its own. Where a file prints its axioms (`#print axioms`), the answer is a subset of
+   Lean's three standard ones: `propext`, `Quot.sound` and `Classical.choice`. Most proofs need
+   only the first two.
+3. **The statements are tested against wrong programs.** A theorem can be true and still say less
+   than you think, for example if a premise can never hold. So most files also prove that the
+   checker *rejects* a broken certificate, or that the conclusion *fails* without a premise. Those
+   are the counterexamples in the tables below.
+4. **The model is tied to the code**, in four places: the macro writes each schedule's places into
+   a certificate that Lean checks; `cargo psync check` reads the compiled code and confirms that it
+   runs the plan the certificate describes; summaries of compiled MIR are checked against their
+   bodies; and one real function, compiled and translated by Charon, is proved end to end. The rest
+   of the gap, the premises nobody checks, is listed in
+   [What is checked, what is assumed](../internals/soundness.md).
+
+## The whole picture
+
+Read from the bottom up, the theorems make one argument:
+
+1. **Independent operations commute** (`Schedule.lean`). Two operations that touch different
+   places can run in either order. From that, any interleaving of independent chains, and any
+   schedule of levels of them, ends in the state of the program run in order.
+2. **The same holds in the outside world** (`World.lean`), when "independent" means what a
+   *commutativity specification* of the server says, and that specification is sound for the
+   server. `Specs.lean` proves the specifications psync ships sound for HTTP, S3 and Kubernetes,
+   and `Conflict.lean` proves psync's own conflict rule sound under stated facts.
+3. **Exits are replayed correctly** (`Exits.lean`): recording each statement's outcome and
+   replaying the first exit in program order gives the exit of sequential code, as long as only
+   reads ran past it.
+4. **Loops** (`Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`): prefetching a
+   loop's prefixes, and splitting carried work off first, give the loop as written, with exits.
+5. **A decidable checker is sound** (`Cert.lean`): if `check` accepts a certificate, and the
+   certificate's independence is real, every run of the schedule equals the program.
+6. **The independence is real for compiled code** (`Footprint.lean`, `CharonDrain.lean`): when the
+   summaries of compiled functions pass a link check, the certificate's places cover the
+   statements' real footprints, and the premise of step 5 is proved, not assumed.
+7. **One theorem for a whole program** (`Family.lean`, `Lane.lean`): a program of certified
+   regions, run by compiled code that follows the plans, ends where the program as written ends.
+8. **What psync cannot promise** (`Shared.lean`, `Snapshot.lean`): other clients can see that
+   calls overlapped, and a snapshot with a guarded commit repairs that.
+
+`Tutorial.lean` stands apart: it is the proofs chapter's teaching file.
+
+## Schedules in memory: `Schedule.lean`
+
+The model: a program is a list of operations on a state, each with a footprint, the places it
+reads and writes. Two operations are independent when neither writes what the other reads or
+writes.
+
+| Theorem | In plain words |
+|---|---|
+| `Independent.symm` | Independence is symmetric. |
+| `commute` | Two independent operations give the same state in either order. The base of everything. |
+| `runAll_append` | Running two lists one after the other is running their concatenation. |
+| `commute_list` | An operation independent of every operation in a list can move from after the list to before it. |
+| `interleave_correct` | Any interleaving of two chains, each kept in its order, with every pair across the chains independent, ends as running one chain and then the other. This is what a join does. |
+| `interleaveAll_mem` | Every operation of an interleaving of many chains comes from one of the chains. |
+| `level_correct` | The same for any number of pairwise independent chains: one level of psync's schedule. |
+| `levels_correct` | A schedule of levels, each in any interleaving, ends as all the chains run in order. |
+| `speculation_harmless` | Operations that write nothing leave the state unchanged: the reads psync may run past an exit change nothing. |
+| `reorders_correct` | An order that only moves operations earlier past independent ones has the effect of the program as written. |
+| `replay_correct` | Running every operation, recording each outcome, and replaying the first exit in program order gives the state and exit of sequential code, provided only reads run past the first exit. |
+| `recording_slot` | A statement that records its outcome in its own slot is an ordinary operation, and the slot holds that outcome. So all the theorems above cover programs with exits. |
+
+**What it means for psync:** the schedule psync builds, chains joined level by level, computes
+what the function computes, if the edges are right. **Premise:** the footprints are complete,
+and psync draws an edge between every pair that is not independent. The access and effect
+analyses are responsible for both; sections 5 and 6 below close most of that gap.
+
+## The outside world: `World.lean`
+
+The model adds a server: a world is the client's memory, the server's state and a log of
+responses. A **commutativity specification** says which pairs of requests commute; it is
+**sound** for a server when every pair it allows really leaves the same server state and the same
+responses in either order.
+
+| Theorem | In plain words |
+|---|---|
+| `Sys.runAll_append`, `Sys.commute_list`, `Sys.interleave_correct`, `Sys.level_correct`, `Sys.levels_correct`, `Sys.reorders_correct` | The theorems of `Schedule.lean`, again, for any system with an independence relation, so that they apply to the world. |
+| `interleave_mem`, `interleaveAll_mem` | Every step of an interleaving comes from one of the chains. |
+| `req_stable` | A statement sends the same request when another statement's update does not touch what it reads. |
+| `upd_comm` | The client-side updates of two independent statements commute. |
+| `record_comm` | Recording two responses in different log entries commutes. |
+| `world_commute` | Independent statements commute in the whole world: the same client state, server state and response for every call. |
+| `world_levels_correct` | **The theorem.** If the specification is sound for the server, every interleaving of every level of psync's schedule ends as the sequential program does, responses included. |
+| `empty_spec_sound` | The empty specification, psync's default for an unknown service, is sound for every server. Every two calls to that service stay ordered. |
+| `kvSpec_sound` | A specification for a key-value server that counts every request, as a rate limiter does, is sound. |
+| `get_count_not_commute` | Counterexample: a `get` and a `count` on that server do not commute. |
+| `psync_rule_unsound_for_counters` | Counterexample: psync's built-in rule, which lets two reads overlap, is *not* sound for a server whose reads change its state. |
+| `psync_rule_sound_for_gets` | It is sound for two plain `get`s. |
+
+**What it means:** psync's guarantee about the network is relative to a specification of the
+service. With no specification it keeps every call to a service in order, which is always
+correct. **Premise:** the specification psync uses is sound for the real server. That is
+proved for the shipped specifications in the next section, and assumed for names and
+declarations ([What psync guarantees about the outside world](./world.md)).
+
+## Specifications and the conflict rule: `Specs.lean`, `Conflict.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_self`, `apart_ne`, `apart_symm` | Paths: a path is a prefix of itself; two *apart* paths (neither a prefix of the other) differ, in either order. |
+| `upd_comm`, `upd_ne`, `upd_upd` | Updating two different keys commutes; an update leaves other keys alone; the later of two updates to one key wins. |
+| `below_upd` | Updating a key outside a subtree leaves the subtree unchanged. |
+| `inNs_upd` | Updating an object in one Kubernetes namespace leaves the other namespaces unchanged. |
+| `httpSpec_sound` | The HTTP specification (methods on paths) is sound, whatever `POST` does. |
+| `http_put_twice_not_commute` | Counterexample: two identical `PUT`s are idempotent but do *not* commute, since the first answers `201` and the second `200`. |
+| `s3Spec_sound` | The S3 specification is sound, including identical `PUT`s and `DELETE`s. |
+| `s3_puts_differ_not_commute` | Counterexample: two `PUT`s of different bodies to one key do not commute. |
+| `kube_reads_sound` | Two Kubernetes reads commute. |
+| `kube_writes_not_commute` | Counterexample: writes to *different* Kubernetes objects do not commute, because the first gets the lower `resourceVersion`. |
+| `kube_simulation` | Erasing `resourceVersion`s commutes with every request. |
+| `kubeSpec_sound` | So the Kubernetes specification is sound for the server with versions erased. |
+| `kube_commutes_up_to_rv` | Requests it allows commute, objects and responses alike, up to `resourceVersion`s. |
+| `reads_commute` | In `Conflict.lean`'s model of psync's effects: two reads commute. |
+| `conflict_sound` | **psync's conflict rule is sound**: if it finds no conflict between two effects, they commute, given four facts about the server: a read changes nothing, calls on different domains commute, calls on different keys of one domain commute unless both are ordered, and calls declared commuting do. |
+| `unclassified_write_breaks_it` | Counterexample: a call that is taken as a read but writes breaks the rule. This is why an unclassified call is an ordered write ([Side effects](./effects.md#unclassified-calls)). |
+
+**What it means:** the rules psync applies to services are not guesses. Each shipped
+specification is proved sound against a model of the service, and the counterexamples show
+exactly what a weaker rule would get wrong, such as Kubernetes versions. **Premise:** the model of
+each service, and the four facts, match the real service. That comes from the service's documentation, not from a proof.
+
+## Early exits: `Exits.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `runAll_frame` | Operations that write nothing at a place leave it alone. |
+| `op_agree`, `recProg_agree` | Recording outcomes in slots changes nothing off the slots: the recording program agrees with the plain one there. |
+| `exits_restrict` | **Exits under reordering.** Any run that ends as the recording program does has the state of sequential code with exits, off the slots, and replaying its slots in program order gives the sequential exit. |
+| `exits_reorders` | The same, for any reordering past independent statements. |
+| `exits_levels` | The same, for psync's schedules of levels. |
+| `specSafe_of_noexit`, `seqX_noexit` | With no exit, nothing is waived, and sequential code with exits is plain sequential code. |
+| `exits_free` | Without exits, a reordering's state is exactly the sequential state. |
+| `exits_need_specsafe` | Counterexample: if a statement after the first exit writes, the result differs. |
+| `firstExit_append`, `outcomes_append`, `specSafe_after` | Once an exit is recorded, later outcomes are never replayed, and no statement after it writes. |
+| `interleave_readonly` | Operations that write nothing, interleaved anywhere in a run, leave its state as it was. |
+| `cut_correct` | **Dropping work past an exit is sound.** If an exit fires among the first statements, running those, with any part of the later ones in any order, and replaying the first statements' outcomes, gives sequential code's state and exit. |
+| `cut_needs_exit_first` | Counterexample: dropping a statement before the exit, which might exit first, replays the wrong exit. |
+
+**What it means:** `?`, `return`, `break` and `continue` inside concurrent chains behave as in the
+code as written. The first exit in program order wins, and the state is right everywhere except
+the outcome slots, which the generated code drops. Once a chain has exited, the join may also drop
+the later chains that only read, unfinished ([A lost bet is
+dropped](../guide/exits.md#a-lost-bet-is-dropped)): `cut_correct`. **Premise:** nothing after a possible exit
+writes before the exit is decided. That is the rule *exit before a write* in
+[Edges](../internals/access.md#edges), and the driver's `speculative-write` check.
+
+## Loops: `Loops.lean`, `LoopRegion.lean`, `LoopLane.lean`, `LoopCert.lean`
+
+A prefetched loop splits each item into a *prefix* run ahead for every item, and a *rest* run in
+order; fission also splits off a *carried* part that later items need.
+
+| Theorem | In plain words |
+|---|---|
+| `mem_upTo`, `mem_chains`, `flatten_chains`, `pairwise_snoc` (`Loops.lean`) | Bookkeeping: which items a level holds, and that adding a chain independent of the earlier ones keeps a level pairwise independent. |
+| `prefetch_two` | Two items: running both prefixes first equals the loop, if item 0's rest is independent of item 1's prefix. |
+| `prefetch_seq` | The same for `n` items. |
+| `prefetch_correct` | And for every interleaving of the prefixes: **prefetching is correct** when the prefixes are pairwise independent and no rest touches a later prefix. |
+| `prefetch_needs_independence` | Counterexample: without the second condition the result differs. |
+| `ahead_snoc`, `ahead_zero`, `mem_ahead`, `seqX_append_none`, `seqX_append_some`, `seqX_none_run`, `seqLoopX_ops`, `prefetch_exits_aux` | Steps of the proof with exits, by induction over the items. |
+| `prefetch_exits` | **With exits:** the prefetched loop, which replays the recorded outcomes in item order, has the sequential loop's exit, and its state off the prefixes' dead outputs. |
+| `prefetch_needs_dead` | Counterexample: a later prefix that writes live state changes the result of a loop that exits early. |
+| `fission_seq`, `fission_correct` | **Fission:** carried parts in order, then the prefixes in any interleaving, then the rests in order, is the loop as written, under the independence conditions. |
+| `fission_needs_independence` | Counterexample: a carried part that an *earlier* item's rest reads breaks fission. |
+| `prefetch_needs_distinct` | Counterexample: two items with the same key break prefetching. This is why items must name different objects. |
+| `mem_cat`, `mem_chs`, `flatten_chs`, `pairwise_one`, `pairwise_snoc` (`LoopRegion.lean`) | Bookkeeping for the loop's levels. |
+| `swap` | Two blocks whose steps are pairwise independent swap. |
+| `loop_seq` | Carried parts, prefixes, rests, in that order, is the loop as written. |
+| `LoopRegion.agree` | The loop as scheduled agrees with the loop as written, for any execution the world chooses. |
+| `fanOut_ok`, `takeThenWrite_ok`, `deduplicated_ok` | The loop checker accepts three loops from the tests. |
+| `fanOutReadsOut_rejected`, `fanOutWrites_rejected`, `fanOutShared_rejected`, `takeThenWriteBorrowed_rejected`, `deduplicated_needs_hint` | It rejects five mutants of them: a prefix that reads an output, a prefix that writes the world before an exit, a target that does not depend on the item, a write to borrowed state past an exit, and a shared cache without `#[psync::independent]`. |
+| `LoopCert.hiding_nil` | Hiding no observed place leaves a loop certificate unchanged. |
+| `countedFanOut_hidden_ok`, `countedFanOut_strict` | A loop with a counter is safe once the counter is marked observed, and unsafe with it counted. |
+| `loop_prefetch_correct` | **The family theorem for loops:** from any state where the prefix level has run, the prefetched loop's run equals the loop's, for every accepted loop. |
+| `lane_needs_indep` | Counterexample: without independence it fails. |
+| `op_prefetch_correct`, `op_idem`, `prefetched_init` | The same over the loop's own operations, and the prefix level establishes the starting condition, in any interleaving. |
+
+**What it means:** psync's loop rewrite is correct for every item count and every interleaving,
+with exits, as long as the checker's conditions hold. The counterexamples are the reasons for
+psync's rules about loops ([Loop rewriting](../internals/loops.md)). **Premise:** items name
+different objects, checked at run time for files and assumed for services (assumption 4 in
+[What is checked, what is assumed](../internals/soundness.md)).
+
+## The certificate checker: `Cert.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Cert.hiding_nil` | Hiding no observed place leaves a certificate unchanged. |
+| `split_spec` | Splitting a list at an element gives the parts around it. |
+| `reorderable_sound`, `pairwiseOK_sound` | The checker's two tests are sound: an accepted reordering and an accepted level are correct, if the certificate's independence is real. |
+| `execs_runs`, `map_flatten_flatten` | A run of the certificate's levels is a run in the sense of `levels_correct`. |
+| `check_sound` | **The checker is sound.** If the certificate's independence implies real independence, and `check` accepts it, every run of the schedule, in any interleaving of each level, ends as the program run in order. It holds for memory and for the world alike. |
+| `profilePage_ok`, `holesOK_ok` | The checker accepts the book's running example and a certificate with unknown segments. |
+| `profilePageWrong_rejected`, `holesClash_rejected` | It rejects a wrong schedule of the same function, and a clash through an unknown segment. |
+
+**What it means:** the generated theorems of `Certs.lean`, one per rewritten region, need only
+`decide`: Lean runs `check` on the certificate. `check_sound` turns each `true` into the statement
+that the schedule is correct. **Premise:** the certificate's places are complete, which the next
+section proves for compiled code.
+
+## Compiled code: `Footprint.lean`, `CharonDrain.lean`
+
+The model is a small MIR: places (a local and a path of projections), statements, calls, and a
+*summary* per function, the places it may read and write. A program is **valid** when every summary
+covers its function's body.
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_iff`, `pre_iff`, `pre_refl`, `pre_trans`, `lpre_total` | Places and prefixes: the decidable test means "is a prefix of", which is reflexive and transitive, and two paths with a common extension are prefix-related. |
+| `under_of_covers`, `under_append`, `under_mono`, `under_single` | The places under a list of places, and how covering preserves them. |
+| `subst_comp`, `pre_subst`, `covers_map`, `Op.reads_subst`, `fp_subst` | Substituting a call's arguments into the callee's summary keeps prefixes and coverage. |
+| `call_covers` | In a valid program, a call's footprint covers the callee's body with its arguments substituted. |
+| `frame` | **Frame:** a statement changes no place outside its writes. |
+| `dep` | **Dependence:** two memories that agree on everything a statement touches still agree after it. |
+| `under_touched_of_write` | What a statement writes, it touches. |
+| `overlap_common`, `enc_ext`, `write_place`, `touch_place`, `anyOverlap_of`, `overlapPl_of_common` | A real write or read lies under some place of the certificate node that covers it, so overlapping real footprints show as overlapping certificate places. |
+| `hind_of_cover` | **The checker's premise, proved:** if each certificate node covers its statement's footprint, the certificate's independence implies disjoint real footprints. |
+| `mir_schedule_sound` | **Certified schedules of MIR, with nothing assumed about footprints:** for a valid program and covering certificate nodes, if `check` accepts, every run of the schedule ends with the memory of the statements in order. |
+| `apart_sound`, `disjoint_of_disjointB`, `disjoint_nop_left`, `disjoint_nop_right`, `stmtAt_nop` | A decidable test, `hindB`, that two statements' footprints are apart. |
+| `hind_of_hindB` | When `hindB` accepts, the certificate's independence implies disjoint footprints. |
+| `cert_schedule_sound` | **A generated certificate against the compiled statements:** valid summaries, `hindB` and `check` together prove the schedule. |
+| `covers_of_coversB`, `Program.valid` | The decidable link check implies validity. |
+| `prog_valid`, `callersCert_ok`, `callers_cover`, `callers_sound`, `callers_hindB` | A worked example: a `drain` function and its callers pass every check, so their schedule is proved. |
+| `prog_wrong_invalid` | Counterexample: a summary that forgets a write fails the link check. |
+| `callers_shared_hindB` | Counterexample: two calls sharing a field are caught by `hindB`, although the certificate called them independent. |
+| `prog_valid`, `cert_ok`, `cert_covers`, `schedule_sound` (`CharonDrain.lean`) | **End to end on a real crate:** `drain`, compiled by rustc and translated by Charon, passes the link check, its certificate checks and covers its statements, and its callers' calls in one level equal the calls in order, for every memory. |
+
+**What it means:** for code the driver can see, the checker's premise is a theorem, not an
+assumption. The compiler driver writes the summaries, the link check validates them, and a
+certificate's places then cover what the compiled code really touches. **Premise:** the small MIR
+models the compiled code's memory behaviour (Charon's translation closes that gap for
+`CharonDrain.lean` only). What the driver cannot see (function pointers, other crates' statics,
+`dyn` without an implementation in the build) is listed in [Certified
+schedules](./certificates.md).
+
+## Compiled loop footprints: `LoopFootprint.lean`
+
+A loop body is compiled once, but runs for many items. The model gives item `i` its own
+collection element and body locals. For example, `_3.1` in item 0 becomes `_2[0].1`, while
+item 1 uses `_2[1].1`. Shared locals stay shared. The template check can therefore establish
+independence for every pair of different items without enumerating a fixed item count.
+
+| Theorem | In plain words |
+|---|---|
+| `lpre_cons_ne` | Paths starting with different item indices cannot be prefixes of one another. |
+| `overlapPl_inst` | If the template overlap test rules out a clash, places instantiated for different items do not overlap. |
+| `apartB_inst` | The same fact for lists of places. |
+| `touched_subst` | Substituting places in a statement substitutes its touched places too. |
+| `disjoint_inst` | An accepted template statement pair has disjoint footprints when instantiated for different items. |
+| `hind_of_loopHindB` | **The loop independence premise, proved:** an accepted template check supplies the independence required by the loop certificate, in the memory model with valid summaries. |
+| `exPre_apart` | The example prefixes access separate items and pass the check. |
+| `exRest_shared` | The example rests both write a shared total and fail the independence check. |
+| `exPre_writes_collection` | A prefix writing the whole collection clashes with another item's prefix. |
+| `exTemp_apart` | A temporary private to each item preserves independence. |
+| `exTemp_shared` | Treating that temporary as shared fails the check. |
+| `map_segK_of_not_mem` | Replacing a key marker leaves a path without that marker unchanged. |
+| `keyPl_subst` | Key replacement commutes with argument substitution when the substituted path has no key marker. |
+| `Op.reads_keyed` | Replacing an operand's keys replaces its read places in the same way. |
+| `fp_keyed` | Key replacement transforms a statement's footprint as expected, provided callee summaries contain no key marker. |
+| `lpreK_of` | If paths for two different items are prefix-related, the conservative template key test detects that possibility. |
+| `overlapPl_instK` | A negative keyed overlap test rules out overlap between different items' instantiated places. |
+| `apartB_instK` | The same fact for lists of keyed places. |
+| `fp_instK` | Instantiating both item locals and keys transforms the footprint accordingly, when summaries contain no key marker. |
+| `disjoint_instK` | An accepted keyed statement pair has disjoint instantiated footprints for different items, under that summary condition. |
+| `hind_of_loopHindK` | **The keyed loop premise, proved:** the keyed template check supplies the loop's independence premise with valid summaries that contain no key marker. |
+| `Program.noKey` | The program's decidable key-marker check establishes the summary condition. |
+| `exKeyed_apart` | Writes to separate item keys pass the independence check. |
+| `exKeyed_whole` | Reading the whole service clashes with an item-keyed write. |
+| `exKeyed_constant` | A constant key may equal an item's key, so the check refuses to assume independence. |
+
+**What it means:** `LoopRegion.ofStmts` and `LoopRegion.ofStmtsK` combine these footprint
+checks with the loop certificate check to construct a certified loop region. **Premises:**
+summaries cover their bodies, the instantiated statements model the compiled loop, body locals
+are private as specified, and different model items represent distinct real elements or keys.
+The keyed model represents item `i`'s key as `K + 1 + i`; it does not prove that arbitrary
+service keys in a real input are distinct. A service's commutativity specification also remains
+an assumption about that service.
+
+## Compiled loop examples: `CharonGraph.lean`, `CharonChains.lean`, `CharonLate.lean`, `CharonLoops.lean`
+
+These examples apply the keyed check to translated loop bodies. Despite their names ending in
+`loopHindB`, the example theorems below evaluate `loopHindK`. Each uses the certificate with its
+listed observed places hidden; it does not establish independence for those omitted places.
+
+| Theorem | In plain words |
+|---|---|
+| `prog_noKey` (all four files) | Every summary in each example program passes the key-marker check for marker `99999`. |
+| `l1_loopHindB`, `l2_loopHindB`, `l3_loopHindB`, `l5_loopHindB`, `l6_loopHindB`, `l7_loopHindB`, `l8_loopHindB`, `l9_loopHindB`, `l10_loopHindB` (`CharonGraph.lean`) | The keyed footprint check accepts each listed graph example's compiled loop blocks, with its observed places hidden. |
+| `l11_loopHindB`, `l12_loopHindB`, `l13_loopHindB` (`CharonChains.lean`) | The same check accepts the three chain example loops. |
+| `l14_loopHindB` (`CharonLate.lean`) | The same check accepts the extension-fetching loop. |
+| `l15_loopHindB`, `l16_loopHindB`, `l17_loopHindB`, `l18_loopHindB` (`CharonLoops.lean`) | The same check accepts the file-availability, schema-inference, commit and routing loops. |
+
+**What it means:** these concrete footprint checks can feed `LoopRegion.ofStmtsK`, together
+with each loop's certificate check and the program's summary-validity proof, for any model item
+count. **Premises:** the translations and declared external-call specifications faithfully model
+the code, and hidden observed state is outside the claimed comparison. Passing a finite
+Boolean check proves its model statement; it does not validate a live service's behaviour.
+
+## One theorem for the program: `Family.lean`, `Lane.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `yoga` | If each step of a plan agrees with the original, and each step that ran agrees with the plan, every run of `n` steps equals the original's. |
+| `yoga_inv` | The same, when steps need agree only on states the specification reaches (an invariant). Loops need this form. |
+| `family`, `family_inv` | The family theorem: for every configuration, the implementation's whole run equals the specification's, from every starting world, given only the two step facts. |
+| `SysInv.runAll_pres`, `SysInv.sub_runAll` | A system with an invariant keeps it along any run, and can be seen as a system on the states that satisfy it. |
+| `Region.agree`, `Region.agree_sys` | **The adapter:** `check_sound` restated as a step fact, for any execution the world chooses. |
+| `psync_family` | **The theorem for psync:** for a program of certified regions, any interleavings, and compiled code that runs its plans, `n` region runs of the compiled code end where the program as written ends. |
+
+**What it means:** the per-region results compose. A function made of many rewritten regions,
+called many times, behaves as written. **Premise:** the compiled code runs the plans the
+certificates describe. `cargo psync check` confirms this from the compiled code
+([Checking rewrites](./check.md)); it is premise P5.
+
+## What psync cannot promise: `Shared.lean`, `Snapshot.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `sequential_sees_a_write` | Two clients, each writing one key and then reading the other's: run as written, at least one always sees the other's write. |
+| `overlapped_both_old` | Counterexample: with one client's two calls overlapped, both can read the old values. |
+| `lb_sequential`, `lb_overlapped` | The same for the *load buffering* shape: as written, both reads can never see the writes; overlapped, they can. |
+| `mp_sequential`, `mp_overlapped` | And for *message passing*: as written, a reader that sees the flag sees the data; overlapped, it may not. |
+| `view_agree`, `exec_agree` | Two starting stores that agree on every key a region reads give the same run. |
+| `guarded_refines` | **Snapshot with a guard:** if every key read still has its version at commit time, the run equals the region run atomically at that moment. |
+| `unguarded_loses_update` | Counterexample: without the guard, an increment loses another client's update. |
+
+**What it means:** overlapping two calls on one service is invisible to the function, but not
+always to other clients. These litmus tests are why psync reports premise P11a for every such
+overlap, and why `snapshot(..)` validates before it commits
+([The shared world](./shared-world.md)). **Premise:** the service exposes versions that change on
+every write, and its conditional write is atomic.
+
+## The tutorial: `Tutorial.lean`
+
+`double_21`, `double_eq`, `applyAll_append`, `swap2`, `set_comm`, `both_small`, `four_even`,
+`even_double`, `applyAll_nil`, `set_set` and `identities_harmless` are the examples and exercise
+answers of the [proofs chapter](../foundations/proofs.md). They prove small facts (doubling,
+running lists of steps, writes to different places commuting), each a miniature of a theorem
+above, and support nothing else.
+
+## What is not proved
+
+- **The generated Rust.** The theorems are about models of schedules. rustc type-checks and
+  borrow-checks the generated code, and `cargo psync check` confirms that it follows the plan, but
+  no theorem is about Rust's semantics.
+- **The token analysis.** The macro's reads and writes from tokens are not proved complete. The
+  compiler's facts and the link check stand in for them where the driver can see the callee.
+- **The models of services.** HTTP, S3 and Kubernetes are modelled from their documentation.
+- **The executor and the runtime support.** They are tested, not proved.
+
+[What is checked, what is assumed](../internals/soundness.md) lists every premise with what
+covers it.
+
+## What you can now decide yourself
+
+- Whether a guarantee you rely on is proved, tested or assumed: find its theorem here, then its
+  premise.
+- Which premise to check when you write a declaration, a spec or a hint: the one in the section of
+  the theorem it feeds.
+- What a counterexample theorem tells you: the rule psync follows that would be wrong without it.
+
+## Where to start reading
+
+- Amir Pnueli, Michael Siegel and Eli Singerman, *Translation validation*, TACAS 1998: checking each
+  output of a compiler instead of the compiler.
+- Austin Clements, Frans Kaashoek, Nickolai Zeldovich, Robert Morris and Eddie Kohler, *The
+  scalable commutativity rule*, SOSP 2013: commutativity of interfaces, the idea behind `World.lean`.
+- Leonardo de Moura and Sebastian Ullrich, *The Lean 4 theorem prover and programming language*,
+  CADE 2021: the checker all of this rests on.
+
+Forward from Pnueli et al., papers on *certified* or *proof-carrying* compilation lead to the
+certificate design. [The literature, mapped](../literature.md) places these lines among the others.

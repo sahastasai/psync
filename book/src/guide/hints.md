@@ -20,6 +20,58 @@ Inside one, the graph macro reads the hint and removes it before the compiler se
 | `#[psync::independent]` | a `for` or `while` loop, or a statement | on a loop: iterations do not depend on each other, even where psync cannot prove it. On a statement: its outside effects commute with the others' |
 | `#[psync::speculate]` | a statement, a loop, or the function (`#[psync::graph(speculate)]`) | its writes may run before an earlier statement that might exit, because doing them anyway is harmless |
 
+## Run it first
+
+The guide's running example is `profile_page` from [Project: concurrency by hand](../by-hand.md),
+grown one chapter at a time in
+[`examples/profile.rs`](https://github.com/sahastasai/psync/blob/main/examples/profile.rs). It runs
+each function as written (`#[psync::graph(off)]`) and with psync, and checks that both return the
+same value. Every API call takes 100 ms. Here, the page also records the visit, in another service:
+
+```sh
+cargo run --example profile --no-default-features -- hints
+```
+
+```text
+hints: visit(7), a write after a `?`
+  as written                  300 ms  3 calls
+  psync                       200 ms  3 calls
+  psync, #[psync::speculate]  100 ms  3 calls
+```
+
+```rust,ignore
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
+async fn visit_speculated(api: &Api, visits: &Visits, user_id: u64) -> Result<Vec<String>, Error> {
+    let user = api.user(user_id).await?;
+    #[psync::speculate]
+    visits.write_visit(user_id).await?;
+    let posts = api.posts(user_id).await?;
+    Ok(posts.into_iter().map(|p| format!("{}: {p}", user.name)).collect())
+}
+```
+
+psync's report for it:
+
+```text
+region 0:
+  n0: user = user()? [await] {read `api` `user_id` (user)}
+  n1: write_visit()? [await] {write `visits` `user_id` (write_visit)}
+  n2: posts = posts()? [await] {read `api` `user_id` (posts)}
+  level 0: n0 || n1 || n2
+  relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+```
+
+Without the hint, `posts` runs beside `user`, but `write_visit` waits for `user`. It is a write,
+and if `user` fails, the sequential code never records the visit. With `#[psync::speculate]` you
+say that recording a visit for a page that then fails is harmless, and all three calls overlap.
+psync cannot know that from the tokens; this chapter is about the facts only you can supply.
+
+The two graphs psync built, drawn from its reports. Without the hint, an edge holds the write until `user`'s `?` has passed; with it, the write is dashed (speculated) and has no edge:
+
+{{#include ../figures/graph-visit.svg}}
+
+{{#include ../figures/graph-visit_speculated.svg}}
+
 ## Definitions
 
 - A **hint** is an attribute on one statement or loop inside a `#[psync::graph]` function. It

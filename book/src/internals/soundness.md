@@ -4,6 +4,17 @@ psync's analysis is token-level. It sees no types, no name resolution and no fun
 than the one it rewrites. This chapter states exactly which properties come from the compiler,
 which from psync's rules, and which you assume when you add the attribute.
 
+## Definitions
+
+- A property is **checked** when a tool refuses the program without it: rustc, `cargo psync
+  check`, or a gate at run time.
+- It is **guaranteed** when psync's rules produce it whenever their inputs are right: the edges
+  it draws from what the token analysis sees.
+- It is **assumed** when nothing checks it, and the rewrite is correct only if it holds. A
+  **premise** is an assumption stated by name (P11a, `files = "distinct"`), so that a report can
+  say where it is relied on.
+- It is **machine-checked** when a proof assistant (here Lean 4) has verified its proof.
+
 ## Checked by rustc
 
 The generated code is ordinary Rust, compiled with the rest of your crate.
@@ -26,6 +37,18 @@ These hold as long as the token analysis sees the dependency:
   keep their order. That covers assignment, `&mut`, a mutating method on a `mut` binding or `&mut`
   handle, and an ordered method (`send`, `write`, `next`, ...) on any receiver.
 - **Effect order.** Ordinary statements never pass each other.
+- **Format strings.** A name a format string reads is a use: an implicit argument (`{n}`,
+  `{n:?}`) and a width or precision parameter (`{v:w$}`, `{:.p$}`). The literal is read with
+  std's format-spec grammar; one that does not parse counts every name after a `{` or before a
+  `$`.
+- **Moves.** A name passed whole to a call (`f(x)`) may be moved, since the tokens do not say
+  whether its type is `Copy`. It keeps its order with any other use of `x` that is not also such
+  an argument.
+- **Macros.** psync reads the arguments of the macros it knows (`format!`, `println!`, `write!`,
+  `assert!`, `vec!`, `matches!`, `dbg!`, log's and tracing's, sqlx's `query!`) as expressions, so
+  the calls inside them have their effects. Any other macro, or a known one whose arguments do not
+  parse, is an unknown write and keeps its order; `write!(w, ..)` writes `w` and is an unknown
+  write too.
 - **Exits.** `?`, `return`, `break` and `continue` are performed in program order, each only after
   every statement before it has run. The function exits at the same place, with the same value.
   `replay_correct` in `verify/Schedule.lean` proves this rule.
@@ -62,7 +85,13 @@ When you add `#[psync::graph]`, you assert:
    panic the tokens do not show (an index out of bounds, an overflow, a callee that panics) is
    not seen, so a write may run beside it. `cargo psync check` reports such a write, and with
    [compiler facts](../safety/facts.md) the macro keeps it in place.
-7. **No other client depends on the order of your calls on a service** (premise P11a). Other
+7. **Paths name files as spelled, only under `path_text`.** By default the macro compares files
+   by identity, and keeps in order a pair it cannot compare
+   ([Owned files](./schedule.md#owned-files-files-not-spellings)). `cargo psync check` and the
+   certificates make the same assumption only where `psync.toml` declares `files = "distinct"`,
+   say so in a note, and refuse it under `consistency = "strict"`
+   ([Two spellings, one file](../safety/check.md#two-spellings-one-file)).
+8. **No other client depends on the order of your calls on a service** (premise P11a). Other
    clients can see it, even for two reads ([The shared world](../safety/shared-world.md)). The
    report says "relies on P11a" wherever this is assumed. `consistency = strict` keeps the order
    instead, and `snapshot(..)` checks it.
@@ -87,7 +116,7 @@ comes from:
 What the five do not contain is just as useful: **other doers**. The verse counts the
 constituents of one action, and psync's world model, built for one function, left out the other
 clients of the same service in the same way. Verse 18.16 warns against taking oneself alone for
-the doer. In psync's terms, that is assumption 7, checked only under `snapshot(..)`.
+the doer. In psync's terms, that is assumption 8, checked only under `snapshot(..)`.
 
 ## Machine-checked
 
@@ -108,7 +137,11 @@ hold. The footprints must be right, and psync must draw an edge between every tw
 are not independent. Those are the analyses' obligations. Tokens cannot discharge them alone,
 which is why [`cargo psync check`](../safety/check.md) verifies them against the compiled callees.
 
-The generated Rust is not modeled. rustc checks it.
+The generated Rust is not modeled. rustc checks it. The other Lean files go further: certificates
+for each generated schedule (`Cert.lean`, `Certs.lean`), footprints from compiled MIR
+(`Footprint.lean`, `CharonFixture.lean`), the conflict rule (`Conflict.lean`), the outside world
+(`World.lean`, `Specs.lean`), and other clients (`Shared.lean`, `Snapshot.lean`). [Certified
+schedules](../safety/certificates.md) says what each proves.
 
 ## Exercises
 
@@ -131,11 +164,13 @@ For each mistake, say what catches it: rustc, psync's rules, `cargo psync check`
    it with `#[psync::seq]`.
 2. Nothing: different receivers are assumed to be different resources (assumption 2). Name the
    relation with `effects(..)`, keep the read in place with `#[psync::seq]`, or use one handle.
-3. Nothing, usually. `notify_user` has no verb, so the macro assumes it reads (assumption 1).
-   `cargo psync check` reads its body, but a library's summary leaves out socket traffic, so an
-   email sent through an SMTP or HTTP client is not recorded. It would catch a process (say,
-   `sendmail`) or a file write. Mark the call as a write with `effects(write(notify_user))`, or use
-   `strict`, which makes every unclassified call a write.
+3. psync's rules, by default: `notify_user` has no verb, so the macro takes it as an ordered
+   write to anything, and a write never runs before an earlier exit. Only if the function
+   declares it a read (`calls = read`, `effects(read(notify_user))`, or `guess`) can it run early
+   (assumption 1). Then `cargo psync check` reads its body, but a library's summary leaves out
+   socket traffic, so an email sent through an SMTP or HTTP client is not recorded; it would
+   catch a process (say, `sendmail`) or a file write. Don't declare it a read, or mark the call
+   `#[psync::seq]`.
 4. Nothing: per-item targets of services are assumed to differ (assumption 4). Deduplicate the
    list first, or mark the loop `#[psync::seq]`.
 5. psync's rules, at run time: the path is total, so the generated code compares all items'
@@ -166,6 +201,14 @@ checks results, peak in-flight counts and poll counts against the sequential sch
 - locks (kept and scoped), clock reads;
 - `seq`, `fresh`, `independent`;
 - `Send` over trait objects.
+
+## What you can now decide yourself
+
+- For any property of a rewrite, where its assurance comes from: rustc, psync's rules, a Lean
+  proof, or an assumption you make.
+- Which assumptions a hint turns off for one statement, and which `psync.toml` turns on for a
+  crate.
+- What a passing test suite adds: behaviour checked on runs, not proved for all.
 
 ## Where to start reading
 

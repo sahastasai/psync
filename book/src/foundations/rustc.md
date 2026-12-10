@@ -349,7 +349,7 @@ for data in body.basic_blocks.iter() {
     if let TerminatorKind::Call { func, args, .. } = &data.terminator().kind {
         match func.const_fn_def() {
             Some((callee, generic_args)) => self.call(&mut summary, .., callee, generic_args, &args, span),
-            None => summary.opaque.push("call through a function pointer".into()),
+            None => summary.opaque.push(format!("call through a function pointer in {}", tcx.def_path_str(def_id))),
         }
     }
 }
@@ -357,7 +357,9 @@ for data in body.basic_blocks.iter() {
 
 - `func.const_fn_def()` gives the callee's `DefId` and generic arguments when the call is
   direct. If `func` is a local holding a function pointer, there is nothing to resolve
-  statically, and the summary is marked **opaque**.
+  statically, and the summary is marked **opaque**, naming the function that makes the call.
+  A few such functions are known to only read their value's own memory (`bytes::Bytes::is_unique`,
+  whose vtables all live in `bytes`), and are not marked.
 - `self.call(..)` decides what the call does. Calls into `std` or tokio are recognized by path:
   `std::fs::write` writes a file. If the first argument is a string constant, as
   `const "cache.json"` is, that constant is the target. Calls to the user's own functions are

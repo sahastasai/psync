@@ -12,6 +12,10 @@ Models of what has no body (the script's, and so assumed): a string constant is 
 own (`997.k`, one per text: 0 = 'a', 1 = 'a.json', 2 = 'b', 3 = 'b.json', 4 = '1', 5 = '2', 6 = 'c', 7 = 'c.json', 8 = 'd', 9 = 'd.json');
 `fs::write(p, d)` writes the file `*p.0` and reads `*p` and `*d`; `AsRef::as_ref` is the identity
 on the reference; `Result::and`, `Try::branch` and `from_residual` move values; drops do nothing.
+For file paths, a constant as its own place is the premise `files = "distinct"`: two spellings are
+two files. The build does not check it, so where `psync-cert` refutes a certificate as built and
+proves its premise certificate (`cN_files_distinct`), the theorems below are about the latter and
+say so in their names.
 
 For each certificate, `hindB` is decided against the compiled statements of its nodes (by source
 line): every pair of nodes that the certificate, as `psync-cert` wrote it, calls independent has
@@ -85,20 +89,21 @@ def st_c31 : List Stmt := [
   (.call 3 (fun k => match k with | 0 => (1, []) | 1 => (997, [1]) | 2 => (997, [0]) | j => if j = 999 then (999, [101]) else (999, [101, j]))),
   (.call 3 (fun k => match k with | 0 => (4, []) | 1 => (997, [3]) | 2 => (997, [2]) | j => if j = 999 then (999, [102]) else (999, [102, j])))]
 
-/-- $$\mathrm{hindB}(\mathtt{c31}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c31\_files\_distinct}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c31` calls independent has disjoint footprints in the compiled code. -/
-theorem c31_hindB : hindB prog.sum c31 st_c31 = true := by decide
+Every pair of nodes that `c31_files_distinct` calls independent has disjoint footprints in the compiled code, with the two path constants as two places (the premise). -/
+theorem c31_files_distinct_hindB : hindB prog.sum c31_files_distinct st_c31 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
-**psync's schedule for `stash_both`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `c31_hindB` and `c31_ok` (`check`, in `Certs.lean`). -/
-theorem c31_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs (c31.levels.map (List.map (List.map (stmtAt st_c31)))) ms) (m : Mem) :
+**If its two paths name two files, psync's schedule for `stash_both`, as compiled, equals its
+statements in order**, for every fuel and every memory: the link check, `c31_files_distinct_hindB` and `c31_files_distinct_ok`
+(`check`, in `Certs.lean`). Without the premise, `c31_rejected`. -/
+theorem c31_sound_if_files_distinct (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs (c31_files_distinct.levels.map (List.map (List.map (stmtAt st_c31)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range c31.nodes.length).map (stmtAt st_c31)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n c31 st_c31 c31_hindB c31_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range c31_files_distinct.nodes.length).map (stmtAt st_c31)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n c31_files_distinct st_c31 c31_files_distinct_hindB c31_files_distinct_ok hx m
 
 /-- The compiled statements of `stash_same`'s certificate nodes (lines [[207, 208], [209, 210]]). -/
 def st_c32 : List Stmt := [
@@ -137,19 +142,20 @@ def st_c35 : List Stmt := [
             (.assign (0, []) (fun a _ => a) (.place (10, [])) (.const 0)))))
         (.assign (11, []) (fun a _ => a) (.place (7, [0])) (.const 0)))))]
 
-/-- $$\mathrm{hindB}(\mathtt{c35}, \mathrm{st}) = \mathsf{true}$$
+/-- $$\mathrm{hindB}(\mathtt{c35\_files\_distinct}, \mathrm{st}) = \mathsf{true}$$
 
-Every pair of nodes that `c35` calls independent has disjoint footprints in the compiled code. -/
-theorem c35_hindB : hindB prog.sum c35 st_c35 = true := by decide
+Every pair of nodes that `c35_files_distinct` calls independent has disjoint footprints in the compiled code, with the two path constants as two places (the premise). -/
+theorem c35_files_distinct_hindB : hindB prog.sum c35_files_distinct st_c35 = true := by decide
 
 /-- $$\mathrm{run}(\mathrm{schedule}) = \mathrm{run}(\mathrm{st}_0; \dots)$$
 
-**psync's schedule for `stash_tail`, as compiled, equals its statements in order**, for every
-fuel and every memory: the link check, `c35_hindB` and `c35_ok` (`check`, in `Certs.lean`). -/
-theorem c35_sound (n : Nat) {ms : List (List Stmt)}
-    (hx : Execs (c35.levels.map (List.map (List.map (stmtAt st_c35)))) ms) (m : Mem) :
+**If its two paths name two files, psync's schedule for `stash_tail`, as compiled, equals its
+statements in order**, for every fuel and every memory: the link check, `c35_files_distinct_hindB` and `c35_files_distinct_ok`
+(`check`, in `Certs.lean`). Without the premise, `c35_rejected`. -/
+theorem c35_sound_if_files_distinct (n : Nat) {ms : List (List Stmt)}
+    (hx : Execs (c35_files_distinct.levels.map (List.map (List.map (stmtAt st_c35)))) ms) (m : Mem) :
     (memSys (prog.valid prog_valid) n).runAll ms.flatten m =
-      (memSys (prog.valid prog_valid) n).runAll ((List.range c35.nodes.length).map (stmtAt st_c35)) m :=
-  cert_schedule_sound (prog.valid prog_valid) n c35 st_c35 c35_hindB c35_ok hx m
+      (memSys (prog.valid prog_valid) n).runAll ((List.range c35_files_distinct.nodes.length).map (stmtAt st_c35)) m :=
+  cert_schedule_sound (prog.valid prog_valid) n c35_files_distinct st_c35 c35_files_distinct_hindB c35_files_distinct_ok hx m
 
 end PsyncCharon.Fixture

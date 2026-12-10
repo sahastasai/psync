@@ -1,0 +1,17 @@
+<figure class="psync-figure">
+<svg viewBox="0 0 1123 94" role="img" aria-label="psync&#x27;s dependence graph of visit_speculated" style="max-width:1123px;width:100%;font-family:var(--mono-font,monospace);font-size:13px">
+<defs><marker id="psync-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="12" y="24" fill="currentColor" font-size="13" opacity="1">region</text>
+<text x="12" y="64" fill="currentColor" font-size="11" opacity="0.7">level 0</text>
+<rect x="76" y="38" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="56" fill="currentColor">n0: user = user()?</text>
+<text x="84" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (user)</text>
+<rect x="430" y="38" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="438" y="56" fill="currentColor">n1: write_visit()?</text>
+<text x="438" y="73" fill="currentColor" opacity="0.7" font-size="11">speculated; write visits user_id (write_visit)</text>
+<rect x="784" y="38" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="792" y="56" fill="currentColor">n2: posts = posts()?</text>
+<text x="792" y="73" fill="currentColor" opacity="0.7" font-size="11">read api user_id (posts)</text>
+</svg>
+<figcaption><code>visit_speculated</code>: with <code>#[psync::speculate]</code>, the write runs beside it.</figcaption>
+</figure>

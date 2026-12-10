@@ -21,6 +21,18 @@ cargo psync pdg guarded      # its calls and awaits, and the branches that decid
 It does not change the rewrite. It tells you where the rewrite is wrong, so you can fix it with a
 hint (`#[psync::seq]`, `#[psync::speculate]`, `effects(..)`).
 
+## Definitions
+
+- A **compiler driver** is a program that runs rustc with extra passes: `psync-driver` adds one
+  that reads each function's MIR, as `cargo clippy` adds lints.
+- A **marker** is a call in the generated code that does nothing at run time and tells the
+  driver what the macro assumed: which chains run together, where each may exit, which chain a
+  gate waits on.
+- A **finding** is what the check reports on one function: a warning where the schedule may be
+  wrong, a note where it relies on a stated premise.
+- A **premise** is an assumption the check accepts only when it is declared, and then names in a
+  note: P11a for services, `files = "distinct"` for files.
+
 ## An example
 
 `tests/fixtures/hidden` in `psync-check` is a workspace whose rewrites look safe from their tokens:
@@ -102,20 +114,50 @@ Others come from cases explained elsewhere in the book:
 | `release` | `conflict`: `fs::copy` writes its second path, `site.html` | [Adding an effect rule](../contributing/effect-rule.md) |
 | `boot` | `speculative-write`: a write starts before a call that may panic (`unwrap`) | [Adding a check](../contributing/check.md) |
 | `gated::read_then_log` | `conflict`: a helper writes a file next to two gated chains, and the gate does not compare it | [What it does not check](#what-it-does-not-check) |
+| `walk_then_read`, `stash_both`, `keep_both`, `stash_tail` | `conflict`: two differently spelled paths, one written, that no gate compares | [Two spellings, one file](#two-spellings-one-file) |
 
 Four more plant hidden state, each touched by two statements that psync runs on two threads:
 `counted` (a static atomic), `journaled` (a static `Mutex`), `nested` (a `thread_local!`) and
 `appended` (a `Mutex` behind a reference). Each gets a `shared-state` warning that names the state
 (``write state `app::HITS` ``, ``write state behind parameter 0``).
 
-Functions with nothing to report get no finding: `walk_then_read` reads a file nobody writes,
-`gated::read_then_write`'s two paths are compared at run time, `hit_and_miss` touches two
+Functions with nothing to report get no finding: `gated::read_then_write`'s two paths are
+compared at run time, `hit_and_miss` touches two
 different statics, and `probed` bumps a counter marked `#[psync::observed]` (state measured on
 purpose, see [Observed state](./certificates.md#observed-state)). `sizes` reads two files nobody
 writes, through two free functions declared `calls = read`, so its only finding is a note: they
 are unnamed services run at once, which relies on premise P11a ([The shared
 world](./shared-world.md)). The test (`psync-check/tests/fixture.rs`) checks each finding and the
 total.
+
+## Two spellings, one file
+
+`stash("a.json", ..)` next to `stash("b.json", ..)` writes two files, if `a.json` and `b.json` are
+two files. A hard link, a symlink, `..` or a bind mount can make them one, and nothing in the
+source can rule that out. So the check takes a path for what it names, not for how it is spelled:
+
+- **By default, differently spelled paths may name one file.** Two chains that touch two such
+  paths, one writing, conflict. The report says so: "the paths differ, but may name one file (a
+  link, `..`)". Paths that are equal, or a directory and a file in it, conflict as before.
+- **A run-time gate settles it.** Where the macro sees the paths (a direct `std::fs` call, or the
+  path a statement passes to a helper, with the compiler's facts), it compares the two files at
+  run time, by identity, and orders the chains when they are one file. Those pairs are not
+  reported. "The path a statement passes" means exactly the argument: a helper that writes
+  `p.join("x")` is not keyed on `p`, since comparing two `p`s decides `p/x` only for a relative
+  `x` without `..`. A path that a callee names out of sight (`walk` writes `walk.log`) has no
+  gate. `passed_paths_are_gated_at_run_time` runs the gate: a helper `log(p)` called on one
+  file through a symlink and through `a/../a/x` runs in order and loses no line, and on two
+  files overlaps. With the gate's comparison removed, it fails.
+- **`files = "distinct"` in `psync.toml` is the premise, stated.** It says that, in this project,
+  differently spelled paths name different files. The check then accepts those pairs, and prints
+  a note for each instead: "relies on: distinct paths name distinct files". Under `consistency =
+  "strict"` the premise is refused and the pairs are conflicts again.
+
+The certificates use the same rule, so the two agree by construction
+([What the facts do not see](./certificates.md#two-spellings-in-the-certificates)):
+`psync-check/tests/fixture.rs` runs both on the fixture, by default and with the premise, and
+requires the same verdict for every certified function. In the fixture, `walk_then_read`,
+`stash_both`, `keep_both` and `stash_tail` are refuted by default and proved under the premise.
 
 ## Walkthrough: check, fix, build
 
@@ -205,6 +247,10 @@ generics record what the macro assumed:
 - whether it carries `#[psync::speculate]` or `#[psync::independent]`;
 - for loops, whether the body can end the loop.
 
+A synchronous level's jobs are wrapped the same way, in `job_at::<..>(|| ..)`. A chain behind a
+gate also calls `gated_by::<ON, PAIRS>()`: the chain it waits on, and how many pairs of targets
+the gate compares (at least one; the driver ignores a marker with none).
+
 The wrappers are `#[inline(always)]` calls to the old helpers, so they cost nothing at run time.
 
 ### 2. Effect summaries from MIR
@@ -216,7 +262,7 @@ walks the optimized MIR and classifies every call:
 |---|---|
 | `std`, `core`, `alloc`, `tokio`, `async-std`, `smol`, `fs-err` | by path: `fs::write`, `File::create` and `<File as Write>::write_all` write files; `fs::read_to_string` reads; `fs::copy(from, to)` reads `from` and writes `to`, and `rename`, `hard_link` and `symlink` write both paths; `net` sends and receives; `process::Command::output` runs a process; `env::set_var` writes the environment; `println!` writes standard output (in order) |
 | a function in the same crate | its body, recursively, including the closures and coroutines it creates (an `async fn`'s body is a coroutine). Recursive functions are solved together: each strongly connected component of the call graph is iterated to a fixed point, so every member of a cycle gets the effects of the whole cycle ([Effects and summaries](../foundations/effects.md)) |
-| an `async` function (or one returning a future) in a crates.io or git crate, named with a verb (`delete_object`, `list`), called from your workspace | the verb, as the macro does for awaited calls. The domain is the type or module the function belongs to (`kube::Api::<K>`), not a variable name |
+| an `async` function (or one returning a future) in a crates.io or git crate, named with a verb (`delete_object`, `list`), called from your workspace | the verb, as the macro does for awaited calls. The domain is the type or module the function belongs to (`kube::Api::<K>`), not a variable name. A type is not a resource: two of them (sea_orm's `DatabaseConnection` and sqlx's `Query`) may reach one server, so every such domain may be any other. Only resources of the process (standard output, the `log` facade, tasks, channels) are told apart from them. What runs after a send or spawn is not: unless the spawned body is in your code, it may reach any of them, and any file or state of the program as well |
 | any other function of another crate | that crate's summary, written when the driver compiled it (no entry: no effects) |
 | a function pointer, or `dyn` without a summary | *opaque*: listed by `cargo psync summaries --all` |
 
@@ -239,7 +285,10 @@ std::fs::write`).
 
 Summaries are written to `target/psync/summaries/<crate>-<id>.json` for every crate in the build,
 dependencies included. Crates are compiled in dependency order, so a crate's callees in other
-crates already have summaries when it is analyzed.
+crates already have summaries when it is analyzed; each crate reads only the files of the crates it
+depends on. A caller's chain is its callee's with one more call in front, so chains share their
+tails, in memory and in the file, which writes each distinct tail once (a table of calls at the
+top of the file).
 
 ### 3. Checks
 
@@ -251,6 +300,7 @@ program order:
 | `conflict` | two chains of one level have conflicting effects: same domain, one writes, targets may be the same, and neither is `independent` |
 | `speculative-write` | a chain writes, another chain of the same level may exit at a statement before the writer's last one (a `?`, `return`, `break` or `continue`, or, from any of its statements, a callee that panics explicitly: `unwrap`, `expect`, `panic!`, `assert!`, `unreachable!`, `todo!`), and the writer is not `speculate` |
 | `loop-speculative-write` | a prefetched prefix writes, the body can end the loop, and the loop is not `speculate` |
+| `loop-prefix-conflict` | a prefetched prefix writes an object that is the same for every item, through any callee: a constant target (`fs::write("log", ..)`) or a workspace `static`. The items' prefixes run at once, so their writes race. A target the summary cannot name is taken to depend on the item, as the macro takes it ([Writes across iterations](./effects.md#writes-across-iterations)) |
 | `shared-state` | two chains of one level touch the same hidden state, one writing: a `static` or `thread_local!` of the workspace, reached through any callee, or a cell, lock or atomic behind references that hold the same variable of the annotated function (or a reference the driver cannot follow, which may be any state). `#[psync::observed]` statics and `observe(x)` bindings are skipped, and `independent` does not cover hidden state ([Hidden state](./certificates.md#hidden-state-statics-thread-locals-and-cells)) |
 | `interior-mutability` (note) | two chains capture the same variable whose type, behind references, `Rc`, `Arc` or `Box`, is a `Cell`, `RefCell`, `OnceCell`, `Mutex`, `RwLock` or atomic |
 | `output-order` (note) | two chains both print |
@@ -299,10 +349,12 @@ warnings. The findings summary covers only crates recompiled in this run.
   conflict, even when the paths differ at run time. The macro can run them concurrently with
   a gate that orders them when the paths overlap
   ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). The gated
-  chain carries a `gated_by::<ON>()` marker, so the driver knows the pair is gated and does not
-  report the file calls the gate compares: calls into an `fs` module made by the chain itself.
-  A file written *through another function* in either chain (a helper, `note(dst)`) is not
-  compared by the gate, and is still a conflict. The fixture has both cases: `gated::read_then_write`
+  chain carries a `gated_by::<ON, PAIRS>()` marker (`PAIRS`, the pairs compared, at least one), so
+  the driver knows the pair is gated and does not
+  report the file calls the gate compares: calls into an `fs` module made by the chain itself,
+  and, with the facts, a helper's write to the path the statement passes it. A file a function
+  names itself (`note(dst)` writes `dst.with_extension("log")`) is not compared by the gate, and
+  is still a conflict. The fixture has both cases: `gated::read_then_write`
   (no finding) and `gated::read_then_log` (a conflict through the helper).
 - **Loop items naming different objects.** The macro assumes that targets computed from the loop
   item differ between iterations. For files whose path it can evaluate ahead, the generated code
@@ -381,6 +433,15 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
    opaque calls. Look there, and declare the effect with `effects(write(refresh))`.
 
 </details>
+
+## What you can now decide yourself
+
+- Whether a rewrite you did not write by hand is right: the check compares it with what every
+  callee's body does.
+- Which hint fixes a finding: `seq` to keep an order, `speculate` for a write that may run
+  early, a declaration where a name misleads.
+- Whether a function relies on a premise, and which one: the notes say so, and
+  `consistency = "strict"` refuses them.
 
 ## Where to start reading
 

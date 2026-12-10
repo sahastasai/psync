@@ -4,9 +4,19 @@ psync stands on a lot of earlier work. This chapter says, idea by idea, who did 
 psync does differently, and where its speedups come from. Every chapter that introduces one of
 these ideas ends with a short *Prior work and novelty* section that goes into more detail.
 
-Each source below was read from the paper or the official documentation (the research notes, with
-a quote and section for each, are in the repository at `research/prior-work-verified.md`). Where a
-source could not be read, this chapter says so rather than guess.
+Each source below was read from the paper or the official documentation. The research notes,
+with a quote and section for each, are kept with the project's research files, not in this
+repository, because they quote the papers. Where a source could not be read, this chapter says
+so rather than guess.
+
+## Definitions
+
+- **Prior work** is an earlier system or paper that did the same thing, or part of it, whether
+  or not psync's authors knew it at the time.
+- An idea is **new** here only if no source below did it; a **combination** of earlier ideas is
+  marked as one.
+- The **baseline** is the same functions scheduled by an earlier tool's published rules
+  (`baseline = resync`), measured on psync's executor.
 
 ## The short version
 
@@ -90,6 +100,8 @@ whose second half must wait for its first gains little.
 
 {{#include figures/graph-suite.svg}}
 
+Data: [Sixteen real-world shapes](./case-studies/graph-suite.md).
+
 ## Measured: the same functions under ReSynchronizer's rules
 
 The closest earlier tool, ReSynchronizer, works on JavaScript, so it cannot run on these Rust
@@ -104,7 +116,8 @@ functions. Instead, psync can schedule a function *by ReSynchronizer's rules*, w
 - no run-time checks, and none of psync's hints (`speculate`, `independent`).
 
 `cargo run --example graph_suite --no-default-features -- --brief --resync` times each of the 16
-functions three ways: as written, by these rules, and by psync. Two runs agreed to 0.02×.
+functions three ways: as written, by these rules, and by psync. Two runs agreed to 0.02×, and a
+run on 2026-11-29, on the code of this book, gave the same 1.21× and 2.66×.
 
 {{#include figures/vs-resync.svg}}
 
@@ -183,6 +196,13 @@ ReSynchronizer's authors might show a smaller gap.
 Not read, so not relied on: Kremlin (PLDI 2011), which reportedly predicts parallel speedup and
 must be checked before psync claims its predictor is new; Hollingsworth and Miller's *slack*; the
 Asynchronizer tools for Android and C#; Rudra's paper.
+
+## What you can now decide yourself
+
+- Which of psync's ideas are its own, and which it took: the short version lists them.
+- How much the combination adds over the closest earlier tool, on these shapes: 1.21× against
+  2.66×, almost all of it in loops and in moving past branches.
+- What psync does not claim, and so what you should not cite it for.
 
 ## Where to start reading
 

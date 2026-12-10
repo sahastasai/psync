@@ -5,6 +5,19 @@
 > adaptive loops, compiler facts for blocking callees, the *thread* effect and the micro-step
 > proof. This chapter is the plan, and it records the measurements and decisions behind it.
 
+## Definitions
+
+- **Phase I** is concurrency for async code: awaits overlap in one task. **Phase II** is
+  concurrency for synchronous code: blocking statements run on threads.
+- An execution is **data-race-free** when no two threads access one memory location at once
+  with at least one writing. Safe Rust's memory model makes such an execution behave as some
+  interleaving of its steps.
+- A **micro-step** is one machine-level access within a statement. The Lean theorems are about
+  whole statements; threads interleave micro-steps.
+- The ***thread* effect** (planned) would mark a call that reaches thread-local state
+  (`LocalKey::with`: a cache, an RNG, a span), which behaves differently on another thread. It
+  would conflict with every other thread effect and keep the call on the calling thread.
+
 Phase I makes independent *awaits* overlap. A lot of Rust waits without awaiting: build tools and
 CLIs call `std::fs`, run `Command::output`, and download with `ureq` or `reqwest::blocking`, one
 call after another. Phase II applies the same analysis, the same schedule, the same proofs and the
@@ -112,21 +125,26 @@ written by its own statement, after the join.
 
 ## Code generation
 
-A level of two or more chains becomes a scoped join on the pool. Each chain body is exactly
-`chain_code`'s body without the `async` wrapper:
+A level of two or more chains becomes one call to `par_run` on the pool, as built
+(`psync-graph/src/schedule.rs`). Each chain body is exactly `chain_code`'s body without the
+`async` wrapper, inside a `job_at` marker, and its panic is caught:
 
 ```rust,ignore
-let (__psync_taken0, __psync_taken1) = ::psync::__private::par_join2(
-    || { /* chain 0: statements, exits recorded, returns (slots.., Option<bindings>) */ },
-    || { /* chain 1 */ },
-);
+let mut __psync_f0 = Some(job_at::<..>(|| { /* chain 0: statements, exits recorded */ }));
+let mut __psync_f1 = Some(job_at::<..>(|| { /* chain 1 */ }));
+let (mut __psync_r0, mut __psync_r1) = (None, None);
+::psync::__private::par_run(&mut [
+    &mut || { __psync_r0 = Some(catch_unwind(AssertUnwindSafe(__psync_f0.take().unwrap()))); },
+    &mut || { __psync_r1 = Some(catch_unwind(AssertUnwindSafe(__psync_f1.take().unwrap()))); },
+]);
 // unpack, replay exits and panics in program order, bind: as in Phase I
 ```
 
-The calling thread runs chain 0 and the pool runs the rest. `par_join2` is a function, not a
-spawn, so the closures may borrow from the stack frame, and the borrow checker checks them as it
-checks any closures. A loop prefix becomes `par_map_bounded(items, bound, |item| prefix)`, with
-results in item order and the adaptive first item.
+The calling thread runs the first job and the pool runs the rest. `par_run` is a function, not a
+spawn: it returns when every job has, so the closures may borrow from the stack frame, and the
+borrow checker checks them as it checks any closures. Planned, not built: a loop prefix as
+`par_map_bounded(items, bound, |item| prefix)`, with results in item order and the adaptive first
+item.
 
 ## Soundness argument
 
@@ -168,6 +186,13 @@ of this work.
 | SpecHint (Chang and Gibson, OSDI 1999) | Pre-executes an unmodified program speculatively to issue prefetch hints for its future reads. | Reads only, as hints. psync performs the real reads, and writes in order. |
 | AutoFutures (KIT, 2012) | Turns independent Java calls into futures on threads. | The closest precursor, without an effect model. |
 | Rayon | Data parallelism you write by hand (`par_iter`, `join`), free of data races by Rust's types. | Rayon does not order I/O; that is left to you. psync chooses what to run in parallel and orders effects. |
+
+## What you can now decide yourself
+
+- Why threads, unlike tasks, need data-race freedom for the proofs to carry over, and where
+  Rust's types give it.
+- Which statements are worth a thread: those that block for longer than a thread costs to wake.
+- What is planned and what is built: the status note and the code generation section say which.
 
 ## Where to start reading
 

@@ -1,5 +1,13 @@
 # Environment variables and tools
 
+## Definitions
+
+- An **environment variable** here is read by the macro when it expands, or by `cargo psync`
+  and its driver. Cargo does not track the macro's, so a build must be redone by hand when one
+  changes.
+- A **tool** is one of psync's command-line programs: `cargo psync`, and `psync-graph`'s
+  `psync-expand`, `psync-scan`, `psync-predict` and `psync-cert`.
+
 ## `PSYNC_GRAPH`
 
 | Value | Effect |
@@ -10,6 +18,16 @@
 The variable is read when the macro expands. Cargo does not track it, so touch the annotated
 files, or use a separate `CARGO_TARGET_DIR`, whenever you change it. See
 [Comparing builds](../guide/comparing.md).
+
+## `PSYNC_GUESS`
+
+| Value | Effect |
+|---|---|
+| `none`, `verbs`, `all` | the `guess` level of every `#[psync::graph]` function in the build ([Attributes](./attributes.md)), unless the function's own option sets it |
+| unset | each function's own option, or the default, `verbs` |
+
+For experiments that compare the levels over a whole crate. Cargo does not track it either:
+build each level in its own target directory.
 
 ## `cargo psync`
 
@@ -81,8 +99,33 @@ are not seen. See [The audit](../phase2/audit.md).
 ## `psync-cert`
 
 ```sh
-cargo run -q -p psync-graph --features cli --bin psync-cert -- FILE... > verify/Certs.lean
+cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD \
+    [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE] [--table FILE] FILE... > verify/Certs.lean
 ```
+
+`RECORD` is the `validated.tsv` that `cargo psync check` writes: a region it has no record of gets
+no certificate (see [Certificates](../safety/certificates.md#running-it)). The other options:
+
+| Option | Meaning |
+|---|---|
+| `--facts FACTS` | what the compiler found the calls really touch (`verify/facts.tsv`, from `scripts/cert-facts.sh`): callees' file and service effects, hidden state, panics |
+| `--expect-unsafe PREFIX` | a schedule in a file under `PREFIX` that is unsafe gets a theorem `check cN = false` instead of failing the run (the driver fixture plants such schedules on purpose) |
+| `--table FILE` | one tab-separated row per rewritten region and prefetched loop: certified, or why not (`verify/certified.tsv`) |
+| `--index FILE` | JSON: where each certificate's statements are in the source, for tools that find them in compiled code (`scripts/charon/suite2lean.py`) |
+
+An `--index` entry for a region is `{id, file, function, region, lines}`, with `lines` one
+`[first, last]` per statement. For a prefetched loop it is `{id, file, function, loop, prefix,
+prefix_cols, fission, flattened}`:
+
+- `loop` is the loop's first and last line.
+- `prefix` lists the lines run ahead for each item. A guard psync hoists out of an `if` gives only
+  its condition's and awaited statements' lines, not the whole `if`, whose rest stays in the body.
+- `prefix_cols` lists, for each await hoisted out of a statement's operands, the awaited
+  expression's `[line, column, end line, end column]` (0-based columns). In
+  `x += f().await`, `f()` runs ahead and the `+=` stays.
+- `fission` says whether the loop was split.
+- `flattened` says whether it was a loop directly inside a loop, rewritten as one loop over the
+  pairs.
 
 Writes a Lean module with a certificate for every concurrent region of every `#[psync::graph]`
 function in the files (and every `example!` of `graph_suite`), each with a theorem
@@ -178,6 +221,8 @@ A loop:
 | `label` | string | the loop header |
 | `line`, `end_line` | number | its first and last line |
 | `prefetched[]`, `prefetched_lines[]` | strings, `[first, last]` | the statements run ahead for each item, and their lines |
+| `prefetched_cols[]` | `[line, column, end line, end column]` | of those, the awaits hoisted out of a statement's operands, with columns; omitted when there are none |
+| `flattened` | bool | a loop directly inside a loop, run as one loop over the pairs; omitted when false |
 | `bound` | number | how many items may be in flight |
 | `changed` | bool | it was prefetched |
 | `reason` | string | why it was left alone (empty when prefetched) |
@@ -188,7 +233,7 @@ A loop:
 `checked_loops`, the counts it checked; `functions`, a map from each rewritten function to
 `[concurrent levels, prefetched loops]`; and `findings[]`, each with `severity` (`Warning` or
 `Note`), `kind` (`conflict`, `speculative-write`, `loop-speculative-write`,
-`interior-mutability`, `output-order` or `cancellation`), `message`, `location`
+`loop-prefix-conflict`, `interior-mutability`, `output-order` or `cancellation`), `message`, `location`
 (`file:line:column`), `function`, and `fix`, either `null` or the `#[psync::seq]` insertion
 `cargo psync fix` applies (`{file, offset, insert}`). The summaries' format is in
 [From MIR to summaries](../internals/compiler.md).
@@ -208,6 +253,13 @@ cargo test -p psync-graph                            # analysis unit tests
 |---|---|---|
 | `psync` | `rp235x` (default) | RP2350 heap (`init_heap`), `WFE`/`SEV` parking and HAL dependencies, on `thumbv8m.main-none-eabihf` only |
 | `psync-graph` | `cli` | the `psync-expand`, `psync-scan`, `psync-cert` and `psync-predict` binaries, line numbers, JSON reports |
+
+## What you can now decide yourself
+
+- Which tool answers your question: what psync would do (`psync-expand`, `psync-scan`), what it
+would gain (`psync-predict`), whether it is right (`cargo psync check`), or what it proves
+(`psync-cert`).
+- When a build must be redone by hand: after changing `PSYNC_GRAPH` or `PSYNC_GUESS`.
 
 ## Where to start reading
 

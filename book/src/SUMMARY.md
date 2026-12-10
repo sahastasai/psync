@@ -4,6 +4,7 @@
 [The literature, mapped](./literature.md)
 [Getting started](./getting-started.md)
 [Project: concurrency by hand](./by-hand.md)
+[Playground](./playground.md)
 
 # Guide
 
@@ -51,6 +52,7 @@
 - [Scheduling with compiler facts: `cargo psync build`](./safety/facts.md)
 - [What psync guarantees about the outside world](./safety/world.md)
 - [Certified schedules](./safety/certificates.md)
+- [What we proved](./safety/proved.md)
 - [Roadmap: beyond tokens](./safety/roadmap.md)
 
 # Phase II: synchronous code

@@ -125,24 +125,7 @@ pub fn rewrite(example: &Example) -> (String, String, String) {
 
 /// psync's report for the example, with the line numbers of the file it is declared in.
 pub fn report(example: &Example) -> psync_graph::Report {
-    let name = syn::parse_str::<syn::ItemFn>(example.source)
-        .expect("example source parses")
-        .sig
-        .ident
-        .to_string();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(example.file);
-    let text = std::fs::read_to_string(&path).expect("example file");
-    // The function sits inside `example! { .. }`, which `syn` does not look into: parse it from
-    // its own line on, so line 1 there is this line.
-    let at = text
-        .find(&format!("async fn {name}("))
-        .unwrap_or_else(|| panic!("`async fn {name}` in {}", path.display()));
-    let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
-    let offset = text[..start].lines().count();
-    let mut function: syn::ItemFn =
-        syn::parse_str(&text[start..at + body_end(&text[at..])]).expect("example function parses");
-    let options =
-        psync_graph::Options::parse(example.options.parse().expect("options")).expect("options");
+    let (mut function, offset, options) = parsed(example);
     let mut report = psync_graph::transform_fn(&mut function, &options);
     let shift = |l: &mut usize| {
         if *l != 0 {
@@ -164,6 +147,42 @@ pub fn report(example: &Example) -> psync_graph::Report {
         }
     }
     report
+}
+
+/// Every statement of the example with the effects psync gives it, with the line numbers of the
+/// file it is declared in: what each run's touches must stay within.
+pub fn statements(example: &Example) -> Vec<psync_graph::touches::Statement> {
+    let (function, offset, options) = parsed(example);
+    let mut statements = psync_graph::touches::statements(&function, &options);
+    for s in &mut statements {
+        s.line += offset;
+        s.end_line += offset;
+    }
+    statements
+}
+
+/// The example's function, parsed from its file, with the number of lines before it there and
+/// its options.
+fn parsed(example: &Example) -> (syn::ItemFn, usize, psync_graph::Options) {
+    let name = syn::parse_str::<syn::ItemFn>(example.source)
+        .expect("example source parses")
+        .sig
+        .ident
+        .to_string();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(example.file);
+    let text = std::fs::read_to_string(&path).expect("example file");
+    // The function sits inside `example! { .. }`, which `syn` does not look into: parse it from
+    // its own line on, so line 1 there is this line.
+    let at = text
+        .find(&format!("async fn {name}("))
+        .unwrap_or_else(|| panic!("`async fn {name}` in {}", path.display()));
+    let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let offset = text[..start].lines().count();
+    let function: syn::ItemFn =
+        syn::parse_str(&text[start..at + body_end(&text[at..])]).expect("example function parses");
+    let options =
+        psync_graph::Options::parse(example.options.parse().expect("options")).expect("options");
+    (function, offset, options)
 }
 
 /// The length of `text` up to the end of the first brace-delimited body (braces inside string

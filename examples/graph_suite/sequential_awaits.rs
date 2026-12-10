@@ -12,21 +12,37 @@ use crate::show::example;
 /// A JSON-RPC client; every call is one round trip to a public RPC node.
 pub struct RpcClient;
 impl RpcClient {
-    pub async fn get_epoch_info(&self) -> Result<u64, String> {
-        sleep_ms(40).await;
-        Ok(612)
+    #[track_caller]
+    pub fn get_epoch_info(&self) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("get_epoch_info", false);
+        async move {
+            sleep_ms(40).await;
+            Ok(612)
+        }
     }
-    pub async fn get_vote_accounts(&self) -> Result<Vec<u64>, String> {
-        sleep_ms(60).await;
-        Ok(vec![3, 1, 2])
+    #[track_caller]
+    pub fn get_vote_accounts(&self) -> impl std::future::Future<Output = Result<Vec<u64>, String>> {
+        crate::runtime::touch_service("get_vote_accounts", false);
+        async move {
+            sleep_ms(60).await;
+            Ok(vec![3, 1, 2])
+        }
     }
-    pub async fn get_block_production(&self) -> Result<u64, String> {
-        sleep_ms(50).await;
-        Ok(431_998)
+    #[track_caller]
+    pub fn get_block_production(&self) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("get_block_production", false);
+        async move {
+            sleep_ms(50).await;
+            Ok(431_998)
+        }
     }
-    pub async fn get_cluster_nodes(&self) -> Result<usize, String> {
-        sleep_ms(55).await;
-        Ok(1_402)
+    #[track_caller]
+    pub fn get_cluster_nodes(&self) -> impl std::future::Future<Output = Result<usize, String>> {
+        crate::runtime::touch_service("get_cluster_nodes", false);
+        async move {
+            sleep_ms(55).await;
+            Ok(1_402)
+        }
     }
 }
 
@@ -53,13 +69,28 @@ example! {
 /// A homeserver client; account data is read and written with one HTTP request each.
 pub struct Client;
 impl Client {
-    pub async fn get_account_data(&self, _event_type: &str) -> Result<Option<String>, String> {
-        sleep_ms(30).await;
-        Ok(Some("key-1".into()))
+    #[track_caller]
+    pub fn get_account_data(
+        &self,
+        _event_type: &str,
+    ) -> impl std::future::Future<Output = Result<Option<String>, String>> {
+        crate::runtime::touch_service("get_account_data", false);
+        async move {
+            sleep_ms(30).await;
+            Ok(Some("key-1".into()))
+        }
     }
-    pub async fn set_account_data(&self, _event_type: &str, _content: &str) -> Result<(), String> {
-        sleep_ms(30).await;
-        Ok(())
+    #[track_caller]
+    pub fn set_account_data(
+        &self,
+        _event_type: &str,
+        _content: &str,
+    ) -> impl std::future::Future<Output = Result<(), String>> {
+        crate::runtime::touch_service("set_account_data", true);
+        async move {
+            sleep_ms(30).await;
+            Ok(())
+        }
     }
 }
 
@@ -90,13 +121,26 @@ example! {
 /// A pooled database connection.
 pub struct Db;
 impl Db {
-    pub async fn count(&self, _table: &str) -> Result<u64, String> {
-        sleep_ms(35).await; // COUNT(*) on a large table is often the slower query
-        Ok(1_234)
+    #[track_caller]
+    pub fn count(&self, _table: &str) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("count", false);
+        async move {
+            sleep_ms(35).await; // COUNT(*) on a large table is often the slower query
+            Ok(1_234)
+        }
     }
-    pub async fn page(&self, _table: &str, offset: u64, limit: u64) -> Result<Vec<u64>, String> {
-        sleep_ms(20).await;
-        Ok((offset..offset + limit).collect())
+    #[track_caller]
+    pub fn page(
+        &self,
+        _table: &str,
+        offset: u64,
+        limit: u64,
+    ) -> impl std::future::Future<Output = Result<Vec<u64>, String>> {
+        crate::runtime::touch_service("page", false);
+        async move {
+            sleep_ms(20).await;
+            Ok((offset..offset + limit).collect())
+        }
     }
 }
 
@@ -125,23 +169,35 @@ impl LemmyContext {
 }
 
 /// A block lookup: `Err` when `blocker` blocks `target`.
-pub async fn read_block(_pool: &mut DbPool, blocker: u32, target: u32) -> Result<(), String> {
-    sleep_ms(8).await;
-    if blocker == target {
-        Err(format!("{blocker} blocks {target}"))
-    } else {
-        Ok(())
+#[track_caller]
+pub fn read_block(
+    _pool: &mut DbPool,
+    blocker: u32,
+    target: u32,
+) -> impl std::future::Future<Output = Result<(), String>> {
+    crate::runtime::touch_service("read_block", false);
+    async move {
+        sleep_ms(8).await;
+        if blocker == target {
+            Err(format!("{blocker} blocks {target}"))
+        } else {
+            Ok(())
+        }
     }
 }
 
 /// A notification-mode lookup.
-pub async fn read_mode(
+#[track_caller]
+pub fn read_mode(
     _pool: &mut DbPool,
     _person: u32,
     _object: u32,
-) -> Result<Option<&'static str>, String> {
-    sleep_ms(8).await;
-    Ok(Some("all"))
+) -> impl std::future::Future<Output = Result<Option<&'static str>, String>> {
+    crate::runtime::touch_service("read_mode", false);
+    async move {
+        sleep_ms(8).await;
+        Ok(Some("all"))
+    }
 }
 
 example! {

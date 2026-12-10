@@ -23,6 +23,24 @@ pub(crate) struct Access {
     pub rpaths: Set,
     /// Access paths written, such as `self.groups`.
     pub wpaths: Set,
+    /// For each name, how often it is passed whole, by value, as a call's argument (`f(x)`), which
+    /// may move it.
+    pub moved: std::collections::BTreeMap<String, usize>,
+    /// For each name, how often it is mentioned at all (format-string captures included).
+    pub seen: std::collections::BTreeMap<String, usize>,
+}
+
+impl Access {
+    /// Names this statement may move.
+    pub(crate) fn moves(&self) -> impl Iterator<Item = &String> {
+        self.moved.keys()
+    }
+
+    /// Whether this statement uses `name` other than by passing it whole to a call: a borrow, a
+    /// field, a method call or a format-string capture.
+    pub(crate) fn uses_otherwise(&self, name: &str) -> bool {
+        self.seen.get(name).copied().unwrap_or(0) > self.moved.get(name).copied().unwrap_or(0)
+    }
 }
 
 /// Keywords and names that never denote a variable.
@@ -151,13 +169,38 @@ fn is_punct(tt: Option<&TokenTree>, c: char) -> bool {
     matches!(tt, Some(TokenTree::Punct(p)) if p.as_char() == c)
 }
 
+/// The tokens without the headers of `const`/`static` items (`const NAME: Type =`): an item
+/// declares a name and a type, it neither reads nor writes a variable. Its value is kept.
+fn item_headers_dropped(tts: Vec<TokenTree>) -> Vec<TokenTree> {
+    let mut out = Vec::with_capacity(tts.len());
+    let mut i = 0;
+    while i < tts.len() {
+        let item = matches!(&tts[i], TokenTree::Ident(k) if k == "const" || k == "static")
+            && matches!(tts.get(i + 1), Some(TokenTree::Ident(_)))
+            && is_punct(tts.get(i + 2), ':')
+            && !is_punct(tts.get(i + 3), ':');
+        if item
+            && let Some(eq) = (i + 3..tts.len()).find(|&j| {
+                is_punct(tts.get(j), '=')
+                    && matches!(&tts[j], TokenTree::Punct(p) if p.spacing() == Spacing::Alone)
+            })
+        {
+            i = eq + 1;
+            continue;
+        }
+        out.push(tts[i].clone());
+        i += 1;
+    }
+    out
+}
+
 /// Record what `tokens` touch into `acc`.
 ///
 /// `mutable` holds `mut` bindings and `handles` holds bindings to `&mut` values (including
 /// `&mut self`): method calls on them are writes unless the method looks read-only, and a handle
 /// passed along whole may be used for anything.
 pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut Access) {
-    let tts: Vec<TokenTree> = tokens.into_iter().collect();
+    let tts = item_headers_dropped(tokens.into_iter().collect());
     for (i, tt) in tts.iter().enumerate() {
         match tt {
             // `#[attr(..)]` contents are not code.
@@ -165,11 +208,37 @@ pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut 
                 if g.delimiter() == Delimiter::Bracket
                     && i > 0
                     && is_punct(tts.get(i - 1), '#') => {}
-            TokenTree::Group(g) => scan(g.stream(), mutable, handles, acc),
-            // `format!("{name}")` captures `name` implicitly.
+            TokenTree::Group(g) => {
+                // A call's arguments: one that is a name alone is passed by value, which moves it
+                // unless its type is `Copy` (tokens cannot tell, so it may).
+                let call = g.delimiter() == Delimiter::Parenthesis
+                    && i > 0
+                    && match &tts[i - 1] {
+                        TokenTree::Ident(f) => !KEYWORDS.contains(&f.to_string().as_str()),
+                        TokenTree::Punct(p) => p.as_char() == '>',
+                        _ => false,
+                    };
+                if call {
+                    for name in whole_arguments(g.stream()) {
+                        *acc.moved.entry(name).or_default() += 1;
+                    }
+                }
+                // `write!(w, ..)` and `writeln!(w, ..)` write to `w`.
+                if i >= 2
+                    && is_punct(tts.get(i - 1), '!')
+                    && matches!(&tts[i - 2], TokenTree::Ident(m) if m == "write" || m == "writeln")
+                    && let Some(path) = writer_path(g.stream())
+                {
+                    acc.writes.insert(root(&path).to_string());
+                    acc.wpaths.insert(path);
+                }
+                scan(g.stream(), mutable, handles, acc)
+            }
+            // `format!("{name}")`, `{v:w$}`, `{:.p$}`: names a format string reads.
             TokenTree::Literal(lit) => {
-                for name in format_captures(&lit.to_string()) {
+                for name in format_names(&lit.to_string()) {
                     acc.rpaths.insert(name.clone());
+                    *acc.seen.entry(name.clone()).or_default() += 1;
                     acc.uses.insert(name);
                 }
             }
@@ -186,6 +255,7 @@ pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut 
                     continue;
                 }
                 acc.uses.insert(name.clone());
+                *acc.seen.entry(name.clone()).or_default() += 1;
 
                 // Follow `.field` and `[index]` to the place being accessed.
                 let mut path = name.clone();
@@ -265,30 +335,230 @@ pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut 
     }
 }
 
-/// Names captured by `{name}` / `{name:spec}` in a string literal (format-string arguments).
-fn format_captures(literal: &str) -> Vec<String> {
-    if !literal.ends_with('"') {
-        return Vec::new();
-    }
+/// The top-level arguments of a call that are a single name: `f(x, &y, z.0, w)` gives `x`, `w`.
+fn whole_arguments(args: TokenStream) -> Vec<String> {
     let mut out = Vec::new();
-    let mut rest = literal;
-    while let Some(open) = rest.find('{') {
-        rest = &rest[open + 1..];
-        if rest.starts_with('{') {
-            rest = &rest[1..];
-            continue;
+    let mut segment: Vec<TokenTree> = Vec::new();
+    let mut flush = |segment: &mut Vec<TokenTree>| {
+        if let [TokenTree::Ident(id)] = segment.as_slice() {
+            let name = id.to_string();
+            // Constants, statics, variants and unit structs (`None`, `MAX`) are not bindings
+            // that a call could move.
+            if !KEYWORDS.contains(&name.as_str())
+                && name != "self"
+                && !name.starts_with(|c: char| c.is_uppercase())
+            {
+                out.push(name);
+            }
         }
-        let name: String = rest
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
-        if name.starts_with(|c: char| c.is_alphabetic() || c == '_')
-            && rest[name.len()..].starts_with(['}', ':'])
-        {
-            out.push(name);
+        segment.clear();
+    };
+    for tt in args {
+        if matches!(&tt, TokenTree::Punct(p) if p.as_char() == ',') {
+            flush(&mut segment);
+        } else {
+            segment.push(tt);
         }
     }
+    flush(&mut segment);
     out
+}
+
+/// The place `write!`'s first argument names: `w`, `self.out`, `&mut buf` (as `buf`).
+fn writer_path(args: TokenStream) -> Option<String> {
+    let mut tts = args.into_iter().peekable();
+    while matches!(tts.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '&' || p.as_char() == '*')
+        || matches!(tts.peek(), Some(TokenTree::Ident(m)) if m == "mut")
+    {
+        tts.next();
+    }
+    let TokenTree::Ident(first) = tts.next()? else {
+        return None;
+    };
+    let mut path = first.to_string();
+    loop {
+        match (tts.next(), tts.peek()) {
+            (Some(TokenTree::Punct(p)), Some(TokenTree::Ident(f))) if p.as_char() == '.' => {
+                path = format!("{path}.{f}");
+                tts.next();
+            }
+            _ => break,
+        }
+    }
+    Some(path)
+}
+
+/// Names a string literal reads if it is a format string (`format!`, `println!`, `write!`,
+/// `panic!`, `assert!`, log's and tracing's macros): implicit arguments (`{x}`, `{x:?}`), and
+/// width and precision parameters (`{:w$}`, `{:.p$}`, `{v:>w$.p$}`).
+///
+/// The literal is unescaped first (`"\u{1F600}"` is one character, not a placeholder), then read
+/// with std's format-spec grammar (`std::fmt`). A literal that is not a valid format string (it
+/// may be any string) gives every name right after a `{` or right before a `$`: more reads than
+/// there may be, never fewer.
+fn format_names(literal: &str) -> Vec<String> {
+    let Ok(lit) = syn::parse_str::<syn::LitStr>(literal) else {
+        return Vec::new();
+    };
+    let text = lit.value();
+    match format_spec_names(&text) {
+        Ok(names) => names,
+        Err(()) => loose_format_names(&text),
+    }
+}
+
+/// `std::fmt`'s grammar:
+///
+/// ```text
+/// format_string := text [ maybe_format text ] *
+/// maybe_format := '{' '{' | '}' '}' | format
+/// format := '{' [ argument ] [ ':' format_spec ] [ ws ] * '}'
+/// argument := integer | identifier
+/// format_spec := [[fill]align][sign]['#']['0'][width]['.' precision]type
+/// width := count
+/// precision := count | '*'
+/// count := parameter | integer
+/// parameter := argument '$'
+/// type := '' | '?' | 'x?' | 'X?' | identifier
+/// ```
+fn format_spec_names(text: &str) -> Result<Vec<String>, ()> {
+    let c: Vec<char> = text.chars().collect();
+    let mut names = Vec::new();
+    let mut i = 0;
+    let ident_at = |i: usize| -> Option<usize> {
+        // The end of an identifier starting at `i` (`_` alone is not one).
+        let first = *c.get(i)?;
+        if !(first.is_alphabetic() || first == '_') {
+            return None;
+        }
+        let mut j = i + 1;
+        while c
+            .get(j)
+            .is_some_and(|ch| ch.is_alphanumeric() || *ch == '_')
+        {
+            j += 1;
+        }
+        (j - i > 1 || first != '_').then_some(j)
+    };
+    let int_at = |i: usize| -> Option<usize> {
+        let mut j = i;
+        while c.get(j).is_some_and(char::is_ascii_digit) {
+            j += 1;
+        }
+        (j > i).then_some(j)
+    };
+    // A count: an integer, or a parameter (`name$`, `0$`). Returns its end, or `None` if there is
+    // none at `i`.
+    let count = |i: usize, names: &mut Vec<String>| -> Option<usize> {
+        if let Some(j) = int_at(i) {
+            return Some(if c.get(j) == Some(&'$') { j + 1 } else { j });
+        }
+        let j = ident_at(i)?;
+        if c.get(j) == Some(&'$') {
+            names.push(c[i..j].iter().collect());
+            return Some(j + 1);
+        }
+        None
+    };
+    while i < c.len() {
+        match c[i] {
+            '{' if c.get(i + 1) == Some(&'{') => i += 2,
+            '}' if c.get(i + 1) == Some(&'}') => i += 2,
+            '}' => return Err(()),
+            '{' => {
+                i += 1;
+                // argument
+                if let Some(j) = int_at(i) {
+                    i = j;
+                } else if let Some(j) = ident_at(i) {
+                    names.push(c[i..j].iter().collect());
+                    i = j;
+                }
+                if c.get(i) == Some(&':') {
+                    i += 1;
+                    // [[fill]align]
+                    let align = |ch: Option<&char>| matches!(ch, Some('<' | '^' | '>'));
+                    if c.get(i).is_some_and(|ch| *ch != '}') && align(c.get(i + 1)) {
+                        i += 2;
+                    } else if align(c.get(i)) {
+                        i += 1;
+                    }
+                    if matches!(c.get(i), Some('+' | '-')) {
+                        i += 1;
+                    }
+                    if c.get(i) == Some(&'#') {
+                        i += 1;
+                    }
+                    // '0' is the zero flag unless it is a parameter (`0$`).
+                    if c.get(i) == Some(&'0') && c.get(i + 1) != Some(&'$') {
+                        i += 1;
+                    }
+                    // width
+                    if let Some(j) = count(i, &mut names) {
+                        i = j;
+                    }
+                    // precision
+                    if c.get(i) == Some(&'.') {
+                        i += 1;
+                        if c.get(i) == Some(&'*') {
+                            i += 1;
+                        } else {
+                            i = count(i, &mut names).ok_or(())?;
+                        }
+                    }
+                    // type
+                    if let Some(j) = ident_at(i) {
+                        i = j;
+                    }
+                    if c.get(i) == Some(&'?') {
+                        i += 1;
+                    }
+                }
+                while c.get(i).is_some_and(|ch| ch.is_whitespace()) {
+                    i += 1;
+                }
+                if c.get(i) != Some(&'}') {
+                    return Err(());
+                }
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(names)
+}
+
+/// Every name right after a `{` (and a `{:`) or right before a `$`: for a string that is not a
+/// valid format string.
+fn loose_format_names(text: &str) -> Vec<String> {
+    let c: Vec<char> = text.chars().collect();
+    let word = |i: usize, dir: i32| -> String {
+        let mut j = i as i32;
+        let mut out = Vec::new();
+        while j >= 0
+            && (j as usize) < c.len()
+            && (c[j as usize].is_alphanumeric() || c[j as usize] == '_')
+        {
+            out.push(c[j as usize]);
+            j += dir;
+        }
+        if dir < 0 {
+            out.reverse();
+        }
+        out.into_iter().collect()
+    };
+    let mut names = Vec::new();
+    for (i, ch) in c.iter().enumerate() {
+        let w = match ch {
+            '{' => word(i + 1, 1),
+            '$' if i > 0 => word(i - 1, -1),
+            _ => continue,
+        };
+        if w.starts_with(|ch: char| ch.is_alphabetic() || ch == '_') {
+            names.push(w);
+        }
+    }
+    names
 }
 
 /// Identifiers mentioned by `tokens`, ignoring mutability.
@@ -324,8 +594,51 @@ mod tests {
 
     #[test]
     fn format_strings_capture_names() {
-        assert_eq!(format_captures(r#""{a} {b:?} {{c}} {0} {}""#), ["a", "b"]);
+        assert_eq!(format_names(r#""{a} {b:?} {{c}} {0} {}""#), ["a", "b"]);
         assert!(access(quote!(format!("{file}")), &[]).uses.contains("file"));
+    }
+
+    /// std's format-spec grammar: arguments, and width and precision parameters, are reads.
+    /// Mutant: the old scan stopped at the argument, so `{v:w$}` read `v` and not `w`.
+    #[test]
+    fn width_and_precision_parameters_are_reads() {
+        assert_eq!(format_names(r#""{v:w$}""#), ["v", "w"]);
+        assert_eq!(format_names(r#""{:>width$.prec$}""#), ["width", "prec"]);
+        assert_eq!(format_names(r#""{x:_^+#0w$.p$?}""#), ["x", "w", "p"]);
+        assert_eq!(
+            format_names(r#""{:.*} {:1$} {:0$} {:08.3}""#),
+            Vec::<String>::new()
+        );
+        assert_eq!(format_names(r#""{n:x} {n:X?} {n:e}""#), ["n", "n", "n"]);
+        assert_eq!(format_names(r#""{ a }""#), Vec::<String>::new());
+        // Escapes are unescaped first: `\u{41}` is `A`, not a placeholder named `41`.
+        assert_eq!(format_names(r#""\u{41}{b}""#), ["b"]);
+        assert_eq!(format_names(r##"r#"{c}"#"##), ["c"]);
+        // Not a format string: every name after `{` or before `$`, more than may be read.
+        assert_eq!(format_names(r#""{a} } {b:w$""#), ["a", "b", "w"]);
+        assert!(access(quote!(format!("{v:w$}")), &[]).uses.contains("w"));
+    }
+
+    /// A name passed whole to a call may be moved; a borrow, field or capture uses it otherwise.
+    #[test]
+    fn whole_arguments_may_move() {
+        let a = access(quote!(Provider::load(config_path, &other, x.y, w)), &[]);
+        assert_eq!(a.moves().cloned().collect::<Vec<_>>(), ["config_path", "w"]);
+        assert!(!a.uses_otherwise("config_path") && a.uses_otherwise("other"));
+        let b = access(quote!(println!("loading {config_path}")), &[]);
+        assert!(b.uses_otherwise("config_path") && b.moves().next().is_none());
+    }
+
+    /// `write!(w, ..)` writes `w`.
+    #[test]
+    fn write_macros_write_their_writer() {
+        let a = access(quote!(write!(self.out, "{x}")), &[]);
+        assert!(a.wpaths.contains("self.out") && !a.wpaths.contains("x"));
+        assert!(
+            access(quote!(writeln!(&mut buf)), &[])
+                .wpaths
+                .contains("buf")
+        );
     }
 
     #[test]

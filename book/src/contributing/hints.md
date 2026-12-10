@@ -13,19 +13,30 @@ You need [The graph and the schedule](../internals/schedule.md) and
 [Certified schedules](../safety/certificates.md) first. Have `psync-graph/src/classify.rs` and
 `psync-graph/src/schedule.rs` open beside this page.
 
+## Definitions
+
+- A **hint** is an attribute on one statement or loop that states a fact psync cannot see from
+  the tokens.
+- A **rule** is one reason `depends` (`schedule.rs`) gives for an edge: data flow, shadowing,
+  memory, effects, an exit, or plain order.
+- A **footprint** is the list of places a statement may read and write, as a certificate states
+  it.
+- A hint is **trusted** when no part of psync checks the fact it states; a pull request that
+  adds one is where a person checks it.
+
 ## A hint is a flag that turns off one rule
 
 psync draws an edge between two statements when one of six rules says their order matters
-(`edge` in `schedule.rs`, see [Dependency edges](../internals/schedule.md)). The rules are tried
+(`depends` in `schedule.rs`, see [Dependency edges](../internals/schedule.md)). The rules are tried
 in order and the first that matches is the reason the report shows, so an edge with two reasons
 shows one at a time:
 
 | Rule | Example reason in the report | Can a hint turn it off? |
 |---|---|---|
 | data flow: B reads a name A defines | ``reads `user` `` | no |
-| shadowing | ``rebinds `x` `` | no |
+| shadowing | ``rebinds `x` ``, ``shadows `x` `` | no |
 | conflicting accesses to one place in memory | ``writes `self.cache` `` | no |
-| effects on one outside resource conflict | `` write `client` .. vs write `client` .. `` | `independent` |
+| effects on one outside resource conflict | `` write `client` .. vs write `client` .. `` | `independent`, except under `consistency = strict` |
 | B writes, and A may exit before it (a `?`, `return`, `break`, or a call that panics explicitly) | `` may exit before `set` runs `` | `speculate` |
 | two plain statements keep their order | `effect order` | no |
 
@@ -47,15 +58,16 @@ Here is where the flags are set, in `classify` (`classify.rs`):
 {{#include ../../../psync-graph/src/classify.rs:hint_flags}}
 ```
 
-And here is where they act, in `edge` (`schedule.rs`):
+And here is where they act, in `depends` (`schedule.rs`):
 
 ```rust,ignore
 {{#include ../../../psync-graph/src/schedule.rs:hint_edges}}
 ```
 
 Read the two `if`s slowly. `independent` on **either** statement drops the effect edge between
-them. `speculate` on the **later** statement, the one that writes, drops the exit edge. Neither
-touches the data-flow rules above them.
+them, unless both have effects that `consistency = strict` keeps in order: another client may see
+that order, whatever the function promises. `speculate` on the **later** statement, the one that
+writes, drops the exit edge. Neither touches the data-flow rules above them.
 
 <figure class="psync-figure psync-chart">
 <svg viewBox="-60 0 700 250" role="img" aria-label="Two statements and the two edges between them; independent removes the effect edge, speculate removes the exit edge" style="max-width:700px;width:100%;font-size:13px">
@@ -150,15 +162,16 @@ different program from the one you run.
 |---|---|---|---|
 | `seq` | none (adds a barrier) | none | nothing needed: more order is always correct |
 | `fresh` | none: it removes the sharing, by giving each chain its own copy of the binding | none | the borrow checker checks each copy; *that a second value behaves like the first* is your promise |
-| `independent` | effect conflict | the statement's outside effects | **nobody**. `cargo psync check` gets `INDEP` and skips its `conflict` check for the chain |
+| `independent` | effect conflict | the statement's outside effects | **nobody**. `cargo psync check` gets `INDEP` and skips its `conflict` check for the chain's outside effects; it still reports hidden state in memory, which no promise about the world covers |
 | `speculate` | write after a possible exit | the reads of earlier exits | **nobody**. `cargo psync check` gets `SPEC` and skips `speculative-write` |
 | `par` (synchronous code) | none: it marks a statement worth a thread | none | the compiler: data sent to a thread must be `Send` |
 
 The checker is told about the two trusted hints through the const generics of the chain wrapper,
 `maybe_done_at::<LEVEL, ORDER, LAST, EXITS, EXIT_AT, SPEC, INDEP, _>`
 ([Certified schedules](../safety/certificates.md)). In `psync-check/src/driver/analysis.rs` you
-will find `if !(earlier.indep || later.indep)` before the conflict report, and `if !later.spec`
-before the speculative-write report. It is the same rule, once more, on the compiled code.
+will find `(state || !(earlier.indep || later.indep))` in `check_level`'s conflict search (a
+pair on hidden state is checked even under `independent`), and `if !later.spec` before the
+speculative-write report. It is the same rule, once more, on the compiled code.
 
 So `independent` and `speculate` are the hints to review in a pull request. Each is a promise
 about a server, a file system or a business rule that no tool in psync can see.
@@ -454,6 +467,14 @@ A hint is not finished until a user can find it:
 - `speculate`
 > `seq` only adds order. A schedule that respects more edges still respects all the needed ones.
 ```
+
+## What you can now decide yourself
+
+- For any hint, existing or proposed: which rule it turns off, which part of the footprint it
+  removes, and who checks the fact it states.
+- Whether a new hint is needed, or an existing one (or a resource spec) already says it.
+- What to review in a pull request that adds `independent` or `speculate`: the promise about
+  the world, since no tool checks it.
 
 ## Where to start reading
 

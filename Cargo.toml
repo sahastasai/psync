@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["psync-graph", "psync-macros"]
+members = ["psync-graph", "psync-macros", "psync-play"]
 # Built with its own pinned nightly toolchain (it links rustc's internals).
 exclude = ["psync-check"]
 
@@ -23,6 +23,8 @@ serde_json = "1"
 default = ["rp235x"]
 # `MultiExecutor`: worker threads (host targets).
 std = []
+# Record each rewritten region's run and compare it with its embedded plan (P5, plan = run).
+trace = ["std"]
 rp235x = ["dep:embedded-alloc", "dep:rp235x-hal", "dep:cortex-m-rt", "dep:cortex-m"]
 
 [target.'cfg(all(target_os = "none", target_arch = "arm"))'.dependencies]
@@ -41,6 +43,10 @@ name = "multi"
 required-features = ["std"]
 
 [[test]]
+name = "trace"
+required-features = ["trace"]
+
+[[test]]
 name = "sync"
 required-features = ["std"]
 
@@ -50,4 +56,12 @@ required-features = ["std"]
 
 [[example]]
 name = "phase2"
+required-features = ["std"]
+
+[[example]]
+name = "rt_bench"
+required-features = ["std"]
+
+[[test]]
+name = "join_wakes"
 required-features = ["std"]

@@ -1,0 +1,7 @@
+# Which crates the driver reads as published libraries (`is_library_session`). The user's crate
+# sits under `.cargo/registry/src/`, a path that once meant "library"; `helper` is a path
+# dependency outside the workspace; `itoa` comes from crates.io. The test runs it under a
+# non-default `CARGO_HOME`.
+[workspace]
+members = [".cargo/registry/src/app"]
+resolver = "3"

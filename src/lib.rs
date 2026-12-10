@@ -30,6 +30,8 @@ mod pool;
 pub mod profile;
 pub mod snapshot;
 mod task;
+#[cfg(feature = "trace")]
+pub mod trace;
 
 pub use executor::Executor;
 pub use future::{BoxFuture, LocalBoxFuture, YieldNow, yield_now};

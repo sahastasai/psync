@@ -134,8 +134,8 @@ async fn read_notes() -> std::io::Result<usize> {
     Ok(std::fs::read("notes.txt")?.len())
 }
 
-/// Checked first, without findings (`read_notes` reads another file, after `walk`'s exit):
-/// summarizes `walk`, and inside the cycle `visit`, before `tour` asks for `visit`.
+/// Checked first. `read_notes` overlaps `walk`: safe if `walk.log` and `notes.txt` are two files.
+/// Summarizes `walk`, and inside the cycle `visit`, before `tour` asks for `visit`.
 #[graph(calls = read)]
 pub async fn walk_then_read() -> Result<usize, Error> {
     walk(1).await?;
@@ -191,7 +191,7 @@ fn write_it(p: &std::path::Path, d: &str) -> std::io::Result<()> {
     std::fs::write(p, d)
 }
 
-/// Safe: two different files.
+/// Safe if the two names are two files (`files = "distinct"`): no gate compares them.
 #[graph(calls = read)]
 pub fn stash_both() -> std::io::Result<()> {
     #[psync::par]
@@ -219,7 +219,7 @@ async fn keep(path: &str, data: &str) -> std::io::Result<()> {
     std::fs::write(path, data)
 }
 
-/// Safe: two different files.
+/// Safe if the two names are two files (`files = "distinct"`): no gate compares them.
 #[graph(calls = read)]
 pub async fn keep_both() -> std::io::Result<()> {
     let a = keep("x.json", "1").await;
@@ -236,7 +236,7 @@ pub async fn keep_same() -> std::io::Result<()> {
 }
 
 /// Safe: the exit `r1?` comes after the second write in program order, so running that write
-/// early is what sequential code does too.
+/// early is what sequential code does too (and safe if `c.json` and `d.json` are two files).
 #[graph(calls = read)]
 pub fn stash_tail() -> std::io::Result<()> {
     #[psync::par]
@@ -514,3 +514,10 @@ pub fn probed() -> u32 {
     let b = probe();
     a.max(b)
 }
+
+/// A helper that writes the path it is given, gated at run time with the facts.
+pub mod passed;
+pub mod exit_at;
+pub mod guessed;
+pub mod urls;
+pub mod requests;

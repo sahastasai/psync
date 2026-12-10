@@ -1,7 +1,17 @@
 # Adding a test
 
 psync has a test suite for each kind of claim it makes. Pick the suite by the question your
-test answers:
+test answers.
+
+## Definitions
+
+- A **suite** is one set of tests run by one command, answering one kind of question.
+- A **tick** is one poll of psync's `Executor`. Behaviour tests count time in ticks, so they
+  give the same numbers on every machine.
+- A **mutant** is a deliberately broken copy of the code. A test **bites** when the mutant fails
+  it; a test that passes on the mutant proves nothing about the code.
+
+## The suites
 
 | Question | Suite | Run |
 |---|---|---|
@@ -12,10 +22,10 @@ test answers:
 | Does a synchronous function keep its results, errors and panics on threads? | `tests/sync.rs` | `cargo test --no-default-features --features std --test sync` |
 | Is this real-world shape faster, and still correct? | `examples/graph_suite/` | `cargo run --example graph_suite --no-default-features -- --brief` |
 | How much do synchronous shapes gain, over real sockets? | `examples/phase2.rs` | `cargo run --release --example phase2 --no-default-features --features std` |
-| Is the scheduling argument right? | `verify/Schedule.lean` | `lean verify/Schedule.lean` |
-| Is it right against a server, relative to a spec? | `verify/World.lean` | `lean verify/World.lean` |
-| Is *this* schedule safe? | certificates, `verify/Cert.lean` | `scripts/certify.sh` (regenerate `verify/Certs.lean`, then `lake build`) |
-| Do the book's examples still run? | `psync-graph/examples/`, `verify/Tutorial.lean` | `cargo test -p psync-graph`; `lean verify/Tutorial.lean` |
+| Is the scheduling argument right? | `verify/Schedule.lean` | `cd verify && lake build PsyncVerify` |
+| Is it right against a server, relative to a spec, or another client? | `verify/World.lean`, `Shared.lean`, `Snapshot.lean` | `cd verify && lake build PsyncVerify` |
+| Is *this* schedule safe? | certificates, `verify/Cert.lean` | `scripts/certify.sh` (regenerate `verify/Certs.lean`), then `cd verify && lake build GeneratedCerts` |
+| Do the book's examples still run? | `psync-graph/examples/`, `verify/Tutorial.lean`, the reports in the book | `cargo test -p psync-graph`; `lake build PsyncVerify`; `scripts/check-book-examples.py` |
 
 ## Analysis decisions: `psync-graph` unit tests
 
@@ -74,11 +84,16 @@ logs. A test that only checks the result would pass for a rewrite that does noth
 
 `psync-check/tests/fixtures/hidden` is a small workspace (`app` and `helpers`) whose functions
 hide effects where the macro cannot see them. `tests/fixture.rs` runs `cargo psync check`,
-`check --facts` and `fix` on it, and asserts on the findings files:
+`check --facts`, `build` and `fix` on it, and asserts on the findings files:
 
 - **each finding**, by kind, function and message;
 - **the total**, so a new false positive fails the test;
-- **with facts**, which functions become sequential and which gain concurrency;
+- **with facts**, which functions become sequential and which gain concurrency, and that
+  [Scheduling with compiler facts](../safety/facts.md) says the same;
+- **gates**, that a helper writing the path it is given is compared at run time, and that one
+  file under two names still runs in order (`passed_paths_are_gated_at_run_time`);
+- **`consistency = "strict"`**, that the check fails where an overlap relies on other clients;
+- **certificates**, that `psync-cert` and the check agree on which file pairs are premises;
 - **fix**, how many hints it inserts, and that the result checks clean.
 
 When you add a case, every one of those numbers may change, and each change should be one you
@@ -110,11 +125,13 @@ when it changes.
 
 ## Proofs
 
-A new theorem goes in `verify/Schedule.lean`, with a docstring that says in words what it means
-for psync. It must contain no `sorry`. Lean prints a warning for each one, and CI runs
-`lean verify/Schedule.lean`. The proofs use only Lean's core library, so the file checks in
-about a second with no downloads. Update the theorem table in `verify/README.md` and in
-[Proofs](../foundations/proofs.md).
+A new theorem goes in the module of `verify/` it is about (`Schedule.lean` for the scheduling
+argument, `World.lean` for specs, `Shared.lean` and `Snapshot.lean` for other clients), with a
+docstring that begins with its statement in LaTeX and says in words what it means for psync. A
+new module is added to the `roots` of `PsyncVerify` in `verify/lakefile.lean`. It must contain no
+`sorry`. Lean prints a warning for each one, and CI runs `lake build PsyncVerify
+GeneratedCerts`. The proofs use only Lean's core library, so nothing is downloaded. Update the
+theorem table in `verify/README.md` and in [Proofs](../foundations/proofs.md).
 
 ## The book's examples
 
@@ -124,6 +141,13 @@ on the example and compares its explanation with the block, line for line. When 
 macro changes a report, run the script, and paste what it prints into the chapter. If the report
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
+
+## What you can now decide yourself
+
+- Which suite a test belongs in: the question it answers picks it.
+- Whether a test bites: break the code it is about, and watch it fail, for the reason it names.
+- Which numbers a change may move (findings, hints, speedups, the book's counts), and whether
+  you can explain each one.
 
 ## Where to start reading
 

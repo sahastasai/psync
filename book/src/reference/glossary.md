@@ -46,9 +46,10 @@ the word for file-system, network and process operations.)
 **Exit slot.** A variable in which a chain records a `?` residual, a `return` value, or which
 `break`/`continue` it took. The slot is replayed after the join, in program order.
 
-**Fact.** What the compiler knows about a call psync's tokens cannot classify, written by
-`cargo psync build` for the macro to read on the next build: the call's effects, and whether it
-may panic ([Compiler facts](../safety/facts.md)).
+**Fact.** What the compiler knows about one call in a `#[psync::graph]` function, written by
+`cargo psync build` for the macro to read on the next build: the call's effects and their
+targets, whether it may panic, and whether some callee was opaque
+([Compiler facts](../safety/facts.md)). The macro uses it in place of the call's name.
 
 **Fission.** Splitting a loop into a plain first loop, which updates carried state for every item,
 and a prefetched second loop.
@@ -58,13 +59,18 @@ and a prefetched second loop.
 **Fresh binding.** A `#[psync::fresh]` `let` whose initializer every concurrent chain evaluates
 again.
 
-**Gate.** A comparison of two file paths when the function runs: two chains whose paths may
-name one file run concurrently if the paths differ, and in order if they are the same
-([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
+**Gate.** A comparison of two targets when the function runs (file paths, URLs, Redis keys):
+two chains whose targets may overlap run concurrently if they turn out not to, and in order if
+they do. Files are compared by identity, not by how their paths are spelled. A gate compares at
+least one pair ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
 
 **Guard.** An `if` around awaited work in a loop or block. Its work runs ahead only when the
 condition holds. An *inverted* guard is an early `continue`/`break`/`return` whose negation guards
 the awaited work after it.
+
+**Identity (of a file).** What the operating system says a file is: its device and inode, and
+its resolved path. A symlink and its target have one identity; two spellings of one file, one
+identity ([Owned files](../internals/schedule.md#owned-files-files-not-spellings)).
 
 **HIR, THIR, MIR.** rustc's forms after macro expansion: the desugared program (HIR), with every expression typed and every method call resolved (THIR), and as a control-flow graph of simple statements (MIR). `psync-driver` reads MIR.
 
@@ -79,13 +85,22 @@ tail) into its own binding, while keeping evaluation order.
 
 **Level.** A set of chains joined together. Each level waits for the one before it.
 
-**Marker.** The `maybe_done_at::<..>`, `job_at::<..>` and `over_at::<..>` calls in generated
-code, whose const parameters record what the macro assumed (level, order, exits, `speculate`,
-`independent`), so that `cargo psync check` can read them from MIR. They cost nothing at run time.
+**Marker.** The `maybe_done_at::<..>`, `job_at::<..>`, `over_at::<..>` and
+`gated_by::<ON, PAIRS>()` calls in generated code, whose const parameters record what the macro
+assumed (level, order, exits, `speculate`, `independent`, the chain a gate waits on), so that
+`cargo psync check` can read them from MIR. They cost nothing at run time.
 
 **Node.** A statement psync may move: a binding, an awaited statement, or an effect.
 
+**Observed state.** State measured on purpose, such as a test's counter: marked
+`#[psync::observed]` or `observe(..)`, it orders nothing, and certificates prove schedules "but
+for" it ([Observed state](../safety/certificates.md#observed-state)).
+
 **Opaque.** A summary with a callee the driver could not see through (a function pointer, a `dyn` trait of another crate). The macro then keeps its name-based guess as well.
+
+**Passed (effect).** An effect whose target is exactly what a call passes to the callee, not a
+path the callee names itself. With the compiler's facts, a gate compares it, keyed on the call's
+argument ([From MIR to summaries](../internals/compiler.md#facts-back-to-the-macro)).
 
 **Prefetch.** Running the awaited prefix of every loop iteration ahead, at most `bound` at a time,
 before running the rest of each body in order.
@@ -97,16 +112,25 @@ ahead.
 back. It is the chain's own level, or later, if an earlier statement in program order runs in a
 later level ([Levels](../internals/schedule.md#levels)).
 
+**Premise.** An assumption stated by name, so that a report can say where it is relied on: P11a
+(no other client depends on the order of your calls on a service), and `files = "distinct"`
+(differently spelled paths are different files). `consistency = "strict"` refuses both.
+
 **Region.** A run of nodes between barriers. Each region gets its own graph and schedule.
 
 **Speculation.** Work that runs although sequential code would have skipped it after an earlier
-exit. It is allowed for awaited operations, and limited by the side-effects analysis.
+exit. psync speculates reads; a write runs early only where it is marked `#[psync::speculate]`.
 
 **Strongly connected component (SCC).** A maximal set of functions that can all reach each other through calls. The driver solves each one as a fixed point.
 
 **Summary.** Every effect a call to a function may have, through every function it calls.
 
 **Token tree.** What a procedural macro receives: identifiers, punctuation, literals, and bracketed groups of further trees. See [Tokens](../foundations/tokens.md).
+
+## What you can now decide yourself
+
+- What a word means where the book uses it, with a link to where it is explained.
+- Whether two chapters use one word the same way: each word is defined once, here.
 
 ## Where to start reading
 

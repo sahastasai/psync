@@ -15,7 +15,7 @@ prints JSON, together with the generated code. Both come from the same `Report`.
 ## `explain`
 
 ```rust,ignore
-#[psync::graph(explain)]
+#[psync::graph(effects(read(user, posts, avatar, friends)), explain)]
 async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> { /* ... */ }
 ```
 
@@ -31,6 +31,7 @@ psync::graph `profile_page`:
     n3: friends = friends()? [await] {read `api` `user_id` (friends)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
+    relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```
 
 Line by line:
@@ -52,6 +53,9 @@ Line by line:
   [resource spec](./specs.md), or `cargo psync check`, which reads the compiled callee. Until
   2026-11-28 psync assumed such calls read, which a call that really writes made wrong.
 - **`level L: chain || chain`** lists chains (`n0->n2`) that run concurrently in level `L`.
+- **`relies on P11a for `api``** names the one premise psync cannot check from your code: no
+  other program depends on the order of these calls. [The shared world](../safety/shared-world.md)
+  explains it, and how `snapshot(..)` or `consistency = strict` remove the reliance.
 - **`loop `for x in xs`: prefetch [labels], N at a time`** names a rewritten loop. A loop that was
   left alone shows the reason instead.
 - **`barrier: line L: `stmt`: reason`** is an await-containing statement kept in place, or a
@@ -200,8 +204,10 @@ finding's source lines.
        n1 -> n2 (reads `first`)
        n1 -> n4 (reads `first`)
        n3 -> n4 (reads `second`)
-       level 0: n0 || n1 || n3
-       level 1: n2 || n4
+       level 0: n0
+       level 1: n1 || n3
+       level 2: n2
+       level 3: n4
        relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
      unclassified (ordered writes to anything): rank
    ```
@@ -220,15 +226,17 @@ finding's source lines.
 <details>
 <summary>Answers</summary>
 
-1. 1. `first` and `second`, in level 0. `rank` comes later, in level 1.
+1. 1. `first` and `second`, in level 1. `seen = 0` never waits, so it runs first, alone, in
+      level 0. `rank` comes later, in level 3.
    2. A chain needs an edge from a node with exactly one successor, and `n1` has two (`n2` and
-      `n4`). Neither edge fuses, so both `n2` and `n4` are in level 1.
+      `n4`). Neither edge fuses. Both could run after level 1, but `n2` never waits, so it runs
+      alone first (level 2), then `n4` (level 3).
    3. `fetch` is a read verb, so it gets an effect: a read of `api` with the target `ids [0]`.
       `rank` says nothing about what it does, so psync takes it as an ordered write to anything
       and lists it so that you can declare what it really does. Here that costs nothing: `rank`
       already waits for both requests.
    4. `"chains": [[0], [1], [2], [3], [4]]`, one chain per node, and
-      `"levels": [[0, 1, 3], [2, 4]]`, indices into `chains`.
+      `"levels": [[0], [1, 3], [2], [4]]`, indices into `chains`.
 2. The edge disappears, and the level becomes `n0 || n1 || n2`. The write is now to `db`
    `"sales"` and the read to `db` `"orders"`. Two different literal targets in the same domain
    are taken to be different things ([Side effects](../safety/effects.md)).

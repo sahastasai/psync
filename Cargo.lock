@@ -711,6 +711,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "psync-play"
+version = "0.1.0"
+dependencies = [
+ "prettyplease",
+ "psync-graph",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
