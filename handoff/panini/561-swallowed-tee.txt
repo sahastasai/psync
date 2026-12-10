@@ -1,0 +1,15 @@
+
+running 1 test
+test lean_wrapper_contract ... FAILED
+
+failures:
+
+failures:
+    lean_wrapper_contract
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.15s
+
+
+thread 'lean_wrapper_contract' (2356579) panicked at tests/lean_gates.rs:168:13:
+checker ran after failed pipeline
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
