@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds https://psync.used.rs into book/book/: the book, and the Rustdoc of every crate
-# (public API and internals) under /api/. Deploy with `cd book && npx wrangler@4 deploy`.
+# (public API and internals) under /api/. Deploy with scripts/deploy-book.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Fail fast, before any slow build: a dangling `.lake` symlink (its target disk unmounted or
