@@ -144,6 +144,7 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopSlots.lean` | `inv_step`, `final_eq_map`, `final_mapM` | a model of `JoinAllBounded::poll`: whatever order the futures complete in, slot `j` holds the output of input `j` |
 | `LoopPerm.lean` | `interleaveAll_of_perm`, `prefetch_correct_perm` | every permutation of the prefixes is an interleaving, so `prefetch_correct` holds for any completion order |
 | `LoopBridge.lean` | `trace_perm_range`, `join_prefetch_correct` | the completion order the `LoopSlots` model produces is such a permutation; the two results combined |
+| `LoopBound.lean` | `bsteps_steps`, `bsteps_bound`, `bounded_run_exists` | `JoinAllBounded`'s admission bound refines `LoopSlots`: bounded runs are slot runs, at most `b` in flight, and for `b ≥ 1` a finished run exists; mutant `bound_zero_no_finish` |
 | `LoopCert.lean` | `checkLoop`, `LoopCert.hiding_nil` | loop certificates and their decidable checker (split out so `Certs.lean` can import it) |
 | `LoopRegion.lean` | `LoopRegion.agree` | a certified loop is a step of psync's lane (`Lane.lean`), next to the regions; `fanOut_ok`, and the mutants `fanOutReadsOut_rejected`, `fanOutWrites_rejected`, `fanOutShared_rejected` |
 | `LoopGuard.lean` | `guarded_prefetch_correct` | the prefetch as a speculation: a guard recomputes the prefix at use and keeps the prefetched value only if they agree; correct from any buffer, with no independence premise |
