@@ -1,4 +1,5 @@
 import LoopLane
+import LoopPerm
 
 /-!
 # A prefetch as a speculation, kept only if a guard agrees (P3, BRIEF item 4)
@@ -278,3 +279,80 @@ end PsyncLoop
 
 #print axioms PsyncLoop.guardX_silent_correct
 #print axioms PsyncLoop.fresh_silent
+
+/-! ## End to end: prefetch in any order, then the guarded rests
+
+`guardX_silent_correct` and `fresh_silent` start from a state that is already prefetched. Here the
+prefix level is part of the statement: the prefixes complete in any order `m` (a permutation, as in
+`prefetch_correct_perm`), then the rests run as guarded Exits.lean items. No exit fires, and the
+state is the sequential loop's from `s0`. Discard and recovery after a fired exit are not modelled.
+-/
+
+namespace PsyncLoop
+open Psync
+
+variable {Loc Val : Type}
+
+/-- The rests-only lane run is the rests in item order. -/
+theorem run_opModel (c : OpCfg Loc Val) :
+    ∀ k, k ≤ c.n → ∀ s, run (opModel c) k s = runAll (upTo c.r k) s
+  | 0, _, _ => rfl
+  | k + 1, hk, s => by
+    show opModel c k (run (opModel c) k s) = _
+    rw [run_opModel c k (by omega) s, upTo, runAll_append]
+    simp only [opModel, if_pos (show k < c.n by omega), runAll]
+
+/-- $$m \sim p_{<n} \implies \mathrm{seq}_X(\mathrm{guards}_{<n}, [\![m]\!]s_0) =
+([\![\mathrm{seqLoop}(n)]\!]s_0, \mathrm{none})$$
+
+**Prefetch, then guard, end to end.** The prefixes complete in any order; the guarded rests then
+record no exit, and the state equals the loop as written, run from `s0`. -/
+theorem guard_prefetch_end_to_end (c : OpCfg Loc Val)
+    (hpp : ∀ i j, i < j → j < c.n → Independent (c.p i) (c.p j))
+    (hfresh : ∀ j, j < c.n → ∀ l, (c.p j).W l → ¬ (c.p j).R l)
+    {m : List (Op Loc Val)} (hm : (upTo c.p c.n).Perm m) (s0 : State Loc Val) :
+    (seqX (guardList c 0 c.n) (runAll m s0)).2 = none ∧
+    (seqX (guardList c 0 c.n) (runAll m s0)).1 = runAll (seqLoop c.p c.r c.n) s0 := by
+  have hi : InterleaveAll (chains c.p c.n) m := chains_eq_map c.p c.n ▸ interleaveAll_of_perm hm
+  have hf := prefetched_init c hpp hfresh hi s0
+  have hs := fresh_silent c c.n _ (Nat.le_refl _) hf
+  refine ⟨hs, ?_⟩
+  rw [guardX_silent_correct c c.n _ (Nat.le_refl _) hs, ← op_prefetch_correct c c.n _ hf,
+    run_opModel c c.n (Nat.le_refl _), ← runAll_append,
+    prefetch_correct_perm c.p c.r c.n hpp c.hrp hm s0]
+
+/-- The LoopPerm witness loop as an `OpCfg`: copy input `i` to slot `i`, add slot `i` to `0`. -/
+def wCfg (n : Nat) : OpCfg Nat Nat where
+  n := n
+  p := wPre
+  r := wRest
+  hrp := (witness_indep n).2
+
+/-- The end-to-end theorem is not vacuous: its hypotheses hold for `wCfg n`, every `n`. -/
+theorem wCfg_end_to_end (n : Nat) {m : List (Op Nat Nat)} (hm : (upTo wPre n).Perm m)
+    (s0 : State Nat Nat) :
+    (seqX (guardList (wCfg n) 0 n) (runAll m s0)).2 = none ∧
+    (seqX (guardList (wCfg n) 0 n) (runAll m s0)).1 = runAll (seqLoop wPre wRest n) s0 :=
+  guard_prefetch_end_to_end (wCfg n) (witness_indep n).1
+    (fun j _ l hw hr => by simp only [wCfg, wPre] at hw hr; omega) hm s0
+
+/-- A concrete `n = 2` run with state-changing prefixes, completed out of order (`p 1` first):
+inputs 5 and 7 reach the accumulator, and the guarded rests record no exit. -/
+theorem wCfg_two_example :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 4 then 7 else 0
+    (seqX (guardList (wCfg 2) 0 2) (runAll [wPre 1, wPre 0] s0)).2 = none ∧
+    (seqX (guardList (wCfg 2) 0 2) (runAll [wPre 1, wPre 0] s0)).1 0 = 12 ∧
+    (wPre 0).run s0 ≠ s0 ∧ (wPre 1).run s0 ≠ s0 := by
+  intro s0
+  have hm : (upTo wPre 2).Perm [wPre 1, wPre 0] := by
+    show List.Perm [wPre 0, wPre 1] _; exact List.Perm.swap (wPre 1) (wPre 0) []
+  obtain ⟨h1, h2⟩ := wCfg_end_to_end 2 hm s0
+  refine ⟨h1, ?_, ?_, ?_⟩
+  · rw [h2]; rfl
+  · intro e; have := congrFun e 2; simp [wPre, s0] at this
+  · intro e; have := congrFun e 5; simp [wPre, s0] at this
+
+end PsyncLoop
+
+#print axioms PsyncLoop.guard_prefetch_end_to_end
+#print axioms PsyncLoop.wCfg_two_example
