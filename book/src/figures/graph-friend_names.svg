@@ -3,22 +3,22 @@
 <defs><marker id="psync-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
 <text x="12" y="24" fill="currentColor" font-size="13" opacity="1">region (runs as written)</text>
 <text x="12" y="64" fill="currentColor" font-size="11" opacity="0.7">level 0</text>
-<line x1="12" y1="105" x2="430" y2="105" stroke="currentColor" stroke-dasharray="2 4" opacity="0.5"/>
+<line x1="12" y1="105" x2="444" y2="105" stroke="currentColor" stroke-dasharray="2 4" opacity="0.5"/>
 <text x="12" y="154" fill="currentColor" font-size="11" opacity="0.7">level 1</text>
-<line x1="12" y1="195" x2="430" y2="195" stroke="currentColor" stroke-dasharray="2 4" opacity="0.5"/>
+<line x1="12" y1="195" x2="444" y2="195" stroke="currentColor" stroke-dasharray="2 4" opacity="0.5"/>
 <text x="12" y="244" fill="currentColor" font-size="11" opacity="0.7">level 2</text>
-<rect x="76" y="128" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<rect x="76" y="128" width="340" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="84" y="146" fill="currentColor">n0: friends = friends()?</text>
-<text x="84" y="163" fill="currentColor" opacity="0.7" font-size="11">read api user_id (friends)</text>
-<rect x="76" y="38" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="84" y="163" fill="currentColor" opacity="0.7" font-size="11">read api user_id (friends; spec: effects(..) in…</text>
+<rect x="76" y="38" width="340" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="84" y="56" fill="currentColor">n1: names = Vec::new()</text>
-<rect x="76" y="218" width="326" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<rect x="76" y="218" width="340" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="84" y="236" fill="currentColor">n2: for id in friends (the loop, below)</text>
-<text x="84" y="253" fill="currentColor" opacity="0.7" font-size="11">read api id (user)</text>
-<line x1="239" y1="172" x2="239" y2="216" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
-<text x="245" y="187" fill="currentColor" font-size="11">reads friends</text>
-<path d="M402,60 H428 V240 H404" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
-<text x="434" y="154" fill="currentColor" font-size="11" opacity="1">reads names</text>
+<text x="84" y="253" fill="currentColor" opacity="0.7" font-size="11">read api id (user; spec: effects(..) in the att…</text>
+<line x1="246" y1="172" x2="246" y2="216" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
+<text x="252" y="187" fill="currentColor" font-size="11">reads friends</text>
+<path d="M416,60 H442 V240 H418" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#psync-arrow)"/>
+<text x="448" y="154" fill="currentColor" font-size="11" opacity="1">reads names</text>
 <text x="12" y="300" fill="currentColor" font-size="13" opacity="1">loop for id in friends: up to 16 items at a time</text>
 <rect x="76" y="314" width="170" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
 <text x="84" y="332" fill="currentColor">friend = user()?</text>

@@ -54,9 +54,9 @@ psync's report for it:
 
 ```text
 region 0:
-  n0: user = user()? [await] {read `api` `user_id` (user)}
+  n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
   n1: write_visit()? [await] {write `visits` `user_id` (write_visit)}
-  n2: posts = posts()? [await] {read `api` `user_id` (posts)}
+  n2: posts = posts()? [await] {read `api` `user_id` (posts; spec: `effects(..)` in the attribute)}
   level 0: n0 || n1 || n2
   relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```

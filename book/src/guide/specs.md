@@ -88,6 +88,16 @@ The same form is written in four places. psync uses the first one that has a spe
 
 If no spec applies, psync guesses from the name, as described in [Side effects](../safety/effects.md).
 
+The older per-function form, `#[psync::graph(effects(read(user, posts)))]`, still works. It lists
+methods whose calls, in this one function, read (`read(..)`), write (`write(..)`) or write in an
+order that matters (`ordered(..)`). It comes after the two declared forms above and before
+psync's shipped specs. The report marks each call it classified with
+``spec: `effects(..)` in the attribute``, so you can tell it apart from a guess from the name:
+
+```text
+n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
+```
+
 Two declared specs (at first use, or in `psync.toml`) that disagree about the same method are a
 compile error. The error names both sources:
 

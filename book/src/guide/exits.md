@@ -123,9 +123,9 @@ async fn early(stop: bool, api: &Api) -> Result<u32, Error> {
 
 ```text
   region 0:
-    n0: a = one() [await] {read `api` (one)}
+    n0: a = one() [await] {read `api` (one; spec: `effects(..)` in the attribute)}
     n1: if stop { return Ok (0) ?
-    n2: b = two() [await] {read `api` (two)}
+    n2: b = two() [await] {read `api` (two; spec: `effects(..)` in the attribute)}
     level 0: n0 || n1 || n2
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
 ```

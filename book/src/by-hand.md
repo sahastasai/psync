@@ -220,10 +220,10 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
 ```text
 psync::graph `profile_page`:
   region 0:
-    n0: user = user()? [await] {read `api` `user_id` (user)}
-    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
-    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
-    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
+    n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts; spec: `effects(..)` in the attribute)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar; spec: `effects(..)` in the attribute)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends; spec: `effects(..)` in the attribute)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)

@@ -88,10 +88,10 @@ async fn profile_page(api: &Api, user_id: u64) -> Result<Page, Error> {
 
 ```text
   region 0:
-    n0: user = user()? [await] {read `api` `user_id` (user)}
-    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
-    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
-    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
+    n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts; spec: `effects(..)` in the attribute)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar; spec: `effects(..)` in the attribute)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends; spec: `effects(..)` in the attribute)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
@@ -161,9 +161,9 @@ async fn hoisted(api: &Api, names: Vec<String>) -> Vec<usize> {
 ```text
   region 0:
     n0: lens = Vec :: new ()
-    n1: __psync_h2 = len() [await] {read `api` `names [0]` (len)}
+    n1: __psync_h2 = len() [await] {read `api` `names [0]` (len; spec: `effects(..)` in the attribute)}
     n2: lens . push (__psync_h2)
-    n3: __psync_s3 = kind() [await] {read `api` `names [1]` (kind)}
+    n3: __psync_s3 = kind() [await] {read `api` `names [1]` (kind; spec: `effects(..)` in the attribute)}
     n4: match __psync_s3 { Kind 
     n0 -> n2 (reads `lens`)
     n1 -> n2 (reads `__psync_h2`)
@@ -218,8 +218,8 @@ async fn with_lock(state: &Mutex<State>, api: &Api) -> u32 {
   region 0:
     n0: guard . count += 1 ;
     n1: drop (guard) ;
-    n2: b = two() [await] {read `api` (two)}
-    n3: c = three() [await] {read `api` (three)}
+    n2: b = two() [await] {read `api` (two; spec: `effects(..)` in the attribute)}
+    n3: c = three() [await] {read `api` (three; spec: `effects(..)` in the attribute)}
     n0 -> n1 (writes `guard.count`)
     level 0: n0->n1
     level 1: n2 || n3
@@ -259,8 +259,8 @@ async fn twice(&mut self) -> (u32, u32) {
 
 ```text
   region 0 (unchanged):
-    n0: a = hit() [await] {read `self` (hit)}
-    n1: b = hit() [await] {read `self` (hit)}
+    n0: a = hit() [await] {read `self` (hit; spec: `effects(..)` in the attribute)}
+    n1: b = hit() [await] {read `self` (hit; spec: `effects(..)` in the attribute)}
     n0 -> n1 (writes `self`)
     level 0: n0->n1
 ```
@@ -286,8 +286,8 @@ async fn send_both(tx: &Sender<u32>, api: &Api) {
 
 ```text
   region 0:
-    n0: a = one() [await] {read `api` (one)}
-    n1: b = two() [await] {read `api` (two)}
+    n0: a = one() [await] {read `api` (one; spec: `effects(..)` in the attribute)}
+    n1: b = two() [await] {read `api` (two; spec: `effects(..)` in the attribute)}
     n2: send() [await] {write `tx` `a` (send)}
     n3: send() [await] {write `tx` `b` (send)}
     n0 -> n2 (reads `a`)

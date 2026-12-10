@@ -537,13 +537,8 @@ impl Config {
     pub(super) fn verb(&self, name: &str) -> Option<(Kind, bool)> {
         let word = first_word(name);
         let is = |list: &[&str]| list.contains(&name) || list.contains(&word);
-        let user = |list: &[String]| list.iter().any(|v| v == name || v == word);
-        if user(&self.ordered) {
-            Some((Kind::Write, true))
-        } else if user(&self.writes) {
-            Some((Kind::Write, false))
-        } else if user(&self.reads) {
-            Some((Kind::Read, false))
+        if let Some(verb) = self.user_verb(name) {
+            Some(verb)
         } else if is(REDIS_ORDERED) {
             Some((Kind::Write, true))
         } else if is(REDIS_WRITES) {
