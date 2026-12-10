@@ -29,6 +29,9 @@ to check a change before you send it.
 | `tests/` | behaviour tests of the macro and the executors | stable |
 | `examples/graph_suite/` | sixteen real-world shapes, each run sequentially and with psync | stable |
 | `book/` | this book (mdBook) | `mdbook` |
+| `learning/` | one dated entry per solved problem: what happened, what would have been better, and the change that followed | none (Markdown) |
+| `docs/` | research notes (`docs/research/`) and the slide decks (`docs/slides/`) | none (Markdown, PDF) |
+| `scripts/` | the site build (`build-site.sh`), its link preflight (`check-api-links.sh`) and the deploy that runs both (`deploy-book.sh`); offline tests for the preflight and the deploy (`test-check-api-links.sh`, `test-deploy-book.sh`) | `bash` |
 
 `psync-check` is outside the Cargo workspace (`exclude` in the root `Cargo.toml`), because it
 links rustc's internal crates and needs its own toolchain.
@@ -64,8 +67,8 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
    `RUSTC_WRAPPER` set to `psync-driver` and the environment variables in `psync_check::env`.
-2. **`src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
-   and the `Analyzer` from `src/driver/analysis.rs`.
+2. **`psync-check/src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
+   and the `Analyzer` from `psync-check/src/driver/analysis.rs`.
 3. **`analysis.rs`**: `Analyzer::summarize` computes summaries from MIR. Each body's own effects
    come from `local` and `call`, and summaries are fixed points over call-graph components
    (`component`). `call_facts` writes a fact for every call site in annotated functions, and

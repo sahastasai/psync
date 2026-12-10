@@ -35,6 +35,10 @@ jobs:
       run: python3 scripts/theorems.py --check
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
+    - name: Book deploy wrapper fails closed (stubbed, no network)
+      run: bash scripts/test-deploy-book.sh
+    - name: API link preflight passes valid and fails broken fixtures (offline)
+      run: bash scripts/test-check-api-links.sh
     - name: Install mdBook
       uses: peaceiris/actions-mdbook@v2
       with:
