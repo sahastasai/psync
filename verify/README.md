@@ -181,3 +181,7 @@ CI enforces that sentence. The Lean job runs `lake build | tee build.log`, then
 result outside `propext`, `Classical.choice`, `Quot.sound`, and fails when the log has no
 `#print axioms` output at all. `#print axioms` alone only prints, so the script is what makes the
 claim a gate (board #432).
+
+`scripts/lean-gate.sh [LOG] [TARGET...]` runs the same two steps locally. It takes `lake` from the
+toolchain pinned in `verify/lean-toolchain` (or `$LEAN_BIN`), so it also works where elan's shims
+are not on `PATH`, such as a batch job, and it fails if either step fails (board #526).
