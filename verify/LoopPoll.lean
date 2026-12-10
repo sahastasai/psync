@@ -128,3 +128,6 @@ theorem poll_final {xs : List X} {f : X → Y} {t : RSt X Y}
   exact run_final hs (by have := hi.le; have := hi.count; omega) hidle
 
 end LoopPoll
+
+#print axioms LoopPoll.pollSteps_sim
+#print axioms LoopPoll.poll_final

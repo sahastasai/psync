@@ -183,3 +183,6 @@ example : ∃ t : PSt Nat Unit Nat,
     rfl, rfl, by decide⟩
 
 end LoopPanic
+
+#print axioms LoopPanic.psteps_sim
+#print axioms LoopPanic.poll_panic_final

@@ -70,7 +70,11 @@ jobs:
         echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
     - name: Check the proofs, the book's Lean tutorial and every certified schedule
       working-directory: verify
-      run: lake build PsyncVerify GeneratedCerts
+      run: |
+        set -o pipefail
+        lake build PsyncVerify GeneratedCerts 2>&1 | tee build.log
+    - name: No sorry, no axioms beyond propext/Classical.choice/Quot.sound
+      run: ./scripts/check-axioms.sh verify/build.log
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
 
