@@ -1,6 +1,6 @@
 // Checks the book's playground: loads psync_play.wasm as the page does, runs every example of
 // the page, and compares its timings with the ones the page promises.
-//   bun scripts/playground-check.mjs path/to/psync_play.wasm     (or node)
+//   bun scripts/playground-check.mjs path/to/psync_play.wasm
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { psyncPlayground, PSYNC_PLAY_EXAMPLES } = require("../book/theme/playground-core.js");
