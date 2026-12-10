@@ -48,3 +48,10 @@ This is the shape an emitter with a store buffer would use.
 - *Better:* the first build failed only in the concrete mutant (`omega` on a nested `if` state);
   case-split on the `wPre` write location first instead of handing `omega` a function equation.
 - *Make it so:* concrete mutants on `wCfg` prove "fresh" by `funext; split` on the written location.
+
+## Addendum #745: documenting the pipelined discard
+
+- *As it is:* the reader chapter (`docs/research/2026-12-09-loops-chapter.md`) stopped at §7a; LoopRecover and LoopBuffer had no entry. §7b now states `scan`'s invariant (committed state = `recover`'s state at `a`; remaining layers speculated over that history), traces `keep_layers_breaks` row by row (6 vs 4), and lists the boundaries: specLayers-built layers only, `k ≤ c.n`, no bounded window, sequential pure model, no Rust refinement (P5 OPEN).
+- *Better:* the hand trace is not checked by Lean; only its end values are. Label such tables as hand traces consistent with the theorem, and keep the numbers the theorem states.
+- *Make it so:* each future model file gets its chapter section in the same PR as its proofs, with the mutant traced and the boundary list taken from the hypotheses of the theorems.
+- *Missed (book pointer):* my first draft of the book section said the rewrite "never runs ahead and then discards", under the title "Models of speculation". `psync-graph/src/loops.rs` already has a `speculate` hint, which lets writes run ahead past an early exit and never undoes them. I had taken the model's word "speculate" for the product's word. The question that caught it: *what does this word already mean in the code?* `rg speculat` on the module before naming the section. The section is now called "stale-prefetch recovery" and contrasts the two.

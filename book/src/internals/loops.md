@@ -243,6 +243,18 @@ has no `break` (which would end only the inner loop), and the outer pattern is a
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
 
+## Models of stale-prefetch recovery (not implemented)
+
+The rewrite above refuses a loop whose prefix could read state an earlier body writes. It never
+detects a stale prefetch at run time and re-runs the item. (`speculate` is different: it lets
+writes run ahead past a possible early exit and never undoes them.) Lean models in `verify/`
+study what recovery would need, as models only. `LoopRecover.lean` re-runs an item whose
+prefetch went stale (`recover_correct`). `LoopBuffer.lean` keeps each pipelined item's writes in
+its own layer, so a stale item drops its layer and every layer above it (`pipe_correct`). The
+mutant `keep_layers_breaks` keeps those layers and gets 4 instead of 6. No Rust code implements
+these models. Section 7b of `docs/research/2026-12-09-loops-chapter.md` in the repository traces
+the mutant and lists what is not proved.
+
 ## What you can now decide yourself
 
 - Whether a loop's prefix can run ahead: the five refusals, in order, say why not.

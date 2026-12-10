@@ -153,6 +153,69 @@ A counter that is always bumped is correct, but every prefetch after the first w
 wasted. Both files are models. That the emitted Rust bumps the counter at every write site
 (`Clean`) is part of P5 (`gen_ok`), which is OPEN.
 
+### 7b. Discarding a fired item: `LoopRecover.lean`, `LoopBuffer.lean`
+
+§7 decides *whether* item `a`'s prefetch is stale: `guardX` exits with `some a`. This section
+says what happens to the work already done at and past `a`.
+
+**Recover.** `recover c a m s` runs items `a, …, a+m-1`. A silent exit keeps the guarded step. A
+fired exit throws away item `a`'s speculative output and runs `r a ∘ p a` (the item as written)
+on the state *before* `a`. `recover_correct`: `recover c 0 k s = run (opSpec c) k s` for every
+`k ≤ c.n` and every `s`, with no freshness or independence premise. Mutant `keep_breaks` (`wCfg 1`,
+input 5, slot 0): keeping the speculative output leaves the accumulator at 0; recovery gives 5.
+
+**Buffer.** Re-running on the state before `a` needs that state. A write-through runtime has
+overwritten it and would have to save it first. `LoopBuffer` writes into a buffer instead:
+`b : Loc → Option Val`, read through as `view b s`. The base `s` stays untouched until the exit is
+known. One lemma does the work, `view_bufRun`: committing a buffered run is the run. The buffer
+has an entry exactly on the item's write set (`bufRun_support`). Mutants: `through_breaks` (write
+through, then re-run: 8, not 5) and `underbuffer_breaks` (drop a write-only location: 0, not 7).
+
+**Pipelined layers.** The rewrite starts item `a+1` before item `a` commits, so each item
+speculates into its own layer, reading through the layers below it (`specLayers`). `scan`
+commits the layers in order and decides item `a`'s exit on the *committed* state:
+
+* silent: commit layer `a`, go on;
+* fired: drop layers `≥ a`, run `r a ∘ p a` on the committed state, re-speculate `a+1, …` from
+  the result.
+
+*Invariant.* When `scan` reaches item `a`, the committed state is `recover`'s state at `a`, and
+every remaining layer was speculated over exactly that history. `pipe_eq_recover` proves
+`pipe c a m s = recover c a m s` by induction on `m`; the silent case is `view_bufRun`. With
+`recover_correct` this gives `pipe_correct`: `pipe c 0 k s = run (opSpec c) k s` for `k ≤ c.n`
+and every `s`.
+
+*Why the later layers must go.* Layer `a+1` was speculated over layer `a`. A fired exit at `a`
+means layer `a` read a stale value, so everything above it did too. `keep_layers_breaks` (mutant
+`scanKeep`: recover `a`, keep the later layers) shows this on `wCfg 2`. Location 0 is the
+accumulator; item `i` copies input `3i+1` into slot `3i+2` and adds the slot to 0. The start
+state has input 0 = 5 (location 1) but slot 0 = 3 (location 2), so slot 0 is stale; input 1
+and slot 1 (locations 4, 5) are both 1, so slot 1 is fresh.
+
+| step | correct `pipe` | mutant `scanKeep` |
+|---|---|---|
+| speculate | layer 0: `acc ↦ 0+3 = 3`; layer 1 over it: `acc ↦ 3+1 = 4` | same |
+| item 0 | exit fires (slot 0 ≠ input 0); recover: slot 0 := 5, `acc = 0+5 = 5` | same |
+| after item 0 | re-speculate layer 1 over `acc = 5`: `acc ↦ 6` | keep old layer 1: `acc ↦ 4` |
+| item 1 | silent (slot 1 = input 1); commit | silent; commit |
+| result `acc` | **6** = 5 + 1, the loop as written | **4** |
+
+The theorem states both numbers (`pipe … 0 = 6 ∧ scanKeep … 0 = 4`); its proof gets the 6
+through `pipe_correct`. The middle rows are a hand trace of the definitions, consistent with
+those two values.
+
+**Boundaries.** What these files do *not* say:
+
+* `pipe_eq_recover` is about the layers `specLayers` builds, not `scan` over an arbitrary list
+  of buffers. `scanKeep` runs on such a list (stale layers after a fire), and it fails.
+* `recover_correct` and `pipe_correct` assume `k ≤ c.n`.
+* `pipe` speculates *all* `m` items before scanning. A runtime that keeps only `bound` layers in
+  flight is a different definition and is not proved here.
+* The model is sequential and pure: states are functions and layers are values. It has no
+  tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
+  emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
+* The guard recomputes the prefix (§7). No file yet composes layers with §7a's stamp guards.
+
 ## 8. Loops inside programs: `LoopRegion.lean`, `LoopCert.lean`
 
 `LoopRegion` makes a prefetched loop (fission `c`, prefetch `p`, rest `r`) a step of the same
@@ -215,7 +278,8 @@ runtime-to-model correspondence remain open.
 
 ```text
 Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invariant) ─► LoopGuard (guard = exit)
-                                                                                   └► LoopVersion (stamp) ─► LoopCounter (write counter)
+                                                                                   ├► LoopVersion (stamp) ─► LoopCounter (write counter)
+                                                                                   └► LoopRecover (discard) ─► LoopBuffer (buffer, layers)
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)
                                               └► LoopPoll (poll body) ─► LoopPanic (panic, R3)
@@ -224,6 +288,7 @@ Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invarian
 
 What is proved: the rewrite equals the loop as written under (a)+(b), for every interleaving and
 item count; (b) is necessary; a guard makes (b) unnecessary, and a write-counter guard does so
-with only a per-write-site obligation (`Clean`). `poll`'s hand model
+with only a per-write-site obligation (`Clean`). A fired guard is recovered from any state, and
+pipelined layers that drop everything at and above the fired item equal that recovery (§7b). `poll`'s hand model
 refines the slot model, with and without a panic. What is open: that the emitted Rust is the
 model (`gen_ok`, P5), including R2 and the hand model of `poll` itself.
