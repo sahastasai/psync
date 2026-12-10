@@ -25,3 +25,9 @@ This is the shape an emitter with a store buffer would use.
 - **See it how it is.** #703 proved the buffer correct but said nothing about its size. `bufRun_support` proves an item's buffer has an entry exactly where the item writes, so a runtime needs `|W|` slots. `underbuffer_breaks` (a buffer that keeps only read-and-written locations) loses a write-only location: 0, not 7. Tested: trs j261210194609847-726175-0, lean-gate exit 0.
 - **See it better.** State the cost bound alongside the correctness theorem, in the same pass.
 - **Make it how you see it.** Each future buffer or guard model ships its footprint lemma and a mutant that under-approximates it.
+
+## Addendum (#732): the buffered loop as a family lane
+
+- **See it as it is.** `bufLane` puts `bstep` into Family's `LaneInv` with steps = iterations. `opLane` needs `Inv = Fresh` (every later prefetch is in the state). The buffered step equals `opSpec` at every state (`bufStep_eq`), so its `Inv` is `True` and `bufLane_correct` needs no `Init`. Mutant `throughLane_breaks`: the write-through step fails `step_ok` (8 vs 5). Two proofs failed at first. `rw` would not match the `match` form of `recover_step`, so I used `exact`, then added the missing `s` argument. `through_breaks`' `let` state could not be inferred as `_`, so I wrote it out.
+- **See it better.** If an invariant is `True`, the step is a pointwise refinement. A stronger result needs no premise, and the lane form shows that directly.
+- **Make it so.** Compare lanes by their `Inv` when you report them: the weaker the invariant, the fewer runtime obligations.

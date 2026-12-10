@@ -16,6 +16,10 @@ commits the buffer; a fired exit drops it and runs the item as written on the un
 * `bufRun_support`: an item's buffer holds an entry exactly at its write set, so a runtime needs
   `|W|` slots per item; `underbuffer_breaks` (mutant) keeps only read-and-written locations and
   loses a write-only one.
+* `bufLane`: the buffered loop as a `LaneInv` (iterations are steps; an item's commit-or-discard
+  is the step). Its invariant is `True`: no prefetch-freshness or independence premise is needed,
+  so `bufLane_correct` holds from any state. `throughLane_breaks` (mutant): the write-through step
+  fails `step_ok` at a reachable state.
 -/
 
 namespace PsyncLoop
@@ -119,6 +123,55 @@ theorem underbuffer_breaks :
     set0.run (fun _ => 0) 0 = 7 := by
   simp [view, bufRunRW, set0]
 
+/-! ## The buffered loop as a member of the family
+
+The steps are the loop's iterations; step `i` is item `i` buffered, committed or discarded
+(`bstep`). Unlike `opLane`, whose `Inv` is "every later prefetch is fresh", the buffered step
+equals the spec's at every state, so `Inv` is `True` and `Init` asks nothing. -/
+
+/-- Iteration `i` of the buffered runtime; past the bound it does nothing, like `opSpec`. -/
+noncomputable def bufStep (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) : State Loc Val :=
+  if i < c.n then bstep c i s else s
+
+/-- The buffered step is the loop's iteration, at every state. -/
+theorem bufStep_eq (c : OpCfg Loc Val) (i : Nat) (s : State Loc Val) :
+    bufStep c i s = opSpec c i s := by
+  unfold bufStep
+  split
+  · rename_i hi; rw [bstep_eq]; exact recover_step c i hi s
+  · rename_i hi; simp [opSpec, hi]
+
+/-- The buffered loop lane: no invariant beyond `True`. -/
+noncomputable def bufLane (Loc Val : Type) : LaneInv where
+  Config := OpCfg Loc Val
+  World _ := State Loc Val
+  spec := opSpec
+  model := bufStep
+  impl := bufStep
+  Init _ _ := True
+  Inv _ _ _ := True
+  init_inv _ _ _ := trivial
+  keep _ _ _ _ := trivial
+  step_ok c i s _ := bufStep_eq c i s
+  gen_ok _ _ _ _ := rfl
+
+/-- $$\mathrm{run}(\mathrm{bufStep}_c, k, s) = \mathrm{run}(\mathrm{opSpec}_c, k, s)$$
+
+**The family theorem for the buffered loop**, from any state and for any number of steps. -/
+theorem bufLane_correct (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val) :
+    run (bufStep c) k s = run (opSpec c) k s :=
+  family_inv (bufLane Loc Val) c k s trivial
+
+/-- Mutant: with the write-through step as the model, `step_ok` fails (even under `Inv = True`):
+at `through_breaks`'s state the spec gives 5 and the model 8. -/
+theorem throughLane_breaks :
+    ∃ s : State Nat Nat, throughStep (wCfg 1) 0 s ≠ opSpec (wCfg 1) 0 s := by
+  obtain ⟨_, h5, h8⟩ := through_breaks
+  refine ⟨fun l => if l = 1 then 5 else if l = 2 then 3 else 0, fun e => ?_⟩
+  have h := congrFun e 0
+  rw [h8, ← bufStep_eq, bufStep, if_pos (by decide : 0 < (wCfg 1).n), h5] at h
+  exact absurd h (by decide)
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -126,3 +179,5 @@ end PsyncLoop
 #print axioms PsyncLoop.through_breaks
 #print axioms PsyncLoop.bufRun_support
 #print axioms PsyncLoop.underbuffer_breaks
+#print axioms PsyncLoop.bufLane_correct
+#print axioms PsyncLoop.throughLane_breaks
