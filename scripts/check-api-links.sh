@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Deploy preflight: every /api/ link in the built book must resolve to a file
-# under book/book/api. A plain `mdbook build` omits that directory, so run
-# scripts/build-site.sh first. Read-only; exits 1 on any unresolved link.
+# Deploy preflight for the built book. Read-only; exits 1 on any unresolved link.
+#   1. every /api/ href in the book pages must resolve under book/book/api;
+#   2. every relative href inside the generated book/book/api pages must resolve,
+#      except the upstream links in api-links-allowlist.txt (Lean core and rustdoc
+#      docstrings we do not own; each entry names its source) and JavaScript
+#      template placeholders such as ${f}, which rustdoc fills in at run time.
+# A plain `mdbook build` omits book/book/api, so run scripts/build-site.sh first.
 set -euo pipefail
-root="${1:-$(cd "$(dirname "$0")/.." && pwd)/book/book}"
+here="$(cd "$(dirname "$0")" && pwd)"
+root="${1:-$here/../book/book}"
 [ -d "$root" ] || { echo "no built book at $root" >&2; exit 2; }
+allow="$here/api-links-allowlist.txt"
 
 missing=0
 total=0
@@ -23,6 +29,40 @@ done < <(
     | sed -e 's/^href="//' -e 's/"$//' \
     | sort -u
 )
-
 echo "checked $total unique /api/ hrefs, $missing unresolved"
-[ "$missing" -eq 0 ]
+
+python3 -I - "$root" "$allow" <<'PY'
+import os, re, sys
+root, allow_path = sys.argv[1], sys.argv[2]
+allow = {l.strip() for l in open(allow_path, encoding="utf-8") if l.strip() and not l.startswith("#")}
+href_re = re.compile(r'href="([^"]*)"')
+total = skipped = 0
+bad = []
+for dp, _, fs in os.walk(os.path.join(root, "api")):
+    for f in fs:
+        if not f.endswith(".html"):
+            continue
+        page = os.path.join(dp, f)
+        rel = os.path.relpath(page, root)
+        for href in set(href_re.findall(open(page, encoding="utf-8", errors="replace").read())):
+            if not href or href.startswith(("#", "http", "mailto:", "javascript:", "/")):
+                continue
+            if "${" in href:
+                skipped += 1
+                continue
+            total += 1
+            path = href.split("#", 1)[0].split("?", 1)[0]
+            target = os.path.normpath(os.path.join(dp, path))
+            if os.path.isdir(target):
+                target = os.path.join(target, "index.html")
+            if os.path.isfile(target) or f"{rel} -> {href}" in allow:
+                continue
+            bad.append(f"unresolved api page link: {rel} -> {href}")
+for line in bad:
+    print(line)
+print(f"checked {total} relative links in api pages ({skipped} JS template placeholders skipped), {len(bad)} unallowed unresolved")
+sys.exit(1 if bad else 0)
+PY
+api_status=$?
+
+[ "$missing" -eq 0 ] && [ "$api_status" -eq 0 ]
