@@ -13,6 +13,9 @@ commits the buffer; a fired exit drops it and runs the item as written on the un
   and `buffered_correct` follows with no saved-state obligation.
 * `through_breaks` (mutant): writing through and then re-running on the overwritten state gives 8,
   not the loop's 5.
+* `bufRun_support`: an item's buffer holds an entry exactly at its write set, so a runtime needs
+  `|W|` slots per item; `underbuffer_breaks` (mutant) keeps only read-and-written locations and
+  loses a write-only one.
 -/
 
 namespace PsyncLoop
@@ -91,8 +94,35 @@ theorem through_breaks :
   · rw [bstep_eq, hx]; simp [wCfg, wPre, wRest, s0]
   · simp only [throughStep, hx]; simp [guardX, widenR, wCfg, wPre, wRest, s0]
 
+/-! ## Footprint: the buffer holds exactly the write set -/
+
+/-- A location is buffered after one item iff the item writes it: capacity `|W|` suffices. -/
+theorem bufRun_support (o : Op Loc Val) (s : State Loc Val) (l : Loc) :
+    (bufRun o (fun _ => none) s l).isSome ↔ o.W l := by
+  by_cases hw : o.W l <;> simp [bufRun, hw]
+
+/-- Under-buffer mutant: keep only writes to locations the item also reads. -/
+noncomputable def bufRunRW (o : Op Loc Val) (b : Buf Loc Val) (s : State Loc Val) : Buf Loc Val :=
+  open Classical in fun l => if o.R l ∧ o.W l then some (o.run (view b s) l) else b l
+
+/-- Write-only op: `loc 0 := 7`, reads nothing. -/
+def set0 : Op Nat Nat where
+  run s l := if l = 0 then 7 else s l
+  R _ := False
+  W l := l = 0
+  frame s l h := by simp [h]
+  local_dep s s' _ l hl := by simp [hl]
+
+/-- Dropping the write-only location loses the write: committed view 0, the op gives 7. -/
+theorem underbuffer_breaks :
+    view (bufRunRW set0 (fun _ => none) (fun _ => 0)) (fun _ => 0) 0 = 0 ∧
+    set0.run (fun _ => 0) 0 = 7 := by
+  simp [view, bufRunRW, set0]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
 #print axioms PsyncLoop.buffered_eq_recover
 #print axioms PsyncLoop.through_breaks
+#print axioms PsyncLoop.bufRun_support
+#print axioms PsyncLoop.underbuffer_breaks
