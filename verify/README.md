@@ -131,7 +131,8 @@ commutativity specifications sound for them.
 statements) runs first, at most `bound` at a time (`join_all_bounded`), and then every item's
 *rest*, in item order (`book/src/guide/loops.md`). These files prove that rewrite equals the loop
 as written when no rest writes what a later prefix reads, and show it fails when that rule is
-broken. A reader's guide that walks through them in order is
+broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAllBounded::poll`
+(`src/graph_rt.rs`) to the slot model; they are not a checked translation of the Rust. A reader's guide that walks through them in order is
 `docs/research/2026-12-09-loops-chapter.md`.
 
 | File | Theorem | Statement |
@@ -148,8 +149,11 @@ broken. A reader's guide that walks through them in order is
 | `LoopGuard.lean` | `guarded_prefetch_correct` | the prefetch as a speculation: a guard recomputes the prefix at use and keeps the prefetched value only if they agree; correct from any buffer, with no independence premise |
 | `LoopGuard.lean` | `guard_fires_on_mutant`, `fresh_silent` | on the mutant the guard fires; under the macro's rule it never does |
 | `LoopGuard.lean` | `guardX_silent_correct` | the guard as an `Exits.lean` exit: if no recorded exit fires, the state is the loop as written |
+| `LoopPoll.lean` | `pollSteps_sim`, `poll_final` | `poll`'s loop body (admission, one `retain_mut` pass) is a run of `LoopSlots` steps, with a ghost count of consumed items; once `iter` is exhausted and nothing is in flight, the slots are `xs.map f` in input order |
+| `LoopPanic.lean` | `poll_panic_final` | a panic writes its slot and stops admission; whether `poll` ends by a panic or by exhaustion, replaying the slots in order equals the sequential loop `xs.mapM g` (first panic in input order) |
+| `LoopPanic.lean` | `MStep` mutant, non-vacuity example | stopping admission without a panic breaks the theorem; the panic branch is reachable |
 
-`Loops` to `LoopGuard` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
+`Loops` to `LoopPanic` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
 `GeneratedCerts`.
 
 ```sh

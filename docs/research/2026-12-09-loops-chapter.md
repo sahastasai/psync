@@ -1,6 +1,6 @@
 # Loops: what psync proves about a prefetched `for` loop
 
-*A reader's guide to `verify/Loops.lean` … `verify/LoopGuard.lean` (P3). Read it top to bottom:
+*A reader's guide to `verify/Loops.lean` … `verify/LoopPanic.lean` (P3). Read it top to bottom:
 each section uses only the ones before it. Every name below is a declaration in `verify/`; the
 file is given the first time a name appears. Companion: `2026-12-08-loop-emitter-correspondence.md`
 (what the emitted Rust does, line by line).*
@@ -118,14 +118,43 @@ what `psync-cert` writes for a loop and `checkLoop` the decidable checker: `pp` 
 `pc`/`rc` (independence from the carried part), `deadOK` (exits). `countedFanOut_hidden_ok` is a
 checked instance.
 
-## 9. Map
+## 9. From the model to `poll`: `LoopPoll.lean`, `LoopPanic.lean`
+
+`LoopSlots` admits item `xs[results.length]`; the runtime's `JoinAllBounded::poll`
+(`src/graph_rt.rs`) calls `iter.next()` instead. `LoopPoll` models one iteration of `poll`'s body
+as a `PollStep`: an admission, or one `retain_mut` pass (`pass`) that completes the futures a
+`ready` predicate picks. A ghost counter `consumed` records how many items `iter` has yielded, and
+the invariant `RInv` says `consumed = results.length ≤ xs.length`. Then:
+
+- `pollStep_sim` / `pollSteps_sim`: every `poll` run is a run of `LoopSlots.Steps` (obligation R1
+  of `handoff/panini_401_joinall_poll_map.md`; a pass that completes k futures is k `complete`s).
+- `poll_final`: once `iter` is exhausted and nothing is in flight, the slots are `xs.map f` in
+  input order (R4, R5).
+
+`LoopPanic` adds the panic (R3). Each input's outcome is `g x : Except P Z`; a panicking future
+writes its slot and stops admission (`stopped := true`). `poll_panic_final`: when nothing is in
+flight and admission has ended, by a panic or by exhaustion, replaying the slots in order is
+`xs.mapM g`, the sequential loop, which stops at the first panic in input order. Two examples
+check the statement: the `MStep` mutant stops admission without a panic and replays `ok [1]`
+instead of `ok [1, 2]`, and a two-item run whose first item panics reaches the panic branch.
+
+Example: inputs `[1, 2]`, item 1 panics. `poll` admits 1, the pass completes it with `error ()`
+and stops admission; 2 is never consumed. The replay is `error ()`, as is `[1, 2].mapM g`.
+
+Limits: both files model `poll` by hand; tokens, wakers and `bound` are left out (they decide
+only *when* items are admitted). R2, that a future's output is `f` of its input, is a construal
+from the source, not a theorem.
+
+## 10. Map
 
 ```text
 Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invariant) ─► LoopGuard (guard = exit)
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)
+                                              └► LoopPoll (poll body) ─► LoopPanic (panic, R3)
 ```
 
 What is proved: the rewrite equals the loop as written under (a)+(b), for every interleaving and
-item count; (b) is necessary; a guard makes (b) unnecessary. What is open: that the emitted Rust is
-the model (`gen_ok`, P5).
+item count; (b) is necessary; a guard makes (b) unnecessary. `poll`'s hand model
+refines the slot model, with and without a panic. What is open: that the emitted Rust is the
+model (`gen_ok`, P5), including R2 and the hand model of `poll` itself.
