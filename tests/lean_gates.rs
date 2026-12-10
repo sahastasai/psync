@@ -3,7 +3,7 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::PathBuf,
-    process::Command,
+    process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -38,6 +38,50 @@ impl Fixture {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+}
+/// Where `lean-gate.sh` looks for `lake` when `$LEAN_BIN` is unset, given `fake:v1`.
+const PINNED: &str = ".elan/toolchains/fake---v1/bin";
+
+impl Fixture {
+    /// A copy of the gate scripts pinned to toolchain `fake:v1`, with `$HOME` at the fixture.
+    fn gate() -> Self {
+        let f = Self::new();
+        for dir in ["scripts", "verify"] {
+            fs::create_dir(f.0.join(dir)).unwrap();
+        }
+        f.write("verify/lean-toolchain", "fake:v1\n");
+        let root = option_env!("CARGO_MANIFEST_DIR").unwrap_or(".");
+        for script in ["lean-gate.sh", "check-axioms.sh"] {
+            let dest = f.0.join("scripts").join(script);
+            fs::copy(PathBuf::from(root).join("scripts").join(script), &dest).unwrap();
+            fs::set_permissions(dest, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        f
+    }
+    /// An executable fake `lake` in `dir` that records its call, prints `report`, exits `code`.
+    fn lake(&self, dir: &str, report: &str, code: i32) {
+        fs::create_dir_all(self.0.join(dir)).unwrap();
+        let lake = self.write(
+            &format!("{dir}/lake"),
+            &format!(
+                "#!/usr/bin/env bash\nprintf '%s\\n' \"$PWD\" \"$@\" > invocation\necho \"'fixture' depends on axioms: [{report}]\"\necho fake-stderr >&2\nexit {code}\n"
+            ),
+        );
+        fs::set_permissions(lake, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    /// Runs the copied gate; `lean_bin` is relative to the fixture, and the host's is never inherited.
+    fn run_gate(&self, log: &PathBuf, targets: &[&str], lean_bin: Option<&str>) -> Output {
+        let mut cmd = Command::new("bash");
+        cmd.arg(self.0.join("scripts/lean-gate.sh"))
+            .arg(log)
+            .args(targets)
+            .env("HOME", &self.0)
+            .env_remove("LEAN_BIN");
+        if let Some(dir) = lean_bin {
+            cmd.env("LEAN_BIN", self.0.join(dir));
+        }
+        cmd.output().unwrap()
     }
 }
 impl Drop for Fixture {
@@ -111,38 +155,14 @@ fn lean_wrapper_contract() {
         (0, "propext", true, vec![], 1),
         (0, "Extra.assumption", false, vec![], 1),
     ] {
-        let f = Fixture::new();
-        for dir in ["scripts", "verify", ".elan/toolchains/fake---v1/bin"] {
-            fs::create_dir_all(f.0.join(dir)).unwrap();
-        }
-        // Exercise the pinned-toolchain path without inheriting the host's LEAN_BIN.
-        f.write("verify/lean-toolchain", "fake:v1\n");
-        let root = option_env!("CARGO_MANIFEST_DIR").unwrap_or(".");
-        for script in ["lean-gate.sh", "check-axioms.sh"] {
-            let dest = f.0.join("scripts").join(script);
-            fs::copy(PathBuf::from(root).join("scripts").join(script), &dest).unwrap();
-            fs::set_permissions(dest, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let lake = f.write(
-            ".elan/toolchains/fake---v1/bin/lake",
-            &format!(
-                "#!/usr/bin/env bash\nprintf '%s\\n' \"$PWD\" \"$@\" > invocation\necho \"'fixture' depends on axioms: [{report}]\"\necho fake-stderr >&2\nexit {build_code}\n"
-            ),
-        );
-        fs::set_permissions(lake, fs::Permissions::from_mode(0o755)).unwrap();
+        let f = Fixture::gate();
+        f.lake(PINNED, report, build_code);
         let log = f.0.join("build.log");
         if log_fails {
             // An existing directory is unwritable as a file even when tests run as root.
             fs::create_dir(&log).unwrap();
         }
-        let output = Command::new("bash")
-            .arg(f.0.join("scripts/lean-gate.sh"))
-            .arg(&log)
-            .args(&targets)
-            .env("HOME", &f.0)
-            .env_remove("LEAN_BIN")
-            .output()
-            .unwrap();
+        let output = f.run_gate(&log, &targets, None);
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
@@ -174,5 +194,41 @@ fn lean_wrapper_contract() {
         } else {
             assert!(stdout.contains("check-axioms: FAIL"));
         }
+    }
+}
+
+/// `$LEAN_BIN` replaces the pinned toolchain outright; a missing `lake` refuses (exit 2)
+/// before anything runs or any log is written.
+#[test]
+fn lean_wrapper_toolchain_selection() {
+    // The pinned fake fails the build (99), so falling back to it can never pass.
+    // (pinned lake present, LEAN_BIN as (dir, has lake), expected exit)
+    for (pinned, lean_bin, expected) in [
+        (true, None, 99),
+        (true, Some(("alt/bin", true)), 0),
+        (false, Some(("alt/bin", true)), 0),
+        (true, Some(("alt/bin", false)), 2),
+        (false, None, 2),
+    ] {
+        let f = Fixture::gate();
+        if pinned {
+            f.lake(PINNED, "propext", 99);
+        }
+        if let Some((dir, true)) = lean_bin {
+            f.lake(dir, "propext", 0);
+        }
+        let log = f.0.join("build.log");
+        let output = f.run_gate(&log, &[], lean_bin.map(|(dir, _)| dir));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let case = format!("pinned={pinned}, LEAN_BIN={lean_bin:?}");
+        assert_eq!(output.status.code(), Some(expected), "{case}: {stdout}");
+        let refused = expected == 2;
+        assert_eq!(f.0.join("verify/invocation").exists(), !refused, "{case}");
+        assert_eq!(log.exists(), !refused, "{case}: log written iff lake ran");
+        assert_eq!(
+            stdout.contains("lean-gate: FAIL, no lake for fake:v1"),
+            refused,
+            "{case}: {stdout}"
+        );
     }
 }
