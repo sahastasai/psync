@@ -133,6 +133,53 @@ theorem exact_prefetch_correct [DecidableEq (Loc → Val)] (n : Nat) (f : Nat �
     (h : CInv f w) : (run (cstep n f g (exactDirty g)) k w).1 = run (sstep n f g) k w.1 :=
   (counter_prefetch_correct n f g _ (exactDirty_clean g) k w h).1
 
+/-- One re-read exactly when an active iteration rejects its buffered stamp. -/
+def reread (n i : Nat) (w : (Loc → Val) × Nat × (Nat → B × Nat)) : Nat :=
+  if i < n ∧ (w.2.2 i).2 ≠ w.2.1 then 1 else 0
+
+/-- Count re-reads on the actual counter-guarded trajectory. -/
+def rereads (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (d : Nat → B → (Loc → Val) → Bool) : Nat →
+    ((Loc → Val) × Nat × (Nat → B × Nat)) → Nat
+  | 0, _ => 0
+  | k + 1, w => rereads n f g d k w + reread n k (run (cstep n f g d) k w)
+
+/-- Older valid stamps rejected at a smaller counter are also rejected at a larger one. -/
+theorem reread_mono (n i : Nat) (s₁ s₂ : Loc → Val) (v₁ v₂ : Nat)
+    (buf : Nat → B × Nat) (hv : v₁ ≤ v₂) (hb : (buf i).2 ≤ v₁) :
+    reread n i (s₁, v₁, buf) ≤ reread n i (s₂, v₂, buf) := by
+  simp only [reread]
+  split
+  · rename_i h
+    have hn : (buf i).2 ≠ v₂ := by omega
+    simp [h.1, hn]
+  · exact Nat.zero_le _
+
+/-- With valid prefetches, both flags feed the same current prefix to the body. -/
+theorem cstep_counter_mono (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (d₁ d₂ : Nat → B → (Loc → Val) → Bool)
+    (hd : ∀ i b s, d₁ i b s = true → d₂ i b s = true)
+    (i : Nat) (s : Loc → Val) (v₁ v₂ : Nat) (buf : Nat → B × Nat)
+    (h₁ : CInv f (s, v₁, buf)) (h₂ : CInv f (s, v₂, buf)) (hv : v₁ ≤ v₂) :
+    (cstep n f g d₁ i (s, v₁, buf)).2.1 ≤
+      (cstep n f g d₂ i (s, v₂, buf)).2.1 := by
+  have val₁ : (if (buf i).2 = v₁ then (buf i).1 else f i s) = f i s := by
+    split
+    · exact (h₁ i).2 ‹_›
+    · rfl
+  have val₂ : (if (buf i).2 = v₂ then (buf i).1 else f i s) = f i s := by
+    split
+    · exact (h₂ i).2 ‹_›
+    · rfl
+  simp only [cstep]
+  split
+  · simp only [val₁, val₂]
+    cases e₁ : d₁ i (f i s) s <;> cases e₂ : d₂ i (f i s) s <;> simp_all
+    exact Nat.le_trans hv (Nat.le_succ _)
+  · exact hv
+
 end PsyncLoop
 
 #print axioms PsyncLoop.counter_prefetch_correct
@@ -140,3 +187,6 @@ end PsyncLoop
 #print axioms PsyncLoop.always_bump_ok
 #print axioms PsyncLoop.exactDirty_least
 #print axioms PsyncLoop.exact_prefetch_correct
+
+#print axioms PsyncLoop.reread_mono
+#print axioms PsyncLoop.cstep_counter_mono

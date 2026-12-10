@@ -15,3 +15,30 @@ been checked against the type of `σ` at the time; the gap was visible in the si
 ## Make it how you see it
 State emitter obligations as properties of single write sites where possible; the P5 Rust check
 for the counter design is "every write site bumps the counter", testable by a mutant that drops one bump.
+
+
+## #676: count the rejected stamps (partial)
+
+### See it how it is
+The request is "re-read count is monotone in the dirty flag". Fewer bumps alone do not
+establish fewer re-reads: the two trajectories must use equal body inputs. Added `reread`
+(active iteration with a rejected stamp) and `rereads` (sum along the actual `cstep` run).
+**Proved:** `reread_mono` compares costs for a shared buffer whose stamp is below the
+smaller counter; `cstep_counter_mono` compares next counters for pointwise ordered flags
+and equal states with valid prefetches. The latter needs `CInv`, not `Clean`, at this single
+step. **Tested:** `trs` job j261210174656163-4119972-0 ran
+`bash scripts/lean-gate.sh /tmp/panini676-lean.log LoopCounter`, exit 0; 12 axiom reports
+passed the existing allowlist. No cumulative monotonicity claim yet.
+
+### See it better than it is
+Ask "what aligns the two inputs?" before comparing flag values. Numeric counter order
+alone cannot align arbitrary states; the existing `Clean` correctness theorem supplies it.
+The shared buffer and lower-bound invariant also matter: without stamp ≤ smaller counter,
+a stale stamp there could equal the larger counter.
+
+### Make it how you see it
+Completed the actual-run cost model and both one-step lemmas. Continue Sarasvati #676
+with simultaneous induction on counter order and cumulative cost order, preserving the
+shared immutable buffer and using `counter_prefetch_correct` for state equality. Then
+derive the `exactDirty` corollary and check boundary examples; `never_bump_breaks`
+already supplies the invalid-small-flag correctness mutant. No emitter behavior changed.
