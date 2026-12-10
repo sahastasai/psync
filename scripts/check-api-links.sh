@@ -12,23 +12,44 @@ root="${1:-$here/../book/book}"
 [ -d "$root" ] || { echo "no built book at $root" >&2; exit 2; }
 allow="$here/api-links-allowlist.txt"
 
-missing=0
-total=0
-while IFS= read -r href; do
-  total=$((total + 1))
-  path="${href%%[#?]*}"
-  target="$root${path}"
-  [ -d "$target" ] && target="$target/index.html"
-  if [ ! -f "$target" ]; then
-    echo "unresolved: $href (in $root)"
-    missing=$((missing + 1))
-  fi
-done < <(
+hrefs="$(
   find "$root" -name '*.html' -not -path "$root/api/*" -print0 \
     | xargs -0 grep -ho 'href="/api/[^"]*"' \
     | sed -e 's/^href="//' -e 's/"$//' \
     | sort -u
-)
+)" || true
+[ -n "$hrefs" ] || { echo "no /api/ hrefs found under $root" >&2; exit 2; }
+
+resolve() {
+  local href="$1" path target
+  path="${href%%[#?]*}"
+  target="$root${path}"
+  [ -d "$target" ] && target="$target/index.html"
+  [ -f "$target" ]
+}
+
+# Preflight sample: time the first SAMPLE hrefs so a per-link cost regression
+# (for example a fork per href) shows before the full pass. Informational.
+sample="${SAMPLE:-25}"
+start=$(date +%s%N)
+sampled=0
+while IFS= read -r href; do
+  [ "$sampled" -lt "$sample" ] || break
+  resolve "$href" || true
+  sampled=$((sampled + 1))
+done <<< "$hrefs"
+elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+echo "sample: $sampled hrefs in ${elapsed_ms} ms"
+
+missing=0
+total=0
+while IFS= read -r href; do
+  total=$((total + 1))
+  if ! resolve "$href"; then
+    echo "unresolved: $href (in $root)"
+    missing=$((missing + 1))
+  fi
+done <<< "$hrefs"
 echo "checked $total unique /api/ hrefs, $missing unresolved"
 
 python3 -I - "$root" "$allow" <<'PY'
