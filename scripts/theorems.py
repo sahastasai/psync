@@ -8,7 +8,14 @@ theorems are one per certificate, described together in the book.
 
     scripts/theorems.py            # print `file<TAB>name<TAB>first docstring line` per theorem
     scripts/theorems.py --check    # exit 1 unless book/src/safety/proved.md names every theorem,
-                                   # and names no theorem that no longer exists
+                                   # and names no theorem that no longer exists, and every
+                                   # certificate the book names (`c44`, `c49_ok`) is still that one
+
+Certificate numbers change whenever `psync-cert` regenerates `Certs.lean` with a function added
+before them, so the book's "c49 (`peek_both`)" can silently come to mean another function. The
+check reads each certificate's function from `Certs.lean` and compares every place the book pairs
+a number with a name: "cN (`f`)", "cN, `f`", "`f`, cN". It also requires every
+theorem or certificate the book names, such as `c49_ok`, to exist in a generated file.
 """
 import pathlib
 import re
@@ -52,6 +59,50 @@ def theorems(generated=False):
     return out
 
 
+def cert_functions():
+    """Certificate name (`c44`, `l3`) -> its function's name, from the generated Certs.lean."""
+    out, current = {}, None
+    for line in (root / "verify" / "Certs.lean").read_text().splitlines():
+        m = re.match(r"/-- \S+: `([^`]+)`, ", line)
+        if m:
+            current = m.group(1)
+        m = re.match(r"def ([cl]\d+) : Cert", line)
+        if m:
+            out[m.group(1)] = current
+    return out
+
+
+# Where the book pairs a certificate's number with its function's name.
+PAIRS = [
+    re.compile(r"\b(?P<c>c\d+) \(`(?P<f>[\w:]+)`\)"),
+    re.compile(r"\b(?P<c>c\d+), `(?P<f>[\w:]+)`"),
+    re.compile(r"`(?P<f>[\w:]+)`, (?:now )?(?P<c>c\d+)\b"),
+]
+CERT_THEOREM = re.compile(r"`((?:c|l)\d+_[A-Za-z_]+)`")
+
+
+def check_cert_refs():
+    """Problems with the certificates the book names, one line each."""
+    funcs = cert_functions()
+    generated = "".join((root / "verify" / g).read_text() for g in sorted(GENERATED - {"lakefile.lean"})
+                        if (root / "verify" / g).exists())
+    problems = []
+    for page in sorted((root / "book" / "src").rglob("*.md")):
+        for n, line in enumerate(page.read_text().splitlines(), 1):
+            where = f"{page.relative_to(root)}:{n}"
+            for pat in PAIRS:
+                for m in pat.finditer(line):
+                    c, f = m.group("c"), m.group("f")
+                    if c not in funcs:
+                        problems.append(f"{where}: {c} is no certificate of verify/Certs.lean")
+                    elif f.split("::")[-1] != funcs[c] and f != funcs[c]:
+                        problems.append(f"{where}: the book pairs {c} with `{f}`, Certs.lean with `{funcs[c]}`")
+            for t in CERT_THEOREM.findall(line):
+                if not re.search(rf"\b(?:theorem|def) {re.escape(t)}\b", generated):
+                    problems.append(f"{where}: `{t}` is no theorem of the generated Lean files")
+    return problems
+
+
 def main():
     found = theorems()
     if "--check" not in sys.argv:
@@ -77,8 +128,12 @@ def main():
     stale = [n for n in listed if n not in known]
     for n in stale:
         print(f"stale in {CHAPTER.relative_to(root)}: `{n}` is no theorem of verify/")
-    print(f"{len(found)} theorems, {len(missing)} missing, {len(stale)} stale")
-    return 1 if missing or stale else 0
+    refs = check_cert_refs()
+    for r in refs:
+        print(r)
+    print(f"{len(found)} theorems, {len(missing)} missing, {len(stale)} stale; "
+          f"{len(refs)} stale certificate references in the book")
+    return 1 if missing or stale or refs else 0
 
 
 if __name__ == "__main__":
