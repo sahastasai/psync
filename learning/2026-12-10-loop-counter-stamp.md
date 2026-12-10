@@ -42,3 +42,23 @@ with simultaneous induction on counter order and cumulative cost order, preservi
 shared immutable buffer and using `counter_prefetch_correct` for state equality. Then
 derive the `exactDirty` corollary and check boundary examples; `never_bump_breaks`
 already supplies the invalid-small-flag correctness mutant. No emitter behavior changed.
+
+## #676: cumulative re-reads (done)
+
+### See it how it is
+**Proved** `rereads_mono`: for clean flags `d₁ ⊆ d₂` and a start with `CInv`,
+`rereads d₁ k w ≤ rereads d₂ k w` for every `k`; `exactDirty_rereads_least` follows. The
+induction needs no simultaneous cost invariant: `run_buf` (a step never touches the buffer),
+`counter_prefetch_correct` (both states equal the spec's) and `run_counter_mono` reduce each
+added term to `reread_mono`. **Tested:** a `decide` example on the mutant loop gives one
+re-read for both the exact and the always-bump flag. Lean gate exit 0, 15 axiom reports.
+
+### See it better than it is
+The planned "simultaneous induction" was more than needed: once the shared parts (state,
+buffer) are separate lemmas, counter order alone carries through, and cost is a sum of
+pointwise comparisons. A `decide` on `exactDirty` over `Bool → Nat` needed a local
+`DecidableEq` instance; the statement, not only the proof, elaborates it.
+
+### Make it how you see it
+Split invariants into "equal across runs" and "ordered across runs" lemmas before inducting.
+No emitter behavior changed; the emitted Rust remains P5.
