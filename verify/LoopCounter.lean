@@ -102,8 +102,41 @@ theorem always_bump_ok : (run (cstep 2 mf mg fun _ _ _ => true) 2 cw).1 true = 2
     (prefetch_inv mf (fun _ => 0) 0)).1]
   decide
 
+/-! ## Precision: the exact dirty flag
+
+`dirty` decides precision: each bump discards every outstanding prefetch. The exact flag reports a
+step dirty iff it changes the state. It is `Clean`, and it is the **least** `Clean` flag: any clean
+flag reports dirty at least wherever the exact one does. So it bumps the counter least often among
+the flags `counter_prefetch_correct` accepts. -/
+
+/-- Dirty iff the step changes the state. -/
+def exactDirty [DecidableEq (Loc → Val)] (g : Nat → B → (Loc → Val) → (Loc → Val)) :
+    Nat → B → (Loc → Val) → Bool :=
+  fun i b s => decide (g i b s ≠ s)
+
+theorem exactDirty_clean [DecidableEq (Loc → Val)] (g : Nat → B → (Loc → Val) → (Loc → Val)) :
+    Clean g (exactDirty g) := by
+  intro i b s h
+  simpa [exactDirty] using h
+
+/-- Every clean flag is dirty wherever the exact flag is: `exactDirty` is the least clean flag. -/
+theorem exactDirty_least [DecidableEq (Loc → Val)] (g : Nat → B → (Loc → Val) → (Loc → Val))
+    (d : Nat → B → (Loc → Val) → Bool) (hc : Clean g d) (i : Nat) (b : B) (s : Loc → Val)
+    (h : exactDirty g i b s = true) : d i b s = true := by
+  cases hd : d i b s
+  · simp [exactDirty, hc i b s hd] at h
+  · rfl
+
+/-- With the exact flag the counter-guarded run equals the loop as written, with no premise left. -/
+theorem exact_prefetch_correct [DecidableEq (Loc → Val)] (n : Nat) (f : Nat → (Loc → Val) → B)
+    (g : Nat → B → (Loc → Val) → (Loc → Val)) (k : Nat) (w : (Loc → Val) × Nat × (Nat → B × Nat))
+    (h : CInv f w) : (run (cstep n f g (exactDirty g)) k w).1 = run (sstep n f g) k w.1 :=
+  (counter_prefetch_correct n f g _ (exactDirty_clean g) k w h).1
+
 end PsyncLoop
 
 #print axioms PsyncLoop.counter_prefetch_correct
 #print axioms PsyncLoop.never_bump_breaks
 #print axioms PsyncLoop.always_bump_ok
+#print axioms PsyncLoop.exactDirty_least
+#print axioms PsyncLoop.exact_prefetch_correct
