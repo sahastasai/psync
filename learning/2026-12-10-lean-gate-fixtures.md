@@ -28,3 +28,25 @@ Accepted limit: this gate consumes textual Lean output, not a proof artifact.
 Wrapped safe reports also fail; a future parser may support them only with
 regression fixtures for unsafe and incomplete variants. Independent governed
 consult timed out at 55 seconds; no independent approval is claimed.
+
+## Wrapper process contracts (Sarasvati #561)
+
+Construal: an allowed axiom report is independent of a successful producer and a
+complete saved log. The wrapper requires all three stages to succeed. The new
+Rust fixtures copy both real scripts into a temporary scripts tree, pin a fake
+toolchain under an isolated HOME, and remove the inherited LEAN_BIN override.
+They cover build exit 23 with allowed axioms, real tee failure (log is a
+directory), default/custom target success and unknown-axiom failure. Assertions
+check cwd, exact arguments, stderr capture and that a failed pipeline never
+reaches the checker. No Lean or compiler changes.
+
+See it better: use a directory for the failing log, because permission bits can
+be bypassed by root. Accepted limit: fake lake checks wrapper composition, not
+real toolchain compatibility or proofs. Tested: trs j261210132235616-2300980-0 compiled the standalone Rust suite
+and passed all 3 tests (20 scenarios), exit 0. Isolated no-pipefail and
+swallowed-tee mutants each fail the new wrapper test (Rust harness exit 101);
+logs: handoff/panini/561-no-pipefail.txt and 561-swallowed-tee.txt. Formatting,
+whitespace, bash syntax and the 29-root documentation gate pass. Governed
+read-only consult timed out (55 seconds, exit 124); no independent review
+result. Completed actions: regression contracts and documentation; accepted
+limit: no new proof claims or real Lean build, because only test/docs changed.

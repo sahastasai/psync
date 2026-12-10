@@ -198,7 +198,10 @@ The axiom gate also rejects unreadable logs and dependency lists that wrap acros
 end before `]`: it cannot allow a report whose axioms it did not inspect. Keep Lean's report
 on one line (or inspect and repair the log producer); do not bypass the gate. Rust regression
 fixtures exercise accepted standard reports, unknown axioms, `sorry`, missing/empty output,
-wrapped/truncated lists and documentation omissions:
+wrapped/truncated lists and documentation omissions. Isolated wrapper fixtures use a fake
+`lake` under a temporary pinned toolchain to check build failure despite allowed axiom output,
+log-write failure, success with default/custom targets, and axiom-check failure. They also
+check the build working directory, target arguments and saved standard/error output:
 
 ```sh
 cargo test --test lean_gates
