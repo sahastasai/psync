@@ -9,3 +9,6 @@ api/lean/Init/TacticsExtra.html -> .././Init/Tactic.html
 # rustdoc help/settings pages link to ./index.html, which the check tool does not generate:
 api/check/help.html -> ./index.html
 api/check/settings.html -> ./index.html
+# rustc_hir::intravisit::Visitor docstrings (upstream), inlined into our impl's page:
+api/check/psync_driver/analysis/struct.ExpansionExits.html -> self
+api/check/psync_driver/analysis/struct.ExpansionExits.html -> Self::maybe_tcx
