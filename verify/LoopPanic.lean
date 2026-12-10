@@ -171,4 +171,15 @@ example : ∃ s t : PSt Nat Unit Nat,
       | .ok l => l.length | .error _ => 0) h
     exact absurd this (by decide)⟩
 
+/-! ## Non-vacuity: the panic branch of `poll_panic_final` is reachable
+
+Two inputs, the first panics: admit it, sweep it. Admission stops with the second input never
+consumed, so `hidle` and the left disjunct of `hdone` hold while the right one fails. -/
+
+example : ∃ t : PSt Nat Unit Nat,
+    PSteps [1, 2] (fun x => if x = 1 then .error () else .ok x) PSt.init t ∧
+    t.r.st.active = [] ∧ t.stopped = true ∧ [1, 2][t.r.consumed]? ≠ none :=
+  ⟨_, .tail (.tail (.refl _) (PStep.admit PSt.init 1 rfl rfl)) (PStep.sweep _ (fun _ => true)),
+    rfl, rfl, by decide⟩
+
 end LoopPanic
