@@ -11,6 +11,9 @@ is discarded, and the item is re-run as written (prefix, then rest) on the state
   equals the loop as written.
 * `recover_silent`: when no exit fires it is the guarded run of `guardX_silent_correct`.
 * `keep_breaks` (mutant): keeping the speculative output on a fired exit gives a different state.
+
+Re-running on the pre-item state needs that state; `LoopBuffer.lean` holds the rest's writes in a
+buffer until the exit is known, so nothing has to be saved.
 -/
 
 namespace PsyncLoop
