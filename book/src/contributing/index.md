@@ -113,7 +113,12 @@ PsyncVerify GeneratedCerts` fetches nothing, because the proofs use only Lean's 
 
 The book: `cd book && mdbook build`, then open `book/book/index.html`. Links between pages are
 relative (never `/...`), so the book works offline and under any base path;
-`scripts/check-book-links.py` fails on any link that does not resolve.
+`scripts/check-book-links.py` checks the rendered HTML, including fragment IDs, and
+fails on any link that does not resolve or a build with no book pages. Build first:
+an empty directory is not evidence that links resolve. CI also runs the offline
+Rust controls in `scripts/test-book-links.rs`: valid relative links must pass,
+while planted missing files, wrong anchors and escaping paths must fail. The
+controls check API links both before and after the API reference is built.
 
 ## Before you send a change
 
