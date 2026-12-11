@@ -356,6 +356,14 @@ theorem pipeW_correct (c : OpCfg Loc Val) (w k : Nat) (hk : k ≤ c.n) (s : Stat
     pipeW c w 0 k s = run (opSpec c) k s := by
   rw [pipeW_eq_recover, recover_correct c k hk]
 
+/-- The bound in `pipeW_correct` is needed for every window size. -/
+theorem pipeW_needs_bound (w : Nat) :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else 0
+    pipeW (wCfg 0) w 0 1 s0 0 = 5 ∧ run (opSpec (wCfg 0)) 1 s0 0 = 0 := by
+  intro s0
+  rw [pipeW_eq_recover]
+  exact recover_needs_bound
+
 /-- Mutant: each window's layers are speculated from the loop's start state `s0`, not from the
 state the previous window committed. -/
 noncomputable def pipeWStale (c : OpCfg Loc Val) (w : Nat) (s0 : State Loc Val) (a m : Nat)
@@ -463,6 +471,14 @@ theorem slide_correct (c : OpCfg Loc Val) (w k : Nat) (hk : k ≤ c.n) (s : Stat
     slide c w 0 k (specLayers c 0 (min (w + 1) k) s) s = run (opSpec c) k s := by
   rw [slide_eq_recover, recover_correct c k hk]
 
+/-- The bound in `slide_correct` is needed for every window size. -/
+theorem slide_needs_bound (w : Nat) :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else 0
+    slide (wCfg 0) w 0 1 (specLayers (wCfg 0) 0 (min (w + 1) 1) s0) s0 0 = 5 ∧ run (opSpec (wCfg 0)) 1 s0 0 = 0 := by
+  intro s0
+  rw [slide_eq_recover]
+  exact recover_needs_bound
+
 /-- Mutant: the refill layer is speculated over the committed state, not through the layers still
 in flight. -/
 noncomputable def slideStale (c : OpCfg Loc Val) (w : Nat) : Nat → Nat → List (Buf Loc Val) →
@@ -525,9 +541,11 @@ end PsyncLoop
 #print axioms PsyncLoop.keep_layers_breaks
 #print axioms PsyncLoop.recover_add
 #print axioms PsyncLoop.pipeW_eq_recover
+#print axioms PsyncLoop.pipeW_needs_bound
 #print axioms PsyncLoop.pipeW_correct
 #print axioms PsyncLoop.stale_window_breaks
 #print axioms PsyncLoop.specLayers_snoc
 #print axioms PsyncLoop.slide_eq_recover
+#print axioms PsyncLoop.slide_needs_bound
 #print axioms PsyncLoop.slide_correct
 #print axioms PsyncLoop.slide_stale_breaks
