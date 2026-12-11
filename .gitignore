@@ -9,3 +9,7 @@ scripts/charon/*/target/
 *.llbc
 scripts/audit/*/work/
 scripts/audit/*/bin/
+
+# Verification build transcripts (untracked evidence, not sources)
+verify/build-*.log
+verify/build-*.out
