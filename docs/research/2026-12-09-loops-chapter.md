@@ -282,11 +282,12 @@ This result neither removes the semantic guard nor proves a runtime optimization
 ## 7d. Bumps during the run (`LoopStampBump.lean`)
 
 Now let writes from outside the loop land between items. An `Env` schedules at most one
-foreign write before each item `a`: `e a = some (b, f)` applies `f` to the state and,
-if `b`, bumps the epoch. `recoverEnv` is the loop as written under the same writes;
+foreign write before each item `a`: `e a = some (d, f)` applies `f` to the state `s` and,
+if `d s`, bumps the epoch. The flag reads the state, as `LoopCounter`'s `d i b s` does, so a
+write can bump only when it actually changes something. `recoverEnv` is the loop as written under the same writes;
 `stampSlideEnv` is `stampSlide` with the write applied before each item. `Clean e` says
-every scheduled write bumps. `CleanW e` is weaker and is `LoopCounter`'s `Clean` stated per
-write: a write that skips the bump is a no-op. `Clean.cleanW` proves `Clean e → CleanW e`.
+every scheduled write bumps in every state. `CleanW e` is weaker and is `LoopCounter`'s
+`Clean` stated per write: if a write skips the bump in `s`, it leaves `s` unchanged. `Clean.cleanW` proves `Clean e → CleanW e`.
 
 **Proved:** `interfere_SInv`: under `CleanW e`, a write keeps `SInv`. A bumped write may
 change the state, but the epoch moved past the stamp, so the window can only be stale
@@ -299,15 +300,19 @@ is the special case.
 from 0 to 4 before item 0. `CleanW` fails, and the fresh-looking window commits 1 while
 the loop under the same write gives 5. `cleanW_not_clean`: an unbumped `id` write meets
 `CleanW` but not `Clean`, so the weaker hypothesis covers strictly more schedules.
+`cleanW_state_flag`: the write that clears location 0, bumping only when `s 0 ≠ 0`, meets
+`CleanW`. The same write meets neither `Clean` nor, with its flag fixed at `false`, `CleanW`.
+So the flag's state dependence is used, not just allowed.
 
 **Tested:** Lean 4.22, `lake build LoopStampBump`, trs `j261211100308139-2073465-0`,
 lake exit 0 asserted inside the job, no warnings. All 4 `#guard_msgs` axiom guards pass,
 each with exactly `[propext, Classical.choice, Quot.sound]`. After the `CleanW` change (#830):
 trs `j261211103311092-2231361-0`, exit 0, 5 guards pass; `cleanW_not_clean` uses no axioms.
+After state-dependent flags (#831): trs `j261211103903904-2272772-0`, exit 0, 6 guards pass;
+`cleanW_state_flag` uses `[propext, Quot.sound]` (funext).
 
-**Open:** `CleanW` has `LoopCounter`'s form, but here the bump flag is fixed per slot. In
-`LoopCounter` the flag `d i b s` may depend on the state. Deriving `CleanW` from real
-write sites with state-dependent flags is still open. At most one write lands between items, and it is sequential, with no concurrent
+**Open:** the flag now depends on the state, as in `LoopCounter` (#831). Instantiating an
+`Env` from `LoopCounter`'s step-indexed write sites (`d i b s`, `CInv`) is still open. At most one write lands between items, and it is sequential, with no concurrent
 tearing. No Rust code changed; P5 remains open.
 
 ## 10. Map

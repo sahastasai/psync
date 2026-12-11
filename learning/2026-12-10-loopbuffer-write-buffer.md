@@ -124,3 +124,14 @@ right hypothesis is `CleanW`, which is weaker (`cleanW_not_clean`). The only fai
 my guessed axiom guard: `[propext]` where the proof uses none. *Make it.* Done:
 `CleanW`, `Clean.cleanW`, the main theorem under `CleanW`, and the mutant now refuting
 `CleanW`. Still open: state-dependent flags, as in `LoopCounter`'s `d i b s`.
+
+**Addendum (#831, 2026-12-11).** *See it how it is.* The bump flag was a `Bool` per slot,
+but `LoopCounter`'s flag `d i b s` reads the state. I changed `Env` to carry
+`State → Bool` and `CleanW` to "`d s = false → f s = s`". The proofs carried over almost
+unchanged, because they only ever look at one state at a time: `cases hd : d s` replaced
+`cases b`. *See it better.* The new witness `cleanW_state_flag` shows the generality is
+needed. A clear-location-0 write that bumps only when it changes something meets `CleanW`,
+while neither constant flag does. Two misses: the mutant needed its flag given explicitly,
+because `_` could not be inferred through `simp`. And I guessed the new guard as `[propext]`,
+but `funext` adds `Quot.sound`. *Make it.* Done, trs `j261211103903904-2272772-0`. Next:
+build an `Env` from `LoopCounter`'s write sites.
