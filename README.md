@@ -109,7 +109,7 @@ type-checked effect contracts, and an effect sanitizer for tests.
 
 ```sh
 cargo test --no-default-features --test graph                          # behaviour tests
-cargo test -p psync-graph                                               # analysis unit tests
+cargo test -p psync-graph --features cli                                # analysis unit tests
 cargo run --example graph_suite --no-default-features                   # 16 real-world shapes
 cargo run -p psync-graph --features cli --bin psync-expand -- FILE LINE # rewrite any function
 ```

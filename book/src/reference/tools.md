@@ -243,7 +243,7 @@ A loop:
 ```sh
 cargo test --no-default-features --test graph        # macro behaviour
 cargo test --no-default-features --test scheduling   # executor
-cargo test -p psync-graph                            # analysis unit tests
+cargo test -p psync-graph --features cli             # analysis unit tests
 ./scripts/test-rp2350.sh [--flash]                   # host tests and RP2350 firmware build
 ```
 

@@ -38,3 +38,28 @@ observed.
   in the brief.
 - Until then, the validation list in the brief is the feature-on command only, labelled as
   observed on the simulated stack `d1d9ec4`.
+
+## Update 2026-12-11: measured, and the book had the same unchecked command (board #777)
+
+**Tested** on `github/main` 9c6595b (trs job `j261211012921125-2860267-0`, worktree
+`claude/psync-book-contrib-cli`):
+
+- `cargo test -p psync-graph --lib --no-run` with no features exits 101 with
+  `error[E0433]: cannot find cli in crate` at `psync-graph/src/touches.rs:201`. The
+  `#[cfg(test)] mod tests` at line 195 calls `crate::cli`, which `lib.rs` gates behind
+  `#[cfg(feature = "cli")]`.
+- `cargo test -p psync-graph --features cli` exits 0: 99 lib tests pass, and the examples build.
+
+So the brief was right about the failure. The open question above ("is there a `touches.rs`?") came from
+searching the wrong worktree. The book and the README still told readers to run the
+no-feature command in six places: contributing/index.md, contributing/tests.md (twice),
+foundations/index.md, reference/tools.md and README.md. A new contributor following the
+contributing chapter would have met a compile error on the first command.
+
+Better: a command printed in the book is a claim like any other. The fact-check that found this
+one compared each command with CI's step (`--features cli --lib`), and then ran both variants.
+
+Done: all six places now say `--features cli`. I kept the command without `--lib`, so it still
+builds the Foundations examples, as the text says it does. Still open: a gate that runs
+every `cargo test` line in the book's code blocks is not built. Until it is, fact-check runs
+(board #777) cover it.
