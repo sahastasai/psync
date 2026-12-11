@@ -143,3 +143,16 @@ group or a broken/hanging system `kill`. Governed read-only consult timed out
 at 55 seconds (124); no independent review. `prusti: missing`, `lean: missing`
 for this test-only helper; no source/proof verification acceptance is claimed.
 Reflection: readable capture files establish neither process exit nor cleanup.
+
+### #869 gate disposition (COMMON verification standard)
+
+`prusti: not applicable`, `lean: missing`; the helper is tested, not verified.
+Construal of scope: COMMON's Prusti scope is host/tool code. `Fixture::output`
+is a test harness in `tests/`, and its behaviour is OS effects (spawn, `try_wait`,
+group `SIGKILL`, file capture). Its only pure step is `elapsed >= limit`, too
+small to extract as a separate contract. No Lean model of processes exists, and
+CI's Lean job does not compile this file. Trust boundary: Linux process groups,
+the system `kill` executable (itself without a deadline), and PID non-reuse
+while the group has members. Signalling `-pid` after the leader was reaped and
+every member exited could hit a reused group ID; this is construal, not tested.
+Prusti was not run; its handling of integration-test targets is unmeasured.
