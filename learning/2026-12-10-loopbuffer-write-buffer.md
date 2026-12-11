@@ -55,3 +55,30 @@ This is the shape an emitter with a store buffer would use.
 - *Better:* the hand trace is not checked by Lean; only its end values are. Label such tables as hand traces consistent with the theorem, and keep the numbers the theorem states.
 - *Make it so:* each future model file gets its chapter section in the same PR as its proofs, with the mutant traced and the boundary list taken from the hypotheses of the theorems.
 - *Missed (book pointer):* my first draft of the book section said the rewrite "never runs ahead and then discards", under the title "Models of speculation". `psync-graph/src/loops.rs` already has a `speculate` hint, which lets writes run ahead past an early exit and never undoes them. I had taken the model's word "speculate" for the product's word. The question that caught it: *what does this word already mean in the code?* `rg speculat` on the module before naming the section. The section is now called "stale-prefetch recovery" and contrasts the two.
+
+## Addendum #800: stamp freshness is not semantic silence
+
+### See it how it is
+
+**Proved (Lean4.22):** the new `LoopStampWindow` local commit equals `bstep` under
+`SInv` and `a < n`; initialization and bump invalidation preserve the stated epoch
+conditions. A missed-bump counterexample gives 1 instead of 5. **Tested:** trs
+j261211074821791-1264368-0 exit0, standard axioms only. The existing governed
+consult output contained startup output, no completed second opinion; it is not evidence.
+
+**Missed:** the first build (j261211074258732-1224249-0, exit1) let `simp` unfold the
+guard before using the concrete silence equation. Rewriting `quiet` first fixed it.
+The question that would have caught it: which expression must still be visible for
+the known equality to rewrite? A failed declaration printed `sorryAx`; it was not accepted.
+
+### See it better than it is
+
+Separate epoch freshness from silence at the theorem boundary. A fresh write-buffer
+window does not prove the prefix is silent; retaining `guardX` makes the limit explicit.
+
+### Make it how you see it
+
+Completed: local lemma, initialization, invalidation, concrete stale-epoch probe,
+exact axiom guards and chapter §7c. Next on sarasvati #800: implement the sliding
+transition with `Clean` counter maintenance, then prove `stampSlide_eq_recover`.
+This remains a model; no runtime or performance claim follows.

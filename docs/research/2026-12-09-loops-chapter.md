@@ -240,7 +240,30 @@ values.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
-* The guard recomputes the prefix (§7). No file yet composes layers with §7a's stamp guards.
+* The guard recomputes the prefix (§7). §7c checks the local stamped commit; the full sliding composition remains open.
+
+## 7c. A stamped window: local commit first (`LoopStampWindow.lean`)
+
+A window can share an epoch: `SInv` says `stamp ≤ v`, and if `stamp = v`, its
+layers equal `specLayers` over the current committed state. Old windows may contain
+arbitrary buffers. **Proved:** `stampCommit_eq` gives `bstep` for a nonempty window
+and active item (`a < c.n`). The fresh path still checks `guardX`; a stale epoch
+recovers by running prefix then rest on the untouched state. Epoch equality alone
+does not establish semantic silence.
+
+**Proved:** `stampWindow_init` initializes this invariant; `stampWindow_bump`
+invalidates all older layers regardless of their contents. `stampCommit_stale_breaks`
+checks a missed bump: the accumulator changes from 0 to 4 while the stamp stays 0;
+committing the old layer gives 1, whereas the original step gives 5.
+
+**Tested:** Lean 4.22, `lake build LoopStampWindow`, trs
+`j261211074821791-1264368-0`, exit 0. Each declaration reports only
+`propext`, `Classical.choice`, `Quot.sound`. Exact axiom-message guards pin that set.
+
+**Open:** the sliding transition, `Clean`-based counter maintenance and the theorem
+`stampSlide = recover = loop`. This local result neither removes the semantic guard
+nor proves a runtime optimization. No Rust code changes; Prusti is outside this
+Lean-only deliverable's scope. P5 remains open.
 
 ## 8. Loops inside programs: `LoopRegion.lean`, `LoopCert.lean`
 
