@@ -51,6 +51,8 @@ jobs:
       run: bash scripts/test-deploy-book.sh
     - name: API link preflight passes valid and fails broken fixtures (offline)
       run: bash scripts/test-check-api-links.sh
+    - name: doc-gen4 source links work with no remote or a local hub (offline)
+      run: bash scripts/test-docgen-origin.sh
     - name: Install mdBook
       uses: peaceiris/actions-mdbook@v2
       with:
