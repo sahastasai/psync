@@ -93,7 +93,7 @@ The chapters use a few words from psync itself. Each is defined in full in
 
 ## Running the examples
 
-The examples live in `psync-graph/examples/`, so `cargo test -p psync-graph` builds them and
+The examples live in `psync-graph/examples/`, so `cargo test -p psync-graph --features cli` builds them and
 they cannot drift from the code. From the repository root:
 
 ```sh
