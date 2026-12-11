@@ -1,0 +1,127 @@
+//! Offline controls for the rendered-book checker. Run from the repository root:
+//! rustc --test scripts/test-book-links.rs -o /tmp/psync-book-links && /tmp/psync-book-links
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct Book(PathBuf);
+
+impl Book {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "psync-links-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+
+    fn page(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn check(&self, expected: i32, diagnostic: &str) {
+        let output = Command::new("python3")
+            .arg("scripts/check-book-links.py")
+            .arg(&self.0)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            stdout.contains(diagnostic),
+            "expected {diagnostic:?}: {stdout}"
+        );
+    }
+}
+
+impl Drop for Book {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn valid_relative_links_fragments_images_and_external_urls() {
+    let b = Book::new();
+    b.page("index.html", r##"<main id="top"><a href="#top">self</a><a href="chapter/page.html#duplicate-1">chapter</a><img src="image.svg"><a href="https://example.invalid">external</a><a href="//example.invalid">external</a></main>"##);
+    b.page(
+        "chapter/page.html",
+        r##"<main id="duplicate-1"><a href="../index.html#top">back</a></main>"##,
+    );
+    b.page("image.svg", "<svg/>");
+    b.check(0, "0 broken link(s)");
+}
+
+#[test]
+fn missing_file_is_rejected() {
+    let b = Book::new();
+    b.page(
+        "index.html",
+        r#"<main><a href="missing.html">missing</a></main>"#,
+    );
+    b.check(1, "no such page");
+}
+
+#[test]
+fn wrong_fragment_is_rejected_on_an_existing_page() {
+    let b = Book::new();
+    b.page(
+        "index.html",
+        r#"<main><a href="chapter.html#absent">wrong</a></main>"#,
+    );
+    b.page("chapter.html", r#"<main id="present">chapter</main>"#);
+    b.check(1, "no such anchor");
+}
+
+#[test]
+fn root_and_escaping_links_are_rejected() {
+    for (link, message) in [
+        ("/chapter.html", "site's root"),
+        ("../escape.html", "outside the book"),
+    ] {
+        let b = Book::new();
+        b.page(
+            "index.html",
+            &format!("<main><a href=\"{link}\">bad</a></main>"),
+        );
+        b.check(1, message);
+    }
+}
+
+#[test]
+fn api_source_fallback_and_built_api_anchors() {
+    let b = Book::new();
+    b.page(
+        "index.html",
+        r#"<main><a href="api/psync/index.html#item">API</a></main>"#,
+    );
+    b.check(0, "0 broken link(s)");
+    b.page("api/psync/index.html", "<main>API without item</main>");
+    b.check(1, "no such anchor");
+    b.page("api/psync/index.html", r#"<main id="item">API</main>"#);
+    b.check(0, "0 broken link(s)");
+}
+
+#[test]
+fn empty_missing_and_print_only_builds_are_rejected() {
+    let b = Book::new();
+    b.check(1, "no book pages");
+    b.page("print.html", "<main>Only the excluded print page</main>");
+    b.check(1, "no book pages");
+    fs::remove_dir_all(&b.0).unwrap();
+    b.check(1, "no book pages");
+}

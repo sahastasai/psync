@@ -55,6 +55,10 @@ jobs:
       uses: peaceiris/actions-mdbook@v2
       with:
         mdbook-version: '0.5.4'
+    - name: Book link gate accepts valid fixtures and rejects planted failures
+      run: |
+        rustc --edition=2021 --test scripts/test-book-links.rs -o "$RUNNER_TEMP/test-book-links"
+        "$RUNNER_TEMP/test-book-links"
     - name: The book builds, and every link in it resolves (no exceptions)
       run: |
         mdbook build book
