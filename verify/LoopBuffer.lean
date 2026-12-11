@@ -453,6 +453,50 @@ theorem slide_correct (c : OpCfg Loc Val) (w k : Nat) (hk : k ≤ c.n) (s : Stat
     slide c w 0 k (specLayers c 0 (min (w + 1) k) s) s = run (opSpec c) k s := by
   rw [slide_eq_recover, recover_correct c k hk]
 
+/-- Mutant: the refill layer is speculated over the committed state, not through the layers still
+in flight. -/
+noncomputable def slideStale (c : OpCfg Loc Val) (w : Nat) : Nat → Nat → List (Buf Loc Val) →
+    State Loc Val → State Loc Val
+  | _, 0, _, s => s
+  | a, m + 1, ls, s =>
+    match (guardX c a).exit s with
+    | none =>
+      let s' := view (ls.headD fun _ => none) s
+      let ls' := ls.tail
+      slideStale c w (a + 1) m
+        (if ls'.length < min (w + 1) m then
+          ls' ++ [bufRun (guardX c (a + 1 + ls'.length)).op (fun _ => none) s']
+        else ls') s'
+    | some _ =>
+      let t := (c.r a).run ((c.p a).run s)
+      slideStale c w (a + 1) m (specLayers c (a + 1) (min (w + 1) m) t) t
+
+/-- Three fresh items of `wCfg 3`, window of two (`w = 1`): the loop sums three slots to 3; the
+refilled item 2, speculated past item 1's layer, misses its addition and gives 2. -/
+theorem slide_stale_breaks :
+    let s0 : State Nat Nat := fun l => if l = 0 then 0 else 1
+    slide (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 = 3 ∧
+    slideStale (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 = 2 := by
+  intro s0
+  have q : ∀ i (s : State Nat Nat), s (3 * i + 2) = s (3 * i + 1) →
+      (guardX (wCfg 3) i).exit s = none := fun i s h =>
+    (guardX_exit_none (wCfg 3) i s).2 (funext fun l => by
+      simp only [wCfg, wPre]; split
+      · subst_vars; exact h.symm
+      · rfl)
+  constructor
+  · rw [slide_correct (wCfg 3) 1 3 (by decide)]
+    simp [run, opSpec, wCfg, wPre, wRest, s0]
+  · simp only [show min (1 + 1) 3 = 2 by decide, specLayers, slideStale, List.tail, List.headD]
+    rw [q 0 _ (by simp [s0])]
+    simp only [List.length, show min (1 + 1) 2 = 2 by decide]
+    rw [if_pos (by decide), q 1 _ (by simp [view, bufRun, guardX, widenR, wCfg, wRest, s0])]
+    simp only [List.length, List.tail, List.headD, List.cons_append, List.nil_append,
+      show min (1 + 1) 1 = 1 by decide]
+    rw [if_neg (by decide),
+      q 2 _ (by simp [view, bufRun, guardX, widenR, wCfg, wRest, s0])]
+    simp [slideStale, view, bufRun, guardX, widenR, wCfg, wRest, s0]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -475,3 +519,4 @@ end PsyncLoop
 #print axioms PsyncLoop.specLayers_snoc
 #print axioms PsyncLoop.slide_eq_recover
 #print axioms PsyncLoop.slide_correct
+#print axioms PsyncLoop.slide_stale_breaks
