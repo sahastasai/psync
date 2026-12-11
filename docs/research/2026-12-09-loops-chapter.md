@@ -285,26 +285,29 @@ Now let writes from outside the loop land between items. An `Env` schedules at m
 foreign write before each item `a`: `e a = some (b, f)` applies `f` to the state and,
 if `b`, bumps the epoch. `recoverEnv` is the loop as written under the same writes;
 `stampSlideEnv` is `stampSlide` with the write applied before each item. `Clean e` says
-every scheduled write bumps.
+every scheduled write bumps. `CleanW e` is weaker and is `LoopCounter`'s `Clean` stated per
+write: a write that skips the bump is a no-op. `Clean.cleanW` proves `Clean e → CleanW e`.
 
-**Proved:** `interfere_SInv`: under `Clean e`, a write keeps `SInv`. The new state may
-differ, but the epoch moved past the stamp, so the window can only be stale
-(`stampWindow_bump`). `stampSlideEnv_eq_recoverEnv`: under `Clean e`, from any `SInv`
+**Proved:** `interfere_SInv`: under `CleanW e`, a write keeps `SInv`. A bumped write may
+change the state, but the epoch moved past the stamp, so the window can only be stale
+(`stampWindow_bump`). An unbumped write leaves the state as it was. `stampSlideEnv_eq_recoverEnv`: under `CleanW e`, from any `SInv`
 window, the stamped sliding window equals the loop under the same writes. The induction
 is §7c's, run after the write. `recoverEnv_none`: with no writes it is `recover`, so §7c
 is the special case.
 
 **Mutant:** `stampSlideEnv_missed_bump_breaks`. One unbumped write moves the accumulator
-from 0 to 4 before item 0. `Clean` fails, and the fresh-looking window commits 1 while
-the loop under the same write gives 5.
+from 0 to 4 before item 0. `CleanW` fails, and the fresh-looking window commits 1 while
+the loop under the same write gives 5. `cleanW_not_clean`: an unbumped `id` write meets
+`CleanW` but not `Clean`, so the weaker hypothesis covers strictly more schedules.
 
 **Tested:** Lean 4.22, `lake build LoopStampBump`, trs `j261211100308139-2073465-0`,
 lake exit 0 asserted inside the job, no warnings. All 4 `#guard_msgs` axiom guards pass,
-each with exactly `[propext, Classical.choice, Quot.sound]`.
+each with exactly `[propext, Classical.choice, Quot.sound]`. After the `CleanW` change (#830):
+trs `j261211103311092-2231361-0`, exit 0, 5 guards pass; `cleanW_not_clean` uses no axioms.
 
-**Open:** `Clean` here is a hypothesis on the schedule. It is not yet derived from
-`LoopCounter`'s per-write-site `Clean`/`CInv`, which would show that real write sites
-bump. At most one write lands between items, and it is sequential, with no concurrent
+**Open:** `CleanW` has `LoopCounter`'s form, but here the bump flag is fixed per slot. In
+`LoopCounter` the flag `d i b s` may depend on the state. Deriving `CleanW` from real
+write sites with state-dependent flags is still open. At most one write lands between items, and it is sequential, with no concurrent
 tearing. No Rust code changed; P5 remains open.
 
 ## 10. Map

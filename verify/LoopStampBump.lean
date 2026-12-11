@@ -1,7 +1,8 @@
 import LoopStampWindow
 
 /-! Epoch bumps during the run. A foreign write may land before any item; the stamped
-window stays correct exactly when every such write bumps the epoch. -/
+window stays correct when every write that skips the bump is a no-op (`CleanW`, LoopCounter's
+`Clean` per write site); an unbumped write that changes the state breaks it. -/
 namespace PsyncLoop
 open Psync
 variable {Loc Val : Type}
@@ -53,8 +54,14 @@ noncomputable def stampSlideEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val) 
 /-- Counter maintenance: every foreign write bumps the epoch. -/
 def Clean (e : Env Loc Val) : Prop := ∀ a b f, e a = some (b, f) → b = true
 
-/-- A bumped write preserves `SInv`: the window can only become stale. -/
-theorem interfere_SInv (c : OpCfg Loc Val) (w a m : Nat) (e : Env Loc Val) (he : Clean e)
+/-- LoopCounter's `Clean` at the schedule: a write may skip the bump only if it is a no-op. -/
+def CleanW (e : Env Loc Val) : Prop := ∀ a f, e a = some (false, f) → ∀ s, f s = s
+
+theorem Clean.cleanW {e : Env Loc Val} (he : Clean e) : CleanW e :=
+  fun a f h => absurd (he a false f h) Bool.false_ne_true
+
+/-- A bumped write only stales the window; an unbumped one fixes the state. Either keeps `SInv`. -/
+theorem interfere_SInv (c : OpCfg Loc Val) (w a m : Nat) (e : Env Loc Val) (he : CleanW e)
     (s : State Loc Val) (v stamp : Nat) (ls : List (Buf Loc Val))
     (h : SInv c w a m s v stamp ls) :
     SInv c w a m (interfere e a v s).2 (interfere e a v s).1 stamp ls := by
@@ -62,12 +69,14 @@ theorem interfere_SInv (c : OpCfg Loc Val) (w a m : Nat) (e : Env Loc Val) (he :
   split
   · exact h
   · rename_i b f hb
-    rw [he a b f hb, if_pos rfl]
-    exact stampWindow_bump c w a m _ v stamp ls h.1
+    cases b
+    · rw [he a f hb]; exact h
+    · exact stampWindow_bump c w a m _ v stamp ls h.1
 
-/-- **Stamped sliding window = the loop under the same foreign writes**, when they all bump. -/
+/-- **Stamped sliding window = the loop under the same foreign writes**, when every write that
+skips the bump is a no-op (in particular when all bump, `Clean.cleanW`). -/
 theorem stampSlideEnv_eq_recoverEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val)
-    (he : Clean e) : ∀ m a s v stamp ls, SInv c w a m s v stamp ls →
+    (he : CleanW e) : ∀ m a s v stamp ls, SInv c w a m s v stamp ls →
       stampSlideEnv c w e a m v stamp ls s = recoverEnv c e a m s
   | 0, _, _, _, _, _, _ => rfl
   | m + 1, a, s0, v0, stamp, ls, h0 => by
@@ -115,7 +124,7 @@ theorem stampSlideEnv_missed_bump_breaks :
     let old : State Nat Nat := fun l => if l = 0 then 0 else 1
     let now : State Nat Nat := fun l => if l = 0 then 4 else 1
     let e : Env Nat Nat := fun a => if a = 0 then some (false, fun _ => now) else none
-    ¬ Clean e ∧ SInv (wCfg 1) 0 0 1 old 0 0 (specLayers (wCfg 1) 0 1 old) ∧
+    ¬ CleanW e ∧ SInv (wCfg 1) 0 0 1 old 0 0 (specLayers (wCfg 1) 0 1 old) ∧
     stampSlideEnv (wCfg 1) 0 e 0 1 0 0 (specLayers (wCfg 1) 0 1 old) old 0 = 1 ∧
     recoverEnv (wCfg 1) e 0 1 old 0 = 5 := by
   intro old now e
@@ -127,12 +136,18 @@ theorem stampSlideEnv_missed_bump_breaks :
       · subst_vars; simp [now]
       · rfl)
   have ie : ∀ v s, interfere e 0 v s = (v, now) := fun _ _ => by simp [interfere, e]
-  refine ⟨fun h => absurd (h 0 false (fun _ => now) (by simp [e])) (by decide),
+  refine ⟨fun h => absurd (congrFun (h 0 (fun _ => now) (by simp [e]) old) 0) (by simp [old, now]),
     stampWindow_init (wCfg 1) 0 0 1 old 0, ?_, ?_⟩
   · simp only [stampSlideEnv, ie, ↓reduceIte, quiet, List.headD]
     simp [specLayers, view, bufRun, guardX, widenR, wCfg, wRest, old, now]
   · simp only [recoverEnv, ie, quiet]
     simp [guardX, widenR, wCfg, wRest, now]
+
+/-- `CleanW` is strictly weaker: an unbumped no-op write satisfies it but not `Clean`. -/
+theorem cleanW_not_clean :
+    let e : Env Nat Nat := fun _ => some (false, id)
+    CleanW e ∧ ¬ Clean e :=
+  ⟨fun _ _ h _ => by cases h; rfl, fun h => absurd (h 0 false id rfl) Bool.false_ne_true⟩
 end PsyncLoop
 
 /-- info: 'PsyncLoop.interfere_SInv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -147,3 +162,6 @@ end PsyncLoop
 /-- info: 'PsyncLoop.stampSlideEnv_missed_bump_breaks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms PsyncLoop.stampSlideEnv_missed_bump_breaks
+/-- info: 'PsyncLoop.cleanW_not_clean' does not depend on any axioms -/
+#guard_msgs in
+#print axioms PsyncLoop.cleanW_not_clean

@@ -114,3 +114,13 @@ test keeps the proof the same as the fixed-epoch one. In any job wrapper, captur
 **Make it how you see it.** Done: `stampSlideEnv_eq_recoverEnv` under `Clean e`,
 `recoverEnv_none`, and the missed-bump mutant (1 vs 5). Still open: derive the
 schedule-level `Clean` from `LoopCounter`'s per-write-site `Clean`/`CInv`.
+
+**Addendum (#830, 2026-12-11).** *See it how it is.* The open item asked for the
+schedule's `Clean` to be derived from `LoopCounter`'s per-site `Clean`. Comparing the
+two showed a mismatch. `LoopCounter` only requires a step that does not bump to write
+nothing. `LoopStampBump` required every write to bump. *See it better.* The proof only
+needs `SInv` to survive each write, and an unbumped no-op write keeps it trivially. So the
+right hypothesis is `CleanW`, which is weaker (`cleanW_not_clean`). The only failure was
+my guessed axiom guard: `[propext]` where the proof uses none. *Make it.* Done:
+`CleanW`, `Clean.cleanW`, the main theorem under `CleanW`, and the mutant now refuting
+`CleanW`. Still open: state-dependent flags, as in `LoopCounter`'s `d i b s`.
