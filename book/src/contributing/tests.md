@@ -25,7 +25,7 @@ test answers.
 | Is the scheduling argument right? | `verify/Schedule.lean` | `cd verify && lake build PsyncVerify` |
 | Is it right against a server, relative to a spec, or another client? | `verify/World.lean`, `Shared.lean`, `Snapshot.lean` | `cd verify && lake build PsyncVerify` |
 | Is *this* schedule safe? | certificates, `verify/Cert.lean` | `scripts/certify.sh` (regenerate `verify/Certs.lean`), then `cd verify && lake build GeneratedCerts` |
-| Do the book's examples still run? | `psync-graph/examples/`, `verify/Tutorial.lean`, the reports in the book | `cargo test -p psync-graph --features cli`; `lake build PsyncVerify`; `scripts/check-book-examples.py` |
+| Do the book's examples still run? | `psync-graph/examples/`, `verify/Tutorial.lean`, the reports in the book | `cargo test -p psync-graph --features cli`; `cd verify && lake build PsyncVerify`; `scripts/check-book-examples.py` |
 
 ## Analysis decisions: `psync-graph` unit tests
 
