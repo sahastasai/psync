@@ -63,3 +63,36 @@ Done: all six places now say `--features cli`. I kept the command without `--lib
 builds the Foundations examples, as the text says it does. Still open: a gate that runs
 every `cargo test` line in the book's code blocks is not built. Until it is, fact-check runs
 (board #777) cover it.
+
+## 2026-12-11: repair the feature boundary (Sarasvati #792)
+
+### See it how it is
+
+Tested source inspection at base `5485d18` confirms that the `touches.rs` test
+helper calls `crate::cli::{function_at, options_of}`, while `lib.rs` exports that
+module only with `cli`. Three fixtures depend on those helpers and source-line
+locations. The independent template-matching test does not. The fix gates the
+three fixtures and their helpers/constants individually, keeping template coverage
+in both configurations. Production code and existing CLI assertions are unchanged.
+
+### See it better than it is
+
+The earlier book correction documented the working feature-on command, but left
+the feature-off library target broken. A feature-on pass does not test feature
+isolation. Gating the whole test module would also discard independent coverage.
+The assumption to question was that every test in the module needs CLI support.
+
+### Make it how you see it
+
+The same change adds an explicit no-default-features library test to CI and
+explains both commands in the contributor book. Acceptance requires both
+`cargo test -p psync-graph --no-default-features --lib` and
+`cargo test -p psync-graph --features cli --lib` to pass. The local governed run is
+TRS `j261211063251405-730814-0` (tested, 2026-12-11): no-default-features
+`--lib` rc0, 75 passed; `--features cli --lib` rc0, 99 passed. (The earlier job
+`j261211062352324-659182-0` was not used as evidence.)
+`git diff --check` passed. Prusti: not run; Lean: not run. This test-configuration
+change makes no new formally verified Rust or scheduling-property claim.
+
+Open action: publish the exact candidate and wait for all required CI checks before merging. Production book publication
+remains gated; a local build is not evidence of publication.

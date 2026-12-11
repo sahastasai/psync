@@ -196,6 +196,7 @@ fn template_matches(pieces: &[Piece], text: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "cli")]
     fn check(source: &str, touches: &[Touch]) -> Vec<String> {
         let file = syn::parse_file(source).unwrap();
         let function = crate::cli::function_at(&file, 2).unwrap();
@@ -204,6 +205,7 @@ mod tests {
         uncovered(&statements(&function, &options), touches)
     }
 
+    #[cfg(feature = "cli")]
     fn touch(line: usize, domain: TouchDomain, write: bool, op: &str, target: &str) -> Touch {
         Touch {
             line,
@@ -214,6 +216,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "cli")]
     const FILES: &str = r#"
 #[psync::graph]
 async fn files(dir: &str, id: u64) -> std::io::Result<()> {
@@ -224,6 +227,7 @@ async fn files(dir: &str, id: u64) -> std::io::Result<()> {
 }
 "#;
 
+    #[cfg(feature = "cli")]
     #[test]
     fn file_touches_within_the_targets_are_covered() {
         let ok = [
@@ -235,6 +239,7 @@ async fn files(dir: &str, id: u64) -> std::io::Result<()> {
         assert_eq!(check(FILES, &ok), Vec::<String>::new());
     }
 
+    #[cfg(feature = "cli")]
     #[test]
     fn a_write_where_psync_saw_a_read_is_reported() {
         let wrong = [
@@ -251,6 +256,7 @@ async fn files(dir: &str, id: u64) -> std::io::Result<()> {
         );
     }
 
+    #[cfg(feature = "cli")]
     const SERVICE: &str = r#"
 #[psync::graph(effects(read(user)))]
 async fn page(api: &Api, id: u64) -> Result<(), Error> {
@@ -263,6 +269,7 @@ async fn page(api: &Api, id: u64) -> Result<(), Error> {
 }
 "#;
 
+    #[cfg(feature = "cli")]
     #[test]
     fn service_touches_match_the_call_and_its_kind() {
         let ok = [
