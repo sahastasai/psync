@@ -240,7 +240,7 @@ values.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
-* The guard recomputes the prefix (§7). §7c proves the stamped sliding window equal to `recover` and the loop for a fixed epoch; bumps during the run remain open.
+* The guard recomputes the prefix (§7). §7c proves the stamped sliding window equal to `recover` and the loop for a fixed epoch; §7d extends it to foreign writes between items, provided every write bumps.
 
 ## 7c. A stamped window (`LoopStampWindow.lean`)
 
@@ -276,76 +276,43 @@ commits 1. `stampSlide` gives 5, the value the loop gives.
 exits 0 with no warnings. All 7 `#guard_msgs` axiom guards pass, each with exactly
 `[propext, Classical.choice, Quot.sound]`.
 
-**Open:** the epoch `v` is fixed for the whole run. A bump *during* the run (a
-write from outside the loop) and its link to `LoopCounter`'s `Clean`/`CInv`
-counter maintenance are not modelled. This result neither removes the semantic
-guard nor proves a runtime optimization. No Rust code changed; Prusti is outside
-the scope of this Lean-only deliverable. P5 remains open.
+**Open (now partly closed by §7d):** here the epoch `v` is fixed for the whole run.
+This result neither removes the semantic guard nor proves a runtime optimization.
 
-## 8. Loops inside programs: `LoopRegion.lean`, `LoopCert.lean`
+## 7d. Bumps during the run (`LoopStampBump.lean`)
 
-`LoopRegion` makes a prefetched loop (fission `c`, prefetch `p`, rest `r`) a step of the same
-`PsyncLane.Program` as rewritten regions (`LoopRegion.agree`, built on `loop_seq`). `LoopCert` is
-what `psync-cert` writes for a loop and `checkLoop` the decidable checker: `pp` (a), `rp` (b),
-`pc`/`rc` (independence from the carried part), `deadOK` (exits). `countedFanOut_hidden_ok` is a
-checked instance.
+Now let writes from outside the loop land between items. An `Env` schedules at most one
+foreign write before each item `a`: `e a = some (b, f)` applies `f` to the state and,
+if `b`, bumps the epoch. `recoverEnv` is the loop as written under the same writes;
+`stampSlideEnv` is `stampSlide` with the write applied before each item. `Clean e` says
+every scheduled write bumps.
 
-## 9. From the model to `poll`: `LoopPoll.lean`, `LoopPanic.lean`
+**Proved:** `interfere_SInv`: under `Clean e`, a write keeps `SInv`. The new state may
+differ, but the epoch moved past the stamp, so the window can only be stale
+(`stampWindow_bump`). `stampSlideEnv_eq_recoverEnv`: under `Clean e`, from any `SInv`
+window, the stamped sliding window equals the loop under the same writes. The induction
+is §7c's, run after the write. `recoverEnv_none`: with no writes it is `recover`, so §7c
+is the special case.
 
-`LoopSlots` admits item `xs[results.length]`; the runtime's `JoinAllBounded::poll`
-(`src/graph_rt.rs`) calls `iter.next()` instead. `LoopPoll` models one iteration of `poll`'s body
-as a `PollStep`: an admission, or one `retain_mut` pass (`pass`) that completes the futures a
-`ready` predicate picks. A ghost counter `consumed` records how many items `iter` has yielded, and
-the invariant `RInv` says `consumed = results.length ≤ xs.length`. Then:
+**Mutant:** `stampSlideEnv_missed_bump_breaks`. One unbumped write moves the accumulator
+from 0 to 4 before item 0. `Clean` fails, and the fresh-looking window commits 1 while
+the loop under the same write gives 5.
 
-- `pollStep_sim` / `pollSteps_sim`: every `poll` run is a run of `LoopSlots.Steps` (obligation R1
-  of `handoff/panini_401_joinall_poll_map.md`; a pass that completes k futures is k `complete`s).
-- `poll_final`: once `iter` is exhausted and nothing is in flight, the slots are `xs.map f` in
-  input order (R4, R5).
+**Tested:** Lean 4.22, `lake build LoopStampBump`, trs `j261211100308139-2073465-0`,
+lake exit 0 asserted inside the job, no warnings. All 4 `#guard_msgs` axiom guards pass,
+each with exactly `[propext, Classical.choice, Quot.sound]`.
 
-`LoopPanic` adds the panic (R3). Each input's outcome is `g x : Except P Z`; a panicking future
-writes its slot and stops admission (`stopped := true`). `poll_panic_final`: when nothing is in
-flight and admission has ended, by a panic or by exhaustion, replaying the slots in order is
-`xs.mapM g`, the sequential loop, which stops at the first panic in input order. Two examples
-check the statement: the `MStep` mutant stops admission without a panic and replays `ok [1]`
-instead of `ok [1, 2]`, and a two-item run whose first item panics reaches the panic branch.
-
-Example: inputs `[1, 2]`, item 1 panics. `poll` admits 1, the pass completes it with `error ()`
-and stops admission; 2 is never consumed. The replay is `error ()`, as is `[1, 2].mapM g`.
-
-Limits: both files model `poll` by hand; tokens, wakers and `bound` are left out (they decide
-when items are admitted; the separate `LoopBound` results above cover bounded admission).
-R2, that a future's output is `f` of its input, remains a construal from the source.
-
-### Why input-only output matters: `LoopImpure.lean`
-
-Slot order alone does not make values independent of completion order. `LoopImpure.Step`
-retains the slot bookkeeping but lets a completion write `g x c`, where `c` is the number of
-earlier completions. Take inputs `[10, 20]` and `g x c = x + c`. Admit both before completing
-either:
-
-| Completion order | Item 0's slot | Item 1's slot | Final vector |
-|---|---|---|---|
-| 0, then 1 | 10 + 0 | 20 + 1 | `[10, 21]` |
-| 1, then 0 | 10 + 1 | 20 + 0 | `[11, 20]` |
-
-**Proved:** `run_in_order` and `run_reversed` construct these finished runs; both admit every
-input and end with no active items. `no_pure_f` proves there is no `f : Nat → Nat` for which
-both vectors equal `[10, 20].map f` (the formal statement wraps outputs in `some`). The runs
-use no axioms; `no_pure_f` uses `propext` and `Quot.sound`.
-
-This counterexample shows that dropping R2 permits failure of the input-only map conclusion.
-It does not show that every impure body fails: shared state might leave outputs unchanged.
-**Construal:** the shared-counter model illustrates the risk in a future reading mutable
-state. No Rust execution or checked translation is established by this witness; R2 and the
-runtime-to-model correspondence remain open.
+**Open:** `Clean` here is a hypothesis on the schedule. It is not yet derived from
+`LoopCounter`'s per-write-site `Clean`/`CInv`, which would show that real write sites
+bump. At most one write lands between items, and it is sequential, with no concurrent
+tearing. No Rust code changed; P5 remains open.
 
 ## 10. Map
 
 ```text
 Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invariant) ─► LoopGuard (guard = exit)
                                                                                    ├► LoopVersion (stamp) ─► LoopCounter (write counter)
-                                                                                   └► LoopRecover (discard) ─► LoopBuffer (buffer, layers)
+                                                                                   └► LoopRecover (discard) ─► LoopBuffer (buffer, layers) ─► LoopStampWindow (epoch) ─► LoopStampBump (bumps in run)
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)
                                               └► LoopPoll (poll body) ─► LoopPanic (panic, R3)

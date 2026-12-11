@@ -97,3 +97,20 @@ that definition before reaching for a cleverer recovery.
 **Make it how you see it.** Fixed-epoch `stampSlide = recover = loop` and the
 `slide_ignores_stamp_breaks` mutant are done. Still open: bumps during the run, linked
 to `LoopCounter` `Clean`/`CInv`. That needs a model with writes from outside the loop.
+
+### Addendum, 2026-12-11: bumps during the run (sarasvati #822)
+
+**See it how it is.** A previous pass left `LoopStampBump.lean` drafted but never
+built. The first trs build compiled the main induction unchanged. Only the mutant failed,
+because `h 0 false _` left the write `f` as an unsolved metavariable, so its axiom guard
+showed `sorryAx`. Naming `fun _ => now` fixed it. The wrapper also echoed an empty rc
+(`${PIPESTATUS[0]}` read after another command) while trs reported exit 0.
+
+**See it better than it is.** A write that bumps the epoch reduces to §7c's stale branch,
+so the only new lemma is that `SInv` survives a bump. Applying the write before the stamp
+test keeps the proof the same as the fixed-epoch one. In any job wrapper, capture
+`rc=$?` right after the checked command and exit with it.
+
+**Make it how you see it.** Done: `stampSlideEnv_eq_recoverEnv` under `Clean e`,
+`recoverEnv_none`, and the missed-bump mutant (1 vs 5). Still open: derive the
+schedule-level `Clean` from `LoopCounter`'s per-write-site `Clean`/`CInv`.
