@@ -34,3 +34,14 @@ and core v4.22 has `Nat.strongRecOn`. The third was `congr 1; omega` on a functi
 the count with `Nat.add_sub_of_le (Nat.min_le_right _ _)`.
 *Make it so.* The chunked window is proved; a sliding window (speculate `i+w+1` when `i` commits)
 is still open and would need a per-item invariant rather than a split.
+
+**Addendum, 2026-12-11 (#786): the sliding window.**
+*See it.* `slide` keeps up to `w+1` layers; when the bottom commits, it speculates one more item
+over `viewThrough` of the layers in flight. The per-item invariant predicted above was enough:
+the window always equals `specLayers c a (min (w+1) m) s` over the committed state `s`. The key
+lemma is `specLayers_snoc` (speculating one more on top = the longer window). Proved; the first
+trs build passed (j261211015339756-3023847-0, axiom gate OK).
+*See it better.* The first trs submission never ran (io gate, sdb ~80% busy) and exited 0; only
+`BUILD_RC`/`AXIOM_RC` lines in the log count as evidence.
+*Make it so.* Next: a mutant that speculates the new layer over the committed state instead of
+through the window, with a concrete counterexample.

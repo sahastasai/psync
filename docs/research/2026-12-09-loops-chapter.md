@@ -231,8 +231,11 @@ values.
   of buffers. `scanKeep` runs on such a list (stale layers after a fire), and it fails.
 * `recover_correct` and `pipe_correct` assume `k ≤ c.n`.
 * `pipeW` bounds speculation with *chunked* windows: `w+1` layers, scan them, then speculate the
-  next window. A sliding window, which speculates item `i+w+1` as soon as item `i` commits, is a
-  different definition and is not proved here.
+  next window. The sliding window `slide`, which speculates item `i+w+1` as soon as item `i`
+  commits (reading through the layers still in flight), is proved too: `slide_eq_recover` keeps
+  the invariant "the window is `specLayers` of the next `min (w+1) m` items over the committed
+  state", using `specLayers_snoc`, and `slide_correct` gives the loop as written. No mutant for
+  the sliding refill is checked yet.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
