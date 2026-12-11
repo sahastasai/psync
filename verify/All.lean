@@ -16,6 +16,7 @@ import LoopCounter
 import LoopGuard
 import LoopImpure
 import LoopLane
+import LoopMutant
 import LoopPanic
 import LoopPerm
 import LoopPoll

@@ -55,8 +55,10 @@ theorem stampCommit_stale_breaks :
     let old : State Nat Nat := fun l => if l = 0 then 0 else 1
     let now : State Nat Nat := fun l => if l = 0 then 4 else 1
     stampCommit (wCfg 1) 0 now 0 0 (specLayers (wCfg 1) 0 1 old) 0 = 1 ∧
-    bstep (wCfg 1) 0 now 0 = 5 := by
+    bstep (wCfg 1) 0 now 0 = 5 ∧
+    stampCommit (wCfg 1) 0 now 0 0 (specLayers (wCfg 1) 0 1 old) 0 ≠ bstep (wCfg 1) 0 now 0 := by
   intro old now
+  refine pins_ne ?_ (by decide)
   have quiet : (guardX (wCfg 1) 0).exit now = none :=
     (guardX_exit_none (wCfg 1) 0 now).2 (by
       funext l
@@ -133,8 +135,11 @@ theorem slide_ignores_stamp_breaks :
     let now : State Nat Nat := fun l => if l = 0 then 4 else 1
     SInv (wCfg 1) 0 0 1 now 1 0 (specLayers (wCfg 1) 0 1 old) ∧
     slide (wCfg 1) 0 0 1 (specLayers (wCfg 1) 0 1 old) now 0 = 1 ∧
-    stampSlide (wCfg 1) 0 0 1 1 0 (specLayers (wCfg 1) 0 1 old) now 0 = 5 := by
+    stampSlide (wCfg 1) 0 0 1 1 0 (specLayers (wCfg 1) 0 1 old) now 0 = 5 ∧
+    slide (wCfg 1) 0 0 1 (specLayers (wCfg 1) 0 1 old) now 0 ≠
+      stampSlide (wCfg 1) 0 0 1 1 0 (specLayers (wCfg 1) 0 1 old) now 0 := by
   intro old now
+  refine pins_ne' ?_ (by decide)
   have quiet : (guardX (wCfg 1) 0).exit now = none :=
     (guardX_exit_none (wCfg 1) 0 now).2 (by
       funext l

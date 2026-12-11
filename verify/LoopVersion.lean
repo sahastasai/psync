@@ -1,4 +1,5 @@
 import Family
+import LoopMutant
 
 /-!
 # A cheap guard: compare a version stamp, not the recomputed prefix (P3, LoopGuard's scope gap)
@@ -94,7 +95,9 @@ def mw (σ : (Bool → Nat) → Nat) : (Bool → Nat) × (Nat → Nat × Nat) :=
 /-- Blind stamp `s false`: unchanged by the writes, so the stale prefetch is kept at item 1. -/
 theorem blind_stamp_breaks :
     (run (stampStep 2 (fun s => s false) vf vg) 2 (mw fun s => s false)).1 true = 1 ∧
-    (run (vspecStep 2 vf vg) 2 (mw fun s => s false)).1 true = 2 := by
+    (run (vspecStep 2 vf vg) 2 (mw fun s => s false)).1 true = 2 ∧
+    (run (stampStep 2 (fun s => s false) vf vg) 2 (mw fun s => s false)).1 true ≠
+      (run (vspecStep 2 vf vg) 2 (mw fun s => s false)).1 true := by
   decide
 
 /-- Covering stamp `s true`: the theorem applies, and item 1 sees item 0's write. -/

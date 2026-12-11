@@ -93,8 +93,10 @@ writing through gives 8 (the stale 3 is added twice over). -/
 theorem through_breaks :
     let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 2 then 3 else 0
     (guardX (wCfg 1) 0).exit s0 = some 0 ∧
-    bstep (wCfg 1) 0 s0 0 = 5 ∧ throughStep (wCfg 1) 0 s0 0 = 8 := by
+    bstep (wCfg 1) 0 s0 0 = 5 ∧ throughStep (wCfg 1) 0 s0 0 = 8 ∧
+    bstep (wCfg 1) 0 s0 0 ≠ throughStep (wCfg 1) 0 s0 0 := by
   intro s0
+  refine pins_ne' ?_ (by decide)
   have hx : (guardX (wCfg 1) 0).exit s0 = some 0 := by
     have hne : (wPre 0).run s0 ≠ s0 := by
       intro e; have := congrFun e 2; simp [wPre, s0] at this
@@ -127,7 +129,9 @@ def set0 : Op Nat Nat where
 /-- Dropping the write-only location loses the write: committed view 0, the op gives 7. -/
 theorem underbuffer_breaks :
     view (bufRunRW set0 (fun _ => none) (fun _ => 0)) (fun _ => 0) 0 = 0 ∧
-    set0.run (fun _ => 0) 0 = 7 := by
+    set0.run (fun _ => 0) 0 = 7 ∧
+    view (bufRunRW set0 (fun _ => none) (fun _ => 0)) (fun _ => 0) 0 ≠ set0.run (fun _ => 0) 0 := by
+  refine pins_ne ?_ (by decide)
   simp [view, bufRunRW, set0]
 
 /-! ## The buffered loop as a member of the family
@@ -173,7 +177,7 @@ theorem bufLane_correct (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val) :
 at `through_breaks`'s state the spec gives 5 and the model 8. -/
 theorem throughLane_breaks :
     ∃ s : State Nat Nat, throughStep (wCfg 1) 0 s ≠ opSpec (wCfg 1) 0 s := by
-  obtain ⟨_, h5, h8⟩ := through_breaks
+  obtain ⟨_, h5, h8, _⟩ := through_breaks
   refine ⟨fun l => if l = 1 then 5 else if l = 2 then 3 else 0, fun e => ?_⟩
   have h := congrFun e 0
   rw [h8, ← bufStep_eq, bufStep, if_pos (by decide : 0 < (wCfg 1).n), h5] at h
@@ -225,7 +229,11 @@ base gives 0. -/
 theorem stale_chain_breaks :
     view (bufChain [set0, copy01] (fun _ => none) (fun _ => 0)) (fun _ => 0) 1 = 7 ∧
     view (bufRunStale copy01 (bufRun set0 (fun _ => none) (fun _ => 0)) (fun _ => 0))
-      (fun _ => 0) 1 = 0 := by
+      (fun _ => 0) 1 = 0 ∧
+    view (bufChain [set0, copy01] (fun _ => none) (fun _ => 0)) (fun _ => 0) 1 ≠
+      view (bufRunStale copy01 (bufRun set0 (fun _ => none) (fun _ => 0)) (fun _ => 0))
+        (fun _ => 0) 1 := by
+  refine pins_ne ?_ (by decide)
   rw [view_bufChain]
   simp [view, bufRunStale, set0, copy01]
 
@@ -299,8 +307,10 @@ theorem keep_layers_breaks :
     let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 2 then 3 else
       if l = 4 ∨ l = 5 then 1 else 0
     pipe (wCfg 2) 0 2 s0 0 = 6 ∧
-    scanKeep (wCfg 2) 0 2 (specLayers (wCfg 2) 0 2 s0) s0 0 = 4 := by
+    scanKeep (wCfg 2) 0 2 (specLayers (wCfg 2) 0 2 s0) s0 0 = 4 ∧
+    pipe (wCfg 2) 0 2 s0 0 ≠ scanKeep (wCfg 2) 0 2 (specLayers (wCfg 2) 0 2 s0) s0 0 := by
   intro s0
+  refine pins_ne ?_ (by decide)
   have fire : ∀ i s, (wPre i).run s ≠ s → (guardX (wCfg 2) i).exit s = some i := by
     intro i s hne
     cases he : (guardX (wCfg 2) i).exit s with
@@ -379,8 +389,10 @@ speculated over the start state rather than the committed one, adds 1 to accumul
 theorem stale_window_breaks :
     let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 2 then 3 else
       if l = 4 ∨ l = 5 then 1 else 0
-    pipeW (wCfg 2) 0 0 2 s0 0 = 6 ∧ pipeWStale (wCfg 2) 0 s0 0 2 s0 0 = 1 := by
+    pipeW (wCfg 2) 0 0 2 s0 0 = 6 ∧ pipeWStale (wCfg 2) 0 s0 0 2 s0 0 = 1 ∧
+    pipeW (wCfg 2) 0 0 2 s0 0 ≠ pipeWStale (wCfg 2) 0 s0 0 2 s0 0 := by
   intro s0
+  refine pins_ne ?_ (by decide)
   have fire : ∀ i s, (wPre i).run s ≠ s → (guardX (wCfg 2) i).exit s = some i := by
     intro i s hne
     cases he : (guardX (wCfg 2) i).exit s with
@@ -502,8 +514,11 @@ refilled item 2, speculated past item 1's layer, misses its addition and gives 2
 theorem slide_stale_breaks :
     let s0 : State Nat Nat := fun l => if l = 0 then 0 else 1
     slide (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 = 3 ∧
-    slideStale (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 = 2 := by
+    slideStale (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 = 2 ∧
+    slide (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 ≠
+      slideStale (wCfg 3) 1 0 3 (specLayers (wCfg 3) 0 (min (1 + 1) 3) s0) s0 0 := by
   intro s0
+  refine pins_ne ?_ (by decide)
   have q : ∀ i (s : State Nat Nat), s (3 * i + 2) = s (3 * i + 1) →
       (guardX (wCfg 3) i).exit s = none := fun i s h =>
     (guardX_exit_none (wCfg 3) i s).2 (funext fun l => by

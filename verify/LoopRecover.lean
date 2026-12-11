@@ -1,4 +1,5 @@
 import LoopGuard
+import LoopMutant
 
 /-!
 # Discard and recovery after a fired guard exit (P3)
@@ -65,8 +66,10 @@ accumulator 5, while keeping the speculative output (plain `seqX`) leaves 0. -/
 theorem keep_breaks :
     let s0 : State Nat Nat := fun l => if l = 1 then 5 else 0
     (seqX (guardList (wCfg 1) 0 1) s0).2 = some 0 ∧
-    recover (wCfg 1) 0 1 s0 0 = 5 ∧ (seqX (guardList (wCfg 1) 0 1) s0).1 0 = 0 := by
+    recover (wCfg 1) 0 1 s0 0 = 5 ∧ (seqX (guardList (wCfg 1) 0 1) s0).1 0 = 0 ∧
+    recover (wCfg 1) 0 1 s0 0 ≠ (seqX (guardList (wCfg 1) 0 1) s0).1 0 := by
   intro s0
+  refine pins_ne' ?_ (by decide)
   have hne : (wPre 0).run s0 ≠ s0 := by
     intro e; have := congrFun e 2; simp [wPre, s0] at this
   have hx : (guardX (wCfg 1) 0).exit s0 = some 0 := by

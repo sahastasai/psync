@@ -97,7 +97,8 @@ def cw : (Bool → Nat) × Nat × (Nat → Nat × Nat) := (fun _ => 0, 0, fun i 
 
 /-- Never bumped: `Clean` fails (the step writes), and item 1 keeps item 0's stale prefetch. -/
 theorem never_bump_breaks :
-    (run (cstep 2 vf vg fun _ _ _ => false) 2 cw).1 true = 1 ∧ (run (sstep 2 vf vg) 2 cw.1) true = 2 := by
+    (run (cstep 2 vf vg fun _ _ _ => false) 2 cw).1 true = 1 ∧ (run (sstep 2 vf vg) 2 cw.1) true = 2 ∧
+    (run (cstep 2 vf vg fun _ _ _ => false) 2 cw).1 true ≠ (run (sstep 2 vf vg) 2 cw.1) true := by
   decide
 
 /-- Bumped on every step: `Clean` holds trivially and the theorem gives the spec's answer. -/
