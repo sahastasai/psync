@@ -27,6 +27,8 @@ jobs:
       run: cargo test --verbose --no-default-features --features std --tests --lib
     - name: The by-hand project runs, and psync matches the hand-written join
       run: cargo run --example by_hand --no-default-features
+    - name: psync-graph library tests without optional CLI dependencies
+      run: cargo test -p psync-graph --no-default-features --lib
     - name: psync-graph tests with source locations (resource specs remembered at first use)
       run: cargo test -p psync-graph --features cli --lib
     - name: Every public item is documented, and every doc link resolves

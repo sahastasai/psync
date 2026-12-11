@@ -29,6 +29,13 @@ test answers.
 
 ## Analysis decisions: `psync-graph` unit tests
 
+Run `cargo test -p psync-graph --no-default-features --lib` to check the library
+without the optional CLI. Then run `cargo test -p psync-graph --features cli --lib`
+to include source-location tests. The touch-checking fixtures use CLI helpers to
+locate functions by line number, so they require `cli`; the template-matching test
+runs in both configurations. CI runs both commands: passing one configuration
+does not establish that the other compiles.
+
 These tests run the analysis on a function built with `syn::parse_quote!` and assert on the
 report. They do not compile or run the generated code, so they are fast and precise about *why*:
 
