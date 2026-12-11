@@ -273,6 +273,16 @@ theorem pipe_correct (c : OpCfg Loc Val) (k : Nat) (hk : k ≤ c.n) (s : State L
     pipe c 0 k s = run (opSpec c) k s := by
   rw [pipe_eq_recover, recover_correct c k hk]
 
+/-- The bound in `pipe_correct` is needed: `pipe` is `recover` (`pipe_eq_recover`), so the
+counterexample of `recover_needs_bound` (`wCfg 0`, input 5) breaks it too. -/
+theorem pipe_needs_bound :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else 0
+    pipe (wCfg 0) 0 1 s0 0 = 5 ∧ run (opSpec (wCfg 0)) 1 s0 0 = 0 := by
+  intro s0
+  have h := recover_needs_bound
+  rw [pipe_eq_recover]
+  exact ⟨h.1, h.2⟩
+
 /-- Mutant: on a fired exit, recover the item but keep the later layers speculated from the
 wrong state. -/
 noncomputable def scanKeep (c : OpCfg Loc Val) : Nat → Nat → List (Buf Loc Val) → State Loc Val →
@@ -510,6 +520,7 @@ end PsyncLoop
 #print axioms PsyncLoop.bufChain_support
 #print axioms PsyncLoop.stale_chain_breaks
 #print axioms PsyncLoop.pipe_correct
+#print axioms PsyncLoop.pipe_needs_bound
 #print axioms PsyncLoop.pipe_eq_recover
 #print axioms PsyncLoop.keep_layers_breaks
 #print axioms PsyncLoop.recover_add
