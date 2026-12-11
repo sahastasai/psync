@@ -93,17 +93,17 @@ theorem counter_prefetch_correct (n : Nat) (f : Nat → (Loc → Val) → B)
 Same loop as `LoopVersion`'s mutant: state `Bool → Nat`, every item reads `s true` and writes
 `s true + 1`. Both items are prefetched at the start state `0` with counter `0`. -/
 
-def cw : (Bool → Nat) × Nat × (Nat → Nat × Nat) := (fun _ => 0, 0, fun i => (mf i (fun _ => 0), 0))
+def cw : (Bool → Nat) × Nat × (Nat → Nat × Nat) := (fun _ => 0, 0, fun i => (vf i (fun _ => 0), 0))
 
 /-- Never bumped: `Clean` fails (the step writes), and item 1 keeps item 0's stale prefetch. -/
 theorem never_bump_breaks :
-    (run (cstep 2 mf mg fun _ _ _ => false) 2 cw).1 true = 1 ∧ (run (sstep 2 mf mg) 2 cw.1) true = 2 := by
+    (run (cstep 2 vf vg fun _ _ _ => false) 2 cw).1 true = 1 ∧ (run (sstep 2 vf vg) 2 cw.1) true = 2 := by
   decide
 
 /-- Bumped on every step: `Clean` holds trivially and the theorem gives the spec's answer. -/
-theorem always_bump_ok : (run (cstep 2 mf mg fun _ _ _ => true) 2 cw).1 true = 2 := by
-  rw [(counter_prefetch_correct 2 mf mg (fun _ _ _ => true) (fun _ _ _ e => Bool.noConfusion e) 2 cw
-    (prefetch_inv mf (fun _ => 0) 0)).1]
+theorem always_bump_ok : (run (cstep 2 vf vg fun _ _ _ => true) 2 cw).1 true = 2 := by
+  rw [(counter_prefetch_correct 2 vf vg (fun _ _ _ => true) (fun _ _ _ e => Bool.noConfusion e) 2 cw
+    (prefetch_inv vf (fun _ => 0) 0)).1]
   decide
 
 /-! ## Precision: the exact dirty flag
@@ -253,7 +253,7 @@ def boolFnDecEq : DecidableEq (Bool → Nat) := fun a b =>
 attribute [local instance] boolFnDecEq
 
 /-- Boundary: on the mutant's loop both flags bump at item 0, so item 1 re-reads under each. -/
-example : rereads 2 mf mg (exactDirty mg) 2 cw = 1 ∧ rereads 2 mf mg (fun _ _ _ => true) 2 cw = 1 := by
+example : rereads 2 vf vg (exactDirty vg) 2 cw = 1 ∧ rereads 2 vf vg (fun _ _ _ => true) 2 cw = 1 := by
   decide
 
 end PsyncLoop

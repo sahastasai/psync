@@ -53,12 +53,12 @@ noncomputable def stampSlideEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val) 
       stampSlideEnv c w e (a + 1) m v v (specLayers c (a + 1) (min (w + 1) m) t) t
 
 /-- Counter maintenance: every foreign write bumps the epoch in every state. -/
-def Clean (e : Env Loc Val) : Prop := ∀ a d f, e a = some (d, f) → ∀ s, d s = true
+def AllBump (e : Env Loc Val) : Prop := ∀ a d f, e a = some (d, f) → ∀ s, d s = true
 
 /-- LoopCounter's `Clean` at the schedule: a write may skip the bump in `s` only if it fixes `s`. -/
 def CleanW (e : Env Loc Val) : Prop := ∀ a d f, e a = some (d, f) → ∀ s, d s = false → f s = s
 
-theorem Clean.cleanW {e : Env Loc Val} (he : Clean e) : CleanW e :=
+theorem AllBump.cleanW {e : Env Loc Val} (he : AllBump e) : CleanW e :=
   fun a d f h s hd => absurd (he a d f h s) (by simp [hd])
 
 /-- A bumped write only stales the window; an unbumped one fixes the state. Either keeps `SInv`. -/
@@ -75,7 +75,7 @@ theorem interfere_SInv (c : OpCfg Loc Val) (w a m : Nat) (e : Env Loc Val) (he :
     · exact stampWindow_bump c w a m _ v stamp ls h.1
 
 /-- **Stamped sliding window = the loop under the same foreign writes**, when every write that
-skips the bump in a state fixes that state (in particular when all bump, `Clean.cleanW`). -/
+skips the bump in a state fixes that state (in particular when all bump, `AllBump.cleanW`). -/
 theorem stampSlideEnv_eq_recoverEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val)
     (he : CleanW e) : ∀ m a s v stamp ls, SInv c w a m s v stamp ls →
       stampSlideEnv c w e a m v stamp ls s = recoverEnv c e a m s
@@ -145,18 +145,18 @@ theorem stampSlideEnv_missed_bump_breaks :
   · simp only [recoverEnv, ie, quiet]
     simp [guardX, widenR, wCfg, wRest, now]
 
-/-- `CleanW` is strictly weaker: an unbumped no-op write satisfies it but not `Clean`. -/
+/-- `CleanW` is strictly weaker: an unbumped no-op write satisfies it but not `AllBump`. -/
 theorem cleanW_not_clean :
     let e : Env Nat Nat := fun _ => some (fun _ => false, id)
-    CleanW e ∧ ¬ Clean e :=
+    CleanW e ∧ ¬ AllBump e :=
   ⟨fun _ _ _ h _ _ => by cases h; rfl, fun h => absurd (h 0 _ id rfl id) Bool.false_ne_true⟩
 
 /-- The state-dependent flag earns its keep: clearing location 0 bumps only when it changes
-something. That satisfies `CleanW`; the same write never bumping does not, nor always (`Clean`). -/
+something. That satisfies `CleanW`; the same write never bumping does not, nor always (`AllBump`). -/
 theorem cleanW_state_flag :
     let f : State Nat Nat → State Nat Nat := fun s l => if l = 0 then 0 else s l
     let e : Env Nat Nat := fun _ => some (fun s => s 0 != 0, f)
-    CleanW e ∧ ¬ Clean e ∧ ¬ CleanW (fun _ => some (fun _ => false, f)) := by
+    CleanW e ∧ ¬ AllBump e ∧ ¬ CleanW (fun _ => some (fun _ => false, f)) := by
   intro f e
   refine ⟨fun _ d g h s hd => ?_, fun h => ?_, fun h => ?_⟩
   · cases h

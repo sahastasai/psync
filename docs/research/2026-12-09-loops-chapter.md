@@ -240,7 +240,7 @@ values.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
-* The guard recomputes the prefix (§7). §7c proves the stamped sliding window equal to `recover` and the loop for a fixed epoch; §7d extends it to foreign writes between items, provided every write bumps.
+* The guard recomputes the prefix (§7). §7c proves the stamped sliding window equal to `recover` and the loop for a fixed epoch; §7d extends it to foreign writes between items, provided every unbumped write is a no-op (`CleanW`), and derives that from `LoopCounter`'s `Clean`.
 
 ## 7c. A stamped window (`LoopStampWindow.lean`)
 
@@ -311,8 +311,19 @@ trs `j261211103311092-2231361-0`, exit 0, 5 guards pass; `cleanW_not_clean` uses
 After state-dependent flags (#831): trs `j261211103903904-2272772-0`, exit 0, 6 guards pass;
 `cleanW_state_flag` uses `[propext, Quot.sound]` (funext).
 
-**Open:** the flag now depends on the state, as in `LoopCounter` (#831). Instantiating an
-`Env` from `LoopCounter`'s step-indexed write sites (`d i b s`, `CInv`) is still open. At most one write lands between items, and it is sequential, with no concurrent
+**Instantiated (#834, `LoopStampCounter.lean`):** `counterEnv n f g d site` schedules step `i`
+of a counter-guarded loop before item `a`. The flag is `i < n && d i (f i s) s` and the write is
+`sstep n f g i`. `Clean.cleanW` derives `CleanW` from `LoopCounter`'s `Clean g d` for any
+schedule. `interfere_counterEnv` shows that under `CInv`, the slot's (epoch, state) is exactly
+that loop's `cstep` (counter, state). `stampSlide_counter_eq` gives the window equal to the loop
+under those writes. Mutant `counterEnv_no_bump_breaks`: `LoopVersion`'s `s true += 1` site,
+never bumping, is neither `Clean` nor `CleanW`. Importing both chains needed two renames:
+`LoopVersion`'s mutant `mf/mg` became `vf/vg`, which had clashed with `LoopLane`, and
+`LoopStampBump`'s all-bump `Clean` became `AllBump`. **Tested:** trs `j261211110128746-2398074-0`,
+exit 0, with 4 new guards passing. `LoopVersion`, `LoopCounter` and `LoopStampBump` were rebuilt
+after the renames.
+
+**Open:** at most one write lands between items, and it is sequential, with no concurrent
 tearing. No Rust code changed; P5 remains open.
 
 ## 10. Map

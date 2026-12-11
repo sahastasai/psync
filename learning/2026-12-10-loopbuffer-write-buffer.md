@@ -135,3 +135,14 @@ while neither constant flag does. Two misses: the mutant needed its flag given e
 because `_` could not be inferred through `simp`. And I guessed the new guard as `[propext]`,
 but `funext` adds `Quot.sound`. *Make it.* Done, trs `j261211103903904-2272772-0`. Next:
 build an `Env` from `LoopCounter`'s write sites.
+
+**Addendum (#834, 2026-12-11).** *See it how it is.* To build an `Env` from `LoopCounter`'s
+write sites, I needed to import `LoopCounter` and `LoopStampBump` together. The two chains had
+never met: `LoopVersion` and `LoopLane` both declare `PsyncLoop.mf/mg`, and both bump files
+declare `PsyncLoop.Clean`. I renamed the smaller sides (`vf/vg`, `AllBump`). After that, the
+instantiation took a 3-line definition, so `Clean → CleanW` is a 10-line proof, and the
+`cstep` correspondence is one `by_cases`. *See it better.* A shared namespace across
+independent files hides clashes until some file imports both. A root file importing every
+module would surface them as they're introduced. Missed again: I guessed an axiom guard
+`[propext]`, but `simp` on `cstep` adds `Quot.sound`. *Make it.* Done, trs
+`j261211110128746-2398074-0`. Next: an all-modules import check in the lakefile roots.

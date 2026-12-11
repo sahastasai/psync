@@ -86,23 +86,23 @@ theorem stamp_prefetch_correct (c : VCfg Loc Val B S) (k : Nat) (w : (Loc → Va
 State `Bool → Nat`. Every item reads `s true` and writes `s true + 1` back, so item 1 reads what
 item 0 wrote. Both items are prefetched at the start state `0`. -/
 
-def mf : Nat → (Bool → Nat) → Nat := fun _ s => s true
-def mg : Nat → Nat → (Bool → Nat) → (Bool → Nat) := fun _ v s b => if b then v + 1 else s b
+def vf : Nat → (Bool → Nat) → Nat := fun _ s => s true
+def vg : Nat → Nat → (Bool → Nat) → (Bool → Nat) := fun _ v s b => if b then v + 1 else s b
 def mw (σ : (Bool → Nat) → Nat) : (Bool → Nat) × (Nat → Nat × Nat) :=
-  (fun _ => 0, fun i => (mf i (fun _ => 0), σ (fun _ => 0)))
+  (fun _ => 0, fun i => (vf i (fun _ => 0), σ (fun _ => 0)))
 
 /-- Blind stamp `s false`: unchanged by the writes, so the stale prefetch is kept at item 1. -/
 theorem blind_stamp_breaks :
-    (run (stampStep 2 (fun s => s false) mf mg) 2 (mw fun s => s false)).1 true = 1 ∧
-    (run (vspecStep 2 mf mg) 2 (mw fun s => s false)).1 true = 2 := by
+    (run (stampStep 2 (fun s => s false) vf vg) 2 (mw fun s => s false)).1 true = 1 ∧
+    (run (vspecStep 2 vf vg) 2 (mw fun s => s false)).1 true = 2 := by
   decide
 
 /-- Covering stamp `s true`: the theorem applies, and item 1 sees item 0's write. -/
 theorem covering_stamp_ok :
-    (run (stampStep 2 (fun s => s true) mf mg) 2 (mw fun s => s true)).1 true = 2 := by
-  have h : Honest (fun s : Bool → Nat => s true) mf (mw fun s => s true).2 :=
-    honest_of_prefetch _ mf (fun _ _ _ e => e) (fun _ _ => 0)
-  rw [stamp_prefetch_correct ⟨2, fun s => s true, mf, mg⟩ 2 _ h]
+    (run (stampStep 2 (fun s => s true) vf vg) 2 (mw fun s => s true)).1 true = 2 := by
+  have h : Honest (fun s : Bool → Nat => s true) vf (mw fun s => s true).2 :=
+    honest_of_prefetch _ vf (fun _ _ _ e => e) (fun _ _ => 0)
+  rw [stamp_prefetch_correct ⟨2, fun s => s true, vf, vg⟩ 2 _ h]
   decide
 
 end PsyncLoop
