@@ -9,7 +9,8 @@ theorems are one per certificate, described together in the book.
     scripts/theorems.py            # print `file<TAB>name<TAB>first docstring line` per theorem
     scripts/theorems.py --check    # exit 1 unless book/src/safety/proved.md names every theorem,
                                    # and names no theorem that no longer exists, and every
-                                   # certificate the book names (`c44`, `c49_ok`) is still that one
+                                   # certificate the book names (`c44`, `c49_ok`) is still that one,
+                                   # and the chapter's "holds N theorems" is the true count
 
 Certificate numbers change whenever `psync-cert` regenerates `Certs.lean` with a function added
 before them, so the book's "c49 (`peek_both`)" can silently come to mean another function. The
@@ -128,11 +129,17 @@ def main():
     stale = [n for n in listed if n not in known]
     for n in stale:
         print(f"stale in {CHAPTER.relative_to(root)}: `{n}` is no theorem of verify/")
-    refs = check_cert_refs()
+    # The chapter's opening sentence states the count; it must be the true one.
+    claims = [int(n) for n in re.findall(r"holds (\d+) theorems", chapter)]
+    counts = [f"{CHAPTER.relative_to(root)}: says it holds {n} theorems, verify/ has {len(found)}"
+              for n in claims if n != len(found)]
+    if not claims:
+        counts = [f"{CHAPTER.relative_to(root)}: no \"holds N theorems\" sentence to check"]
+    refs = counts + check_cert_refs()
     for r in refs:
         print(r)
     print(f"{len(found)} theorems, {len(missing)} missing, {len(stale)} stale; "
-          f"{len(refs)} stale certificate references in the book")
+          f"{len(refs)} stale count or certificate references in the book")
     return 1 if missing or stale or refs else 0
 
 
