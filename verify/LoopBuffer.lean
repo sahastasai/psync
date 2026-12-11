@@ -532,11 +532,11 @@ theorem slide_stale_breaks :
     rw [q 0 _ (by simp [s0])]
     simp only [List.length, show min (1 + 1) 2 = 2 by decide]
     rw [if_pos (by decide), q 1 _ (by simp [view, bufRun, guardX, widenR, wCfg, wRest, s0])]
-    simp only [List.length, List.headD, List.cons_append, List.nil_append,
+    simp only [List.length, List.cons_append, List.nil_append,
       show min (1 + 1) 1 = 1 by decide]
     rw [if_neg (by decide),
       q 2 _ (by simp [view, bufRun, guardX, widenR, wCfg, wRest, s0])]
-    simp [slideStale, view, bufRun, guardX, widenR, wCfg, wRest, s0]
+    simp [view, bufRun, guardX, widenR, wCfg, wRest, s0]
 
 end PsyncLoop
 
