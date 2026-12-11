@@ -310,6 +310,80 @@ theorem keep_layers_breaks :
       · rfl)]
     simp [view, bufRun, guardX, widenR, wCfg, wPre, wRest, s0]
 
+/-! ## A bounded window of layers
+
+`pipe` speculates all `m` items. A runtime with room for `w + 1` layers speculates a window of
+`min (w+1) m` items from the committed state, scans it, and repeats from the result. -/
+
+/-- Recovery is a fold over the items, so it splits at any point. -/
+theorem recover_add (c : OpCfg Loc Val) :
+    ∀ k a m s, recover c a (k + m) s = recover c (a + k) m (recover c a k s)
+  | 0, a, m, s => by simp [recover]
+  | k + 1, a, m, s => by
+    rw [show k + 1 + m = (k + m) + 1 by omega]
+    simp only [recover]
+    rw [recover_add c k (a + 1) m, show a + 1 + k = a + (k + 1) by omega]
+
+/-- At most `w + 1` speculated layers in flight: pipe one window, then the rest. -/
+noncomputable def pipeW (c : OpCfg Loc Val) (w a m : Nat) (s : State Loc Val) : State Loc Val :=
+  if m = 0 then s else pipeW c w (a + min (w + 1) m) (m - min (w + 1) m) (pipe c a (min (w + 1) m) s)
+termination_by m
+decreasing_by omega
+
+theorem pipeW_eq_recover (c : OpCfg Loc Val) (w : Nat) :
+    ∀ m a s, pipeW c w a m s = recover c a m s := by
+  intro m
+  induction m using Nat.strongRecOn with
+  | _ m ih =>
+    intro a s
+    rw [pipeW]
+    split
+    · subst_vars; rfl
+    · rw [ih _ (by omega), pipe_eq_recover, ← recover_add, Nat.add_sub_of_le (Nat.min_le_right _ _)]
+
+/-- **A bounded window is correct from any state**, for every window size. -/
+theorem pipeW_correct (c : OpCfg Loc Val) (w k : Nat) (hk : k ≤ c.n) (s : State Loc Val) :
+    pipeW c w 0 k s = run (opSpec c) k s := by
+  rw [pipeW_eq_recover, recover_correct c k hk]
+
+/-- Mutant: each window's layers are speculated from the loop's start state `s0`, not from the
+state the previous window committed. -/
+noncomputable def pipeWStale (c : OpCfg Loc Val) (w : Nat) (s0 : State Loc Val) (a m : Nat)
+    (s : State Loc Val) : State Loc Val :=
+  if m = 0 then s else
+    pipeWStale c w s0 (a + min (w + 1) m) (m - min (w + 1) m)
+      (scan c a (min (w + 1) m) (specLayers c a (min (w + 1) m) s0) s)
+termination_by m
+decreasing_by omega
+
+/-- `keep_layers_breaks`'s state with window 1 (`w = 0`): the loop gives 6; item 1's layer,
+speculated over the start state rather than the committed one, adds 1 to accumulator 0 and gives 1. -/
+theorem stale_window_breaks :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else if l = 2 then 3 else
+      if l = 4 ∨ l = 5 then 1 else 0
+    pipeW (wCfg 2) 0 0 2 s0 0 = 6 ∧ pipeWStale (wCfg 2) 0 s0 0 2 s0 0 = 1 := by
+  intro s0
+  have fire : ∀ i s, (wPre i).run s ≠ s → (guardX (wCfg 2) i).exit s = some i := by
+    intro i s hne
+    cases he : (guardX (wCfg 2) i).exit s with
+    | none => exact absurd ((guardX_exit_none (wCfg 2) i s).1 he) hne
+    | some e => simp only [guardX] at he; split at he <;> simp_all
+  have h0 : (guardX (wCfg 2) 0).exit s0 = some 0 :=
+    fire 0 s0 (fun e => by have := congrFun e 2; simp [wPre, s0] at this)
+  constructor
+  · rw [pipeW_correct (wCfg 2) 0 2 (by decide)]
+    simp [run, opSpec, wCfg, wPre, wRest, s0]
+  · rw [pipeWStale, if_neg (by decide), pipeWStale, if_neg (by decide), pipeWStale,
+      if_pos (by decide)]
+    simp only [show min (0 + 1) 2 = 1 by decide, show (2 : Nat) - 1 = 1 by decide,
+      show min (0 + 1) 1 = 1 by decide, show (0 : Nat) + 1 = 1 by decide]
+    simp only [specLayers, scan, h0, List.headD]
+    rw [(guardX_exit_none (wCfg 2) 1 _).2 (by
+      funext l; simp only [wCfg, wPre]; split
+      · subst_vars; simp [wRest, s0]
+      · rfl)]
+    simp [view, bufRun, guardX, widenR, wCfg, wPre, wRest, s0]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -325,3 +399,7 @@ end PsyncLoop
 #print axioms PsyncLoop.pipe_correct
 #print axioms PsyncLoop.pipe_eq_recover
 #print axioms PsyncLoop.keep_layers_breaks
+#print axioms PsyncLoop.recover_add
+#print axioms PsyncLoop.pipeW_eq_recover
+#print axioms PsyncLoop.pipeW_correct
+#print axioms PsyncLoop.stale_window_breaks
