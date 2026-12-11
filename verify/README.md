@@ -30,6 +30,19 @@ cd verify && lake build                       # Schedule, Tutorial, World, Cert
 ../scripts/certify.sh                         # from the root: regenerate Certs.lean and check it
 ```
 
+`All.lean` imports every verification module so that a single build catches cross-module
+name clashes; `scripts/check-all.sh` checks that this import list stays complete.
+
+The stamped-window roots extend the buffered loop model:
+
+| Root | Contract |
+|---|---|
+| `LoopStampWindow.lean` | `stampCommit_eq` checks freshness separately from the semantic exit; `stampSlide_eq_recover` relates the sliding window to recovery, and `stampSlide_correct` relates it to the bounded loop. |
+| `LoopStampBump.lean` | `stampSlideEnv_eq_recoverEnv` compares the window and recovery under the same foreign writes, assuming every write that skips an epoch bump fixes the current state (`CleanW`). |
+| `LoopStampCounter.lean` | `Clean.cleanW` derives that premise from counter write sites; `interfere_counterEnv` links the epoch/state transition to `cstep` under `CInv`, and `stampSlide_counter_eq` specializes the window result. |
+
+These are Lean model contracts; they do not establish correspondence to generated Rust.
+
 ## Certified schedules: `Cert.lean`, `Certs.lean`
 
 `Cert.lean` defines certificates (each statement's places, and the levels of chains) and a
@@ -212,6 +225,12 @@ with exit 2 before any build runs or log is written:
 ```sh
 cargo test --test lean_gates
 ```
+
+The interruption fixture first checks that the fake producer really receives SIGTERM,
+then requires the wrapper to return 143 without reaching the axiom checker, even after
+printing allowed axioms. The stale-log fixture first runs a successful build at the same
+log path. A subsequent empty build must fail validation; a failed build must preserve its
+exit code and skip validation. In both cases the saved log must contain only the new run.
 
 These fixtures run the actual gate scripts without rebuilding Lean; the regular Rust CI test
 step includes them. They test log validation, not proof correctness or generator refinement.

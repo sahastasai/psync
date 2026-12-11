@@ -50,3 +50,35 @@ whitespace, bash syntax and the 29-root documentation gate pass. Governed
 read-only consult timed out (55 seconds, exit 124); no independent review
 result. Completed actions: regression contracts and documentation; accepted
 limit: no new proof claims or real Lean build, because only test/docs changed.
+
+## Interruption and log freshness (Sarasvati #853)
+
+Construal: valid output is insufficient evidence of a completed current build.
+The Rust fixtures now distinguish actual SIGTERM from an ordinary exit 143,
+and seed a successful log before replacing the producer with an empty success
+or a failure. They assert both wrapper status and exact replacement log contents.
+The implementation scripts, compiler and Lean proofs are unchanged.
+
+See it better: establish that the producer really died from a signal before
+interpreting the wrapper's status; establish an actual prior success before
+testing stale evidence. These controls keep the fixtures tied to the failures.
+
+Tested: governed job `j261211143611112-3829331-0` ran
+`bash /tmp/p853/check853.sh` and exited 0. All six standalone Rust tests passed.
+The no-pipefail mutant exited 101 at `lean_wrapper_interruption` (observed 0,
+expected 143); the append-log mutant exited 101 at `lean_wrapper_stale_log`
+(observed 0, expected 1). These are named regression failures, not proof results.
+The job log is retained at
+`/home/sahasta/.local/state/trs/logs/p853-j261211143611112-3829331-0.log`.
+
+Missed: the documentation gate initially failed because four existing roots had
+no index entries. Assuming the existing index was complete hid that integration
+issue; running the documentation gate before scheduling would have caught it.
+Completed: the README now indexes LoopStampWindow, LoopStampBump,
+LoopStampCounter and All, with their model contracts and implementation limit.
+No production scripts or proofs changed. No Prusti or Lean verification is
+claimed for these subprocess fixtures. Accepted limit: fake lake tests shell
+composition, not real toolchain or proof correctness.
+
+Governed read-only review attempt: timeout after 70 seconds, exit 124, without
+a review result; no independent approval is claimed.

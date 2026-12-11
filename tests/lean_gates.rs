@@ -1,7 +1,7 @@
 //! Black-box contracts for the proof gates; also runnable with `rustc --test`.
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
@@ -61,12 +61,16 @@ impl Fixture {
     }
     /// An executable fake `lake` in `dir` that records its call, prints `report`, exits `code`.
     fn lake(&self, dir: &str, report: &str, code: i32) {
+        self.lake_script(
+            dir,
+            &format!("echo \"'fixture' depends on axioms: [{report}]\"\necho fake-stderr >&2\nexit {code}\n"),
+        );
+    }
+    fn lake_script(&self, dir: &str, body: &str) {
         fs::create_dir_all(self.0.join(dir)).unwrap();
         let lake = self.write(
             &format!("{dir}/lake"),
-            &format!(
-                "#!/usr/bin/env bash\nprintf '%s\\n' \"$PWD\" \"$@\" > invocation\necho \"'fixture' depends on axioms: [{report}]\"\necho fake-stderr >&2\nexit {code}\n"
-            ),
+            &format!("#!/usr/bin/env bash\nprintf '%s\\n' \"$PWD\" \"$@\" > invocation\n{body}"),
         );
         fs::set_permissions(lake, fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -230,5 +234,58 @@ fn lean_wrapper_toolchain_selection() {
             refused,
             "{case}: {stdout}"
         );
+    }
+}
+
+/// A valid report cannot turn an interrupted build into a successful gate.
+#[test]
+fn lean_wrapper_interruption() {
+    let f = Fixture::gate();
+    let report = "'interrupted' depends on axioms: [propext]\n";
+    f.lake_script(
+        PINNED,
+        "echo \"'interrupted' depends on axioms: [propext]\"\nkill -s TERM \"$$\"\n",
+    );
+    // Establish that the producer really dies from SIGTERM, rather than merely exiting 143.
+    let producer = Command::new(f.0.join(PINNED).join("lake"))
+        .current_dir(f.0.join("verify"))
+        .output()
+        .unwrap();
+    assert_eq!(producer.status.signal(), Some(15));
+    assert_eq!(producer.stdout, report.as_bytes());
+
+    let log = f.0.join("build.log");
+    let output = f.run_gate(&log, &[], None);
+    assert_eq!(output.status.code(), Some(143), "{output:?}");
+    assert!(fs::read_to_string(log).unwrap().contains(report));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("check-axioms:"));
+}
+
+/// Reusing a log path must replace, rather than append to or reuse, old evidence.
+#[test]
+fn lean_wrapper_stale_log() {
+    for (body, expected, saved) in [
+        ("exit 0\n", 1, ""),
+        ("echo fresh-failure >&2\nexit 23\n", 23, "fresh-failure\n"),
+    ] {
+        let f = Fixture::gate();
+        let log = f.0.join("build.log");
+        f.lake(PINNED, "propext", 0);
+        let previous = f.run_gate(&log, &[], None);
+        assert_eq!(previous.status.code(), Some(0), "{previous:?}");
+        assert!(fs::read_to_string(&log)
+            .unwrap()
+            .contains("depends on axioms"));
+
+        f.lake_script(PINNED, body);
+        let output = f.run_gate(&log, &[], None);
+        assert_eq!(output.status.code(), Some(expected), "{body}: {output:?}");
+        assert_eq!(fs::read_to_string(&log).unwrap(), saved, "{body}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(stdout.contains("check-axioms: FAIL"), expected == 1);
+        assert!(!stdout.contains("check-axioms: OK"));
+        if expected == 23 {
+            assert!(!stdout.contains("check-axioms:"));
+        }
     }
 }
