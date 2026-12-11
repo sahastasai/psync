@@ -45,3 +45,8 @@ trs build passed (j261211015339756-3023847-0, axiom gate OK).
 `BUILD_RC`/`AXIOM_RC` lines in the log count as evidence.
 *Make it so.* Next: a mutant that speculates the new layer over the committed state instead of
 through the window, with a concrete counterexample.
+
+## Addendum (sarasvati #880, 2026-12-11): is `k ≤ c.n` needed?
+- *See it how it is:* the chapter listed `k ≤ c.n` as an assumption without saying whether it is needed. `recover` runs `p a`, `r a` at every index, while `opSpec` stops at `c.n`. `recover_needs_bound` (`wCfg 0`, input 5) shows 5 vs 0, so it is needed.
+- *See it better:* write the counterexample for a premise in the same pass that writes the premise, so a boundary note is never just an assumption.
+- *Make it so:* when a theorem gets an index-bound or freshness premise, add its `*_needs_*` mutant next to it.

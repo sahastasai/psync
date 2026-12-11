@@ -11,6 +11,7 @@ is discarded, and the item is re-run as written (prefix, then rest) on the state
   equals the loop as written.
 * `recover_silent`: when no exit fires it is the guarded run of `guardX_silent_correct`.
 * `keep_breaks` (mutant): keeping the speculative output on a fired exit gives a different state.
+* `recover_needs_bound`: past `c.n` the two differ, so `k ≤ c.n` is needed.
 
 Re-running on the pre-item state needs that state; `LoopBuffer.lean` holds the rest's writes in a
 buffer until the exit is known, so nothing has to be saved.
@@ -77,8 +78,25 @@ theorem keep_breaks :
     simp [run, opSpec, wCfg, wPre, wRest, s0]
   · simp only [guardList, seqX, hx]; simp [guardX, widenR, wCfg, wRest, s0]
 
+/-- `recover_correct` needs `k ≤ c.n`. `recover` re-runs `p a`, `r a` at every `a`, but `opSpec` is
+the identity past `c.n`. With `wCfg 0` (no items) and input 5, one step of `recover` copies it into
+the slot and adds it to the accumulator (5); the loop as written leaves it at 0. -/
+theorem recover_needs_bound :
+    let s0 : State Nat Nat := fun l => if l = 1 then 5 else 0
+    recover (wCfg 0) 0 1 s0 0 = 5 ∧ run (opSpec (wCfg 0)) 1 s0 0 = 0 := by
+  intro s0
+  have hne : (wPre 0).run s0 ≠ s0 := by
+    intro e; have := congrFun e 2; simp [wPre, s0] at this
+  have hx : (guardX (wCfg 0) 0).exit s0 = some 0 := by
+    cases he : (guardX (wCfg 0) 0).exit s0 with
+    | none => exact absurd ((guardX_exit_none (wCfg 0) 0 s0).1 he) hne
+    | some e => simp only [guardX] at he; split at he <;> simp_all
+  refine ⟨?_, by simp [run, opSpec, wCfg, s0]⟩
+  simp only [recover, hx]; simp [wCfg, wPre, wRest, s0]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.recover_correct
 #print axioms PsyncLoop.recover_silent
 #print axioms PsyncLoop.keep_breaks
+#print axioms PsyncLoop.recover_needs_bound

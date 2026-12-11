@@ -229,7 +229,9 @@ values.
 
 * `pipe_eq_recover` is about the layers `specLayers` builds, not `scan` over an arbitrary list
   of buffers. `scanKeep` runs on such a list (stale layers after a fire), and it fails.
-* `recover_correct` and `pipe_correct` assume `k ≤ c.n`.
+* `recover_correct` and `pipe_correct` assume `k ≤ c.n`, and they need it. `recover` re-runs
+  `p a` and `r a` at every `a`, while `opSpec` is the identity past `c.n`. `recover_needs_bound`
+  (`wCfg 0`, input 5) gives 5 after one step of `recover`, where the loop gives 0.
 * `pipeW` bounds speculation with *chunked* windows: `w+1` layers, scan them, then speculate the
   next window. The sliding window `slide`, which speculates item `i+w+1` as soon as item `i`
   commits (reading through the layers still in flight), is proved too: `slide_eq_recover` keeps
