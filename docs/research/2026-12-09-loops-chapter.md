@@ -204,13 +204,35 @@ The theorem states both numbers (`pipe … 0 = 6 ∧ scanKeep … 0 = 4`); its p
 through `pipe_correct`. The middle rows are a hand trace of the definitions, consistent with
 those two values.
 
+*A bounded window.* `pipe` speculates all `m` items before scanning. `pipeW c w a m s` keeps at
+most `w+1` layers in flight: it pipes `min (w+1) m` items from the committed state, then repeats
+from the result. Recovery is a fold over the items, so it splits at any point:
+`recover_add`: `recover a (k+m) s = recover (a+k) m (recover a k s)`. Strong induction on the
+items left, with `pipe_eq_recover` for each window, gives `pipeW_eq_recover`, and hence
+`pipeW_correct`: `pipeW c w 0 k s = run (opSpec c) k s` for `k ≤ c.n`, every `w` and every `s`.
+
+The window must start from the *committed* state. The mutant `pipeWStale` speculates every window
+from the loop's start state `s0`. On `keep_layers_breaks`'s state with `w = 0` (one layer per
+window), `stale_window_breaks` states the loop's 6 against the mutant's 1:
+
+| window | correct `pipeW` | mutant `pipeWStale` |
+|---|---|---|
+| 1: item 0 | fires; recover: slot 0 := 5, `acc = 5` | same |
+| 2: speculate item 1 | over the committed `acc = 5`: `acc ↦ 6` | over `s0`'s `acc = 0`: `acc ↦ 1` |
+| item 1 | silent (slot 1 = input 1); commit | silent; commit |
+| result `acc` | **6** | **1** |
+
+The proof gets 6 through `pipeW_correct`; the middle rows are a hand trace consistent with both
+values.
+
 **Boundaries.** What these files do *not* say:
 
 * `pipe_eq_recover` is about the layers `specLayers` builds, not `scan` over an arbitrary list
   of buffers. `scanKeep` runs on such a list (stale layers after a fire), and it fails.
 * `recover_correct` and `pipe_correct` assume `k ≤ c.n`.
-* `pipe` speculates *all* `m` items before scanning. A runtime that keeps only `bound` layers in
-  flight is a different definition and is not proved here.
+* `pipeW` bounds speculation with *chunked* windows: `w+1` layers, scan them, then speculate the
+  next window. A sliding window, which speculates item `i+w+1` as soon as item `i` commits, is a
+  different definition and is not proved here.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.

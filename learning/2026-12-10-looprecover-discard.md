@@ -22,3 +22,15 @@ Model limit: the re-run uses the pre-item state, so the emitter must keep (or no
 that state when the rest runs speculatively; that is P5 (`gen_ok`), OPEN. Next: state the
 discard as a write-buffered rest (writes held until the exit is known) and prove that buffering
 discharges this obligation.
+
+## Addendum: a bounded window (#771, 2026-12-11)
+*See it how it is.* `pipe` speculated every item before scanning, so "only `w+1` layers in
+flight" was an open boundary. `pipeW` pipes `min (w+1) m` items, then repeats from the committed
+result. `recover_add` (recovery splits at any point) plus strong induction gives
+`pipeW_eq_recover` and `pipeW_correct`. Mutant `pipeWStale`, which speculates every window from
+the start state, gives 1 where the loop gives 6 (`stale_window_breaks`). Proved, axiom gate OK.
+*See it better.* Two of three build failures were names: `Nat.strong_induction_on` is Mathlib,
+and core v4.22 has `Nat.strongRecOn`. The third was `congr 1; omega` on a function equality. Rewrite
+the count with `Nat.add_sub_of_le (Nat.min_le_right _ _)`.
+*Make it so.* The chunked window is proved; a sliding window (speculate `i+w+1` when `i` commits)
+is still open and would need a per-item invariant rather than a split.
