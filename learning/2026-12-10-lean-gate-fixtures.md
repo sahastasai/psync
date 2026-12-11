@@ -106,8 +106,40 @@ are separate facts. Test cleanup itself by removing group termination, rather
 than checking only the returned timeout error.
 
 Make it how you see it: completed the helper, hanging producer control, mutation
-and documentation. Remaining on #869: audit error-path cleanup and add a control
-for a parent that exits while a descendant retains output, then close the task.
+and documentation. The continuation below records the error-path audit and the
+exited-parent descendant control.
 Accepted limits: Linux process groups and the system `kill` command; descendants
 that deliberately escape the group and unbounded fixture output are outside this
 model. This deadline applies to fake-toolchain tests, not real proof builds.
+
+### #869 continuation: parent exit is not descendant exit
+
+See it how it is: code review found that `try_wait()?` returned before cleanup on
+an error. The runner now records that error, signals the process group, kills and
+reaps the direct child, then returns the polling error. Direct-child kill errors
+propagate instead of permitting an unbounded wait; timeout group-signal failures
+return an I/O error rather than panicking. A normal exited group may make system
+`kill` exit nonzero, so that status alone is not treated as a failed producer.
+
+Tested: `bash /tmp/panini869-check2.sh`, through trs
+`j261211161215635-294971-0`, exit 0: all eight Rust contracts pass, including a
+parent that exits after starting a background `sleep` with inherited stdout and
+stderr. The control checks exact output, return within three seconds, and a
+stopped descendant. The `kill -0` mutant fails both `lean_wrapper_deadline`
+and `fixture_exited_parent` (exit 101 each), with the failed controls killing
+their surviving producers. Rustfmt, whitespace and all 35 docs roots pass.
+Log: `/home/sahasta/.local/state/trs/logs/panini869-final-j261211161215635-294971-0.log`.
+
+See it better than it is: parent status and descendant state need distinct
+observations. File capture removes inherited-pipe blocking, but only the process
+state check detects leaked descendants. Polling and OS kill-error paths were
+reviewed, not fault-injected; this is a limit on the test evidence.
+
+Make it how you see it: implemented cleanup-before-error and the exited-parent
+control; documented and mutation-tested the observable contracts. Accepted
+limits remain the system `kill` executable, Unix groups, and bounded fixture
+output. The control does not establish behavior for descendants escaping their
+group or a broken/hanging system `kill`. Governed read-only consult timed out
+at 55 seconds (124); no independent review. `prusti: missing`, `lean: missing`
+for this test-only helper; no source/proof verification acceptance is claimed.
+Reflection: readable capture files establish neither process exit nor cleanup.

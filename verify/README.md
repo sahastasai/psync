@@ -240,6 +240,10 @@ The Unix runner captures stdout/stderr in files, starts a separate process group
 and uses `kill -KILL` plus a wait on the direct child when time expires. Timeout
 returns `TimedOut`, never a successful gate result. The deliberate hanging producer
 prints allowed axioms before looping; its control checks refusal within three
-seconds and that the producer no longer runs. This is a Linux fixture contract,
+seconds and that the producer no longer runs. A separate exited-parent control
+checks exact stdout/stderr capture, prompt return despite inherited output handles,
+and termination of the background descendant. Polling errors enter cleanup before
+returning; timeout group-signal failures are I/O errors rather than panics.
+This is a Linux fixture contract,
 not a timeout policy for real Lean builds. It requires the system `kill` command;
 children that deliberately escape the process group are outside this fixture model.

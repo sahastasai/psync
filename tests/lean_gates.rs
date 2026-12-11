@@ -38,11 +38,13 @@ impl Fixture {
             .spawn()?;
         let started = Instant::now();
         let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break Some(status);
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(Some(status)),
+                Ok(None) => (),
+                Err(error) => break Err(error),
             }
             if started.elapsed() >= limit {
-                break None;
+                break Ok(None);
             }
             thread::sleep(Duration::from_millis(10));
         };
@@ -52,12 +54,14 @@ impl Fixture {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();
-        if status.is_none() {
+        if !matches!(status, Ok(Some(_))) {
             // Reap even if group signalling failed; never leave the direct child running.
-            let _ = child.kill();
+            child.kill()?;
             child.wait()?;
-            let killed = killed?;
-            assert!(killed.success(), "could not kill fixture process group");
+            status?;
+            if !killed?.success() {
+                return Err(io::Error::other("could not kill fixture process group"));
+            }
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "fixture deadline exceeded",
@@ -65,7 +69,7 @@ impl Fixture {
         }
         killed?;
         Ok(Output {
-            status: status.unwrap(),
+            status: status?.unwrap(),
             stdout: fs::read(stdout)?,
             stderr: fs::read(stderr)?,
         })
@@ -326,11 +330,9 @@ fn lean_wrapper_stale_log() {
         f.lake(PINNED, "propext", 0);
         let previous = f.run_gate(&log, &[], None);
         assert_eq!(previous.status.code(), Some(0), "{previous:?}");
-        assert!(
-            fs::read_to_string(&log)
-                .unwrap()
-                .contains("depends on axioms")
-        );
+        assert!(fs::read_to_string(&log)
+            .unwrap()
+            .contains("depends on axioms"));
 
         f.lake_script(PINNED, body);
         let output = f.run_gate(&log, &[], None);
@@ -371,9 +373,38 @@ fn lean_wrapper_deadline() {
         }
         assert_eq!(state, Some('Z'), "producer survived process-group cleanup");
     }
-    assert!(
-        fs::read_to_string(f.0.join("build.log"))
-            .unwrap()
-            .contains("propext")
-    );
+    assert!(fs::read_to_string(f.0.join("build.log"))
+        .unwrap()
+        .contains("propext"));
+}
+
+/// Parent exit must not leave a descendant running or wait on its inherited output.
+#[test]
+fn fixture_exited_parent() {
+    let f = Fixture::new();
+    let mut command = Command::new("bash");
+    command.arg("-c").arg(
+        "sleep 30 & echo $! > descendant-pid; echo parent-output; echo parent-error >&2; exit 0",
+    ).current_dir(&f.0);
+    let started = Instant::now();
+    let output = f.output(&mut command, Duration::from_secs(1)).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"parent-output\n");
+    assert_eq!(output.stderr, b"parent-error\n");
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let pid = fs::read_to_string(f.0.join("descendant-pid")).unwrap();
+    // Allow the group signal to be delivered before observing the descendant.
+    let stopped = (0..100).any(|_| {
+        let stat = fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
+        if stat.is_err() || stat.unwrap().split(") ").nth(1).unwrap().starts_with('Z') {
+            true
+        } else {
+            thread::sleep(Duration::from_millis(10));
+            false
+        }
+    });
+    if !stopped {
+        let _ = Command::new("kill").args(["-KILL", pid.trim()]).status();
+    }
+    assert!(stopped, "descendant survived exited-parent cleanup");
 }
