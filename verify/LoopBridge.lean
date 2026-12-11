@@ -139,3 +139,54 @@ theorem join_run_exists (xs : List X) (f : X → Y) :
 end LoopSlots
 
 #print axioms LoopSlots.join_run_exists
+
+namespace Psync
+
+/-- From the zero state, a list of `skip`s and `copy 0 2`s leaves the state zero. -/
+theorem runAll_skip_copy_zero : ∀ m : List (Op Nat Nat),
+    (∀ o ∈ m, o = skip ∨ o = copy 0 2) → runAll m (fun _ => 0) = fun _ => 0
+  | [], _ => rfl
+  | o :: m, h => by
+    have h0 : o.run (fun _ => 0) = fun _ => 0 := by
+      rcases h o (List.mem_cons_self ..) with rfl | rfl
+      · rfl
+      · funext l; simp [copy]
+    show runAll m (o.run _) = _
+    rw [h0]
+    exact runAll_skip_copy_zero m (fun o' ho => h o' (List.mem_cons_of_mem _ ho))
+
+/-- $$\mathrm{hp} \wedge \neg\,\mathrm{Independent}(r_0, p_1) \wedge \forall\ \text{finished run } tr,\
+[\![ p_{tr}\, r_{<2} ]\!](0)(2) \ne [\![ \mathrm{seqLoop}(2) ]\!](0)(2)$$
+**`join_prefetch_correct` needs `h`.** The mutant of `prefetch_needs_independence` (item 0's rest
+bumps location 0, which item 1's prefix copies to its output 2) over any two inputs. The prefixes
+are pairwise independent, so `hp` holds and only `h` fails, at `(0, 1)`. Then every finished
+`JoinAllBounded` run, in whatever order its futures complete, gives location 2 the value 0, where
+the sequential loop gives 1. Finished runs exist (`LoopSlots.join_run_exists`), so this is not
+vacuous. -/
+theorem join_needs_independence {X Y : Type} {xs : List X} {f : X → Y} (h2 : xs.length = 2) :
+    let p : Nat → Op Nat Nat := fun i => if i = 1 then copy 0 2 else skip
+    let r : Nat → Op Nat Nat := fun i => if i = 0 then bump 0 else skip
+    (∀ i j, i < j → j < xs.length → Independent (p i) (p j)) ∧ ¬ Independent (r 0) (p 1) ∧
+      ∀ tr t, LoopSlots.TSteps xs f LoopSlots.St.init tr t → t.results.length = xs.length →
+        t.active = [] →
+        runAll (tr.map (fun c => p c.1) ++ upTo r xs.length) (fun _ => 0) 2 ≠
+          runAll (seqLoop p r xs.length) (fun _ => 0) 2 := by
+  intro p r
+  refine ⟨?_, ?_, ?_⟩
+  · intro i j hij hj
+    obtain ⟨rfl, rfl⟩ : i = 0 ∧ j = 1 := by omega
+    show Independent skip (copy 0 2)
+    exact ⟨fun _ hl => hl.elim, fun _ _ hr => hr⟩
+  · intro hi
+    exact (hi.1 0 (show (0 : Nat) = 0 from rfl)).1 (show (0 : Nat) = 0 from rfl)
+  · intro tr t _ _ _
+    have hz : runAll (tr.map (fun c => p c.1)) (fun _ => 0) = fun _ => 0 := by
+      refine runAll_skip_copy_zero _ fun o ho => ?_
+      obtain ⟨c, _, rfl⟩ := List.mem_map.mp ho
+      by_cases hc : c.1 = 1 <;> simp [p, hc]
+    rw [runAll_append, hz, h2]
+    simp [p, r, upTo, seqLoop, runAll, copy, bump, skip]
+
+end Psync
+
+#print axioms Psync.join_needs_independence
