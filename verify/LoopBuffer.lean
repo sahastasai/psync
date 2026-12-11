@@ -384,6 +384,75 @@ theorem stale_window_breaks :
       · rfl)]
     simp [view, bufRun, guardX, widenR, wCfg, wPre, wRest, s0]
 
+/-! ## A sliding window of layers
+
+`pipeW` speculates a whole window, scans it, then speculates the next. A sliding window keeps up to
+`w + 1` layers and, each time the bottom layer commits, speculates one more item on top, reading
+through the layers still in flight. A fired exit drops the window and refills it from the true
+state. -/
+
+/-- The view through layers, bottom first. -/
+noncomputable def viewThrough : List (Buf Loc Val) → State Loc Val → State Loc Val
+  | [], t => t
+  | b :: ls, t => viewThrough ls (view b t)
+
+theorem length_specLayers (c : OpCfg Loc Val) : ∀ m a t, (specLayers c a m t).length = m
+  | 0, _, _ => rfl
+  | m + 1, a, t => by simp [specLayers, length_specLayers c m]
+
+/-- Speculating one more item on top of a window = speculating the longer window. -/
+theorem specLayers_snoc (c : OpCfg Loc Val) : ∀ m a t,
+    specLayers c a (m + 1) t = specLayers c a m t ++
+      [bufRun (guardX c (a + m)).op (fun _ => none) (viewThrough (specLayers c a m t) t)]
+  | 0, a, t => by simp [specLayers, viewThrough]
+  | m + 1, a, t => by
+    have h : ∀ a m t, specLayers c a (m + 1) t = bufRun (guardX c a).op (fun _ => none) t ::
+        specLayers c (a + 1) m (view (bufRun (guardX c a).op (fun _ => none) t) t) :=
+      fun _ _ _ => rfl
+    rw [h a (m + 1), specLayers_snoc c m (a + 1), h a m]
+    simp only [viewThrough, List.cons_append, show a + 1 + m = a + (m + 1) by omega]
+
+/-- The sliding runtime. `ls` holds the layers of items `a, a+1, …`; `m` items remain. -/
+noncomputable def slide (c : OpCfg Loc Val) (w : Nat) : Nat → Nat → List (Buf Loc Val) →
+    State Loc Val → State Loc Val
+  | _, 0, _, s => s
+  | a, m + 1, ls, s =>
+    match (guardX c a).exit s with
+    | none =>
+      let s' := view (ls.headD fun _ => none) s
+      let ls' := ls.tail
+      slide c w (a + 1) m
+        (if ls'.length < min (w + 1) m then
+          ls' ++ [bufRun (guardX c (a + 1 + ls'.length)).op (fun _ => none) (viewThrough ls' s')]
+        else ls') s'
+    | some _ =>
+      let t := (c.r a).run ((c.p a).run s)
+      slide c w (a + 1) m (specLayers c (a + 1) (min (w + 1) m) t) t
+
+/-- Invariant: the window is `specLayers` of the next `min (w+1) m` items over the committed state. -/
+theorem slide_eq_recover (c : OpCfg Loc Val) (w : Nat) :
+    ∀ m a s, slide c w a m (specLayers c a (min (w + 1) m) s) s = recover c a m s
+  | 0, _, _ => rfl
+  | m + 1, a, s => by
+    rw [show min (w + 1) (m + 1) = min w m + 1 by omega]
+    have hv : view (bufRun (guardX c a).op (fun _ => none) s) s = (guardX c a).op.run s :=
+      view_bufRun _ _ _
+    simp only [slide, specLayers, recover, List.tail, List.headD]
+    cases (guardX c a).exit s with
+    | none =>
+      simp only; rw [hv, length_specLayers]
+      split
+      · rw [← specLayers_snoc c (min w m) (a + 1), show min w m + 1 = min (w + 1) m by omega]
+        exact slide_eq_recover c w m (a + 1) _
+      · rw [show min w m = min (w + 1) m by omega]
+        exact slide_eq_recover c w m (a + 1) _
+    | some _ => exact slide_eq_recover c w m (a + 1) _
+
+/-- **A sliding window is correct from any state**, for every window size. -/
+theorem slide_correct (c : OpCfg Loc Val) (w k : Nat) (hk : k ≤ c.n) (s : State Loc Val) :
+    slide c w 0 k (specLayers c 0 (min (w + 1) k) s) s = run (opSpec c) k s := by
+  rw [slide_eq_recover, recover_correct c k hk]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.buffered_correct
@@ -403,3 +472,6 @@ end PsyncLoop
 #print axioms PsyncLoop.pipeW_eq_recover
 #print axioms PsyncLoop.pipeW_correct
 #print axioms PsyncLoop.stale_window_breaks
+#print axioms PsyncLoop.specLayers_snoc
+#print axioms PsyncLoop.slide_eq_recover
+#print axioms PsyncLoop.slide_correct
