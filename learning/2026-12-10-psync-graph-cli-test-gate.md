@@ -88,10 +88,11 @@ The same change adds an explicit no-default-features library test to CI and
 explains both commands in the contributor book. Acceptance requires both
 `cargo test -p psync-graph --no-default-features --lib` and
 `cargo test -p psync-graph --features cli --lib` to pass. The local governed run is
-TRS `j261211062352324-659182-0`; its result must be checked before claiming a pass.
+TRS `j261211063251405-730814-0` (tested, 2026-12-11): no-default-features
+`--lib` rc0, 75 passed; `--features cli --lib` rc0, 99 passed. (The earlier job
+`j261211062352324-659182-0` was not used as evidence.)
 `git diff --check` passed. Prusti: not run; Lean: not run. This test-configuration
 change makes no new formally verified Rust or scheduling-property claim.
 
-Open action: review the governed test result, publish the exact candidate, and
-wait for all required CI checks before merging. Production book publication
+Open action: publish the exact candidate and wait for all required CI checks before merging. Production book publication
 remains gated; a local build is not evidence of publication.
