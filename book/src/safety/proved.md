@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 243 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 256 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
