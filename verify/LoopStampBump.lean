@@ -1,0 +1,149 @@
+import LoopStampWindow
+
+/-! Epoch bumps during the run. A foreign write may land before any item; the stamped
+window stays correct exactly when every such write bumps the epoch. -/
+namespace PsyncLoop
+open Psync
+variable {Loc Val : Type}
+
+/-- Foreign write scheduled before item `a`, flagged by whether it bumped the epoch. -/
+abbrev Env (Loc Val : Type) := Nat → Option (Bool × (State Loc Val → State Loc Val))
+
+/-- Apply the write scheduled before item `a` to the epoch and the state. -/
+def interfere (e : Env Loc Val) (a v : Nat) (s : State Loc Val) : Nat × State Loc Val :=
+  match e a with
+  | none => (v, s)
+  | some (b, f) => (if b then v + 1 else v, f s)
+
+/-- The loop as written, under the same foreign writes. -/
+noncomputable def recoverEnv (c : OpCfg Loc Val) (e : Env Loc Val) :
+    Nat → Nat → State Loc Val → State Loc Val
+  | _, 0, s => s
+  | a, m + 1, s => recoverEnv c e (a + 1) m <|
+    let s := (interfere e a 0 s).2
+    match (guardX c a).exit s with
+    | none => (guardX c a).op.run s
+    | some _ => (c.r a).run ((c.p a).run s)
+
+/-- `stampSlide` with the foreign write applied before each item. -/
+noncomputable def stampSlideEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val) :
+    Nat → Nat → Nat → Nat → List (Buf Loc Val) → State Loc Val → State Loc Val
+  | _, 0, _, _, _, s => s
+  | a, m + 1, v0, stamp, ls, s0 =>
+    let v := (interfere e a v0 s0).1
+    let s := (interfere e a v0 s0).2
+    if stamp = v then
+      match (guardX c a).exit s with
+      | none =>
+        let s' := view (ls.headD fun _ => none) s
+        let ls' := ls.tail
+        stampSlideEnv c w e (a + 1) m v stamp
+          (if ls'.length < min (w + 1) m then
+            ls' ++ [bufRun (guardX c (a + 1 + ls'.length)).op (fun _ => none) (viewThrough ls' s')]
+          else ls') s'
+      | some _ =>
+        let t := (c.r a).run ((c.p a).run s)
+        stampSlideEnv c w e (a + 1) m v v (specLayers c (a + 1) (min (w + 1) m) t) t
+    else
+      let t := match (guardX c a).exit s with
+        | none => (guardX c a).op.run s
+        | some _ => (c.r a).run ((c.p a).run s)
+      stampSlideEnv c w e (a + 1) m v v (specLayers c (a + 1) (min (w + 1) m) t) t
+
+/-- Counter maintenance: every foreign write bumps the epoch. -/
+def Clean (e : Env Loc Val) : Prop := ∀ a b f, e a = some (b, f) → b = true
+
+/-- A bumped write preserves `SInv`: the window can only become stale. -/
+theorem interfere_SInv (c : OpCfg Loc Val) (w a m : Nat) (e : Env Loc Val) (he : Clean e)
+    (s : State Loc Val) (v stamp : Nat) (ls : List (Buf Loc Val))
+    (h : SInv c w a m s v stamp ls) :
+    SInv c w a m (interfere e a v s).2 (interfere e a v s).1 stamp ls := by
+  unfold interfere
+  split
+  · exact h
+  · rename_i b f hb
+    rw [he a b f hb, if_pos rfl]
+    exact stampWindow_bump c w a m _ v stamp ls h.1
+
+/-- **Stamped sliding window = the loop under the same foreign writes**, when they all bump. -/
+theorem stampSlideEnv_eq_recoverEnv (c : OpCfg Loc Val) (w : Nat) (e : Env Loc Val)
+    (he : Clean e) : ∀ m a s v stamp ls, SInv c w a m s v stamp ls →
+      stampSlideEnv c w e a m v stamp ls s = recoverEnv c e a m s
+  | 0, _, _, _, _, _, _ => rfl
+  | m + 1, a, s0, v0, stamp, ls, h0 => by
+    have h := interfere_SInv c w a (m + 1) e he s0 v0 stamp ls h0
+    have hs0 : (interfere e a 0 s0).2 = (interfere e a v0 s0).2 := by
+      unfold interfere; split <;> rfl
+    simp only [stampSlideEnv, recoverEnv, hs0]
+    generalize (interfere e a v0 s0).1 = v at h ⊢
+    generalize (interfere e a v0 s0).2 = s at h ⊢
+    by_cases hs : stamp = v
+    · subst hs
+      obtain rfl := h.2 rfl
+      rw [show min (w + 1) (m + 1) = min w m + 1 by omega]
+      have hv : view (bufRun (guardX c a).op (fun _ => none) s) s = (guardX c a).op.run s :=
+        view_bufRun _ _ _
+      simp only [↓reduceIte, specLayers, List.tail, List.headD]
+      cases (guardX c a).exit s with
+      | none =>
+        simp only; rw [hv, length_specLayers]
+        split
+        · rw [← specLayers_snoc c (min w m) (a + 1), show min w m + 1 = min (w + 1) m by omega]
+          exact stampSlideEnv_eq_recoverEnv c w e he m (a + 1) _ _ _ _
+            (stampWindow_init c w (a + 1) m _ _)
+        · rw [show min w m = min (w + 1) m by omega]
+          exact stampSlideEnv_eq_recoverEnv c w e he m (a + 1) _ _ _ _
+            (stampWindow_init c w (a + 1) m _ _)
+      | some _ =>
+        exact stampSlideEnv_eq_recoverEnv c w e he m (a + 1) _ _ _ _
+          (stampWindow_init c w (a + 1) m _ _)
+    · simp only [hs, ↓reduceIte]
+      exact stampSlideEnv_eq_recoverEnv c w e he m (a + 1) _ _ _ _
+        (stampWindow_init c w (a + 1) m _ _)
+
+/-- With no foreign writes, the loop under interference is the loop as written. -/
+theorem recoverEnv_none (c : OpCfg Loc Val) :
+    ∀ m a s, recoverEnv c (fun _ => none) a m s = recover c a m s
+  | 0, _, _ => rfl
+  | m + 1, a, s => by
+    simp only [recoverEnv, recover, interfere]
+    exact recoverEnv_none c m (a + 1) _
+
+/-- Missed-bump mutant: a write moves the accumulator 0 → 4 before item 0 without bumping.
+The fresh-looking window commits 1; the loop under the same write gives 5. -/
+theorem stampSlideEnv_missed_bump_breaks :
+    let old : State Nat Nat := fun l => if l = 0 then 0 else 1
+    let now : State Nat Nat := fun l => if l = 0 then 4 else 1
+    let e : Env Nat Nat := fun a => if a = 0 then some (false, fun _ => now) else none
+    ¬ Clean e ∧ SInv (wCfg 1) 0 0 1 old 0 0 (specLayers (wCfg 1) 0 1 old) ∧
+    stampSlideEnv (wCfg 1) 0 e 0 1 0 0 (specLayers (wCfg 1) 0 1 old) old 0 = 1 ∧
+    recoverEnv (wCfg 1) e 0 1 old 0 = 5 := by
+  intro old now e
+  have quiet : (guardX (wCfg 1) 0).exit now = none :=
+    (guardX_exit_none (wCfg 1) 0 now).2 (by
+      funext l
+      simp only [wCfg, wPre]
+      split
+      · subst_vars; simp [now]
+      · rfl)
+  have ie : ∀ v s, interfere e 0 v s = (v, now) := fun _ _ => by simp [interfere, e]
+  refine ⟨fun h => absurd (h 0 false (fun _ => now) (by simp [e])) (by decide),
+    stampWindow_init (wCfg 1) 0 0 1 old 0, ?_, ?_⟩
+  · simp only [stampSlideEnv, ie, ↓reduceIte, quiet, List.headD]
+    simp [specLayers, view, bufRun, guardX, widenR, wCfg, wRest, old, now]
+  · simp only [recoverEnv, ie, quiet]
+    simp [guardX, widenR, wCfg, wRest, now]
+end PsyncLoop
+
+/-- info: 'PsyncLoop.interfere_SInv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms PsyncLoop.interfere_SInv
+/-- info: 'PsyncLoop.stampSlideEnv_eq_recoverEnv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms PsyncLoop.stampSlideEnv_eq_recoverEnv
+/-- info: 'PsyncLoop.recoverEnv_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms PsyncLoop.recoverEnv_none
+/-- info: 'PsyncLoop.stampSlideEnv_missed_bump_breaks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms PsyncLoop.stampSlideEnv_missed_bump_breaks
