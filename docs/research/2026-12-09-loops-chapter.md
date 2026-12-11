@@ -240,9 +240,9 @@ values.
 * The model is sequential and pure: states are functions and layers are values. It has no
   tasks, memory ordering or cost of re-speculation. No Rust runtime implements `scan`; that
   emitted code refines it would be part of P5 (`gen_ok`), which is OPEN.
-* The guard recomputes the prefix (§7). §7c checks the local stamped commit; the full sliding composition remains open.
+* The guard recomputes the prefix (§7). §7c proves the stamped sliding window equal to `recover` and the loop for a fixed epoch; bumps during the run remain open.
 
-## 7c. A stamped window: local commit first (`LoopStampWindow.lean`)
+## 7c. A stamped window (`LoopStampWindow.lean`)
 
 A window can share an epoch: `SInv` says `stamp ≤ v`, and if `stamp = v`, its
 layers equal `specLayers` over the current committed state. Old windows may contain
@@ -260,10 +260,27 @@ committing the old layer gives 1, whereas the original step gives 5.
 `j261211074821791-1264368-0`, exit 0. Each declaration reports only
 `propext`, `Classical.choice`, `Quot.sound`. Exact axiom-message guards pin that set.
 
-**Open:** the sliding transition, `Clean`-based counter maintenance and the theorem
-`stampSlide = recover = loop`. This local result neither removes the semantic guard
-nor proves a runtime optimization. No Rust code changes; Prusti is outside this
-Lean-only deliverable's scope. P5 remains open.
+**Proved:** the full transition. `stampSlide` is `slide` while the window's stamp
+equals the epoch `v`. Otherwise it runs item `a` exactly as `recover` does and
+re-speculates a fresh window stamped `v`. `stampSlide_eq_recover` holds from any
+window satisfying `SInv`, fresh or stale. Its induction keeps `SInv` with the stamp
+equal to `v` after every step: `specLayers_snoc` handles the refill, and
+`stampWindow_init` covers the recovered windows. `stampSlide_correct` then gives
+`run (opSpec c) k s` for `k ≤ c.n`.
+
+**Mutant:** `slide_ignores_stamp_breaks` uses the probe's bumped window. `SInv`
+holds there, with stamp 0 and epoch 1. Plain `slide` ignores the stamp and
+commits 1. `stampSlide` gives 5, the value the loop gives.
+
+**Tested:** trs `j261211081835480-1485319-0`: `lake build LoopStampWindow`
+exits 0 with no warnings. All 7 `#guard_msgs` axiom guards pass, each with exactly
+`[propext, Classical.choice, Quot.sound]`.
+
+**Open:** the epoch `v` is fixed for the whole run. A bump *during* the run (a
+write from outside the loop) and its link to `LoopCounter`'s `Clean`/`CInv`
+counter maintenance are not modelled. This result neither removes the semantic
+guard nor proves a runtime optimization. No Rust code changed; Prusti is outside
+the scope of this Lean-only deliverable. P5 remains open.
 
 ## 8. Loops inside programs: `LoopRegion.lean`, `LoopCert.lean`
 

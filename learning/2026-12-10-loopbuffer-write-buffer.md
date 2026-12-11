@@ -82,3 +82,18 @@ Completed: local lemma, initialization, invalidation, concrete stale-epoch probe
 exact axiom guards and chapter §7c. Next on sarasvati #800: implement the sliding
 transition with `Clean` counter maintenance, then prove `stampSlide_eq_recover`.
 This remains a model; no runtime or performance claim follows.
+
+### Addendum, 2026-12-11: the sliding transition (sarasvati #800)
+
+**See it how it is.** On a stale stamp, `stampSlide` falls back to exactly `recover`'s
+step and re-stamps a fresh window. So the stale branch needs no lemma beyond
+`stampWindow_init`, and the fresh branch reuses `slide_eq_recover`'s proof line for
+line. The first trs build passed; the second removed unused simp arguments.
+
+**See it better than it is.** If the stale branch is defined to match the reference
+semantics, its proof obligation collapses to re-establishing the invariant. Choose
+that definition before reaching for a cleverer recovery.
+
+**Make it how you see it.** Fixed-epoch `stampSlide = recover = loop` and the
+`slide_ignores_stamp_breaks` mutant are done. Still open: bumps during the run, linked
+to `LoopCounter` `Clean`/`CInv`. That needs a model with writes from outside the loop.
