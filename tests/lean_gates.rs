@@ -1,10 +1,16 @@
 //! Black-box contracts for the proof gates; also runnable with `rustc --test`.
 use std::{
-    fs,
-    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
+    fs::{self, File},
+    io,
+    os::unix::{
+        fs::PermissionsExt,
+        process::{CommandExt, ExitStatusExt},
+    },
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 struct Fixture(PathBuf);
@@ -19,6 +25,51 @@ impl Fixture {
         fs::create_dir(&dir).unwrap();
         Self(dir)
     }
+    /// File capture cannot block on inherited pipes. Each command gets its own process group.
+    fn output(&self, command: &mut Command, limit: Duration) -> io::Result<Output> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let stdout = self.0.join(format!("stdout-{id}"));
+        let stderr = self.0.join(format!("stderr-{id}"));
+        let mut child = command
+            .process_group(0)
+            .stdout(File::create(&stdout)?)
+            .stderr(File::create(&stderr)?)
+            .spawn()?;
+        let started = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break Some(status);
+            }
+            if started.elapsed() >= limit {
+                break None;
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        // Also clean up background descendants of a producer that already exited.
+        let killed = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        if status.is_none() {
+            // Reap even if group signalling failed; never leave the direct child running.
+            let _ = child.kill();
+            child.wait()?;
+            let killed = killed?;
+            assert!(killed.success(), "could not kill fixture process group");
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "fixture deadline exceeded",
+            ));
+        }
+        killed?;
+        Ok(Output {
+            status: status.unwrap(),
+            stdout: fs::read(stdout)?,
+            stderr: fs::read(stderr)?,
+        })
+    }
     fn write(&self, name: &str, text: &str) -> PathBuf {
         let path = self.0.join(name);
         fs::write(&path, text).unwrap();
@@ -26,11 +77,11 @@ impl Fixture {
     }
     fn check(&self, script: &str, files: &[PathBuf], code: i32) {
         let root = option_env!("CARGO_MANIFEST_DIR").unwrap_or(".");
-        let output = Command::new("bash")
+        let mut command = Command::new("bash");
+        command
             .arg(PathBuf::from(root).join("scripts").join(script))
-            .args(files)
-            .output()
-            .unwrap();
+            .args(files);
+        let output = self.output(&mut command, Duration::from_secs(5)).unwrap();
         assert_eq!(
             output.status.code(),
             Some(code),
@@ -85,7 +136,7 @@ impl Fixture {
         if let Some(dir) = lean_bin {
             cmd.env("LEAN_BIN", self.0.join(dir));
         }
-        cmd.output().unwrap()
+        self.output(&mut cmd, Duration::from_secs(5)).unwrap()
     }
 }
 impl Drop for Fixture {
@@ -247,9 +298,11 @@ fn lean_wrapper_interruption() {
         "echo \"'interrupted' depends on axioms: [propext]\"\nkill -s TERM \"$$\"\n",
     );
     // Establish that the producer really dies from SIGTERM, rather than merely exiting 143.
-    let producer = Command::new(f.0.join(PINNED).join("lake"))
-        .current_dir(f.0.join("verify"))
-        .output()
+    let producer = f
+        .output(
+            Command::new(f.0.join(PINNED).join("lake")).current_dir(f.0.join("verify")),
+            Duration::from_secs(5),
+        )
         .unwrap();
     assert_eq!(producer.status.signal(), Some(15));
     assert_eq!(producer.stdout, report.as_bytes());
@@ -273,9 +326,11 @@ fn lean_wrapper_stale_log() {
         f.lake(PINNED, "propext", 0);
         let previous = f.run_gate(&log, &[], None);
         assert_eq!(previous.status.code(), Some(0), "{previous:?}");
-        assert!(fs::read_to_string(&log)
-            .unwrap()
-            .contains("depends on axioms"));
+        assert!(
+            fs::read_to_string(&log)
+                .unwrap()
+                .contains("depends on axioms")
+        );
 
         f.lake_script(PINNED, body);
         let output = f.run_gate(&log, &[], None);
@@ -288,4 +343,37 @@ fn lean_wrapper_stale_log() {
             assert!(!stdout.contains("check-axioms:"));
         }
     }
+}
+
+/// A producer can print valid evidence and then hang, including inside the wrapper pipeline.
+#[test]
+fn lean_wrapper_deadline() {
+    let f = Fixture::gate();
+    f.lake_script(PINNED, "echo \"'hanging' depends on axioms: [propext]\"\necho $$ > producer-pid\nwhile :; do :; done\n");
+    let mut command = Command::new("bash");
+    command
+        .arg(f.0.join("scripts/lean-gate.sh"))
+        .arg(f.0.join("build.log"))
+        .env("HOME", &f.0)
+        .env_remove("LEAN_BIN");
+    let started = Instant::now();
+    let result = f.output(&mut command, Duration::from_millis(300));
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let pid = fs::read_to_string(f.0.join("verify/producer-pid")).unwrap();
+    // A killed descendant may briefly remain a zombie until its parent reaps it.
+    let stat = fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
+    if let Ok(stat) = stat {
+        let state = stat.split(") ").nth(1).unwrap().chars().next();
+        if state != Some('Z') {
+            // Keep a failed cleanup control from leaking its deliberate busy loop.
+            let _ = Command::new("kill").args(["-KILL", pid.trim()]).status();
+        }
+        assert_eq!(state, Some('Z'), "producer survived process-group cleanup");
+    }
+    assert!(
+        fs::read_to_string(f.0.join("build.log"))
+            .unwrap()
+            .contains("propext")
+    );
 }

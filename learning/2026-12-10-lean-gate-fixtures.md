@@ -82,3 +82,32 @@ composition, not real toolchain or proof correctness.
 
 Governed read-only review attempt: timeout after 70 seconds, exit 124, without
 a review result; no independent approval is claimed.
+
+## Bounded fixture runtime (Sarasvati #869)
+
+See it how it is: construal from `Command::output`: fake producers had no deadline,
+and an inherited pipe could keep output collection waiting after a parent exits.
+The Rust fixture runner now captures in regular files, polls with monotonic time,
+uses a separate Unix process group, signals the group, and reaps the direct child
+on timeout. Existing scripts and proof sources are unchanged.
+
+Tested: trs `j261211155842882-219288-0` exited 0. All seven contracts passed.
+The new control prints allowed axioms and then loops; the runner returns
+`TimedOut` with a 300 ms deadline and the control checks completion within three
+seconds. A mutant substituting `kill -0` for group termination fails the named
+`lean_wrapper_deadline` assertion with a running producer (state R); the control
+then kills that producer to avoid leaking its busy loop. Mutation output:
+`/tmp/panini869-mutant.out`. Rustfmt, whitespace and all 35 documentation roots
+pass. Governed read-only consult timed out after 65 seconds (exit 124); no
+independent review or Prusti/Lean proof acceptance is claimed.
+
+See it better than it is: a process exit, readable output, and descendant cleanup
+are separate facts. Test cleanup itself by removing group termination, rather
+than checking only the returned timeout error.
+
+Make it how you see it: completed the helper, hanging producer control, mutation
+and documentation. Remaining on #869: audit error-path cleanup and add a control
+for a parent that exits while a descendant retains output, then close the task.
+Accepted limits: Linux process groups and the system `kill` command; descendants
+that deliberately escape the group and unbounded fixture output are outside this
+model. This deadline applies to fake-toolchain tests, not real proof builds.
