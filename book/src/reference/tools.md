@@ -167,6 +167,7 @@ third, profiled run of each predicts the rewrite's time ([Predicting the speedup
 | `scripts/charon/` | Rust → Charon → the MIR fragment of `verify/Footprint.lean` (its `README.md`) |
 | `scripts/audit/` | the Phase II audit's harnesses for rustic and tauri ([The audit](../phase2/audit.md)) |
 | `scripts/build-site.sh` | this book, every crate's Rustdoc under `/api/` and the Lean docs under `/api/lean/` |
+| `scripts/check-docbuild-pins.sh` | that `verify/docbuild` pins UnicodeBasic to the pure-Lean revision its lakefile names, in both the lakefile and the manifest; `build-site.sh` runs it first |
 | `scripts/deploy-book.sh` | `build-site.sh`, then the `/api/` link preflight, then `wrangler deploy --dry-run`; `--deploy` publishes, `--skip-build` reuses `book/book` |
 | `scripts/test-rp2350.sh` | host tests and the RP2350 firmware build (`--flash` to flash a board) |
 

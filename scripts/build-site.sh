@@ -10,6 +10,8 @@ if [[ -L "$LAKE_DIR" && ! -d "$LAKE_DIR" ]]; then
   echo "build-site: $LAKE_DIR -> $(readlink "$LAKE_DIR") is missing; create it or remove the link" >&2
   exit 1
 fi
+# A drifted UnicodeBasic pin fails only after the slow builds, when Lean loads its dynlib (#1073).
+scripts/check-docbuild-pins.sh
 mdbook_build() { if command -v mdbook >/dev/null; then mdbook build; else nix-shell -p mdbook --run 'mdbook build'; fi; }
 (cd book && mdbook_build)
 
