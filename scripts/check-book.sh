@@ -32,4 +32,7 @@ python3 scripts/check-book-links.py book/book
 echo "== examples (scripts/check-book-examples.py)"
 python3 scripts/check-book-examples.py
 
+echo "== learning entries (scripts/check-learning-headings.sh)"
+scripts/check-learning-headings.sh
+
 echo "check-book: all checks passed"

@@ -38,6 +38,21 @@ def api_source(rel: str) -> bool:
     return any(rel.startswith(c + "/") and src.is_file() for c, src in CRATES.items())
 
 
+def third_party(where: str) -> bool:
+    """A doc-gen4 page of Lean's core, Lake or Std, rendered because verify/ imports it.
+
+    Its links come from upstream docstrings, written for upstream's tree, so they are not checked;
+    links from our pages into it still are. Pages of verify/ modules are always checked."""
+    return where.startswith("api/lean/") and not api_source(where[len("api/"):])
+
+
+# doc-gen4 links a definition to the auxiliary declarations Lean made for it (`f._proof_1`,
+# `instRepr._@.M._hyg.162`) but renders no entry for them, so their anchors never exist.
+LEAN_AUXILIARY = re.compile(r"\._proof_\d+$|\._hyg\.\d+$")
+# Exact generator defects outside our sources, each line `page: link`. A line that no longer
+# occurs on a page of the build is reported, so the list can only shrink.
+KNOWN = ROOT / "scripts/book-links-known.txt"
+
 
 class Page(HTMLParser):
     """Read actual HTML attributes, excluding script text, comments and escaped examples."""
@@ -81,10 +96,14 @@ def main() -> int:
         return 1
     parsed = {p: Page(p.read_text(errors="ignore")) for p in pages}
     bad = []
+    foreign = 0
     for page in pages:
         if page.name == "print.html":  # every chapter again, with rewritten links
             continue
         where = page.relative_to(book)
+        if third_party(where.as_posix()):
+            foreign += 1
+            continue
         for link in parsed[page].links:
             if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith("//"):
                 continue  # an outside URL
@@ -110,12 +129,20 @@ def main() -> int:
                 if target not in parsed:
                     bad.append(f"{where}: {link}: no such page")
                 elif anchor and not has_anchor(rel, anchor, parsed[target].ids):
+                    if rel.startswith("api/lean/") and LEAN_AUXILIARY.search(anchor):
+                        continue
                     bad.append(f"{where}: {link}: no such anchor")
             elif not target.exists():
                 bad.append(f"{where}: {link}: no such file")
+    known = {l for l in KNOWN.read_text().splitlines() if l and not l.startswith("#")
+             and (book / l.split(": ", 1)[0]).is_file()} if KNOWN.is_file() else set()
+    hits = {b.rsplit(": ", 1)[0] for b in bad} & known
+    bad = [b for b in bad if b.rsplit(": ", 1)[0] not in known]
+    bad += [f"{k}: listed in {KNOWN.name} but no longer broken; delete the line" for k in sorted(known - hits)]
     for b in bad:
         print(b)
-    print(f"{len(pages)} page(s), {len(bad)} broken link(s)")
+    skipped = f"{foreign} third-party Lean page(s) not checked as sources, " if foreign else ""
+    print(f"{len(pages)} page(s), {skipped}{len(bad)} broken link(s)")
     return 1 if bad else 0
 
 

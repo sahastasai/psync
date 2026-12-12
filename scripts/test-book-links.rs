@@ -207,3 +207,37 @@ fn top_fragment_resolves_on_any_existing_page_only() {
     b.page("index.html", "<a href='chapter.html#topic'>near miss</a>");
     b.check(1, "no such anchor");
 }
+
+#[test]
+fn lean_auxiliary_anchors_are_exempt_but_other_lean_anchors_are_not() {
+    let b = Book::new();
+    b.page("api/lean/Schedule.html", "<a href='Cert.html#Cert.ok._proof_1'>aux</a><a href='Cert.html#instRepr._@.Cert._hyg.162'>hyg</a>");
+    b.page("api/lean/Cert.html", "<span id='Cert.ok'></span>");
+    b.check(0, "0 broken link(s)");
+    b.page("api/lean/Schedule.html", "<a href='Cert.html#Cert.missing'>gone</a>");
+    b.check(1, "no such anchor");
+    b.page("api/lean/Schedule.html", "<a href='Cert.html#Cert.ok._proof_x'>near miss</a>");
+    b.check(1, "no such anchor");
+}
+
+#[test]
+fn third_party_lean_pages_are_skipped_but_ours_and_links_into_them_are_checked() {
+    let b = Book::new();
+    b.page("api/lean/Init/Core.html", "<a href='../Lean/Missing.html'>upstream</a>");
+    b.page("api/lean/Schedule.html", "<a href='Init/Core.html'>core</a>");
+    b.check(0, "1 third-party Lean page(s)");
+    b.page("api/lean/Schedule.html", "<a href='Init/Missing.html'>core</a>");
+    b.check(1, "no such page");
+}
+
+#[test]
+fn a_known_defect_that_no_longer_occurs_is_reported() {
+    let b = Book::new();
+    b.page("api/psync/snapshot/trait.Versioned.html", "<main>fixed upstream</main>");
+    b.check(1, "no longer broken; delete the line");
+    b.page(
+        "api/psync/snapshot/trait.Versioned.html",
+        "<script src='../../trait.impl/psync/snapshot/trait.Versioned.js'></script><a href='../../trait.impl/psync/snapshot/trait.Versioned.js'>js</a>",
+    );
+    b.check(0, "0 broken link(s)");
+}
