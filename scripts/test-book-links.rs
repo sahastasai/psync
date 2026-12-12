@@ -1,5 +1,5 @@
 //! Offline controls for the rendered-book checker. Run from the repository root:
-//! rustc --test scripts/test-book-links.rs -o /tmp/psync-book-links && /tmp/psync-book-links
+//! rustc --edition=2021 --test scripts/test-book-links.rs -o /tmp/psync-book-links && /tmp/psync-book-links
 use std::{
     fs,
     path::PathBuf,
@@ -43,7 +43,9 @@ impl Book {
         );
         assert!(
             stdout.contains(diagnostic),
-            "expected {diagnostic:?}: {stdout}"
+            "expected {:?} in: {}",
+            diagnostic,
+            stdout
         );
     }
 }
@@ -64,6 +66,14 @@ fn valid_relative_links_fragments_images_and_external_urls() {
     );
     b.page("image.svg", "<svg/>");
     b.check(0, "0 broken link(s)");
+}
+
+#[test]
+#[should_panic(expected = "expected \"no such page\" in: 1 page(s), 0 broken link(s)")]
+fn failure_message_shows_the_expected_diagnostic_and_the_output() {
+    let b = Book::new();
+    b.page("index.html", "<main></main>");
+    b.check(0, "no such page");
 }
 
 #[test]

@@ -25,3 +25,21 @@ and missing/empty/print-only builds. These are executable tests, not formal proo
 Prusti and Lean proofs for the subprocess fixture harness are missing. No compiler,
 runtime, scheduling or theorem semantics changed. The harness tests the checker;
 the actual built-book pass remains a separate gate.
+
+## Follow-up (Sarasvati #992 and #1002, 2026-12-12)
+
+**See it how it is.** The run comment said `rustc --test`, whose default edition
+is 2015. There `assert!(cond, "expected {diagnostic:?}: {stdout}")` is a panic
+with one literal string, so a failing control printed the braces, not the values
+(warning `non_fmt_panics`). CI passes `--edition=2021`, so CI was unaffected; a
+contributor following the comment got an unhelpful failure.
+
+**See it better than it is.** A diagnostic is part of the gate. It needs its own
+control, and that control must fail when the message regresses.
+
+**Make it how you see it.** The assertion now uses explicit format arguments,
+which interpolate in every edition. A new `should_panic` control pins the whole
+message, `expected "no such page" in: 1 page(s), 0 broken link(s)`. The run
+comment and the contributor chapter give the CI command. Tested: 7/7 controls
+pass under editions 2015 and 2021, and with the old message restored the new
+control fails under 2015 (mutant killed). Gate semantics are unchanged.
