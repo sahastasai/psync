@@ -40,3 +40,11 @@ Next: array `Index`/`IndexMut` on a constant-size array, as an indexed place or 
 **Tested:** `replay` now stops at `unsupported: by-value argument to the crate's function`. That is the call `rest(s, val[i])`, whose `v: u32` is passed by value.
 **Not tested:** no committed `.llbc` exists for drain/chains/graph/late, so their output was not byte-compared against HEAD. The change applies only to calls of a body-less `index`.
 Next: by-value scalar arguments. Map the callee's parameter to a fresh caller place that gets the argument's value before the call. Then run a Lean `decide` on the generated replay body.
+
+## Update, 2026-12-12T20:00Z: by-value scalar arguments; replay translates
+
+`llbc2lean.py` now passes a scalar argument by value (a local whose type is `Scalar`/`Literal`, or a constant). The callee's parameter `j` stays its frame place `(999, [site, j])`, and an assignment just before the call gives it the value. By-value aggregates are still refused.
+**Tested:** `python3 ../llbc2lean.py replay.llbc replay` now exits 0 and writes a 121-line Lean file.
+**Tested:** `python3 replay_check.py` translates `replay.llbc` and runs `replay` under `exec`'s rules. That run is a Python mirror that includes calls via σ-substitution, with fuel 400. It compares `(ret, *s, *err)` with a direct run for every ok ∈ {0,1}³, val ∈ {0,1,2}³ and s, err < 2. It prints `REPLAY_CHECK_PASS 0/864`, rc 0. `--mutant` drops the by-value copy and gives `REPLAY_CHECK_FAIL 344/864`, rc 1. `loop_check.py` and `index_check.py` still pass.
+**Construal:** `wrapping_add` is modelled as an unbounded `+`, and the Python mirror is not Lean's `exec`.
+Next: commit the generated file as `verify/CharonReplay.lean`, and let Lean decide its `validB`/`check` via trs. Then state `LoopReplay.replay_eq` against `body1`.

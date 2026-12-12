@@ -18,8 +18,8 @@ The translation follows the borrow checker's naming of places:
   the argument borrows, the callee's `_0` to the call's destination, and its other locals to fresh
   places of the caller;
 - `if` with an early `return` in one branch takes the rest of the block into the other branch.
-Values are integers: the footprint theorems do not depend on them. Unsupported (an error): by-value
-parameters of the crate's functions, loops, `dyn` and function pointers, calls of body-less
+Values are integers: the footprint theorems do not depend on them. Scalar by-value parameters get their
+value in the callee's frame place before the call. Unsupported (an error): by-value aggregates, nested loops, `dyn` and function pointers, calls of body-less
 functions other than arithmetic, and unwinding, which the fragment does not model.
 """
 import json, sys
@@ -37,6 +37,7 @@ BINOPS = {"Add": "(· + ·)", "Sub": "(· - ·)", "Mul": "(· * ·)",
 # covers them all (covering is by prefix), so summaries of recursive functions stay finite.
 FRAME = 999
 INDEX_MUTANT = False
+BYVALUE_MUTANT = False  # replay_check's mutant: drop the by-value copies
 
 
 class Unsupported(Exception):
@@ -48,6 +49,8 @@ class NeedIndex(Exception):
 
 
 DEDUP = {}
+TYPES = {}  # deduplicated types: id -> type (a separate id space from constants)
+TYPE_KINDS = {"Scalar", "Literal", "Adt", "Ref", "Array", "Slice", "RawPtr", "Never", "TypeVar"}
 
 
 def collect_dedup(x):
@@ -60,6 +63,9 @@ def collect_dedup(x):
                 and isinstance(v[1], list) and v[1] and isinstance(v[1][0], dict)
                 and set(v[1][0]) & {"Integer", "Bool"}):
             DEDUP.setdefault(v[0], v[1])
+        if (len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int)
+                and isinstance(v[1], dict) and len(v[1]) == 1 and set(v[1]) <= TYPE_KINDS):
+            TYPES.setdefault(v[0], v[1])
         for y in x.values():
             collect_dedup(y)
     elif isinstance(x, list):
@@ -104,6 +110,14 @@ class Fn:
     def is_ref(self, k):
         ty = json.dumps(self.locals[k]["ty"])
         return '"Ref"' in ty
+
+    def is_scalar(self, k):
+        ty = self.locals[k]["ty"]
+        if "Deduplicated" in ty:
+            ty = TYPES.get(ty["Deduplicated"], {})
+        elif "Value" in ty:
+            ty = ty["Value"][1]
+        return bool(set(ty) & {"Scalar", "Literal"})
 
     def place(self, p):
         k = p["kind"]
@@ -277,13 +291,22 @@ class Fn:
                 if n in PURE_INTRINSICS and len(args) == 2:
                     return ("assign", dest, PURE_INTRINSICS[n], args[0], args[1])
                 raise Unsupported(f"call of body-less {n}")
-            sigma = {0: dest}
+            sigma, copies = {0: dest}, []
+            site = self.sites + 1
             for j, a in enumerate(args, start=1):
-                if a[0] != "place" or a[1][1] or a[1][0] not in self.refs:
-                    raise Unsupported("by-value argument to the crate's function")
-                sigma[j] = self.refs[a[1][0]]  # a reference: pass the place it borrows
-            self.sites += 1
-            return ("call", self.ids["local"][callee], sigma, self.sites)
+                if a[0] == "place" and not a[1][1] and a[1][0] in self.refs:
+                    sigma[j] = self.refs[a[1][0]]  # a reference: pass the place it borrows
+                elif a[0] == "const" or (not a[1][1] and self.is_scalar(a[1][0])):
+                    # A scalar by value: the callee's parameter stays its frame place, which
+                    # gets the value just before the call.
+                    copies.append(setc(frame(site, j), a[1]) if a[0] == "const" else
+                                  ("assign", frame(site, j), "(fun a _ => a)", a, ("const", 0)))
+                else:
+                    raise Unsupported("by-value non-scalar argument to the crate's function")
+            self.sites = site
+            if BYVALUE_MUTANT:
+                copies = []
+            return seq(copies + [("call", self.ids["local"][callee], sigma, site)])
         raise Unsupported(f"statement {list(kind)}")
 
 
