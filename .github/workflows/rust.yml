@@ -53,6 +53,12 @@ jobs:
       run: bash scripts/test-check-api-links.sh
     - name: doc-gen4 source links work with no remote or a local hub (offline)
       run: bash scripts/test-docgen-origin.sh
+    - name: Docbuild pins UnicodeBasic to its pure-Lean revision, and a drifted manifest fails (#1073)
+      run: |
+        bash scripts/check-docbuild-pins.sh
+        t=$(mktemp -d); cp verify/docbuild/lakefile.lean "$t"/
+        sed 's/782d3c34641a49dbbc5b568b3b5f1501cbb2082a/75eb8b3/' verify/docbuild/lake-manifest.json > "$t"/lake-manifest.json
+        if bash scripts/check-docbuild-pins.sh "$t"; then echo "drifted manifest passed" >&2; exit 1; fi
     - name: Install mdBook
       uses: peaceiris/actions-mdbook@v2
       with:
