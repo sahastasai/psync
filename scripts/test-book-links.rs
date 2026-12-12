@@ -135,3 +135,75 @@ fn empty_missing_and_print_only_builds_are_rejected() {
     fs::remove_dir_all(&b.0).unwrap();
     b.check(1, "no book pages");
 }
+
+#[test]
+fn html_attributes_are_parsed_without_interpreting_script_or_comment_text() {
+    let b = Book::new();
+    b.page(
+        "index.html",
+        r##"<script>document.write(`<link href="./static.files/${f}">`)</script>
+<!-- <a href="comment-missing.html"> -->
+<p>&lt;a href="example-missing.html"&gt;</p>
+<a href='chapter.html#ok'>single quotes</a><img src=image.svg>"##,
+    );
+    b.page("chapter.html", "<p id='ok'>OK</p>");
+    b.page("image.svg", "<svg/>");
+    b.check(0, "0 broken link(s)");
+    b.page(
+        "index.html",
+        "<aside><a href='missing.html'>broken sidebar</a></aside>",
+    );
+    b.check(1, "no such page");
+}
+
+#[test]
+fn rustdoc_ranges_require_ordered_existing_endpoints_and_source_location() {
+    for source in [
+        "api/src/crate/lib.rs.html",
+        "api/check/src/crate/lib.rs.html",
+    ] {
+        let b = Book::new();
+        b.page(source, "<span id='10'></span><span id='20'></span>");
+        for (anchor, code) in [("10-20", 0), ("20-10", 1), ("10-21", 1), ("9-20", 1)] {
+            b.page(
+                "index.html",
+                &format!("<a href='{source}#{anchor}'>source</a>"),
+            );
+            b.check(
+                code,
+                if code == 0 {
+                    "0 broken link(s)"
+                } else {
+                    "no such anchor"
+                },
+            );
+        }
+    }
+    let b = Book::new();
+    b.page("index.html", "<a href='chapter.html#10-20'>not Rustdoc</a>");
+    b.page("chapter.html", "<span id='10'></span><span id='20'></span>");
+    b.check(1, "no such anchor");
+}
+
+#[test]
+fn missing_lean_generated_targets_still_fail() {
+    let b = Book::new();
+    b.page(
+        "index.html",
+        "<a href='api/lean/Init/Tactic.html'>missing Lean page</a>",
+    );
+    b.page("api/lean/index.html", "<main>Lean</main>");
+    b.check(1, "no such page");
+}
+
+#[test]
+fn top_fragment_resolves_on_any_existing_page_only() {
+    let b = Book::new();
+    b.page("index.html", "<a href='chapter.html#top'>up</a><a href='#TOP'>up</a>");
+    b.page("chapter.html", "<p>no ids</p>");
+    b.check(0, "0 broken link(s)");
+    b.page("index.html", "<a href='missing.html#top'>up</a>");
+    b.check(1, "no such page");
+    b.page("index.html", "<a href='chapter.html#topic'>near miss</a>");
+    b.check(1, "no such anchor");
+}

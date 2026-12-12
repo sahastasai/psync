@@ -11,7 +11,7 @@ doc-gen4. When `api/` is in the build it is checked like any page; when it is no
 is checked against what that script documents: a crate of the workspace or of `psync-check`, or
 a Lean module of `verify/`. Exit status 1 on any broken link.
 """
-import html
+from html.parser import HTMLParser
 import pathlib
 import re
 import sys
@@ -38,6 +38,40 @@ def api_source(rel: str) -> bool:
     return any(rel.startswith(c + "/") and src.is_file() for c, src in CRATES.items())
 
 
+
+class Page(HTMLParser):
+    """Read actual HTML attributes, excluding script text, comments and escaped examples."""
+
+    def __init__(self, text: str):
+        super().__init__(convert_charrefs=True)
+        self.ids = set()
+        self.links = []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if value is not None:
+                if name == "id":
+                    self.ids.add(value)
+                elif name in {"href", "src"}:
+                    self.links.append(value)
+
+    handle_startendtag = handle_starttag
+
+
+def has_anchor(rel: str, anchor: str, ids: set) -> bool:
+    # HTML scrolls to the page's top for the fragment "top" when no element has that id.
+    if anchor in ids or anchor.lower() == "top":
+        return True
+    # Rustdoc's source viewer interprets #start-end; both lines must exist.
+    if rel.startswith(("api/src/", "api/check/src/")):
+        match = re.fullmatch(r"([0-9]+)-([0-9]+)", anchor)
+        if match:
+            start, end = match.groups()
+            return int(start) <= int(end) and start in ids and end in ids
+    return False
+
+
 def main() -> int:
     book = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "book/book").resolve()
     api_built = (book / "api").is_dir()
@@ -45,16 +79,13 @@ def main() -> int:
     if not any(p.name != "print.html" for p in pages):
         print(f"{book}: no book pages; run mdbook build first")
         return 1
-    ids = {p: set(re.findall(r'\bid="([^"]+)"', p.read_text(errors="ignore"))) for p in pages}
+    parsed = {p: Page(p.read_text(errors="ignore")) for p in pages}
     bad = []
     for page in pages:
         if page.name == "print.html":  # every chapter again, with rewritten links
             continue
-        text = page.read_text(errors="ignore")
-        body = text  # whole page: sidebar, header and footer links count too
         where = page.relative_to(book)
-        for link in re.findall(r'\b(?:href|src)="([^"]*)"', body):
-            link = html.unescape(link)
+        for link in parsed[page].links:
             if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith("//"):
                 continue  # an outside URL
             if link.startswith("/"):
@@ -76,9 +107,9 @@ def main() -> int:
                     bad.append(f"{where}: {link}: nothing in the source documents it")
                 continue
             if target.suffix == ".html":
-                if target not in ids:
+                if target not in parsed:
                     bad.append(f"{where}: {link}: no such page")
-                elif anchor and anchor not in ids[target]:
+                elif anchor and not has_anchor(rel, anchor, parsed[target].ids):
                     bad.append(f"{where}: {link}: no such anchor")
             elif not target.exists():
                 bad.append(f"{where}: {link}: no such file")
