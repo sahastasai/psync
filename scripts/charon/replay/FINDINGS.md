@@ -32,3 +32,11 @@ Inside the body, `continue 0` ends the iteration, `break 0` clears `go`, and `re
 **Tested:** `replay` now stops at `unsupported: call of body-less index`, which is obstacle 2 above.
 **Construal:** the Python mirror of `exec` is not the Lean `exec`. A Lean `decide` on the generated body would close that gap.
 Next: array `Index`/`IndexMut` on a constant-size array, as an indexed place or by unrolling `i < 3`.
+
+## Update, 2026-12-12T19:45Z: array `Index`
+
+`llbc2lean.py` now handles `p = core::array::Index::index(&a, i)` on `[T; N]`, where `N` is the call's const generic. `p` is recorded as `&a[i]`. A statement that reads or writes `*p` is unrolled to `if i = 0 then s[a.0] else if i = 1 … else nop`, with a fresh condition local per element. A constant `i` picks the element directly. Rust panics when `i ≥ N`; the model does nothing there, just as it ignores overflow panics.
+**Tested:** `python3 index_check.py` runs a synthetic `out = a[i]` on `[7, 11, 13]` under `exec`'s rules, with places keyed by path, for i < 5. It prints `INDEX_CHECK_PASS`, rc 0. `--mutant` (every index becomes element 0) gives `INDEX_CHECK_FAIL 4/5`, rc 1. `loop_check.py` still passes, and its mutant still fails 15/42.
+**Tested:** `replay` now stops at `unsupported: by-value argument to the crate's function`. That is the call `rest(s, val[i])`, whose `v: u32` is passed by value.
+**Not tested:** no committed `.llbc` exists for drain/chains/graph/late, so their output was not byte-compared against HEAD. The change applies only to calls of a body-less `index`.
+Next: by-value scalar arguments. Map the callee's parameter to a fresh caller place that gets the argument's value before the call. Then run a Lean `decide` on the generated replay body.

@@ -36,10 +36,15 @@ BINOPS = {"Add": "(· + ·)", "Sub": "(· - ·)", "Mul": "(· * ·)",
 # and the callee's frame region at FRAME.k. Summaries widen every frame place to FRAME, which
 # covers them all (covering is by prefix), so summaries of recursive functions stay finite.
 FRAME = 999
+INDEX_MUTANT = False
 
 
 class Unsupported(Exception):
     pass
+
+
+class NeedIndex(Exception):
+    """A place derefs `core::array::Index::index(&a, i)` with `i` not yet chosen."""
 
 
 DEDUP = {}
@@ -91,6 +96,8 @@ class Fn:
         self.arg_count = body["locals"]["arg_count"]
         self.locals = body["locals"]["locals"]
         self.refs = {}  # reference local -> place it borrows
+        self.idx = {}  # `&a[i]` local -> (place of a, operand i, length of a)
+        self.pick = {}  # `&a[i]` local -> the element chosen while unrolling
         self.sites = 0
         self.block = body["body"]
 
@@ -107,6 +114,11 @@ class Fn:
             b = base["kind"]
             if "Local" in b:
                 l = b["Local"]
+                if l in self.idx:
+                    if l not in self.pick:
+                        raise NeedIndex(l)
+                    n, path = self.idx[l][0]
+                    return (n, path + [self.pick[l]])
                 if l in self.refs:
                     return self.refs[l]
                 if 1 <= l <= self.arg_count:
@@ -180,6 +192,32 @@ class Fn:
         return seq(out), False
 
     def statement(self, kind):
+        """A statement; one that uses `a[i]` for a dynamic `i` is unrolled over the elements:
+        `if i = 0 then s[a.0] else if i = 1 … else nop`. Rust panics on `i ≥ len`; the model
+        does nothing there (panics are not modelled, as for overflow)."""
+        try:
+            return self.statement1(kind)
+        except NeedIndex as e:
+            l = e.args[0]
+        base, i, n = self.idx[l]
+        if i[0] == "const":
+            self.pick[l] = i[1]
+            try:
+                return self.statement(kind)
+            finally:
+                del self.pick[l]
+        t = ("nop",)
+        for k in reversed(range(n)):
+            self.pick[l] = k
+            try:
+                sk = self.statement(kind)
+            finally:
+                del self.pick[l]
+            c = self.fresh()
+            t = seq([("assign", c, BINOPS["Eq"], i, ("const", k)), ("ite", c, sk or ("nop",), t)])
+        return t
+
+    def statement1(self, kind):
         if isinstance(kind, str) or "StorageLive" in kind or "StorageDead" in kind:
             return None
         if "FakeRead" in kind.get("Borrowck", {}):  # a borrow-checker marker, no runtime effect
@@ -225,6 +263,17 @@ class Fn:
             target = self.ids["by_id"][callee]
             if callee not in self.ids["local"]:
                 n = name_of(target)
+                if n == "index" and len(args) == 2 and args[0][0] == "place" \
+                        and args[0][1][0] in self.refs and "Local" in call["dest"]["kind"]:
+                    # `&a[i]` on `[T; N]`: N is the call's const generic.
+                    cg = call["call"]["func"]["Regular"]["generics"]["const_generics"]
+                    if len(cg) != 1:
+                        raise Unsupported("index of a non-array")
+                    if INDEX_MUTANT:  # the check's mutant: always element 0
+                        args[1] = ("const", 0)
+                    self.idx[call["dest"]["kind"]["Local"]] = \
+                        (self.refs[args[0][1][0]], args[1], const_value(cg[0]))
+                    return None
                 if n in PURE_INTRINSICS and len(args) == 2:
                     return ("assign", dest, PURE_INTRINSICS[n], args[0], args[1])
                 raise Unsupported(f"call of body-less {n}")
