@@ -29,3 +29,14 @@ Added `input_write_fires` and `unrelated_write_silent` to the already integrated
 `LoopGuard` module, with axiom reports in the existing CI gate. Lean gate result
 and remaining work are recorded in the lane checkpoint; do not infer success from
 submission. No Rust or RHDL code changed; Prusti scope is not exercised.
+
+## Source-mutation gate (step 4)
+
+**Tested:** `verify/gates/loopguard-srcmut.sh` (trs j261212162551741-1454584-0, exit 0,
+`C1228_SRCMUT_PASS`). Control: unmodified `LoopGuard.lean` elaborates, no `sorryAx`.
+Mutant A (`guardX` exit `else none`, `exit_dep` still provable) errors inside
+`input_write_fires` (and `guardX_exit_none`). Mutant B (`guardStep` keeps a stale
+prefetch) errors inside `guard_eq_spec`. The gate checks error *line ranges* rather than
+any error, so a mutant failing for an unrelated reason does not count.
+Question that catches a vacuous mutant gate: does the failure land in the theorem that
+names the property?
