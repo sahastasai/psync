@@ -134,8 +134,17 @@ def main() -> int:
                     bad.append(f"{where}: {link}: no such anchor")
             elif not target.exists():
                 bad.append(f"{where}: {link}: no such file")
-    known = {l for l in KNOWN.read_text().splitlines() if l and not l.startswith("#")
-             and (book / l.split(": ", 1)[0]).is_file()} if KNOWN.is_file() else set()
+    known = set()
+    for number, line in enumerate(KNOWN.read_text().splitlines() if KNOWN.is_file() else [], 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        source, separator, link = line.partition(": ")
+        path = pathlib.PurePosixPath(source)
+        if (not separator or not link.strip() or source != path.as_posix()
+                or path.is_absolute() or ".." in path.parts or path.suffix != ".html"):
+            bad.append(f"{KNOWN.name}:{number}: invalid known-defect record: {line}")
+        elif (book / source).is_file():
+            known.add(line)
     hits = {b.rsplit(": ", 1)[0] for b in bad} & known
     bad = [b for b in bad if b.rsplit(": ", 1)[0] not in known]
     bad += [f"{k}: listed in {KNOWN.name} but no longer broken; delete the line" for k in sorted(known - hits)]

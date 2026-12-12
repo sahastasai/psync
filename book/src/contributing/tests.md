@@ -207,6 +207,33 @@ checked.
    It passes as written (checked when this exercise was added).
 </details>
 
+## Known link defects are exact exceptions
+
+An exception in `scripts/book-links-known.txt` names one generated source page and one
+broken link, separated by `: `. For example, `chapter.html: missing.js` excuses only
+`missing.js` from `chapter.html`; another broken link still fails. Keep exceptions for
+upstream generated output, with a comment explaining their origin.
+
+Every record must be valid before the checker considers whether its source page exists.
+The source must be a canonical relative `.html` path: no leading slash, `..`, repeated
+separators or `./`. The link must be nonempty. Thus `missing.html` without `: link`
+fails even in a partial build without that page. A well-formed record for an absent page
+is inactive, allowing a book-only build to omit the API reference. Once its page is
+present, the exception must match a current defect; a fixed link makes the entry stale
+and the checker asks you to remove it.
+
+Run the offline controls from the repository root:
+
+```text
+rustc --edition=2021 --test scripts/test-book-links.rs -o /tmp/psync-book-links
+/tmp/psync-book-links
+```
+
+The malformed-record control also tries a valid inactive exception, an exact current
+defect and a different broken link. To check that it bites, run it against the old
+checker: it must fail because that checker silently ignores the malformed record.
+These are executable regression tests, not a formal proof of the checker.
+
 ## What you can now decide yourself
 
 - Which suite a test belongs in: the question it answers picks it.
