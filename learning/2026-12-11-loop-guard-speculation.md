@@ -22,6 +22,12 @@ Result (`verify/LoopGuard.lean`, imported by `All.lean`):
   `indep_via_guard` derives, from these premises, that the unguarded model's run equals the
   specification's run for `k ≤ c.n`.
 
+**Cost boundary (tested by source inspection, LoopGuard.lean:41):** `guardStep` tests
+`w.2 i = f i w.1`, so every in-bound step evaluates the read `f i w.1` that the prefetch was
+meant to hide, hit or miss. The model establishes guarded correctness, not a speedup. A real
+guard pays only when its check is cheaper than that read (for example, a version number or
+the read set's footprint); that the emitted Rust runs such a check is the open `gen_ok` (P5).
+
 Tested by source inspection (sarasvati #1077): the book had attributed whole-run equality to
 `guard_eq_spec`, whose conclusion is equality of one step, and omitted the initial `Prefetched`
 premise from `indep_silent`. The book now names `guarded_prefetch_correct` for whole runs and
@@ -33,6 +39,10 @@ Separately, the `*_breaks` mutants in `LoopBuffer.lean` and the other Loop files
 failure as a `≠` conjunct (#912), so a mutant that accidentally equals the spec cannot pass.
 
 ## See it better than it is
+
+Missed (#1102): the first draft of the cost note said `f i w.1` is evaluated again only on
+a mismatch. Line 41 evaluates it in the comparison on every step. Assumed: the guard's cost
+is the miss path. Question that catches it: which terms does the `if` condition itself evaluate?
 
 The first pass proved the guarded claim as a model and stated it for one prefetch shape. The
 guard costs the read the prefetch was meant to hide. The writeup should have said that cost
