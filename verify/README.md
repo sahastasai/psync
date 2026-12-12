@@ -204,7 +204,9 @@ The proofs use only Lean's standard axioms (`propext`, `Classical.choice`, `Quot
 contain no `sorry`.
 
 CI enforces that sentence. The Lean job runs `lake build | tee build.log`, then
-`scripts/check-axioms.sh build.log`, which fails on any `sorry` warning or any `#print axioms`
+`scripts/check-axioms.sh build.log`, which fails on a failed build (Lake's `error:`, `✖` or
+"Some required builds logged failures" lines, so it stays a gate without `pipefail`, board #1151),
+on any `sorry` warning or any `#print axioms`
 result outside `propext`, `Classical.choice`, `Quot.sound`, and fails when the log has no
 `#print axioms` output at all. `#print axioms` alone only prints, so the script is what makes the
 claim a gate (board #432).

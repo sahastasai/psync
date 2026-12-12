@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Fails if a Lean build log shows a `sorry` or an axiom beyond Lean's three standard ones.
+# Fails if a Lean build log shows a failed build, a `sorry` or an axiom beyond Lean's three standard ones.
 # `#print axioms` only prints; this turns its output into a gate.
-# Usage: lake build ... 2>&1 | tee build.log; scripts/check-axioms.sh build.log
+# Usage: set -o pipefail; lake build ... 2>&1 | tee build.log && scripts/check-axioms.sh build.log
 set -euo pipefail
 log=${1:?usage: check-axioms.sh BUILD_LOG}
 [ -f "$log" ] && [ -r "$log" ] || { echo "check-axioms: FAIL, unreadable log: $log"; exit 1; }
+# A failed build can still print complete reports for the modules that built;
+# without pipefail upstream, only the log shows the failure (Lake 4.22 markers).
+fail=$(command grep -m1 -nE '^(error:|✖ )|^Some required builds logged failures' "$log" || true)
+[ -z "$fail" ] || { echo "check-axioms: FAIL, build failed: $fail"; exit 1; }
 # Count only reports whose entire dependency list we can inspect. A wrapped or
 # truncated list must not count as checked merely because its header was seen.
 reports=$(command grep -c 'depends on axioms:' "$log" || true)

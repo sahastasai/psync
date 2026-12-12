@@ -169,6 +169,15 @@ fn axiom_gate_contract() {
         ),
         ("", 1),
         ("Build completed successfully\n", 1),
+        // Lake 4.22's real output when one root fails after another printed its report.
+        (
+            "info: Good.lean:2:0: 'good' does not depend on any axioms\n\
+             \u{2716} [4/5] Building Bad\nerror: Bad.lean:1:23: type mismatch\n\
+             Some required builds logged failures:\n- Bad\nerror: build failed\n",
+            1,
+        ),
+        ("'safe' does not depend on any axioms\nerror: build failed\n", 1),
+        ("'safe' does not depend on any axioms\n\u{2716} [4/5] Building Bad\n", 1),
         (
             "'unsafe' depends on axioms: [propext,\n Extra.assumption]\n",
             1,
