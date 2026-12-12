@@ -256,13 +256,27 @@ these models. Section 7b of `docs/research/2026-12-09-loops-chapter.md` in the r
 the mutant and lists what is not proved.
 
 `LoopGuard.lean` uses *guard* in a different sense from `hoist_guard` and `invert_guard` above.
-Those rewrite an `if` in the source. In `LoopGuard.lean`, a guard is a check made when the item is
-used. It reruns the item's prefix on the current state and keeps the prefetched value only if the
-two agree. A disagreement is an exit to the slow path, in the sense of `Exits.lean`: `guardX`
-exits with `some i` exactly when item `i`'s prefetch is stale. `guard_eq_spec` proves the guarded
-loop equals the loop as written for every loop, with no independence hypothesis. `indep_silent`
-proves the guard never fires on a loop the macro accepts, so for the macro's loops the guard
-would only add a cost. The boundary is the code generator. The macro emits no guard. It relies
+Those rewrite an `if` in the source. In the value-buffer model in `LoopGuard.lean`, a guard
+recomputes the item's prefix value on the current state at use. It keeps the prefetched value
+if the two agree, and uses the recomputed value otherwise. `guard_eq_spec` proves equality of
+one guarded step and one specification step. `guarded_prefetch_correct` lifts that equality to
+whole runs, for any buffer and any number of steps, without `indep` or `Prefetched` hypotheses.
+
+`indep_silent` has different premises: the configuration `c : Cfg` includes the independence
+rule, and the initial world `w` must satisfy `Prefetched c.n c.f w`: for every item `j < c.n`,
+the buffered value equals its prefix's value in the initial state. Under those premises the
+guard never fires at an item `i < c.n` along the unguarded model's run. Independence alone says
+nothing about an initially incorrect buffer. `indep_via_guard` uses this result, with the guard
+as a bridge, to prove that the unguarded model's run equals the specification's run for
+`k ≤ c.n`.
+
+The separate operation model represents disagreement as an `Exits.lean` exit. Its `guardX`
+exits with `some i` exactly when rerunning the prefix would change the current state:
+`(c.p i).run s ≠ s`. `guardX_silent_correct` proves agreement with the loop as written when
+`k ≤ c.n` and sequential execution of the guarded items records no exit. It requires no
+initial `Fresh` premise; it does not prove recovery after an exit.
+
+The boundary is the code generator. The macro emits no guard. It relies
 on the static refusals at the top of this chapter, and the Lean theorems are about models of the
 rewrite, not about the Rust the macro prints. A guard that reruns the prefix also pays for the
 read the prefetch was meant to hide. Section 7a of the research note models a cheaper guard
