@@ -52,6 +52,8 @@ replay (`for` over the slot vector, rethrow the first `Err`) through the
 existing Charon path (`scripts/charon/llbc2lean.py`, as in CharonDrain.lean).
 Whether that path handles the `async` `poll` itself has **not been checked**.
 
+**Proved (#1212).** `verify/LoopReplay.lean`: `poll_init` derives `Fresh c 0` from `LoopPoll.poll_final`'s slots (prefix `j` run on snapshot `s0`) replayed in index order (`Overlay`), via `replay_eq` (replay = `runAll (upTo p n) s0` under pairwise independence). Mutant `replay_needs_indep` proves the replay differs without independence. Gate `/mnt/ssrhdd/handoff/panini/c1212/run.sh` C1212_PASS (trs j261212134323362-420499-0), axioms [propext, Classical.choice, Quot.sound]. Open: replay is a relation, not translated from Rust; module not yet in lakefile roots/All.lean.
+
 **BRIEF items to theorems (#1205).** Every name below was checked with rg in `verify/` at `1c2e4d1`.
 
 | BRIEF item | Theorem | File |
