@@ -21,3 +21,8 @@ faster than probing the linker. A preload hides the gap; a pin removes it.
 `scripts/check-docbuild-pins.sh` checks that the lakefile pin and the manifest's
 `rev`/`inputRev` agree and that the entry is not inherited; `build-site.sh` runs it before any
 slow step. Pin every transitive git dependency a doc build relies on when its upstream moves.
+
+**Tested (2026-12-12):** trs j261212040914975-796462-0 ran `scripts/build-site.sh` then
+`scripts/check-api-links.sh` on a fresh `verify/docbuild/.lake` with no `LD_PRELOAD`: BUILD_RC=0,
+UnicodeBasic checked out at 782d3c34, CHECK_RC=0 (0 unresolved `/api/` links). CI now runs
+`check-docbuild-pins.sh` and rejects a planted drifted manifest.
