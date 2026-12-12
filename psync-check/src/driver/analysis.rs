@@ -1294,6 +1294,7 @@ impl<'tcx> Analyzer<'tcx> {
                         panics: one.panics,
                         deferred: one.deferred,
                         opaque: !one.opaque.is_empty(),
+                        writes_args: None,
                     },
                 );
             }
@@ -1308,6 +1309,7 @@ impl<'tcx> Analyzer<'tcx> {
                 panics: m.panics,
                 deferred: m.deferred,
                 opaque: m.opaque || m.blocked.is_some(),
+                writes_args: None,
             });
         }
         out
