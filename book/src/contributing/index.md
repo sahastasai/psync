@@ -63,6 +63,47 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 `#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `report.rs`), and
 `psync-expand` prints it as JSON with the generated code.
 
+### Walk it yourself
+
+Save the function below as `refresh.rs` anywhere. `psync-expand` only parses the file, so it doesn't need
+to compile. Then run `cargo run -p psync-graph --features cli --bin psync-expand -- refresh.rs 2`
+from the repository root, giving the full path to `refresh.rs`.
+
+```rust,ignore
+#[psync::graph(explain)]
+async fn refresh(api: &Api, cache: &mut Cache, id: u64) -> Result<(), Error> {
+    let user = api.get_user(id).await?;
+    let posts = api.get_posts(id).await?;
+    cache.store(user, posts);
+    Ok(())
+}
+```
+
+The `explain` field of the JSON is the report. CI checks this copy with `scripts/check-book-examples.py`:
+
+```text
+region 0:
+  n0: user = get_user()? [await] {read `api` `id` (get_user)}
+  n1: posts = get_posts()? [await] {read `api` `id` (get_posts)}
+  n2: cache . store (user , po
+  n0 -> n2 (reads `user`)
+  n1 -> n2 (reads `posts`)
+  level 0: n0 || n1
+  level 1: n2
+  relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+```
+
+Trace each part of the output back to the code that produced it:
+
+| Output | Produced by |
+|---|---|
+| `n0`, `n1`, `n2`: one node per statement, with `[await]` and `?` | [`classify.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/classify.rs) (step 5) |
+| `` {read `api` `id` (get_user)} ``: the effect, and the verb it came from | `READ_VERBS` in [`effects/names.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/effects/names.rs) |
+| `` n0 -> n2 (reads `user`) ``: an edge and its reason | `depends` in [`schedule.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/schedule.rs) (step 6) |
+| `level 0: n0 \|\| n1`: the statements that run together | `plan` in [`schedule.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/schedule.rs) |
+| `relies on P11a`: the premise the schedule assumes | [`report.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/report.rs) |
+| `expanded`: `maybe_done_at`, `Branch::branch`, `Rethrow::rethrow` | `emit`, and [`exits.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/exits.rs), calling into [`src/graph_rt.rs`](https://github.com/sahastasai/psync/blob/main/src/graph_rt.rs) (step 7) |
+
 ## The life of `cargo psync build`
 
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
