@@ -127,12 +127,36 @@ class Fn:
     def block_stmts(self, block):
         return block["statements"]
 
-    def translate(self, stmts):
-        """A list of LLBC statements -> a Stmt (as a tree); handles early returns."""
+    def fresh(self):
+        """A local the source does not have (a loop's flags)."""
+        self.extra = getattr(self, "extra", 0) + 1
+        return (len(self.locals) + self.extra - 1, [])
+
+    def translate(self, stmts, flags=None):
+        """A list of LLBC statements -> a Stmt (as a tree); handles early returns. Inside a loop,
+        `flags = (go, ret)`: `break` clears `go`, `return` clears `go` and sets `ret`, and the
+        rest after the loop runs only if `ret` is clear. The second result says the list left
+        its block (return, break, continue), so nothing after it runs."""
         out = []
         for i, s in enumerate(stmts):
             kind = s["kind"]
             if kind == "Return":
+                if flags:
+                    out += [setc(flags[0], 0), setc(flags[1], 1)]
+                return seq(out), True
+            if isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                if flags is None or kind.get("Break", kind.get("Continue")) != 0:
+                    raise Unsupported(f"{list(kind)[0]} out of an enclosing loop")
+                if "Break" in kind:
+                    out.append(setc(flags[0], 0))
+                return seq(out), True
+            if isinstance(kind, dict) and "Loop" in kind:
+                if flags:
+                    raise Unsupported("nested loop")
+                go, ret = self.fresh(), self.fresh()
+                body, _ = self.translate(self.block_stmts(kind["Loop"]), (go, ret))
+                rest, _ = self.translate(stmts[i + 1:])
+                out += [setc(go, 1), setc(ret, 0), ("while", go, body), ("ite", ret, ("nop",), rest)]
                 return seq(out), True
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
@@ -144,9 +168,9 @@ class Fn:
                 rest = stmts[i + 1:]
                 arms = []
                 for b in branches:
-                    t, returned = self.translate(self.block_stmts(b))
+                    t, returned = self.translate(self.block_stmts(b), flags)
                     if not returned:
-                        t, returned = self.translate(self.block_stmts(b) + rest)
+                        t, returned = self.translate(self.block_stmts(b) + rest, flags)
                     arms.append(t)
                 out.append(("ite", c[1], arms[0], arms[1]))
                 return seq(out), True
@@ -212,6 +236,11 @@ class Fn:
             self.sites += 1
             return ("call", self.ids["local"][callee], sigma, self.sites)
         raise Unsupported(f"statement {list(kind)}")
+
+
+def setc(p, v):
+    """`p := v`, a constant."""
+    return ("assign", p, "(fun a _ => a)", ("const", v), ("const", 0))
 
 
 def seq(xs):
