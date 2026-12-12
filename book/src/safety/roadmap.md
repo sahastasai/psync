@@ -196,7 +196,7 @@ summarizes effects through function bodies and across crates, and reports confli
 writes and shared interior-mutable state in the generated code.
 [`cargo psync build`](./facts.md) feeds its facts back into the macro, which then schedules with
 them. It also resolves `dyn` calls by link-time class-hierarchy analysis and treats explicit panics
-as exits. Still open: `&mut`-precise argument effects (which parameter a callee writes through),
+as exits. Per-argument writes for plain calls are in (see below); still open: the same for methods,
 and interior mutability as an effect rather than a note.
 
 **Design: which parameter a callee writes through.** Today the macro judges a call from its tokens
@@ -205,19 +205,31 @@ alone. In `fill(&mut a, &b, h)`, where `h` is a `&mut` handle, it counts `a` and
 pins this rule. The rule is sound, but too strong: a `fill` that only reads `h` still orders every
 later use of `h` after the call.
 
-The plan is to add one more column to a fact. Today a fact's `on_arg` column says which argument
-an effect's *target* comes from. The new column, `writes_args`, lists the arguments whose
-memory the callee may write. `psync-driver` would compute it from MIR. Argument `j` is written if
-the body assigns through `*_j` or one of its projections, passes `_j` to a callee that writes that
-parameter, or passes it somewhere the driver cannot see. The macro would then narrow its write set
-to those arguments. The rules for narrowing:
+Facts now carry one more column. A fact's `on_arg` column says which argument an effect's
+*target* comes from; the new column, `writes_args`, lists the parameters whose memory the callee
+may write (`0,2`; empty means none; a missing column means "unknown"). `psync-driver` computes it
+from the callee's MIR, for local functions it can resolve. Parameter `j` counts as *not* written
+only if every use of `_j` reads: a `Copy` read or a shared reborrow under `*_j`, of a type with no
+interior mutability. An assignment through `*_j`, a `&mut` reborrow, or passing `_j` to any other
+call counts as a write, so the column errs toward "written". When two builds disagree, the union
+wins, and an unknown build makes the whole column unknown.
 
-- it applies only if the fact is fresh and not `opaque`; otherwise the token rule stands;
-- it may remove a write, never add one, and a shared borrow `&b` never becomes a write;
-- receivers count as argument 0, as in `on_arg`.
+The macro then narrows its write set by the column, under three rules:
 
-A test for this would give `fill` a fact that names only argument 0, and check that `h` is then
-only read. A mutant that ignores the column must fail that test.
+- it applies only to a plain call `f(..)` whose fact is present and not `opaque`; methods and
+  path calls (`m::f(..)`) keep the token rule for now;
+- an argument `k` outside the column that is exactly `&mut place` is read as `&place`, and a handle
+  passed whole is read; any other argument is scanned as before;
+- it may remove a write, never add one: a shared borrow `&b` stays a read.
+
+Two tests pin this. `facts_narrow_mut_arguments_to_the_written_parameters` in
+`psync-graph/src/access.rs` gives `fill` a fact naming only parameter 0, and checks that `&mut d`
+and the handle `h` become reads while `&mut a` stays a write. A mutant that ignores the column
+fails it. The psync-check fixture `mutargs` checks the driver's side: `peek(&mut Tally)`, which only
+reads, gets an empty column, `bump(&mut Tally)` gets `0`, and `pair(u64, &Cell<u64>)` gets `1`.
+
+**Exercise.** Why must a `&mut u32` parameter that the callee only reads still count as written
+when the callee passes it on to another function? (Hint: the driver does not follow callees.)
 
 ## 9. A machine-checked argument
 

@@ -232,7 +232,10 @@ pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut 
                     acc.writes.insert(root(&path).to_string());
                     acc.wpaths.insert(path);
                 }
-                scan(g.stream(), mutable, handles, acc)
+                match narrowed(&tts, i) {
+                    Some(ws) => scan_arguments(g.stream(), &ws, mutable, handles, acc),
+                    None => scan(g.stream(), mutable, handles, acc),
+                }
             }
             // `format!("{name}")`, `{v:w$}`, `{:.p$}`: names a format string reads.
             TokenTree::Literal(lit) => {
@@ -332,6 +335,54 @@ pub(crate) fn scan(tokens: TokenStream, mutable: &Set, handles: &Set, acc: &mut 
             }
             _ => {}
         }
+    }
+}
+
+/// The parameters the compiler found that `f` writes through, for a plain call `f(..)` at
+/// `tts[i]` (not a method or a path: their argument positions or fact sites differ).
+fn narrowed(tts: &[TokenTree], i: usize) -> Option<Vec<usize>> {
+    let TokenTree::Group(g) = &tts[i] else {
+        return None;
+    };
+    let (Some(TokenTree::Ident(f)), true) = (
+        i.checked_sub(1).map(|j| &tts[j]),
+        g.delimiter() == Delimiter::Parenthesis,
+    ) else {
+        return None;
+    };
+    if i >= 2 && (is_punct(tts.get(i - 2), '.') || is_punct(tts.get(i - 2), ':')) {
+        return None;
+    }
+    crate::facts::at(f.span(), &f.to_string())
+        .filter(|f| !f.opaque)?
+        .writes_args
+        .clone()
+}
+
+/// Scans a call's arguments, where the callee writes through parameters `ws` only: an argument
+/// `k` outside `ws` that is `&mut place` is read as `&place`, and a handle passed whole is read.
+/// Facts narrow writes this way; they never add one.
+fn scan_arguments(args: TokenStream, ws: &[usize], mutable: &Set, handles: &Set, acc: &mut Access) {
+    let mut segments = vec![Vec::new()];
+    for tt in args {
+        match &tt {
+            TokenTree::Punct(p) if p.as_char() == ',' => segments.push(Vec::new()),
+            _ => segments.last_mut().unwrap().push(tt),
+        }
+    }
+    for (k, mut seg) in segments.into_iter().enumerate() {
+        let mut own = handles.clone();
+        if !ws.contains(&k) {
+            if let [TokenTree::Punct(p), TokenTree::Ident(m), ..] = seg.as_slice()
+                && p.as_char() == '&'
+                && m == "mut"
+            {
+                seg.remove(1);
+            } else if let [TokenTree::Ident(h)] = seg.as_slice() {
+                own.remove(&h.to_string());
+            }
+        }
+        scan(seg.into_iter().collect(), mutable, &own, acc);
     }
 }
 
@@ -608,6 +659,27 @@ mod tests {
         assert_eq!(acc.writes, ["a", "h"].map(String::from).into());
         assert!(acc.rpaths.contains("b") && !acc.wpaths.contains("b"));
         assert!(!acc.wpaths.contains("c"));
+    }
+
+    /// With a fact that `fill` writes through its parameter 0 only, `&mut a` stays a write and
+    /// `&mut d` and the handle `h` become reads; `&b` stays a read. Mutant: ignoring
+    /// `writes_args` keeps `d` and `h` written.
+    #[cfg(feature = "cli")]
+    #[test]
+    fn facts_narrow_mut_arguments_to_the_written_parameters() {
+        let handles: Set = ["h".to_string()].into();
+        let text = "t.rs:1:1\tfill\t0\t0\t\t0\n";
+        crate::facts::use_facts(Some((crate::facts::FactTable::parse(text), "t.rs".into())));
+        let mut acc = Access::default();
+        scan(
+            "fill(&mut a, &b, h, &mut d)".parse().unwrap(),
+            &Set::new(),
+            &handles,
+            &mut acc,
+        );
+        crate::facts::use_facts(None);
+        assert_eq!(acc.writes, ["a"].map(String::from).into());
+        assert!(acc.rpaths.contains("d") && acc.rpaths.contains("h"));
     }
 
     #[test]
