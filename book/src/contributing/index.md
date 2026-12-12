@@ -179,7 +179,13 @@ cargo run --example graph_suite --no-default-features -- --brief    # speedups: 
 ./scripts/check-book-links.py                                       # every link in it resolves
 ./scripts/check-book-examples.py                                    # every report in it is psync's
 ./scripts/check-book-files.py                                       # every source file is named in it
+./scripts/check-learning-headings.sh                                # every learning entry has its three headings
 ```
+
+A fixed bug gets a dated entry in `learning/`, in the same change as the fix. The gate
+checks that each `learning/2026-*.md` file has a heading for each of the three parts: what
+happened, what would have been better, and the change that followed. It exits 1 and names
+the file and the missing part when one is absent.
 
 If your change alters what psync does, it changes the book too. Update the chapter that
 describes the behaviour, and the report output it shows. A new source file needs a row in a

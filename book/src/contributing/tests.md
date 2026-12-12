@@ -152,6 +152,18 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+Before you push a book change, run every book check with one command:
+
+```text
+scripts/check-book.sh                     # mdbook build, then links, then examples
+BOOK_SKIP_BUILD=1 scripts/check-book.sh   # check the existing book/book without rebuilding
+```
+
+It stops at the first failure and exits nonzero. It never pipes a step's output, because
+`mdbook build | tail` reports the exit status of `tail`, so a failed build would look green.
+The link checker reads only each page's `<main>` element; a link in the page chrome is not
+checked.
+
 ## Exercises
 
 1. Which suite answers each question? (a) A new hint should remove one edge. (b) A rewritten
@@ -194,6 +206,33 @@ reproduce every report.
 
    It passes as written (checked when this exercise was added).
 </details>
+
+## Known link defects are exact exceptions
+
+An exception in `scripts/book-links-known.txt` names one generated source page and one
+broken link, separated by `: `. For example, `chapter.html: missing.js` excuses only
+`missing.js` from `chapter.html`; another broken link still fails. Keep exceptions for
+upstream generated output, with a comment explaining their origin.
+
+Every record must be valid before the checker considers whether its source page exists.
+The source must be a canonical relative `.html` path: no leading slash, `..`, repeated
+separators or `./`. The link must be nonempty. Thus `missing.html` without `: link`
+fails even in a partial build without that page. A well-formed record for an absent page
+is inactive, allowing a book-only build to omit the API reference. Once its page is
+present, the exception must match a current defect; a fixed link makes the entry stale
+and the checker asks you to remove it.
+
+Run the offline controls from the repository root:
+
+```text
+rustc --edition=2021 --test scripts/test-book-links.rs -o /tmp/psync-book-links
+/tmp/psync-book-links
+```
+
+The malformed-record control also tries a valid inactive exception, an exact current
+defect and a different broken link. To check that it bites, run it against the old
+checker: it must fail because that checker silently ignores the malformed record.
+These are executable regression tests, not a formal proof of the checker.
 
 ## What you can now decide yourself
 

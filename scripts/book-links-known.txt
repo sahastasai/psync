@@ -1,0 +1,5 @@
+# Broken links that rustdoc writes from text we don't own; see scripts/check-book-links.py.
+# rustc_hir's Visitor docs (inherited by our impl) say [`intravisit`](self).
+api/check/psync_driver/analysis/struct.ExpansionExits.html: self
+# rustdoc names a trait's implementors script even when no other crate implements it.
+api/psync/snapshot/trait.Versioned.html: ../../trait.impl/psync/snapshot/trait.Versioned.js

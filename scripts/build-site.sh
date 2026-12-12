@@ -80,4 +80,9 @@ a{color:#006d77}li{margin:.4rem 0}@media(prefers-color-scheme:dark){body{backgro
 <li><a href="lean/index.html">Lean proofs</a> (doc-gen4): every theorem with its statement in mathematical notation; start at <a href="lean/Schedule.html">Schedule</a>, <a href="lean/World.html">World</a>, <a href="lean/Cert.html">Cert</a>, <a href="lean/Footprint.html">Footprint</a>, <a href="lean/Specs.html">Specs</a></li>
 </ul>
 HTML
+# rustdoc's help and settings pages link to ./index.html, which only a root crate list fills.
+cat > book/book/api/check/index.html <<'HTML'
+<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../index.html">
+<title>psync API reference</title><a href="../index.html">psync API reference</a>
+HTML
 echo "site built in book/book (book + api/)"
