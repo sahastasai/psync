@@ -46,6 +46,22 @@ theorem runAll_frame (os : List (Op Loc Val)) (l : Loc) (h : ∀ o ∈ os, ¬ o.
     rw [ih (fun o' ho' => h o' (List.mem_cons_of_mem _ ho'))]
     exact o.frame s l (h o List.mem_cons_self)
 
+/-- If no recorded outcome exits, sequential execution with exits is the plain run, and no
+`SpecSafe` is needed: nothing ran past an exit because there was none. -/
+theorem seqX_of_firstExit_none (xs : List (XOp Loc Val E)) (s : State Loc Val)
+    (h : firstExit (outcomes xs s) = none) :
+    seqX xs s = (runAll (xs.map XOp.op) s, none) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [outcomes] at h
+    cases hx : x.exit s with
+    | some e => rw [hx] at h; simp [firstExit] at h
+    | none =>
+      rw [hx] at h
+      simp only [seqX, hx, List.map_cons, runAll]
+      exact ih _ h
+
 section
 variable (Slot : Loc → Prop)
 
@@ -160,6 +176,32 @@ theorem exits_levels (enc : Option E → Val) (dec : Val → Option E) (hdec : �
   exits_restrict Slot enc dec hdec xs hslot hclean hnd _ s
     ((levels_correct hruns s).trans (reorders_correct hre s)) hspec
 
+/-- $$[\![ L ]\!](s) = [\![ \mathrm{rec}(xs) ]\!](s) \wedge
+\mathrm{firstExit}(\mathrm{slots}([\![ L ]\!](s))) = \mathrm{none} \implies
+[\![ L ]\!](s)|_{\neg\mathrm{Slot}} = \mathrm{seq}_X(xs, s).1|_{\neg\mathrm{Slot}} \wedge
+\mathrm{seq}_X(xs, s).2 = \mathrm{none}$$
+
+**Commit when the replay is silent.** No `SpecSafe`: when the replayed slots record no exit, the
+concurrent run is sequential execution, and no exit happened there either. This is a speculation
+kept only if its guard agrees: commit on `none`, otherwise discard (the caller's slow path, e.g.
+`LoopRecover.recover`). `exits_commit_needs_none` shows the premise is needed. -/
+theorem exits_commit (enc : Option E → Val) (dec : Val → Option E) (hdec : ∀ o, dec (enc o) = o)
+    (xs : List (XOp Loc Val E × Loc))
+    (hslot : ∀ p ∈ xs, Slot p.2)
+    (hclean : ∀ p ∈ xs, ∀ l, Slot l → ¬ p.1.op.R l ∧ ¬ p.1.op.W l)
+    (hnd : (xs.map Prod.snd).Nodup)
+    (L : List (Op Loc Val)) (s : State Loc Val)
+    (hL : runAll L s = runAll (recProg enc xs) s)
+    (hnone : firstExit (slotsOf dec (runAll L s) xs) = none) :
+    (∀ l, ¬ Slot l → runAll L s l = (seqX (xs.map Prod.fst) s).1 l) ∧
+      (seqX (xs.map Prod.fst) s).2 = none := by
+  obtain ⟨h1, h2⟩ := recProg_agree Slot enc dec hdec xs hslot hclean hnd s s (fun _ _ => rfl)
+  rw [hL, h2] at hnone
+  rw [seqX_of_firstExit_none _ s hnone]
+  refine ⟨fun l hl => ?_, rfl⟩
+  rw [hL, h1 l hl, List.map_map]
+  rfl
+
 end
 
 /-- With no exit, `SpecSafe` holds, so nothing is waived. -/
@@ -233,4 +275,14 @@ theorem exits_need_specsafe :
     exact h write0 List.mem_cons_self 0 rfl
   · simp [runAll, seqX, exitNow, write0, nop, set0]
 
+/-- The mutant for `exits_commit`: drop the silent-replay premise. Here the replay records an
+exit, and committing the concurrent run gives a state sequential execution never reaches. -/
+theorem exits_commit_needs_none :
+    firstExit (outcomes [exitNow, write0] (fun _ => 0)) = some () ∧
+      runAll [exitNow.op, write0.op] (fun _ => 0) 0 ≠ (seqX [exitNow, write0] (fun _ => 0)).1 0 :=
+  ⟨rfl, exits_need_specsafe.2⟩
+
 end Psync
+
+#print axioms Psync.exits_commit
+#print axioms Psync.exits_commit_needs_none

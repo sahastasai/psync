@@ -275,10 +275,34 @@ theorem fresh_silent (c : OpCfg Loc Val) (k : Nat) (s : State Loc Val) (hk : k �
   have := guardList_fresh c s h k 0 (by omega)
   simpa using this
 
+/-- $$xs.\mathrm{fst} = \mathrm{guards}_{<k} \wedge [\![L]\!]s = [\![\mathrm{rec}(xs)]\!]s \wedge
+\mathrm{firstExit}(\mathrm{slots}) = \mathrm{none} \implies
+[\![L]\!]s|_{\neg\mathrm{Slot}} = \mathrm{run}(\mathrm{iterations}, k, s)|_{\neg\mathrm{Slot}}$$
+
+**The prefetch guard as an Exits.lean exit, under reordering.** The guarded items, each recording
+its exit in its own slot, run in any order `L` that ends as program order does. If the replayed
+slots record no exit, the run is the loop as written off the slots: commit. No `Fresh`, no
+`SpecSafe` (a fired guard is followed by rests that write, so `SpecSafe` fails; that case is
+discarded and recovered by `LoopRecover.recover`). -/
+theorem guard_exits_commit [DecidableEq Loc] (Slot : Loc → Prop) (c : OpCfg Loc Val) (k : Nat)
+    (hk : k ≤ c.n) (enc : Option Nat → Val) (dec : Val → Option Nat) (hdec : ∀ o, dec (enc o) = o)
+    (xs : List (XOp Loc Val Nat × Loc)) (hxs : xs.map Prod.fst = guardList c 0 k)
+    (hslot : ∀ p ∈ xs, Slot p.2)
+    (hclean : ∀ p ∈ xs, ∀ l, Slot l → ¬ p.1.op.R l ∧ ¬ p.1.op.W l)
+    (hnd : (xs.map Prod.snd).Nodup) (L : List (Op Loc Val)) (s : State Loc Val)
+    (hL : runAll L s = runAll (recProg enc xs) s)
+    (hnone : firstExit (slotsOf dec (runAll L s) xs) = none) :
+    ∀ l, ¬ Slot l → runAll L s l = run (opSpec c) k s l := by
+  obtain ⟨h1, h2⟩ := exits_commit Slot enc dec hdec xs hslot hclean hnd L s hL hnone
+  rw [hxs] at h1 h2
+  intro l hl
+  rw [h1 l hl, guardX_silent_correct c k s hk h2]
+
 end PsyncLoop
 
 #print axioms PsyncLoop.guardX_silent_correct
 #print axioms PsyncLoop.fresh_silent
+#print axioms PsyncLoop.guard_exits_commit
 
 /-! ## End to end: prefetch in any order, then the guarded rests
 
