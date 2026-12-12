@@ -1281,6 +1281,17 @@ impl<'tcx> Analyzer<'tcx> {
                 };
                 let args: Vec<&Operand<'tcx>> = args.iter().map(|a| &a.node).collect();
                 let one = self.call_effects(body, typing_env, callee, gargs, &args, *fn_span);
+                // A local function the compiler resolves here: which arguments it writes through.
+                let writes_args = Instance::try_resolve(tcx, typing_env, callee, gargs)
+                    .ok()
+                    .flatten()
+                    .filter(|i| matches!(i.def, InstanceKind::Item(_)))
+                    .map(|i| i.def_id())
+                    .filter(|d| {
+                        self.has_body(*d)
+                            && matches!(tcx.def_kind(*d), DefKind::Fn | DefKind::AssocFn)
+                    })
+                    .map(|d| written_args(tcx, d));
                 let name = tcx
                     .opt_item_name(callee)
                     .map(|n| n.to_string())
@@ -1294,7 +1305,7 @@ impl<'tcx> Analyzer<'tcx> {
                         panics: one.panics,
                         deferred: one.deferred,
                         opaque: !one.opaque.is_empty(),
-                        writes_args: None,
+                        writes_args,
                     },
                 );
             }
@@ -2371,4 +2382,93 @@ impl<'tcx> rustc_hir::intravisit::Visitor<'tcx> for ExpansionExits<'tcx> {
 fn is_local_key_ref<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
     matches!(ty.kind(), ty::Ref(_, p, _) if matches!(p.kind(),
         ty::Adt(d, _) if last_segment(&tcx.def_path_str(d.did())) == "LocalKey"))
+}
+
+/// The arguments a local function may write through (0 is the first, a method's receiver).
+///
+/// A parameter is clean when its type is [`sealed`], or when the body only reads through it:
+/// a copy or shared borrow of a sealed place under its `*`. Anything else (a store, a `&mut`
+/// reborrow, a move or copy of the parameter itself) counts as a write; callees are not
+/// followed, so passing it on is a write too.
+fn written_args<'tcx>(tcx: TyCtxt<'tcx>, def_id: DefId) -> Vec<usize> {
+    use mir::visit::{NonMutatingUseContext as N, PlaceContext as C, Visitor};
+    struct Uses<'a, 'tcx> {
+        tcx: TyCtxt<'tcx>,
+        env: TypingEnv<'tcx>,
+        body: &'a mir::Body<'tcx>,
+        written: Vec<bool>,
+    }
+    impl<'tcx> Visitor<'tcx> for Uses<'_, 'tcx> {
+        fn visit_place(&mut self, place: &mir::Place<'tcx>, cx: C, _: mir::Location) {
+            let i = place.local.as_usize();
+            if i == 0 || i > self.body.arg_count || matches!(cx, C::NonUse(_)) {
+                return;
+            }
+            let read = place.is_indirect_first_projection()
+                && matches!(
+                    cx,
+                    C::NonMutatingUse(
+                        N::Copy | N::Inspect | N::PlaceMention | N::SharedBorrow | N::FakeBorrow
+                    )
+                )
+                && sealed(
+                    self.tcx,
+                    self.env,
+                    place.ty(self.body, self.tcx).ty,
+                    &mut Vec::new(),
+                );
+            self.written[i - 1] |= !read;
+        }
+    }
+    let body = tcx.optimized_mir(def_id);
+    let env = TypingEnv::post_analysis(tcx, def_id);
+    let mut uses = Uses {
+        tcx,
+        env,
+        body,
+        written: vec![false; body.arg_count],
+    };
+    uses.visit_body(body);
+    (0..body.arg_count)
+        .filter(|&j| {
+            uses.written[j]
+                && !sealed(
+                    tcx,
+                    env,
+                    body.local_decls[mir::Local::from_usize(j + 1)].ty,
+                    &mut Vec::new(),
+                )
+        })
+        .collect()
+}
+
+/// Nothing reachable from a value of this type can be written without a `&mut` to it: no
+/// interior mutability, mutable references, raw pointers or unknown types.
+fn sealed<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    env: TypingEnv<'tcx>,
+    ty: Ty<'tcx>,
+    seen: &mut Vec<Ty<'tcx>>,
+) -> bool {
+    if seen.contains(&ty) {
+        return true;
+    }
+    seen.push(ty);
+    match *ty.kind() {
+        ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Str | ty::Never => true,
+        ty::Ref(_, t, rustc_hir::Mutability::Not)
+        | ty::Array(t, _)
+        | ty::Slice(t) => sealed(tcx, env, t, seen),
+        ty::Tuple(ts) => ts.iter().all(|t| sealed(tcx, env, t, seen)),
+        ty::Adt(def, args) => {
+            ty.is_freeze(tcx, env)
+                && def
+                    .all_fields()
+                    .all(|f| {
+                        tcx.try_normalize_erasing_regions(env, f.ty(tcx, args))
+                            .is_ok_and(|t| sealed(tcx, env, t, seen))
+                    })
+        }
+        _ => false,
+    }
 }
