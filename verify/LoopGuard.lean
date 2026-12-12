@@ -380,3 +380,34 @@ end PsyncLoop
 
 #print axioms PsyncLoop.guard_prefetch_end_to_end
 #print axioms PsyncLoop.wCfg_two_example
+
+namespace PsyncLoop
+open Psync
+
+/-- A write to item 1's input after prefetch makes its saved zero stale. This external
+mutation is deliberately outside `wCfg`'s independent rests. -/
+theorem input_write_fires :
+    let prefetched := (wPre 1).run (fun _ => 0)
+    let s := fun l => if l = 4 then 1 else prefetched l
+    (guardX (wCfg 2) 1).exit s = some 1 ∧ (wPre 1).run s 5 = 1 ∧ s 5 = 0 := by
+  intro prefetched s
+  have stale : ((wCfg 2).p 1).run s ≠ s := by
+    intro e
+    have h := congrFun e 5
+    simp [wCfg, wPre, s, prefetched] at h
+  exact ⟨by simp only [guardX, if_neg stale], rfl, rfl⟩
+
+/-- An unrelated write after the same prefetch leaves the literal exit silent. -/
+theorem unrelated_write_silent :
+    let prefetched := (wPre 1).run (fun _ => 0)
+    let s := fun l => if l = 8 then 1 else prefetched l
+    (guardX (wCfg 2) 1).exit s = none := by
+  intro prefetched s
+  apply (guardX_exit_none _ _ _).2
+  funext l
+  by_cases h : l = 5 <;> simp [wCfg, wPre, s, prefetched, h]
+
+end PsyncLoop
+
+#print axioms PsyncLoop.input_write_fires
+#print axioms PsyncLoop.unrelated_write_silent
