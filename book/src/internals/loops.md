@@ -278,14 +278,15 @@ initial `Fresh` premise; it does not prove recovery after an exit.
 
 So is a prefetch a speculation, committed only when its guard agrees? In this model, yes.
 `exits_commit` (`Exits.lean`) drops the `SpecSafe` premise that `exits_correct` needs; a fired
-guard is never `SpecSafe`, because its rest still writes. Instead it checks the outcome. Each
-item records its exit in its own slot, a location that no item reads or writes. Run the items in
+guard is never `SpecSafe`, because its rest still writes. Instead it checks the outcome. In the
+recorded program `recProg`, each item writes its exit to its own slot, a location that no item's
+op reads or writes; the theorem assumes this model, it does not check emitted code. Run the items in
 any order `L` whose effect equals the recorded program's (`hL`). If every slot decodes to `none`,
 then the state off the slots is the sequential run's, and that run records no exit.
 `guard_exits_commit` (`LoopGuard.lean`) applies this to the guarded rests, which gives
 `run (opSpec c) k s` for `k ≤ c.n`. If a slot holds `some i`, the run is discarded and
-recovered (`LoopRecover.lean`). The mutant `exits_commit_needs_none` drops the silence premise.
-Its replay fires, and the state differs. Limits: `hL` is an equality of runs, not a certificate
+recovered (`LoopRecover.lean`). The mutant `exits_commit_needs_none_slots` meets every other premise
+(`L` is the recorded program itself) but not silence: its replay fires, and location 0 differs. Limits: `hL` is an equality of runs, not a certificate
 on `L`, and the macro still emits no guard.
 
 The boundary is the code generator. The macro emits no guard. It relies

@@ -20,3 +20,9 @@ The answer was already split across `guardX_silent_correct` (silent ⇒ spec) an
 Done: theorems, mutant, and a loops-chapter paragraph (recovery section). Remaining limit: `hL` is a semantic
 equality of runs. Deriving it from an independence certificate on `L` is LoopPerm's job,
 and Rust emission (`gen_ok`, P5) is still OPEN.
+
+Review (2026-12-12, fresh consult `review-1122b.out`): the first mutant used the no-slot
+`outcomes`/`seqX` model, so it did not instantiate `exits_commit`'s premises; and the book said
+items record exits, which is `recProg`'s model, not a check. Fixed with
+`exits_commit_needs_none_slots` (all premises but `hnone`, `L = recProg`) and a model-scoped
+sentence. Better: state the mutant against the theorem's own hypotheses from the start.

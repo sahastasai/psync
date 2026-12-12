@@ -282,7 +282,32 @@ theorem exits_commit_needs_none :
       runAll [exitNow.op, write0.op] (fun _ => 0) 0 ≠ (seqX [exitNow, write0] (fun _ => 0)).1 0 :=
   ⟨rfl, exits_need_specsafe.2⟩
 
+/-- Exit encoding for the slot-level mutant: `none` ↦ 0, an exit ↦ 1. -/
+def encU : Option Unit → Nat | none => 0 | some _ => 1
+
+/-- Its decoder. -/
+def decU : Nat → Option Unit | 0 => none | _ => some ()
+
+/-- `exitNow` recording at slot 1, then `write0` at slot 2; slots are `1 ≤ l`. -/
+def mutXs : List (XOp Nat Nat Unit × Nat) := [(exitNow, 1), (write0, 2)]
+
+/-- The slot-level mutant for `exits_commit`: every premise but `hnone` holds, with
+`L = recProg encU mutXs` (so `hL` is `rfl`); the replay records an exit, and the conclusion
+fails at the non-slot location 0. -/
+theorem exits_commit_needs_none_slots :
+    (∀ o, decU (encU o) = o) ∧ (∀ p ∈ mutXs, 1 ≤ p.2) ∧
+      (∀ p ∈ mutXs, ∀ l, 1 ≤ l → ¬ p.1.op.R l ∧ ¬ p.1.op.W l) ∧ (mutXs.map Prod.snd).Nodup ∧
+      firstExit (slotsOf decU (runAll (recProg encU mutXs) (fun _ => 0)) mutXs) = some () ∧
+      runAll (recProg encU mutXs) (fun _ => 0) 0 ≠
+        (seqX (mutXs.map Prod.fst) (fun _ => 0)).1 0 := by
+  refine ⟨fun o => by cases o <;> rfl, by decide, ?_, by decide, rfl, ?_⟩
+  · intro p hp l hl
+    simp only [mutXs, List.mem_cons, List.mem_nil_iff, or_false] at hp
+    rcases hp with rfl | rfl <;> simp [exitNow, write0, nop, set0] <;> omega
+  · simp [runAll, recProg, seqX, XOp.recording, mutXs, exitNow, write0, nop, set0]
+
 end Psync
 
 #print axioms Psync.exits_commit
 #print axioms Psync.exits_commit_needs_none
+#print axioms Psync.exits_commit_needs_none_slots
