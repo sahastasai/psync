@@ -152,6 +152,18 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+Before you push a book change, run every book check with one command:
+
+```text
+scripts/check-book.sh                     # mdbook build, then links, then examples
+BOOK_SKIP_BUILD=1 scripts/check-book.sh   # check the existing book/book without rebuilding
+```
+
+It stops at the first failure and exits nonzero. It never pipes a step's output, because
+`mdbook build | tail` reports the exit status of `tail`, so a failed build would look green.
+The link checker reads only each page's `<main>` element; a link in the page chrome is not
+checked.
+
 ## Exercises
 
 1. Which suite answers each question? (a) A new hint should remove one edge. (b) A rewritten
