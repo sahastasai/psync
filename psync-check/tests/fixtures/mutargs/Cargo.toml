@@ -1,0 +1,4 @@
+# Callees taking `&mut` that do and do not write through it, for the `writes_args` facts column.
+[workspace]
+members = ["app"]
+resolver = "3"
