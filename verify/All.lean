@@ -8,6 +8,7 @@ import CharonGraph
 import CharonLate
 import CharonLoops
 import CharonReplay
+import CharonReplayEq
 import CharonSuite
 import Conflict
 import Exits
