@@ -48,3 +48,10 @@ Next: by-value scalar arguments. Map the callee's parameter to a fresh caller pl
 **Tested:** `python3 replay_check.py` translates `replay.llbc` and runs `replay` under `exec`'s rules. That run is a Python mirror that includes calls via σ-substitution, with fuel 400. It compares `(ret, *s, *err)` with a direct run for every ok ∈ {0,1}³, val ∈ {0,1,2}³ and s, err < 2. It prints `REPLAY_CHECK_PASS 0/864`, rc 0. `--mutant` drops the by-value copy and gives `REPLAY_CHECK_FAIL 344/864`, rc 1. `loop_check.py` and `index_check.py` still pass.
 **Construal:** `wrapping_add` is modelled as an unbounded `+`, and the Python mirror is not Lean's `exec`.
 Next: commit the generated file as `verify/CharonReplay.lean`, and let Lean decide its `validB`/`check` via trs. Then state `LoopReplay.replay_eq` against `body1`.
+
+## Update, 2026-12-12T20:15Z: Lean decides `validB` for the generated `replay`
+
+`verify/CharonReplay.lean` is now committed. It is `llbc2lean.py replay.llbc replay` output, unedited, and is a `GeneratedCerts` root and imported by `All.lean`.
+**Proved (Lean v4.22, `decide`):** `PsyncCharon.Replay.prog_valid : prog.validB = true`. The summaries of `rest` and `replay` cover their compiled bodies. trs j261212201119930-2963692-0: `lake build CharonReplay` rc 0 and `check-all.sh` (All) rc 0, `BUILD_1274_PASS`.
+**Limit:** `cert` is empty: `replay`'s call to `rest` sits inside the loop, so the generated schedule has no top-level call nodes, and `cert_ok`/`schedule_sound` are vacuous here. The theorem that matters is still open.
+Next: relate `exec body1` to `LoopReplay.replay_eq`: for each slot `k`, one loop iteration of `body1` is an `Overlay` of `rest`'s write set by `val[k]`, given `ok[k] ≠ 0`.
