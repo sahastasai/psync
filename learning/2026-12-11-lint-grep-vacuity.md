@@ -1,4 +1,4 @@
-# Problem and evidence
+# A lint gate that grepped the wrong text passed vacuously (#916)
 
 Lint gate for unused simp arguments passed without checking anything.
 
