@@ -194,10 +194,8 @@ class Fn:
                 rest = stmts[i + 1:]
                 arms = []
                 for b in branches:
-                    t, returned = self.translate(self.block_stmts(b), flags)
-                    if not returned:
-                        t, returned = self.translate(self.block_stmts(b) + rest, flags)
-                    arms.append(t)
+                    # The arm runs on into `rest` unless it leaves the block first.
+                    arms.append(self.translate(self.block_stmts(b) + rest, flags)[0])
                 out.append(("ite", c[1], arms[0], arms[1]))
                 return seq(out), True
             st = self.statement(kind)
