@@ -4,6 +4,54 @@ This trace concerns Panini's worktree at baseline `dea7589`, not a newly fetched
 compiler revision. It identifies a finite executable witness and the remaining
 proof boundary. It does not close `gen_ok` or P5 for loops.
 
+## Status at `9daaf03` (2026-12-12)
+
+The sections below record the state at `dea7589`. Since then, the
+"next proof-sized obligation" has been proved, but only for the hand model.
+The link to the Rust code is still open.
+
+**Proved (Lean, `lake build PsyncVerify`, model only).** All of these are about
+hand-written models: a pure, total prefix `p i` and a rest `r i` over psync `Op`s.
+- *Semantics.* `Psync.prefetch_correct` (Loops.lean): running every prefix,
+  then the rests in input order, equals the sequential loop when no rest writes
+  what a later prefix reads. `prefetch_needs_independence` is the mutant.
+- *Lane.* `PsyncLoop.loop_prefetch_correct` and `op_prefetch_correct`
+  (LoopLane.lean) are `family_inv` with the invariant "prefetched value = the
+  state's value at use". `prefetched_init` derives `Init` from the prefix level,
+  and `lane_needs_indep` is the mutant.
+- *Runtime model.* `LoopSlots.run_final` and `final_mapM` cover the slots.
+  `LoopPoll.pass_steps` and `poll_final` show that the poll loop body is a run of
+  `Steps`, with a ghost counter for `iter.next()`. `LoopPanic` covers R3, and
+  `LoopBridge.join_prefetch_correct` shows the completion trace is a permutation
+  that `LoopPerm.prefetch_correct_perm` accepts.
+- *Guard.* `guard_exits_commit` (LoopGuard.lean): a prefetch commits only when a
+  silent guard replay agrees.
+
+**Tested.** `tests/loop_correspondence.rs` runs the real `#[graph]` expansion
+(the 40/40 runs and the reversed-vector mutant are below). Axiom lists for the
+LoopLane and Loops theorems were printed by the #1172 gate
+(`/mnt/ssrhdd/handoff/panini/c1172/check.log`, build log ends "Build completed
+successfully", 2026-12-12T11:21Z).
+
+**Open: `gen_ok` / P5 for loops.** No checked fact links any of the above to the
+emitted Rust code:
+1. Both LoopLane instances set `impl := model`, so `gen_ok` is `rfl`. That
+   proves nothing about the emitted code.
+2. `LoopSlots`/`LoopPoll`/`LoopPanic` were written by hand from
+   `src/graph_rt.rs`. The match with `JoinAllBounded::poll` is a **construal**
+   (the map lives in `panini_401_joinall_poll_map.md`), not a translation.
+3. The binding/chain match between `Rewriter::prefetch` output and
+   `chains p n` / `upTo r n` is checked only by the finite tests.
+
+**Next checked link.** First, close the gap inside Lean: prove `opLane`'s `Init`
+(`b j = f j s` for every item) from `LoopPoll.poll_final`'s result vector,
+instead of from the abstract prefix level. After that step, open item 1 reduces
+to item 2: only the hand model of `poll` stands between the lane theorem and the
+runtime. The step after that is a mechanical translation of the synchronous
+replay (`for` over the slot vector, rethrow the first `Err`) through the
+existing Charon path (`scripts/charon/llbc2lean.py`, as in CharonDrain.lean).
+Whether that path handles the `async` `poll` itself has **not been checked**.
+
 A prefix produces an item-local value; a rest consumes that value and changes
 the carried state. The source alternates prefix and rest. The emitted loop
 completes a bounded level of prefixes before replaying rests in input order.
@@ -59,7 +107,7 @@ total functions; panics, token accounting and wakers are outside its scope.
 There is no checked translation from `JoinAllBounded::poll` to these transitions,
 and no emitter binding correspondence: `gen_ok`/P5 remains OPEN.
 
-## Next proof-sized obligation
+## Next proof-sized obligation (as of `dea7589`; proved in the model since then, see Status)
 
 For a finite input list and total, normally completing prefix futures, show the
 runtime's result slot at input index `i` contains the result of prefix `i`,
