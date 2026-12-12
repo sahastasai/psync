@@ -36,11 +36,13 @@ theorem slot_overlay (m : Mem) (k : Nat) :
   refine ⟨fun l hW => ?_, fun ⟨a, b⟩ hW => ?_⟩
   · subst hW; simp [slotTo, u]
   · simp only [u]
-    split_ifs with h1 h2 h2
-    · rfl
-    · exfalso; apply hW; obtain ⟨rfl, _, _⟩ := h1; show (a, []) = (3 + k, []); congr 1; omega
-    · exact absurd ⟨h2.1, h2.2.1, by omega⟩ h1
-    · rfl
+    by_cases h1 : b = [] ∧ 3 ≤ a ∧ a < 3 + (k + 1)
+    · by_cases h2 : b = [] ∧ 3 ≤ a ∧ a < 3 + k
+      · rw [if_pos h1, if_pos h2]
+      · obtain ⟨rfl, h3, h4⟩ := h1
+        have : a = 3 + k := Nat.le_antisymm (by omega) (Nat.le_of_not_lt fun h => h2 ⟨rfl, h3, h⟩)
+        exact absurd (show (a, []) = (3 + k, []) by rw [this]) hW
+    · rw [if_neg h1, if_neg fun h2 => h1 ⟨h2.1, h2.2.1, by omega⟩]
 
 /-- $$\forall k,\ ok_k \ne 0 \implies \mathrm{body1}(m)(s_k) = [\![ \mathrm{slot}_0, \mathrm{slot}_1, \mathrm{slot}_2 ]\!](m)(s_k)$$
 
@@ -49,10 +51,12 @@ theorem replay_ow_runAll (m : Mem) (h0 : m (1, [0]) ≠ 0) (h1 : m (1, [1]) ≠ 
     (h2 : m (1, [2]) ≠ 0) (k : Nat) (hk : k < 3) :
     exec prog.body 100 body1 m (3 + k, []) = Psync.runAll (Psync.upTo slot 3) m (3 + k, []) := by
   have hr := PsyncLoop.replay_eq slot 3 (fun i j hij _ => slot_indep i j hij) m (u m)
-    (funext fun l => if_neg fun h => by have := h.2; omega) (fun k _ => slot_overlay m k) 3 le_rfl
+    (funext fun l => if_neg fun h => by have := h.2; omega) (fun k _ => slot_overlay m k) 3 (Nat.le_refl 3)
   rw [← hr]
   have ⟨e0, e1, e2, _⟩ := replay_all_ok m h0 h1 h2
-  interval_cases k <;> simp [u, e0, e1, e2]
+  match k, hk with
+  | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2]
+  | _ + 3, h => exact absurd h (by omega)
 
 /-! ## Mutant: every slot aimed at `s_0` is not independent -/
 theorem allOnS0_dependent : ¬ Psync.Independent (slotTo (fun _ => 3) 0) (slotTo (fun _ => 3) 1) :=

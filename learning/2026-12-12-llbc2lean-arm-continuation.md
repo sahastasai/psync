@@ -23,6 +23,10 @@ When a proof about generated code stalls, first evaluate the generated code on a
 (`decide +kernel` on `m0`, or read the loop body for the induction variable's update in every arm).
 That check takes one minute and would have shown the missing increment before any simp tuning.
 
+`CharonReplayOwLoop.lean` was first committed unbuilt and used Mathlib tactics (`split_ifs`,
+`interval_cases`, `le_rfl`); `verify/` has no Mathlib, so the check-all gate failed in 3 s. Check the
+new file with `lake env lean FILE` (seconds, existing oleans) before committing it.
+
 ## Make it how you see it
 
 Done: translator fix and regenerated `CharonReplayOw.lean` (740cf3b), `CharonReplayOwLoop.lean`
