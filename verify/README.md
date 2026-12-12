@@ -170,6 +170,7 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopGuard.lean` | `guarded_prefetch_correct` | the prefetch as a speculation: a guard recomputes the prefix at use and keeps the prefetched value only if they agree; correct from any buffer, with no independence premise |
 | `LoopGuard.lean` | `guard_fires_on_mutant`, `fresh_silent` | on the mutant the guard fires; under the macro's rule it never does |
 | `LoopGuard.lean` | `guardX_silent_correct` | the guard as an `Exits.lean` exit: if no recorded exit fires, the state is the loop as written |
+| `LoopGuard.lean` | `guard_exits_commit` | commit on a silent replay: run the guarded rests in any order `L` with the recorded program's effect; if every exit slot decodes to `none`, the state off the slots is `run (opSpec c) k s`, with no `SpecSafe` premise (`Exits.exits_commit`; mutant `exits_commit_needs_none`) (#1122) |
 | `LoopVersion.lean` | `stamp_prefetch_correct`, `blind_stamp_breaks` | a cheap guard: the prefetch records a stamp (a version number) and is kept iff the stamp is unchanged at use; equals the loop as written whenever the stamp covers the read set (`Covers`, assumed); mutant: a stamp blind to the read location keeps a stale value |
 | `LoopCounter.lean` | `counter_prefetch_correct`, `never_bump_breaks` | the stamp is a write counter carried in the world and bumped on every step reported dirty; if a clean step writes nothing (`Clean`, local to each write site), the counter-guarded run's state equals the loop as written, with no `Covers` read-set premise; mutant: a counter never bumped keeps a stale value |
 | `LoopCounter.lean` | `exactDirty_least`, `exact_prefetch_correct` | precision: the exact flag (dirty iff the step changes the state) is `Clean` and is the least clean flag, so it bumps the counter least often among flags `counter_prefetch_correct` accepts; with it that theorem has no premise left beyond the start invariant |
@@ -179,6 +180,7 @@ broken. `LoopPoll` and `LoopPanic` relate a hand model of the runtime's `JoinAll
 | `LoopPoll.lean` | `pollSteps_sim`, `poll_final` | `poll`'s loop body (admission, one `retain_mut` pass) is a run of `LoopSlots` steps, with a ghost count of consumed items; once `iter` is exhausted and nothing is in flight, the slots are `xs.map f` in input order |
 | `LoopPanic.lean` | `poll_panic_final` | a panic writes its slot and stops admission; whether `poll` ends by a panic or by exhaustion, replaying the slots in order equals the sequential loop `xs.mapM g` (first panic in input order) |
 | `LoopPanic.lean` | `MStep` mutant, non-vacuity example | stopping admission without a panic breaks the theorem; the panic branch is reachable |
+| `LoopMutant.lean` | `pins_ne`, `pins_ne'` | the verdict of a `*_breaks` mutant: two pinned values with distinct literals differ (#912) |
 
 `Loops` to `LoopBuffer` are in `PsyncVerify`; `LoopRegion` imports `Lane`, so it is in
 `GeneratedCerts`.
