@@ -158,6 +158,8 @@ class Fn:
     def statement(self, kind):
         if isinstance(kind, str) or "StorageLive" in kind or "StorageDead" in kind:
             return None
+        if "FakeRead" in kind.get("Borrowck", {}):  # a borrow-checker marker, no runtime effect
+            return None
         if "Assign" in kind:
             dst, rv = kind["Assign"]
             if "Aggregate" in rv and rv["Aggregate"][1] == []:
