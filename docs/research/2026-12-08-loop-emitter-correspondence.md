@@ -52,6 +52,22 @@ replay (`for` over the slot vector, rethrow the first `Err`) through the
 existing Charon path (`scripts/charon/llbc2lean.py`, as in CharonDrain.lean).
 Whether that path handles the `async` `poll` itself has **not been checked**.
 
+**BRIEF items to theorems (#1205).** Every name below was checked with rg in `verify/` at `1c2e4d1`.
+
+| BRIEF item | Theorem | File |
+|---|---|---|
+| Fold; `read (i+1)` issued before `body i` | `prefetch_seq` | Loops.lean |
+| Disjoint writes/reads imply equal folds | `prefetch_correct` | Loops.lean |
+| Mutant: body writes what the next iteration reads | `prefetch_needs_independence` | Loops.lean |
+| Invariant as `step_ok` of a Lane | `loop_prefetch_correct`, `op_prefetch_correct`, `prefetched_init` | LoopLane.lean |
+| Lane mutant | `lane_needs_indep` | LoopLane.lean |
+| Prefetch as speculation, kept only if a guard agrees | `guarded_prefetch_correct`, `guard_agrees`, `guard_fires_on_mutant` | LoopGuard.lean |
+| Guard as an Exits.lean exit | `guard_exits_commit`, `guard_prefetch_end_to_end` | LoopGuard.lean |
+| Family instance | `family`, `family_inv` | Family.lean |
+
+Open: `gen_ok`/P5 (above). The guard is also a model: a real guard recomputes
+`f i s`, which costs the read that the prefetch saved (LoopGuard.lean header).
+
 A prefix produces an item-local value; a rest consumes that value and changes
 the carried state. The source alternates prefix and rest. The emitted loop
 completes a bounded level of prefixes before replaying rests in input order.
