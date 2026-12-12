@@ -255,6 +255,19 @@ mutant `keep_layers_breaks` keeps those layers and gets 4 instead of 6. No Rust 
 these models. Section 7b of `docs/research/2026-12-09-loops-chapter.md` in the repository traces
 the mutant and lists what is not proved.
 
+`LoopGuard.lean` uses *guard* in a different sense from `hoist_guard` and `invert_guard` above.
+Those rewrite an `if` in the source. In `LoopGuard.lean`, a guard is a check made when the item is
+used. It reruns the item's prefix on the current state and keeps the prefetched value only if the
+two agree. A disagreement is an exit to the slow path, in the sense of `Exits.lean`: `guardX`
+exits with `some i` exactly when item `i`'s prefetch is stale. `guard_eq_spec` proves the guarded
+loop equals the loop as written for every loop, with no independence hypothesis. `indep_silent`
+proves the guard never fires on a loop the macro accepts, so for the macro's loops the guard
+would only add a cost. The boundary is the code generator. The macro emits no guard. It relies
+on the static refusals at the top of this chapter, and the Lean theorems are about models of the
+rewrite, not about the Rust the macro prints. A guard that reruns the prefix also pays for the
+read the prefetch was meant to hide. Section 7a of the research note models a cheaper guard
+that compares a version stamp instead.
+
 ## What you can now decide yourself
 
 - Whether a loop's prefix can run ahead: the five refusals, in order, say why not.
