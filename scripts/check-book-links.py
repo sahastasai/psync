@@ -51,14 +51,15 @@ def main() -> int:
         if page.name == "print.html":  # every chapter again, with rewritten links
             continue
         text = page.read_text(errors="ignore")
-        main_part = re.search(r"<main>(.*)</main>", text, re.S)
-        body = main_part.group(1) if main_part else text
+        body = text  # whole page: sidebar, header and footer links count too
         where = page.relative_to(book)
         for link in re.findall(r'\b(?:href|src)="([^"]*)"', body):
             link = html.unescape(link)
             if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith("//"):
                 continue  # an outside URL
             if link.startswith("/"):
+                if where.name == "404.html":  # a 404 page can't know its depth, so it links to the root
+                    continue
                 bad.append(f"{where}: {link}: a link to the site's root; make it relative")
                 continue
             path, _, anchor = link.partition("#")
