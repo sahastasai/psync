@@ -411,3 +411,82 @@ end PsyncLoop
 
 #print axioms PsyncLoop.input_write_fires
 #print axioms PsyncLoop.unrelated_write_silent
+
+/-! ## `guard_exits_commit` is not vacuous
+
+Its slot hypotheses and `hnone` hold together for `wCfg n`: slots are the unused places `3i+3`,
+the state is prefetched in any order, and the replayed slots record no exit. -/
+
+namespace PsyncLoop
+open Psync
+
+variable {Loc Val : Type}
+
+theorem firstExit_outcomes_none {E : Type} :
+    ∀ (xs : List (XOp Loc Val E)) (s : State Loc Val), (seqX xs s).2 = none →
+      firstExit (outcomes xs s) = none
+  | [], _, _ => rfl
+  | x :: xs, s, h => by
+    cases hx : x.exit s with
+    | some e => simp [seqX, hx] at h
+    | none =>
+      simp only [seqX, hx] at h
+      simp only [outcomes, hx, firstExit]
+      exact firstExit_outcomes_none xs _ h
+
+theorem guardList_eq_map (c : OpCfg Loc Val) :
+    ∀ m a, guardList c a m = (List.range' a m).map (guardX c)
+  | 0, _ => rfl
+  | m + 1, a => by
+    simp only [guardList, List.range'_succ, List.map_cons, guardList_eq_map c m (a + 1)]
+
+/-- Places `wCfg` never touches. -/
+def wSlot (l : Nat) : Prop := l % 3 = 0 ∧ l ≠ 0
+def wEnc : Option Nat → Nat | none => 0 | some i => i + 1
+def wDec : Nat → Option Nat | 0 => none | v + 1 => some v
+
+/-- Item `i`'s guard, recording into slot `3i+3`. -/
+noncomputable def wXs (n : Nat) : List (XOp Nat Nat Nat × Nat) :=
+  (List.range n).map fun i => (guardX (wCfg n) i, 3 * i + 3)
+
+/-- Every hypothesis of `guard_exits_commit` holds on `wCfg n` after an any-order prefetch, for
+every run `L` ending as the recording program does (e.g. `L = recProg wEnc (wXs n)`): the slots
+record no exit, and off the slots the run is the loop as written from `s0`. -/
+theorem wCfg_exits_commit (n : Nat) {m : List (Op Nat Nat)} (hm : (upTo wPre n).Perm m)
+    (s0 : State Nat Nat) (L : List (Op Nat Nat))
+    (hL : runAll L (runAll m s0) = runAll (recProg wEnc (wXs n)) (runAll m s0)) :
+    firstExit (slotsOf wDec (runAll L (runAll m s0)) (wXs n)) = none ∧
+      ∀ l, ¬ wSlot l → runAll L (runAll m s0) l = runAll (seqLoop wPre wRest n) s0 l := by
+  have hdec : ∀ o, wDec (wEnc o) = o := fun o => by cases o <;> rfl
+  have hxs : (wXs n).map Prod.fst = guardList (wCfg n) 0 n := by
+    rw [guardList_eq_map, ← List.range_eq_range']; simp only [wXs, List.map_map]; rfl
+  have hslot : ∀ p ∈ wXs n, wSlot p.2 := by
+    intro p hp; simp only [wXs, List.mem_map] at hp
+    obtain ⟨i, -, rfl⟩ := hp; simp only [wSlot]; omega
+  have hclean : ∀ p ∈ wXs n, ∀ l, wSlot l → ¬ p.1.op.R l ∧ ¬ p.1.op.W l := by
+    intro p hp l hl; simp only [wXs, List.mem_map] at hp
+    obtain ⟨i, -, rfl⟩ := hp
+    simp only [guardX, widenR, wCfg, wPre, wRest, wSlot] at hl ⊢
+    refine ⟨?_, ?_⟩ <;> omega
+  have hnd : ((wXs n).map Prod.snd).Nodup := by
+    simp only [wXs, List.map_map]
+    refine List.Pairwise.map _ ?_ List.nodup_range
+    intro a b hab h; apply hab; dsimp only [Function.comp] at h; omega
+  have hm' : (upTo (wCfg n).p (wCfg n).n).Perm m := hm
+  have hi : InterleaveAll (chains (wCfg n).p (wCfg n).n) m :=
+    chains_eq_map (wCfg n).p (wCfg n).n ▸ interleaveAll_of_perm hm'
+  have hf := prefetched_init (wCfg n) (witness_indep n).1
+    (fun j _ l hw hr => by simp only [wCfg, wPre] at hw hr; omega) hi s0
+  have hs := fresh_silent (wCfg n) n _ (Nat.le_refl _) hf
+  have hnone : firstExit (slotsOf wDec (runAll L (runAll m s0)) (wXs n)) = none := by
+    obtain ⟨-, h2⟩ := recProg_agree wSlot wEnc wDec hdec (wXs n) hslot hclean hnd
+      (runAll m s0) (runAll m s0) (fun _ _ => rfl)
+    rw [hL, h2, hxs]; exact firstExit_outcomes_none _ _ hs
+  refine ⟨hnone, fun l hl => ?_⟩
+  rw [guard_exits_commit wSlot (wCfg n) n (Nat.le_refl _) wEnc wDec hdec (wXs n) hxs hslot hclean
+    hnd L _ hL hnone l hl, ← guardX_silent_correct (wCfg n) n _ (Nat.le_refl _) hs,
+    (wCfg_end_to_end n hm s0).2]
+
+end PsyncLoop
+
+#print axioms PsyncLoop.wCfg_exits_commit
