@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["psync-graph", "psync-macros"]
+members = ["psync-graph", "psync-macros", "psync-play"]
 # Built with its own pinned nightly toolchain (it links rustc's internals).
 exclude = ["psync-check"]
 
@@ -43,6 +43,10 @@ name = "multi"
 required-features = ["std"]
 
 [[test]]
+name = "par_rests"
+required-features = ["std"]
+
+[[test]]
 name = "trace"
 required-features = ["trace"]
 
@@ -54,6 +58,18 @@ required-features = ["std"]
 name = "targets"
 required-features = ["std"]
 
+[[test]]
+name = "thread_local"
+required-features = ["std"]
+
 [[example]]
 name = "phase2"
+required-features = ["std"]
+
+[[example]]
+name = "rt_bench"
+required-features = ["std"]
+
+[[test]]
+name = "join_wakes"
 required-features = ["std"]

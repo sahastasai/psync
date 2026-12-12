@@ -1,0 +1,4 @@
+# Certificates that rest on a library's opacity, and one that does not, for `cargo psync cert`.
+[workspace]
+members = ["app"]
+resolver = "3"

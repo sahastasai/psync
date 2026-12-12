@@ -122,6 +122,29 @@ This run has not been repeated with it yet.
 - When the server is already saturated, overlap cannot help, and unbounded overlap can hurt.
 - In every run, the two builds produced the same output.
 
+## Exercises
+
+1. A CLI spends 40% of its run inside functions psync speeds up 5×. What end-to-end speedup does
+   Amdahl's law predict? And if the functions are 8% of the run?
+2. `dynamic_api` reached about half of Amdahl's prediction. Name the cause, and one way to get
+   closer to the prediction.
+3. Your service runs DataFusion's catalog refresh from 32 replicas against one storage node.
+   What would you set, and why does the 0.76× result not mean psync made more requests?
+
+<details>
+<summary>Answers</summary>
+
+1. 1 / (0.6 + 0.4 / 5) = 1 / 0.68 ≈ **1.47×**. At 8%: 1 / (0.92 + 0.016) ≈ 1.07×, inside the
+   noise of the "under 10%" applications above (0.89–1.21×).
+2. Amdahl's law assumes the rest of the run keeps its time. Once the waits overlapped, parsing
+   and printing thousands of objects on one core became the bottleneck, so the rest got
+   relatively bigger. Parse on several cores (or stream the output) to move closer.
+3. A process-wide in-flight budget, `psync::set_in_flight_budget`, sized so that replicas ×
+   budget stays under what the storage node serves. Each client made the same requests as the
+   sequential build: nested loops of 16 × 8 offered up to 128 of them at once, and 32 clients
+   offered about 3,600 together, which overloaded the node.
+</details>
+
 ## What you can now decide yourself
 
 - Whether annotating a project will be visible to its users: only if the rewritten functions are

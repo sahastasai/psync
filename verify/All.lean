@@ -1,8 +1,13 @@
 -- Imports every verify module, so a name clash between modules fails the build where it is introduced (#835). check-all.sh keeps this list complete.
 import Cert
 import Certs
+import CharonChains
 import CharonDrain
 import CharonFixture
+import CharonGraph
+import CharonLate
+import CharonLoops
+import CharonSuite
 import Conflict
 import Exits
 import Family
@@ -13,6 +18,7 @@ import LoopBridge
 import LoopBuffer
 import LoopCert
 import LoopCounter
+import LoopFootprint
 import LoopGuard
 import LoopImpure
 import LoopLane
@@ -29,9 +35,14 @@ import LoopStampBump
 import LoopStampCounter
 import LoopStampWindow
 import LoopVersion
+import MicroSteps
+import ParRests
 import Schedule
 import Shared
 import Snapshot
 import Specs
+import Streamed
+import StreamLane
+import StreamRegion
 import Tutorial
 import World

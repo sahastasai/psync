@@ -66,7 +66,7 @@ in program order then gives the sequential state and the sequential exit.
 
 **By name.** The macro sees only `s.get_token()`. It splits the name into words and looks for a
 verb: `get`, `list` and `read` read, `put`, `delete` and `create` write, `send` and `append` are
-ordered. That is `effects.rs`, and the table of verbs is in
+ordered. That is `effects/`, and the table of verbs is in
 [Side effects](../safety/effects.md). Names are a good guess and nothing more. `get_token`, it
 turns out, writes a file.
 
@@ -154,8 +154,8 @@ The `via` chain is the path through the call graph that the effect came along.
 
 A crate is compiled before the crates that depend on it, and the crate graph has no cycles. So
 the driver writes each crate's summaries to a file, `target/psync/summaries/<crate>-<id>.json`.
-When it compiles a dependent crate, it reads those files and looks callees up by their
-`DefPathHash`. The crate graph is a DAG, so no fixed point is needed across crates. Cargo's build
+When it compiles a dependent crate, it reads the files of the crates it depends on and looks
+callees up by their `DefPathHash`. The crate graph is a DAG, so no fixed point is needed across crates. Cargo's build
 order is already "callees first". You can print any crate's summaries:
 
 ```text

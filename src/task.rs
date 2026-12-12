@@ -32,13 +32,16 @@ impl Wake for Signal {
 #[derive(Clone)]
 pub struct TaskHandle(Arc<Signal>);
 impl TaskHandle {
+    /// The task's current priority.
     pub fn priority(&self) -> u16 {
         self.0.priority.load(Ordering::Acquire)
     }
+    /// Change the priority, and wake the task so its pool sees the change when it next takes it.
     pub fn set_priority(&self, priority: u16) {
         self.0.priority.store(priority, Ordering::Release);
         self.wake();
     }
+    /// Wake the task, as its waker would.
     pub fn wake(&self) {
         self.0.wake_by_ref();
     }
@@ -63,9 +66,11 @@ impl Task {
         let handle = TaskHandle(signal.clone());
         (Self { future, signal }, handle)
     }
+    /// Whether the task was woken since it was last polled (a new task is ready).
     pub fn is_ready(&self) -> bool {
         self.signal.ready.load(Ordering::Acquire)
     }
+    /// The task's current priority.
     pub fn priority(&self) -> u16 {
         self.signal.priority.load(Ordering::Acquire)
     }

@@ -1,0 +1,6 @@
+# A stand-in for tokio's `sync::mpsc` and `task::spawn`, with tokio's paths and no runtime.
+[package]
+name = "tokio"
+version = "0.0.0"
+edition = "2024"
+publish = false

@@ -36,8 +36,24 @@ pub(crate) struct Rewriter<'a> {
     pub refusal: Option<String>,
     /// How the last prefetched loop's per-item files are kept apart, for its report.
     pub loop_check: String,
+    /// The prefetched loop's `stream` report (see [`crate::LoopReport::stream`]).
+    pub loop_stream: String,
+    /// The last prefetched loop's embedded plan (`__PSYNC_LOOP_<k>`), for its report.
+    pub loop_plan: String,
+    /// The last prefetched loop's guessed calls, prefix and rest, for its report.
+    pub loop_guessed: Vec<(usize, String)>,
+    /// The last prefetched loop's certificate, for its report.
+    pub loop_cert: Option<crate::LoopCertNodes>,
     /// The source lines of the last prefetched loop's prefix, for its report.
     pub loop_lines: Vec<(usize, usize)>,
+    /// For each guard hoisted out of an `if` (`__psync_g<k>`), the lines it runs ahead: the
+    /// condition's and the awaited statements', not the whole `if` (whose rest stays behind).
+    pub guard_lines: std::collections::BTreeMap<usize, Vec<(usize, usize)>>,
+    /// For each await hoisted out of a statement's operands (`__psync_h<n>`), the span of the
+    /// awaited expression itself, with columns: `x += f().await` runs `f()` ahead, not the `+=`.
+    pub hoisted_spans: std::collections::BTreeMap<String, (usize, usize, usize, usize)>,
+    /// The last prefetched loop's hoisted spans, for its report.
+    pub loop_cols: Vec<(usize, usize, usize, usize)>,
     /// The prefetched statements' unchecked shared services, for the loop's report.
     pub loop_relies: Vec<String>,
     /// The function's name, for its regions' sites (`psync::trace`).

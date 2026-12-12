@@ -43,7 +43,7 @@ and a write never runs before an earlier statement that might leave.
 | **23 of 89** | rewrites of real functions from the audit in which psync had run a write before an earlier exit, or reordered two operations on the same resource |
 | **5** | of them need a one-line hint to rewrite at all (79 of 90 automatic and 10 with hints as of 2026-11-24, before verb-less calls were ordered; 1 is still impossible) |
 | **11** | functions in the kube-rs and DataFusion benchmark patches; 9 generate identical code, and 2 now keep their writes in order |
-| **2.66×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
+| **2.79×** | `graph_suite` geometric mean since verb-less calls are ordered writes (2026-11-28), and psync's own loop join is not one of them (2026-12-03; 2.66× in between); 3.79× before that, and 3.82× before effects. 4 examples gained a `speculate` hint, and one keeps two uploads of the same file in order |
 
 ## Domains and targets
 
@@ -90,7 +90,7 @@ Some details:
   override it; mark such a statement `#[psync::seq]`.
 - **Redis commands are known by name.** The `redis` crate names its methods after the commands,
   and most command names are not verbs: `hget`, `zcard`, `lpush`. psync knows them (the list is on
-  [Names psync knows](../reference/names.md#redis-effectsrs)), matched before the verbs, because `get_del`
+  [Names psync knows](../reference/names.md#redis-effectsnamesrs)), matched before the verbs, because `get_del`
   deletes although its first word reads. `redis::cmd("HGET").arg(key)` is classified by its
   command, like an SQL statement, with the key as the target; `redis::cmd(name)` with a command
   psync cannot read is a write (test `redis_commands_classify`). In the audit this mattered.
@@ -133,7 +133,7 @@ Some details:
   The two `SELECT`s run together, and the `DELETE` waits for both. (It would wait anyway, for
   their `?`s, but the `SELECT` edge is also the reason under `speculate`.)
 
-The lists live in `psync-graph/src/effects.rs`.
+The lists live in `psync-graph/src/effects/names.rs`.
 
 ## When two effects conflict
 
@@ -357,7 +357,32 @@ pub async fn two_queries(pool: &mut Pool) -> u32 {
 ```
 
 `guess = none` is the planned default, once psync's own benchmarks declare their specs (today
-they would lose every speedup: 2.66× falls to 1.00× without declarations).
+they would lose every speedup: when the mean was 2.66×, it fell to 1.00× without declarations).
+
+## Checked against a run
+
+An effect list is a claim about what a statement may do. The graph suite tests the claim. Each of
+its stand-ins for a real library logs what the call it replaces really does (a listing or a `GET`
+reads, an upload or a `PUT` writes, an index build writes a local file), with the source line of
+the call. After each example runs, as written and rewritten, every logged call must be allowed by
+an effect psync lists for the innermost statement on that line: the same domain, the same call for
+a service, a write where the run wrote, and a target that includes what was touched
+(`psync_graph::touches`). The suite fails otherwise.
+
+```text
+footprints: 268 calls, 0 outside psync's effect list
+```
+
+The first run found one call outside its list. `connect` was a read verb, and sqlx's pool
+`connect` starts a database session: the server's connection count changes, and another client
+can see it. A read must change nothing (`reads_pure`, the premise of `conflict_sound` in
+`verify/Conflict.lean`), so `connect` on a service client is now a write verb. `TcpStream::connect` keeps its own rule in the
+network table above. The sqlx example keeps its speedup with `#[psync::speculate]` on the connect,
+which is safe there because fission runs every early return of the loop before any connect.
+
+What this does not check: the stand-ins are written from each library's documentation, so the
+check is as good as that reading; and it sees only the calls a run makes, not every call a
+statement could make.
 
 ## Marking a whole function
 
@@ -457,7 +482,7 @@ This is still a token-level analysis:
 |---|---|---|
 | ReSynchronizer (ECOOP 2021, Table 1) | Models the file system and the network as one pseudo-variable each; `exec`, `spawn` and `eval` touch everything. | psync's effects have *targets*: a path, a URL, a key. A file read waits only for writes that may touch the same file, not for every file write. |
 | Deterministic Parallel Java (OOPSLA 2009) | Methods declare reads and writes of nested regions, and the compiler checks that parallel tasks do not interfere. Regions nest, and overlap by prefix. | psync infers its effects instead of asking for annotations, and its places (`w/fs/t/<path>`, see [Certified schedules](./certificates.md)) resemble DPJ's region paths: nested, overlapping by prefix, here for files, URLs and keys. |
-| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and since #197 file identity: device and inode), for resources outside the program. |
+| Quasi-Static Scheduling for Safe Futures (PPoPP 2008) | Inserts barriers where a static alias analysis cannot rule out a conflict between futures. | psync's gates compare the *values* at run time (paths, and now file identity: device and inode), for resources outside the program. |
 | Commutativity analysis (Rinard and Diniz, 1997) | Proves that in-memory operations commute, by symbolic execution. | psync takes commutativity of outside services as a *specification* ([The outside world](./world.md)). |
 
 ## Exercises

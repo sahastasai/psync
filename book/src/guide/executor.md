@@ -180,10 +180,11 @@ urgent task runs before step 4 instead of after step 6.
 - **Dual-core RP2350.** `MultiExecutor` uses `std` threads. Running it on the RP2350's second core
   needs the HAL's multicore launch and a spinlock-protected queue, and has to be tested on a board.
 - **Parallel async branches.** The code `#[psync::graph]` generates for async functions joins its
-  branches in one task. After the I/O overlaps, CPU work in the branches runs on one core (see
-  [Patterns and pitfalls](./patterns.md)). Spawning them onto workers needs `'static` futures or
-  scoped tasks, and the runtime's spawner. For synchronous functions, Phase II already runs
-  independent statements as jobs on threads ([Synchronous code](../phase2/using.md)).
+  branches in one task, so after the I/O overlaps, CPU work in the branches runs on one core (see
+  [Patterns and pitfalls](./patterns.md)). CPU work marked `#[psync::par]` after a chain's last
+  await now runs on threads, beside the other chains' tails
+  ([CPU work after the I/O](../phase2/using.md#in-async-code-cpu-work-after-the-io)). Spawning
+  whole branches as tasks still needs `'static` futures.
 
 ## Exercises
 

@@ -42,6 +42,9 @@ def main() -> int:
     book = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "book/book").resolve()
     api_built = (book / "api").is_dir()
     pages = [p for p in book.rglob("*.html") if api_built or "api" not in p.relative_to(book).parts]
+    if not any(p.name != "print.html" for p in pages):
+        print(f"{book}: no book pages; run mdbook build first")
+        return 1
     ids = {p: set(re.findall(r'\bid="([^"]+)"', p.read_text(errors="ignore"))) for p in pages}
     bad = []
     for page in pages:

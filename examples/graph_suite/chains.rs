@@ -13,18 +13,37 @@ use std::{collections::BTreeMap, sync::LazyLock};
 /// The Kubernetes API server client.
 pub struct ApiClient;
 impl ApiClient {
-    pub async fn list_api_groups(&self) -> Result<Vec<String>, String> {
-        sleep_ms(20).await;
-        Ok((0..10).map(|i| format!("group{i}.example.io")).collect())
+    #[track_caller]
+    pub fn list_api_groups(
+        &self,
+    ) -> impl std::future::Future<Output = Result<Vec<String>, String>> {
+        crate::runtime::touch_service("list_api_groups", false);
+        async move {
+            sleep_ms(20).await;
+            Ok((0..10).map(|i| format!("group{i}.example.io")).collect())
+        }
     }
     /// `GET /apis/{group}/{version}` for each served version of the group.
-    pub async fn query_apis(&self, group: &str) -> Result<Vec<String>, String> {
-        sleep_ms(25).await;
-        Ok(vec![format!("{group}/v1")])
+    #[track_caller]
+    pub fn query_apis(
+        &self,
+        group: &str,
+    ) -> impl std::future::Future<Output = Result<Vec<String>, String>> {
+        crate::runtime::touch_service("query_apis", false);
+        async move {
+            sleep_ms(25).await;
+            Ok(vec![format!("{group}/v1")])
+        }
     }
-    pub async fn list_core_api_versions(&self) -> Result<Vec<String>, String> {
-        sleep_ms(20).await;
-        Ok(vec!["v1".into()])
+    #[track_caller]
+    pub fn list_core_api_versions(
+        &self,
+    ) -> impl std::future::Future<Output = Result<Vec<String>, String>> {
+        crate::runtime::touch_service("list_core_api_versions", false);
+        async move {
+            sleep_ms(20).await;
+            Ok(vec!["v1".into()])
+        }
     }
 }
 
@@ -74,21 +93,40 @@ example! {
 /// Remote storage (S3): listings and small object GETs.
 pub struct RemoteStorage;
 impl RemoteStorage {
-    pub async fn list_remote_timelines(&self, shard: u32) -> Result<Vec<u32>, String> {
-        sleep_ms(30).await;
-        Ok((0..5).map(|t| shard * 10 + t).collect())
+    #[track_caller]
+    pub fn list_remote_timelines(
+        &self,
+        shard: u32,
+    ) -> impl std::future::Future<Output = Result<Vec<u32>, String>> {
+        crate::runtime::touch_service("list_remote_timelines", false);
+        async move {
+            sleep_ms(30).await;
+            Ok((0..5).map(|t| shard * 10 + t).collect())
+        }
     }
-    pub async fn download_index_part(&self, _shard: u32, timeline: u32) -> Result<u64, String> {
-        sleep_ms(20).await;
-        Ok(u64::from(timeline % 7))
+    #[track_caller]
+    pub fn download_index_part(
+        &self,
+        _shard: u32,
+        timeline: u32,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("download_index_part", false);
+        async move {
+            sleep_ms(20).await;
+            Ok(u64::from(timeline % 7))
+        }
     }
-    pub async fn download_tenant_manifest(
+    #[track_caller]
+    pub fn download_tenant_manifest(
         &self,
         shard: u32,
         generation: u64,
-    ) -> Result<String, String> {
-        sleep_ms(20).await;
-        Ok(format!("shard {shard} manifest @{generation}"))
+    ) -> impl std::future::Future<Output = Result<String, String>> {
+        crate::runtime::touch_service("download_tenant_manifest", false);
+        async move {
+            sleep_ms(20).await;
+            Ok(format!("shard {shard} manifest @{generation}"))
+        }
     }
 }
 
@@ -130,20 +168,35 @@ pub fn examples() -> Vec<crate::show::Example> {
 pub struct Metastore;
 pub struct SearchJobPlacer;
 impl Metastore {
-    pub async fn list_delete_tasks(&self, opstamp: u64) -> Result<Vec<u64>, String> {
-        sleep_ms(15).await;
-        Ok(if opstamp.is_multiple_of(3) {
-            Vec::new()
-        } else {
-            vec![opstamp + 1]
-        })
+    #[track_caller]
+    pub fn list_delete_tasks(
+        &self,
+        opstamp: u64,
+    ) -> impl std::future::Future<Output = Result<Vec<u64>, String>> {
+        crate::runtime::touch_service("list_delete_tasks", false);
+        async move {
+            sleep_ms(15).await;
+            Ok(if opstamp.is_multiple_of(3) {
+                Vec::new()
+            } else {
+                vec![opstamp + 1]
+            })
+        }
     }
 }
 impl SearchJobPlacer {
     /// Ask a leaf whether the split has documents matching the delete queries.
-    pub async fn leaf_search(&self, split: u64, _delete_tasks: &[u64]) -> Result<bool, String> {
-        sleep_ms(35).await;
-        Ok(split.is_multiple_of(2))
+    #[track_caller]
+    pub fn leaf_search(
+        &self,
+        split: u64,
+        _delete_tasks: &[u64],
+    ) -> impl std::future::Future<Output = Result<bool, String>> {
+        crate::runtime::touch_service("leaf_search", false);
+        async move {
+            sleep_ms(35).await;
+            Ok(split.is_multiple_of(2))
+        }
     }
 }
 

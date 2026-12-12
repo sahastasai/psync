@@ -23,24 +23,70 @@ jobs:
       run: cargo build --verbose
     - name: Run tests
       run: cargo test --verbose
-    - name: Run the threaded tests (MultiExecutor, Phase II)
-      run: cargo test --verbose --no-default-features --features std --test multi --test sync --test targets --lib
+    - name: Run every test with threads (MultiExecutor, Phase II, and the tests that need `std`)
+      run: cargo test --verbose --no-default-features --features std --tests --lib
+    - name: The by-hand project runs, and psync matches the hand-written join
+      run: cargo run --example by_hand --no-default-features
+    - name: psync-graph library tests without optional CLI dependencies
+      run: cargo test -p psync-graph --no-default-features --lib
     - name: psync-graph tests with source locations (resource specs remembered at first use)
       run: cargo test -p psync-graph --features cli --lib
+    - name: Every public item is documented, and every doc link resolves
+      run: cargo doc --no-deps --workspace --all-features
+      env:
+        RUSTDOCFLAGS: -D warnings -W missing_docs
     - name: Certificates are up to date with the macro
       run: |
-        cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated verify/validated.tsv --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs psync-check/tests/fixtures/hidden/app/src/exit_at.rs psync-check/tests/fixtures/hidden/app/src/urls.rs > verify/Certs.lean
-        git diff --exit-code verify/Certs.lean
+        cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated verify/validated.tsv --facts verify/facts.tsv --expect-unsafe psync-check/tests/fixtures/ tests/graph.rs tests/sync.rs psync-check/tests/fixtures/hidden/app/src/lib.rs examples/graph_suite/*.rs psync-check/tests/fixtures/hidden/app/src/exit_at.rs psync-check/tests/fixtures/hidden/app/src/urls.rs psync-check/tests/fixtures/hidden/app/src/guessed.rs psync-check/tests/fixtures/hidden/app/src/requests.rs psync-check/tests/fixtures/hidden/app/src/threads.rs --table verify/certified.tsv > verify/Certs.lean
+        git diff --exit-code verify/Certs.lean verify/certified.tsv
+    - name: The book names every theorem in verify/ (book/src/safety/proved.md)
+      run: python3 scripts/theorems.py --check
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
+    - name: The guide's graph figures are what psync reports
+      run: ./scripts/book-graphs.py --check
+    - name: Every source file is named in the book (or psync-check's README)
+      run: ./scripts/check-book-files.py
+    - name: Book deploy wrapper fails closed (stubbed, no network)
+      run: bash scripts/test-deploy-book.sh
+    - name: API link preflight passes valid and fails broken fixtures (offline)
+      run: bash scripts/test-check-api-links.sh
+    - name: doc-gen4 source links work with no remote or a local hub (offline)
+      run: bash scripts/test-docgen-origin.sh
+    - name: Docbuild pins UnicodeBasic to its pure-Lean revision, and a drifted manifest fails (#1073)
+      run: |
+        bash scripts/check-docbuild-pins.sh
+        t=$(mktemp -d); cp verify/docbuild/lakefile.lean "$t"/
+        sed 's/782d3c34641a49dbbc5b568b3b5f1501cbb2082a/75eb8b3/' verify/docbuild/lake-manifest.json > "$t"/lake-manifest.json
+        if bash scripts/check-docbuild-pins.sh "$t"; then echo "drifted manifest passed" >&2; exit 1; fi
     - name: Install mdBook
       uses: peaceiris/actions-mdbook@v2
       with:
         mdbook-version: '0.5.4'
+    - name: Book link gate accepts valid fixtures and rejects planted failures
+      run: |
+        rustc --edition=2021 --test scripts/test-book-links.rs -o "$RUNNER_TEMP/test-book-links"
+        "$RUNNER_TEMP/test-book-links"
     - name: The book builds, and every link in it resolves (no exceptions)
       run: |
         mdbook build book
         ./scripts/check-book-links.py book/book
+
+  playground:
+    # The book's playground: psync-graph compiled to WebAssembly, run the way the page runs it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+    - uses: actions/checkout@v4
+    - uses: oven-sh/setup-bun@v2
+    - name: The playground crate's tests (comment timings, the buffer interface)
+      run: cargo test --verbose -p psync-play
+    - name: Build the playground for the browser
+      run: |
+        rustup target add wasm32-unknown-unknown
+        cargo build --release -p psync-play --target wasm32-unknown-unknown
+    - name: Every example on the playground page gives the timings the page promises
+      run: bun scripts/playground-check.mjs target/wasm32-unknown-unknown/release/psync_play.wasm
 
   psync-check:
     # `cargo psync check` links rustc's internals; rustup installs the nightly pinned in

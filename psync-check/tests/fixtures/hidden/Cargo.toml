@@ -1,4 +1,4 @@
 # A workspace whose #[psync::graph] rewrites hide effects in callees, for `cargo psync check`.
 [workspace]
-members = ["helpers", "app", "axum", "actix-web"]
+members = ["helpers", "app", "axum", "actix-web", "http", "tokio"]
 resolver = "3"

@@ -107,6 +107,19 @@ pub fn speculate(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 
+/// Hint on a prefetched `for` loop in async code: run each item's rest as soon as that item's
+/// prefix (and every earlier one) has finished, while later prefixes are still running, so the
+/// rests' CPU work overlaps the prefixes' I/O. psync streams only a loop whose prefix writes
+/// nothing and whose rest does not await; it reports why otherwise. It is opt-in because the
+/// prefixes' futures stay alive while the rests run, which the borrow checker may reject where the
+/// prefixes-first loop compiled.
+/// Outside `#[psync::graph]`, stable Rust rejects a custom attribute on an expression (E0658):
+/// the graph macro removes it before the compiler sees it.
+#[proc_macro_attribute]
+pub fn stream(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
+}
+
 /// On a `static`, or on a `static` inside `thread_local!`: this state is measured on purpose
 /// (a counter, a log of the schedule, a test clock), so psync's certificates list it but do not
 /// require concurrent statements to leave it as sequential code would, and `cargo psync check`

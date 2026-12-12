@@ -9,6 +9,8 @@ psync = { path = "../../../../..", default-features = false, features = ["std"] 
 helpers = { path = "../helpers" }
 axum = { path = "../axum" }
 actix-web = { path = "../actix-web" }
+http = { path = "../http" }
+tokio = { path = "../tokio" }
 
 [features]
 # Compare each run of a rewritten region with its plan (P5): `examples/plan_run.rs`.

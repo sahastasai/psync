@@ -18,6 +18,10 @@ pub(crate) struct Scope {
     pub mutable: Set,
     /// Bindings that hold `&mut` values, including `&mut self`.
     pub handles: Set,
+    /// By-value parameters of an owning std type (`Vec`, a map or set, `String`, `Option`, an
+    /// integer) that no other binding in the body shadows: their value is the function's own, so
+    /// it dies when the function exits (`dead` in a loop's certificate).
+    pub owned: Set,
     /// `#[psync::fresh]` bindings and their initializers: each node that uses one evaluates the
     /// initializer again instead of sharing the value (for example `&mut context.pool()`).
     /// Keyed by name; holds the binding's own identifier (for hygiene) and its initializer.
@@ -42,6 +46,9 @@ pub(crate) struct Node {
     pub awaits: bool,
     /// Synchronous code: it blocks on the network or a process, or carries `#[psync::par]`.
     pub blocks: bool,
+    /// Async code: `#[psync::par]` on a statement that does not await. Its CPU work may run on a
+    /// thread, beside other chains' tails (see `tailed` in `schedule.rs`).
+    pub par: bool,
     /// An ordinary statement with possible side effects: it keeps its order relative to other
     /// effects, and if it can exit early, later nodes wait for it.
     pub effect: bool,
@@ -51,6 +58,8 @@ pub(crate) struct Node {
     pub effects: Vec<Effect>,
     /// Awaited calls whose effect psync could not tell from their names.
     pub unclassified: Vec<String>,
+    /// Calls whose effect a guess decided (see `effects::Found::guessed`).
+    pub guessed: Vec<String>,
     /// `#[psync::speculate]`: its writes may run ahead of earlier exits.
     pub speculate: bool,
     /// The compiler says it may panic on purpose: an exit for the speculation rule.
@@ -64,6 +73,39 @@ pub(crate) struct Node {
     pub line: usize,
     /// Last source line of the statement (0 when spans carry no location).
     pub end_line: usize,
+}
+
+impl Node {
+    /// An ordinary statement that may change something: it writes a path, or calls a function,
+    /// method or macro that is not known to be pure (`audit.push(id)`, `println!(..)`,
+    /// `price(&order)`). A guard such as `if stop { return Ok(0); }` changes nothing; only its
+    /// exit matters, and exits are replayed in program order anyway.
+    pub(crate) fn may_write(&self) -> bool {
+        struct Calls(bool);
+        impl<'ast> Visit<'ast> for Calls {
+            fn visit_expr(&mut self, e: &'ast Expr) {
+                match e {
+                    // Their bodies run only when called, and the call is what counts.
+                    Expr::Closure(_) | Expr::Async(_) => {}
+                    Expr::Call(_) | Expr::MethodCall(_) | Expr::Macro(_) if !is_pure(e) => {
+                        self.0 = true;
+                    }
+                    _ => syn::visit::visit_expr(self, e),
+                }
+            }
+            fn visit_stmt_macro(&mut self, m: &'ast syn::StmtMacro) {
+                let e = Expr::Macro(syn::ExprMacro {
+                    attrs: Vec::new(),
+                    mac: m.mac.clone(),
+                });
+                self.visit_expr(&e);
+            }
+            fn visit_item(&mut self, _: &'ast syn::Item) {}
+        }
+        let mut calls = Calls(false);
+        calls.visit_stmt(&self.stmt);
+        self.effect && (!self.acc.wpaths.is_empty() || calls.0)
+    }
 }
 
 /// The outcome of classifying one statement.
@@ -394,6 +436,11 @@ impl<'ast> Visit<'ast> for Exits {
     }
 }
 
+/// Why a synchronous statement that reaches a `thread_local!` keeps its place, as the report's
+/// barrier list ends it.
+pub(crate) const THREAD_BARRIER: &str =
+    "reaches a `thread_local!`, the compiler says: it stays on the calling thread";
+
 pub(crate) fn macro_name(m: &syn::Macro) -> String {
     m.path
         .segments
@@ -536,7 +583,15 @@ pub(crate) fn pat_has_ref(pat: &Pat) -> bool {
 
 // ANCHOR: hints
 /// The hint attributes psync reads and removes from its output.
-pub(crate) const HINTS: &[&str] = &["seq", "fresh", "independent", "speculate", "par", "spec"];
+pub(crate) const HINTS: &[&str] = &[
+    "seq",
+    "fresh",
+    "independent",
+    "speculate",
+    "par",
+    "spec",
+    "stream",
+];
 // ANCHOR_END: hints
 
 /// The attributes of an expression statement (`#[psync::speculate] api.delete(x).await?;`).
@@ -578,6 +633,20 @@ pub(crate) fn end_line_of(span: Span) -> usize {
     {
         let _ = span;
         0
+    }
+}
+
+/// A span's first line and column and last line and column (0 without locations, as `line_of`).
+pub(crate) fn span_of(span: Span) -> (usize, usize, usize, usize) {
+    #[cfg(feature = "cli")]
+    {
+        let (a, b) = (span.start(), span.end());
+        (a.line, a.column, b.line, b.column)
+    }
+    #[cfg(not(feature = "cli"))]
+    {
+        let _ = span;
+        (0, 0, 0, 0)
     }
 }
 
@@ -716,6 +785,14 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     if seq(attrs) {
         return Class::Barrier(describe("marked #[psync::seq]"));
     }
+    // A conditionally compiled statement may not exist: moved into a join branch it would hand
+    // back a name that is not bound, or carry its work away from the `cfg` that removes it.
+    if attrs
+        .iter()
+        .any(|a| a.path().is_ident("cfg") || a.path().is_ident("cfg_attr"))
+    {
+        return Class::Barrier(describe("conditionally compiled (#[cfg])"));
+    }
     // A `#[psync::fresh]` binding stays where it is; nodes re-create it instead of sharing it.
     if attrs.iter().any(|a| is_psync_attr(a, "fresh")) {
         return Class::Barrier(None);
@@ -766,8 +843,11 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     {
         return Class::Barrier(None);
     }
-    let awaits = x.awaits || blocks;
-    let shaped = shaped || blocks;
+    // Async code: `#[psync::par]` on CPU work lets it join a chain, as a blocking statement
+    // does in synchronous code; it becomes the chain's tail, run on a thread (`schedule.rs`).
+    let par = !scope.sync && !x.awaits && attrs.iter().any(|a| is_psync_attr(a, "par"));
+    let awaits = x.awaits || blocks || par;
+    let shaped = shaped || blocks || par;
     let pure_value = value.is_some_and(is_pure) || matches!(stmt, Stmt::Macro(_));
     let mut effect = !shaped || (!awaits && !relaxed && !pure_value);
     let mut defs = Vec::new();
@@ -796,6 +876,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     acc.wpaths
         .retain(|p| !inner.contains(crate::access::root(p)));
     acc.writes.retain(|w| !inner.contains(w));
+    acc.moved.retain(|m, _| !inner.contains(m));
     // `#[psync::fresh]` bindings are re-created for each node, so using one is no conflict.
     acc.wpaths
         .retain(|p| !scope.fresh.contains_key(crate::access::root(p)));
@@ -809,7 +890,24 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         }
         effect = false;
     }
-    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync);
+    // A `#[psync::par]` tail in async code awaits nothing and runs as synchronous code does, so
+    // its calls are classified as synchronous calls (and the compiler's facts apply to them).
+    let mut found = effects::of_stmt_in(stmt, &scope.effects, scope.sync || par);
+    // Synchronous code: a statement that reaches a `thread_local!` must run on the calling
+    // thread, where sequential code runs it; a pool thread has its own copy.
+    if scope.sync && found.thread {
+        // Described even though it awaits nothing: `cargo psync cert` reads the reason.
+        let text: String = stmt
+            .to_token_stream()
+            .to_string()
+            .chars()
+            .take(60)
+            .collect();
+        return Class::Barrier(Some(format!(
+            "line {}: `{text}`: {THREAD_BARRIER}",
+            line_of(stmt.span())
+        )));
+    }
     // A blocking statement whose calls psync cannot classify is what an unclassified awaited call
     // is in async code: reported, and under `strict` a write to anything.
     if blocks && found.effects.is_empty() {
@@ -839,6 +937,8 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
                 commutes: false,
                 shared: scope.effects.shared(&effects::Domain::Unknown),
             });
+        } else {
+            found.guessed.push(op.clone());
         }
         found.unclassified.push(op);
     }
@@ -860,6 +960,7 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
     Class::Node(Box::new(Node {
         effects: found.effects,
         unclassified: found.unclassified,
+        guessed: found.guessed,
         panics: found.panics,
         speculate,
         independent: scope.effects.independent()
@@ -871,9 +972,27 @@ pub(crate) fn classify(stmt: &Stmt, scope: &Scope, relaxed: bool) -> Class {
         acc,
         awaits,
         blocks: blocks && !x.awaits,
+        par,
         effect,
         exits: x.exits,
-        line: line_of(stmt.span()),
+        line: stmt_line(stmt),
         end_line: end_line_of(stmt.span()),
     }))
+}
+
+/// The line a statement starts on in the source. A statement the macro wrote (a prefetched loop's
+/// block) has the call site's span, so it takes the line of its first token from the source.
+fn stmt_line(stmt: &Stmt) -> usize {
+    fn first_real(t: TokenStream, generated: usize) -> Option<usize> {
+        t.into_iter().find_map(|t| match t {
+            proc_macro2::TokenTree::Group(g) => first_real(g.stream(), generated),
+            t => Some(line_of(t.span())).filter(|l| *l != generated),
+        })
+    }
+    let generated = line_of(Span::call_site());
+    let line = line_of(stmt.span());
+    if line != generated {
+        return line;
+    }
+    first_real(stmt.to_token_stream(), generated).unwrap_or(line)
 }

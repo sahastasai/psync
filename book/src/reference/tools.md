@@ -99,11 +99,33 @@ are not seen. See [The audit](../phase2/audit.md).
 ## `psync-cert`
 
 ```sh
-cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD FILE... > verify/Certs.lean
+cargo run -q -p psync-graph --features cli --bin psync-cert -- --validated RECORD \
+    [--facts FACTS]... [--expect-unsafe PREFIX]... [--index FILE] [--table FILE] FILE... > verify/Certs.lean
 ```
 
 `RECORD` is the `validated.tsv` that `cargo psync check` writes: a region it has no record of gets
-no certificate (see [Certificates](../safety/certificates.md#running-it)).
+no certificate (see [Certificates](../safety/certificates.md#running-it)). The other options:
+
+| Option | Meaning |
+|---|---|
+| `--facts FACTS` | what the compiler found the calls really touch (`verify/facts.tsv`, from `scripts/cert-facts.sh`): callees' file and service effects, hidden state, panics |
+| `--expect-unsafe PREFIX` | a schedule in a file under `PREFIX` that is unsafe gets a theorem `check cN = false` instead of failing the run (the driver fixture plants such schedules on purpose) |
+| `--table FILE` | one tab-separated row per rewritten region and prefetched loop: certified, or why not (`verify/certified.tsv`) |
+| `--index FILE` | JSON: where each certificate's statements are in the source, for tools that find them in compiled code (`scripts/charon/suite2lean.py`) |
+
+An `--index` entry for a region is `{id, file, function, region, lines}`, with `lines` one
+`[first, last]` per statement. For a prefetched loop it is `{id, file, function, loop, prefix,
+prefix_cols, fission, flattened}`:
+
+- `loop` is the loop's first and last line.
+- `prefix` lists the lines run ahead for each item. A guard psync hoists out of an `if` gives only
+  its condition's and awaited statements' lines, not the whole `if`, whose rest stays in the body.
+- `prefix_cols` lists, for each await hoisted out of a statement's operands, the awaited
+  expression's `[line, column, end line, end column]` (0-based columns). In
+  `x += f().await`, `f()` runs ahead and the `+=` stays.
+- `fission` says whether the loop was split.
+- `flattened` says whether it was a loop directly inside a loop, rewritten as one loop over the
+  pairs.
 
 Writes a Lean module with a certificate for every concurrent region of every `#[psync::graph]`
 function in the files (and every `example!` of `graph_suite`), each with a theorem
@@ -145,12 +167,15 @@ third, profiled run of each predicts the rewrite's time ([Predicting the speedup
 | `scripts/charon/` | Rust → Charon → the MIR fragment of `verify/Footprint.lean` (its `README.md`) |
 | `scripts/audit/` | the Phase II audit's harnesses for rustic and tauri ([The audit](../phase2/audit.md)) |
 | `scripts/build-site.sh` | this book, every crate's Rustdoc under `/api/` and the Lean docs under `/api/lean/` |
+| `scripts/check-docbuild-pins.sh` | that `verify/docbuild` pins UnicodeBasic to the pure-Lean revision its lakefile names, in both the lakefile and the manifest; `build-site.sh` runs it first |
+| `scripts/deploy-book.sh` | `build-site.sh`, then the `/api/` link preflight, then `wrangler deploy --dry-run`; `--deploy` publishes, `--skip-build` reuses `book/book` |
+| `scripts/check-api-links.sh` | the `/api/` link preflight: every `/api/` href in the book and every relative link inside the API pages names a file inside the built root; a `..` or a symlink that leaves the root counts as unresolved even when the file exists, since it is not part of the deployed site |
 | `scripts/test-rp2350.sh` | host tests and the RP2350 firmware build (`--flash` to flash a board) |
 
 ## The JSON report
 
 `psync-expand` prints one object. Its `report` is the `Report` struct of `psync-graph`
-(`psync-graph/src/lib.rs`), serialized field by field; indices are 0-based, lines 1-based, and a
+(`psync-graph/src/report.rs`), serialized field by field; indices are 0-based, lines 1-based, and a
 line is 0 when the tokens carry no location (only the `cli` feature turns locations on).
 
 | Field | Type | Meaning |
@@ -198,6 +223,8 @@ A loop:
 | `label` | string | the loop header |
 | `line`, `end_line` | number | its first and last line |
 | `prefetched[]`, `prefetched_lines[]` | strings, `[first, last]` | the statements run ahead for each item, and their lines |
+| `prefetched_cols[]` | `[line, column, end line, end column]` | of those, the awaits hoisted out of a statement's operands, with columns; omitted when there are none |
+| `flattened` | bool | a loop directly inside a loop, run as one loop over the pairs; omitted when false |
 | `bound` | number | how many items may be in flight |
 | `changed` | bool | it was prefetched |
 | `reason` | string | why it was left alone (empty when prefetched) |
@@ -218,7 +245,7 @@ A loop:
 ```sh
 cargo test --no-default-features --test graph        # macro behaviour
 cargo test --no-default-features --test scheduling   # executor
-cargo test -p psync-graph                            # analysis unit tests
+cargo test -p psync-graph --features cli             # analysis unit tests
 ./scripts/test-rp2350.sh [--flash]                   # host tests and RP2350 firmware build
 ```
 

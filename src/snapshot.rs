@@ -19,8 +19,11 @@ use core::{
 /// A store whose keys carry a revision that changes on every write to them.
 #[allow(async_fn_in_trait)]
 pub trait Versioned {
+    /// A key of the store.
     type Key: PartialEq + Clone;
+    /// A value stored under a key.
     type Value: Clone;
+    /// What a failed call returns.
     type Error;
     /// The value and the key's revision (`mod_revision`; 0 for a missing key).
     async fn read(&self, key: &Self::Key) -> Result<(Option<Self::Value>, u64), Self::Error>;
@@ -37,10 +40,15 @@ pub trait Versioned {
 /// answers them for `#[psync::graph(snapshot(..))]`, so the same body runs against either.
 #[allow(async_fn_in_trait)]
 pub trait Kv {
+    /// A key of the store.
     type Key;
+    /// A value stored under a key.
     type Value;
+    /// What a failed call returns.
     type Error;
+    /// The value under `key`, or `None` for a missing key.
     async fn get(&self, key: &Self::Key) -> Result<Option<Self::Value>, Self::Error>;
+    /// Store `value` under `key`.
     async fn put(&self, key: Self::Key, value: Self::Value) -> Result<(), Self::Error>;
 }
 
@@ -79,6 +87,7 @@ where
 }
 
 impl<'a, S: Versioned> Snapshot<'a, S> {
+    /// A snapshot of `store` that has read and written nothing yet.
     pub fn new(store: &'a S) -> Self {
         Self {
             store,

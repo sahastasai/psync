@@ -97,7 +97,7 @@ process effects and keeps them from running speculatively.
 
 The end-to-end rows and the audit's 79 of 90 were measured with psync of 2026-11-24 or earlier,
 before a call without a verb became an ordered write (2026-11-28); they have not been repeated
-since. The 2.66× is current.
+since. The 2.79× is current (2026-12-03).
 
 | Result | Where it comes from |
 |---|---|
@@ -107,7 +107,7 @@ since. The 2.66× is current.
 | **0 failures in 320 runs** | both builds printed the same output and sent the same API requests |
 | **7 and 11 lines** | the whole patch to kube-rs and to DataFusion: attributes, no rewrites |
 | **79 of 90** | confirmed real-world findings that psync rewrites from the code as written; 10 more need one hint line |
-| **2.66×** | geometric mean over the 16 real-world shapes in `graph_suite`, with no declarations (3.79× when their verb-less helpers were assumed to read) |
+| **2.79×** | geometric mean over the 16 real-world shapes in `graph_suite`, with no declarations (3.79× when their verb-less helpers were assumed to read) |
 
 The "findings" are from **the audit** that motivated psync: a search of 35 popular async Rust
 repositories, at pinned commits, for awaits that ran one after another but did not need to. It found

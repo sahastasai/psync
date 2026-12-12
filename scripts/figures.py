@@ -13,19 +13,19 @@ import pathlib
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "book" / "src" / "figures"
 
-# Measured in book/src/case-studies/graph-suite.md (graph_suite, sequential vs psync).
+# Measured in book/src/case-studies/graph-suite.md (graph_suite, sequential vs psync, 2026-12-03).
 GRAPH_SUITE = [
     ("P1 independent awaits", [
-        ("anza-xyz/agave", 3.42), ("matrix-org/matrix-rust-sdk", 4.50),
-        ("loco-rs/loco", 1.00), ("LemmyNet/lemmy", 5.98)]),
+        ("anza-xyz/agave", 3.42), ("matrix-org/matrix-rust-sdk", 4.53),
+        ("loco-rs/loco", 1.00), ("LemmyNet/lemmy", 5.99)]),
     ("P2 await in a loop", [
-        ("delta-io/delta-rs", 5.99), ("apache/datafusion", 5.98), ("LemmyNet/lemmy", 1.00),
-        ("jdx/mise (fission)", 3.50), ("launchbadge/sqlx (fission, hinted)", 5.98),
-        ("apache/iggy (fission)", 3.99)]),
+        ("delta-io/delta-rs", 5.99), ("apache/datafusion", 6.00), ("LemmyNet/lemmy", 1.00),
+        ("jdx/mise (fission)", 3.49), ("launchbadge/sqlx (fission, hinted)", 6.00),
+        ("apache/iggy (fission)", 4.08)]),
     ("P3 per-item chains", [
-        ("kube-rs/kube", 4.07), ("neondatabase/neon", 3.16), ("quickwit-oss/quickwit", 1.00)]),
+        ("kube-rs/kube", 5.97), ("neondatabase/neon", 3.11), ("quickwit-oss/quickwit", 1.00)]),
     ("P4 late start", [
-        ("GreptimeTeam/greptimedb", 1.00), ("sigp/lighthouse", 1.00), ("zed-industries/zed", 1.75)]),
+        ("GreptimeTeam/greptimedb", 1.00), ("sigp/lighthouse", 1.00), ("zed-industries/zed", 2.50)]),
 ]
 
 # Measured in book/src/case-studies/kube-datafusion.md ("under load").
@@ -44,23 +44,23 @@ PHASE2_SPEC = [
         ("100 ms, 20 MB/s", 1.92), ("100 ms, 5 MB/s", 1.79)]),
 ]
 
-# Measured with `graph_suite --brief --resync` (2026-11-28, after verb-less calls became ordered
-# writes; two runs agreed to 0.02x): each example
+# Measured with `graph_suite --brief --resync` (2026-12-03, after psync's own loop join stopped
+# counting as a verb-less call; a second run gave 1.22x and 2.80x): each example
 # under ReSynchronizer's rules (`baseline = resync`) and under psync. Book: novelty.md.
 VS_RESYNC = [
     ("P1 independent awaits", [
-        ("anza-xyz/agave", 3.41, 3.42), ("matrix-org/matrix-rust-sdk", 1.00, 4.50),
-        ("loco-rs/loco", 1.00, 1.00), ("LemmyNet/lemmy", 5.96, 5.98)]),
+        ("anza-xyz/agave", 3.32, 3.42), ("matrix-org/matrix-rust-sdk", 1.01, 4.58),
+        ("loco-rs/loco", 1.00, 1.00), ("LemmyNet/lemmy", 6.31, 5.68)]),
     ("P2 await in a loop", [
-        ("delta-io/delta-rs", 1.00, 5.99), ("apache/datafusion", 1.00, 5.98),
-        ("LemmyNet/lemmy", 1.00, 1.00), ("jdx/mise (fission)", 1.00, 3.50),
-        ("launchbadge/sqlx (fission, hinted)", 1.00, 5.98), ("apache/iggy (fission)", 1.00, 3.99)]),
+        ("delta-io/delta-rs", 0.99, 5.80), ("apache/datafusion", 0.99, 5.90),
+        ("LemmyNet/lemmy", 0.99, 1.00), ("jdx/mise (fission)", 1.01, 3.57),
+        ("launchbadge/sqlx (fission, hinted)", 1.01, 6.05), ("apache/iggy (fission)", 1.00, 3.91)]),
     ("P3 per-item chains", [
-        ("kube-rs/kube", 1.00, 4.07), ("neondatabase/neon", 1.00, 3.16),
-        ("quickwit-oss/quickwit", 1.00, 1.00)]),
+        ("kube-rs/kube", 0.99, 5.90), ("neondatabase/neon", 1.00, 3.20),
+        ("quickwit-oss/quickwit", 0.99, 0.99)]),
     ("P4 late start", [
-        ("GreptimeTeam/greptimedb", 1.00, 1.00), ("sigp/lighthouse", 1.00, 1.00),
-        ("zed-industries/zed", 1.00, 1.75)]),
+        ("GreptimeTeam/greptimedb", 1.01, 1.00), ("sigp/lighthouse", 1.00, 1.00),
+        ("zed-industries/zed", 0.98, 2.51)]),
 ]
 
 
@@ -171,7 +171,7 @@ def main():
           "Speedup of the speculated version over the sequential original; the 0 ms row is within the machine's noise.")
     hbars_pair("vs-resync", "The same 16 functions: ReSynchronizer's rules vs psync",
                ["ReSynchronizer's rules", "psync"], VS_RESYNC, 7,
-               "Geometric means: ReSynchronizer's rules 1.21×, psync 2.66× (without a scheduling hint: 1.31× vs 2.42×). "
+               "Geometric means: ReSynchronizer's rules 1.21×, psync 2.77× (without a scheduling hint: 1.31× vs 2.56×). "
                "Measured with <code>graph_suite --resync</code>; the baseline is ReSynchronizer's rules applied to Rust by psync, not the JavaScript tool.")
 
 

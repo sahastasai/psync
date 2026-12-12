@@ -1,0 +1,4 @@
+# zed: listing and reading the blob store, and reading the database (reads).
+BlobStore::list_objects = read
+BlobStore::get_manifest = read
+Database::get_known_extension_versions = read

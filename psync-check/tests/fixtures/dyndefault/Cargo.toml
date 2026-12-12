@@ -1,0 +1,5 @@
+# A `dyn` call to a trait method that some implementations keep the default body of, for
+# `cargo psync cert`.
+[workspace]
+members = ["app"]
+resolver = "3"

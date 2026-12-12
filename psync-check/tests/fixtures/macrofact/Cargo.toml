@@ -1,0 +1,4 @@
+# Macros the macro cannot see into but the compiler can, for `cargo psync cert`.
+[workspace]
+members = ["app"]
+resolver = "3"

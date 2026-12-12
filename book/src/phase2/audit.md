@@ -200,6 +200,64 @@ largest gains sit where a command is a few independent requests and little else,
 `prepare_tools`: 2.0× to 2.7× on the real code once latency matters. With `cargo psync build`, it
 takes one hint, `speculate`, which states intent. The effects come from the compiler.
 
+## Exercises
+
+Work these from the tables above, with pencil and paper.
+
+1. rustic's `repoinfo` takes 867 ms sequential and 668 ms with psync at 50 ms of added latency.
+   Suppose its two `#[psync::par]` statements take equal time, and overlap completely. How long
+   does each take, and how long is the rest of the command? What is the most psync could gain on
+   this command, however well the two statements overlap?
+2. `diff` makes 46 requests, and psync overlaps 2 of them. At 50 ms of added latency, how much
+   could it save at most, as a share of the 1725 ms run? Why does the table show 0.99×?
+3. In tauri's `prepare_tools` at 5 MB/s per connection, the files are 18 KB, 12 MB and 9 MB.
+   Ignoring latency, estimate the sequential time, the parallel time, and their ratio. Compare
+   with the measured 1.80×.
+4. Two read-only `git` queries sit side by side in a synchronous function:
+   ```rust,ignore
+   let branch = Command::new("git").args(["branch", "--show-current"]).output()?;
+   let status = Command::new("git").args(["status", "--short"]).output()?;
+   ```
+   Does `#[psync::graph]` alone run them in parallel? What do you add, and what are you
+   asserting when you add it?
+5. Without the compiler's facts, `hinted` needs `independent` on tauri's three statements. With
+   `cargo psync build`, `spec` does not. Which hint stays in both, and why can no compiler fact
+   replace it?
+
+<details>
+<summary>Answers</summary>
+
+1. Overlap saves the time of one statement: 867 − 668 = 199 ms each, so the two take 398 ms
+   together. The rest of the command (opening the repository, reading config, keys and the
+   snapshot list) takes 867 − 398 = 469 ms, and runs as written. Even a perfect overlap cannot go
+   below 469 + 199 = 668 ms, so 1.30× is already the ceiling. This is dilution: to go faster,
+   the 469 ms would have to overlap too.
+2. One round trip: about 50 ms, under 3% of 1725 ms. That is less than the run-to-run noise on a
+   shared machine, so the medians cannot show it. The other 44 requests come from streaming
+   one tree against the other, which psync cannot split.
+3. Sequential: (0.018 + 12 + 9) MB at 5 MB/s, about 4.2 s. Parallel: bounded by the largest file,
+   12 MB at 5 MB/s = 2.4 s. Ratio about 1.75×, close to the measured 1.80× (4537 ms against
+   2521 ms). Latency, which the estimate ignores, adds about the same to each side, and the
+   sequential side pays it three times.
+4. No: the report says `n0 -> n1 (write process "git" (Command::new) vs write process "git"
+   (Command::new))`. A child process may touch anything, so psync orders two processes. The scan
+   above found exactly this in tauri's `vswhere` calls. Two hints are needed, and each asserts
+   something different:
+   - `#[psync::independent]` on both: neither query changes what the other reads. That is true
+     for `git branch --show-current`, and almost true for `git status --short`, which may refresh
+     a stale index file. Whether that matters is your call, which is why psync asks.
+   - `#[psync::speculate]` on the second: running `git status` even when the first command fails
+     and the function returns early is harmless. With `independent` alone the report still says
+     ``n0 -> n1 (may exit before `Command::new` runs)``.
+
+   With both, the report says `level 0: n0 || n1`.
+5. `speculate`. The facts can show which file each statement writes, and so that the three
+   writes do not overlap, which is what `independent` asserted. They cannot show that filling
+   the cache before an earlier download fails is acceptable. That is a statement about intent:
+   sequential code would not have written the later files at all.
+
+</details>
+
 ## What you can now decide yourself
 
 - Whether Phase II is worth trying on a project: count the blocking statements a scan finds,

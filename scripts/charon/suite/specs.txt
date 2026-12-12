@@ -1,0 +1,14 @@
+# What each stand-in's real library call does, in psync's spec form (`[spec]` in psync.toml).
+# matrix-rust-sdk: account data is keyed by its event type (argument 0).
+Client::get_account_data = read(target = 0)
+Client::set_account_data = write(target = 0)
+# agave: each RPC reads the cluster's state, and none takes a key.
+RpcClient::get_epoch_info = read
+RpcClient::get_vote_accounts = read
+RpcClient::get_block_production = read
+RpcClient::get_cluster_nodes = read
+# lemmy: each lookup reads the database through the pooled connection it is given (argument 0,
+# as a receiver), and handing out a connection reads the pool.
+DbPool::read_block = read
+DbPool::read_mode = read
+LemmyContext::pool = read

@@ -78,6 +78,13 @@ def LoopCert.deadOK (c : LoopCert) : Bool :=
 /-- The decidable checker for a loop certificate. -/
 def checkLoop (c : LoopCert) : Bool := c.pp && c.rp && c.pc && c.rc && c.deadOK
 
+/-- Rests of two different items are independent: needed when the ready rests of a streamed loop
+run together on threads (`ParRests.lean`). -/
+def LoopCert.rr (c : LoopCert) : Bool := indAcross c.holes c.item c.rest c.rest
+
+/-- The checker for a loop whose ready rests run on threads. -/
+def checkParRests (c : LoopCert) : Bool := checkLoop c && c.rr
+
 
 /-- The certificate without the places under any of `obs`: state measured on purpose, as
 `Cert.hiding` does for a region. `psync-cert` lists those places in the blocks like any other

@@ -37,6 +37,18 @@ These hold as long as the token analysis sees the dependency:
   keep their order. That covers assignment, `&mut`, a mutating method on a `mut` binding or `&mut`
   handle, and an ordered method (`send`, `write`, `next`, ...) on any receiver.
 - **Effect order.** Ordinary statements never pass each other.
+- **Format strings.** A name a format string reads is a use: an implicit argument (`{n}`,
+  `{n:?}`) and a width or precision parameter (`{v:w$}`, `{:.p$}`). The literal is read with
+  std's format-spec grammar; one that does not parse counts every name after a `{` or before a
+  `$`.
+- **Moves.** A name passed whole to a call (`f(x)`) may be moved, since the tokens do not say
+  whether its type is `Copy`. It keeps its order with any other use of `x` that is not also such
+  an argument.
+- **Macros.** psync reads the arguments of the macros it knows (`format!`, `println!`, `write!`,
+  `assert!`, `vec!`, `matches!`, `dbg!`, log's and tracing's, sqlx's `query!`) as expressions, so
+  the calls inside them have their effects. Any other macro, or a known one whose arguments do not
+  parse, is an unknown write and keeps its order; `write!(w, ..)` writes `w` and is an unknown
+  write too.
 - **Exits.** `?`, `return`, `break` and `continue` are performed in program order, each only after
   every statement before it has run. The function exits at the same place, with the same value.
   `replay_correct` in `verify/Schedule.lean` proves this rule.

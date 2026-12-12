@@ -1,0 +1,14 @@
+# Upstream unresolved links in generated api pages (format: page -> href).
+# Lean core docstrings, autolinked by doc-gen4 to modules absent from this build:
+api/lean/Lean/Meta/Tactic/Grind/Canon.html -> ../../../.././Meta/Canonicalizer.html
+api/lean/Lean/Meta/WHNF.html -> ../.././src/Lean/Elab/PreDefinition/Structural/Eqns.html
+api/lean/Lean/Util/Path.html -> ../.././A/B/C.html
+api/lean/Lean/Compiler/LCNF/SpecInfo.html -> ../../.././LCNF/Specialize.html
+api/lean/Lean/MetavarContext.html -> .././Meta/ExprDefEq.html
+api/lean/Init/TacticsExtra.html -> .././Init/Tactic.html
+# rustdoc help/settings pages link to ./index.html, which the check tool does not generate:
+api/check/help.html -> ./index.html
+api/check/settings.html -> ./index.html
+# rustc_hir::intravisit::Visitor docstrings (upstream), inlined into our impl's page:
+api/check/psync_driver/analysis/struct.ExpansionExits.html -> self
+api/check/psync_driver/analysis/struct.ExpansionExits.html -> Self::maybe_tcx

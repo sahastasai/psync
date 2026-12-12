@@ -62,13 +62,21 @@ fn main() {
     .collect();
     psync::profile::install(clock, sink);
     let mut rows = Vec::new();
+    let (mut checked_touches, mut uncovered) = (0, Vec::new());
     for example in examples
         .iter()
         .filter(|e| filter.is_empty() || filter.iter().any(|f| e.origin.contains(f.as_str())))
     {
         let (original, rewritten, graph) = show::rewrite(example);
+        runtime::take_touches();
         let (before, t_before) = runtime::time((example.sequential)());
         let (after, t_after) = runtime::time((example.graph)());
+        // Every call the two runs made must be one psync's effect list allows.
+        let touches = runtime::take_touches();
+        checked_touches += touches.len();
+        for why in psync_graph::touches::uncovered(&show::statements(example), &touches) {
+            uncovered.push(format!("{}: {why}", example.origin));
+        }
         assert_eq!(
             before, after,
             "{}: the rewrite changed the result",
@@ -155,6 +163,16 @@ fn main() {
     if resync {
         print_baseline(&baseline_rows);
     }
+    // Effects verified: what the stand-ins did, against psync's effect list for each statement.
+    println!(
+        "footprints: {checked_touches} calls, {} outside psync's effect list",
+        uncovered.len()
+    );
+    assert!(
+        uncovered.is_empty(),
+        "calls psync's effect list does not allow:\n{}",
+        uncovered.join("\n")
+    );
 }
 
 /// The comparison with ReSynchronizer's rules: per example, its time and speedup next to psync's.

@@ -25,14 +25,18 @@ use std::collections::BinaryHeap;
 /// One measured call: the line it was made from, and its cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
+    /// The source line the call was made from.
     pub line: usize,
+    /// What it cost, in the trace's unit.
     pub cost: u64,
 }
 
 /// The prediction for one region.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegionTiming {
+    /// What the region's samples cost as measured, one after another.
     pub sequential: u64,
+    /// What they cost under psync's schedule: each level its slowest chain.
     pub predicted: u64,
     /// For each level, its cost and the chain (an index into the region's `chains`) that sets it.
     pub levels: Vec<(u64, usize)>,
@@ -41,9 +45,13 @@ pub struct RegionTiming {
 /// The prediction for one prefetched loop.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoopTiming {
+    /// The loop's label in the report.
     pub label: String,
+    /// How many items its runs had, in all.
     pub items: usize,
+    /// What the loop's samples cost as measured.
     pub sequential: u64,
+    /// What they cost prefetched: prefixes at most `bound` at once, then the rests in order.
     pub predicted: u64,
 }
 
@@ -54,7 +62,9 @@ pub struct Prediction {
     pub sequential: u64,
     /// The same path under psync's schedule.
     pub predicted: u64,
+    /// Each region's prediction, in the report's order.
     pub regions: Vec<RegionTiming>,
+    /// Each changed loop's prediction, in the report's order.
     pub loops: Vec<LoopTiming>,
 }
 
@@ -89,8 +99,9 @@ pub struct PathTiming {
     pub lines: Vec<usize>,
     /// Indices of the runs (in the order given) that took it.
     pub runs: Vec<usize>,
-    /// Mean measured and predicted time of those runs.
+    /// Mean measured time of those runs.
     pub sequential: f64,
+    /// Mean predicted time of those runs.
     pub predicted: f64,
     /// The prediction of its slowest measured run, whose levels name the critical path.
     pub slowest: Prediction,

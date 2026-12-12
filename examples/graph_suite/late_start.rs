@@ -11,17 +11,39 @@ use crate::show::example;
 /// The write cache: builds the SST's index locally and uploads files to object storage.
 pub struct WriteCache;
 impl WriteCache {
-    pub async fn build_index(&self, file_id: u32) -> Result<u64, String> {
-        sleep_ms(40).await;
-        Ok(u64::from(file_id) * 3)
+    #[track_caller]
+    pub fn build_index(
+        &self,
+        file_id: u32,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_file_write();
+        async move {
+            sleep_ms(40).await;
+            Ok(u64::from(file_id) * 3)
+        }
     }
-    pub async fn upload_parquet(&self, file_id: u32) -> Result<u64, String> {
-        sleep_ms(50).await;
-        Ok(u64::from(file_id) * 1024)
+    #[track_caller]
+    pub fn upload_parquet(
+        &self,
+        file_id: u32,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("upload_parquet", true);
+        async move {
+            sleep_ms(50).await;
+            Ok(u64::from(file_id) * 1024)
+        }
     }
-    pub async fn upload_puffin(&self, _file_id: u32, index: u64) -> Result<u64, String> {
-        sleep_ms(20).await;
-        Ok(index * 8)
+    #[track_caller]
+    pub fn upload_puffin(
+        &self,
+        _file_id: u32,
+        index: u64,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("upload_puffin", true);
+        async move {
+            sleep_ms(20).await;
+            Ok(index * 8)
+        }
     }
 }
 
@@ -44,26 +66,51 @@ example! {
 /// A remote beacon node serving SSZ.
 pub struct BeaconNodeHttpClient;
 impl BeaconNodeHttpClient {
-    pub async fn get_debug_beacon_states_ssz(&self, _id: &str) -> Result<u64, String> {
-        sleep_ms(60).await;
-        Ok(9_123_456)
+    #[track_caller]
+    pub fn get_debug_beacon_states_ssz(
+        &self,
+        _id: &str,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("get_debug_beacon_states_ssz", false);
+        async move {
+            sleep_ms(60).await;
+            Ok(9_123_456)
+        }
     }
-    pub async fn get_beacon_blocks_ssz(&self, slot: u64) -> Result<u64, String> {
-        sleep_ms(30).await;
-        Ok(slot)
+    #[track_caller]
+    pub fn get_beacon_blocks_ssz(
+        &self,
+        slot: u64,
+    ) -> impl std::future::Future<Output = Result<u64, String>> {
+        crate::runtime::touch_service("get_beacon_blocks_ssz", false);
+        async move {
+            sleep_ms(30).await;
+            Ok(slot)
+        }
     }
-    pub async fn get_blobs(&self, block: u64) -> Result<usize, String> {
-        sleep_ms(30).await;
-        Ok((block % 6) as usize)
+    #[track_caller]
+    pub fn get_blobs(
+        &self,
+        block: u64,
+    ) -> impl std::future::Future<Output = Result<usize, String>> {
+        crate::runtime::touch_service("get_blobs", false);
+        async move {
+            sleep_ms(30).await;
+            Ok((block % 6) as usize)
+        }
     }
 }
 
 /// The network's configuration, which knows where to download the genesis state.
 pub struct Eth2NetworkConfig;
 impl Eth2NetworkConfig {
-    pub async fn genesis_state(&self) -> Result<usize, String> {
-        sleep_ms(80).await; // tens of MB on mainnet
-        Ok(21_063)
+    #[track_caller]
+    pub fn genesis_state(&self) -> impl std::future::Future<Output = Result<usize, String>> {
+        crate::runtime::touch_service("genesis_state", false);
+        async move {
+            sleep_ms(80).await; // tens of MB on mainnet
+            Ok(21_063)
+        }
     }
 }
 
@@ -88,21 +135,41 @@ example! {
 pub struct BlobStore;
 pub struct Database;
 impl BlobStore {
-    pub async fn list_objects(&self, _prefix: &str) -> Result<Vec<String>, String> {
-        sleep_ms(30).await;
-        Ok((0..4)
-            .map(|i| format!("extensions/ext{i}/manifest.json"))
-            .collect())
+    #[track_caller]
+    pub fn list_objects(
+        &self,
+        _prefix: &str,
+    ) -> impl std::future::Future<Output = Result<Vec<String>, String>> {
+        crate::runtime::touch_service("list_objects", false);
+        async move {
+            sleep_ms(30).await;
+            Ok((0..4)
+                .map(|i| format!("extensions/ext{i}/manifest.json"))
+                .collect())
+        }
     }
-    pub async fn get_manifest(&self, key: &str) -> Result<String, String> {
-        sleep_ms(25).await;
-        Ok(key.split('/').nth(1).unwrap_or_default().to_string())
+    #[track_caller]
+    pub fn get_manifest(
+        &self,
+        key: &str,
+    ) -> impl std::future::Future<Output = Result<String, String>> {
+        crate::runtime::touch_service("get_manifest", false);
+        async move {
+            sleep_ms(25).await;
+            Ok(key.split('/').nth(1).unwrap_or_default().to_string())
+        }
     }
 }
 impl Database {
-    pub async fn get_known_extension_versions(&self) -> Result<Vec<String>, String> {
-        sleep_ms(45).await;
-        Ok(vec!["ext1".into()])
+    #[track_caller]
+    pub fn get_known_extension_versions(
+        &self,
+    ) -> impl std::future::Future<Output = Result<Vec<String>, String>> {
+        crate::runtime::touch_service("get_known_extension_versions", false);
+        async move {
+            sleep_ms(45).await;
+            Ok(vec!["ext1".into()])
+        }
     }
 }
 

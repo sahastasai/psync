@@ -1,0 +1,19 @@
+/* The playground page (book/src/playground.md). Colours follow mdBook's theme variables. */
+#psync-playground .pp-source {
+  width: 100%; min-height: 16em; box-sizing: border-box; padding: .6em;
+  font-family: var(--mono-font, monospace); font-size: .85em; line-height: 1.45;
+  color: var(--fg); background: var(--quote-bg); border: 1px solid var(--quote-border);
+  border-radius: 4px; tab-size: 4;
+}
+#psync-playground .pp-examples { margin: .4em 0 .8em; max-width: 100%; }
+#psync-playground .pp-status { margin: .6em 0; font-weight: 600; }
+#psync-playground.pp-has-error .pp-status { color: #c0392b; }
+#psync-playground.pp-has-error .pp-results { opacity: .45; }
+#psync-playground .pp-bar {
+  position: relative; margin: .35em 0; padding: .25em .5em; border-radius: 3px;
+  background: var(--quote-bg); overflow: hidden; font-size: .9em;
+}
+#psync-playground .pp-bar span { position: absolute; inset: 0 auto 0 0; opacity: .35; }
+#psync-playground .pp-seq span { background: #8a8a8a; }
+#psync-playground .pp-psync span { background: #2a9d8f; }
+#psync-playground pre { font-size: .8em; max-height: 28em; overflow: auto; }

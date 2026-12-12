@@ -1,0 +1,7 @@
+# A stand-in for tokio's `sync::mpsc`: a sender with tokio's path, no runtime, so the fixture
+# needs no network crates.
+[package]
+name = "tokio"
+version = "0.0.0"
+edition = "2024"
+publish = false

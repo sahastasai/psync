@@ -1,0 +1,4 @@
+# Sends and spawns whose downstream code is seen, or not, for `cargo psync check --facts`.
+[workspace]
+members = ["app", "tokio"]
+resolver = "3"

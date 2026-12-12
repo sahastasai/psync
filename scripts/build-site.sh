@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
 # Builds https://psync.used.rs into book/book/: the book, and the Rustdoc of every crate
-# (public API and internals) under /api/. Deploy with `cd book && bunx wrangler@4 deploy`.
+# (public API and internals) under /api/. Deploy with scripts/deploy-book.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Fail fast, before any slow build: a dangling `.lake` symlink (its target disk unmounted or
+# cleaned) makes Lake fail late, after the book and Rustdoc builds.
+LAKE_DIR=verify/docbuild/.lake
+if [[ -L "$LAKE_DIR" && ! -d "$LAKE_DIR" ]]; then
+  echo "build-site: $LAKE_DIR -> $(readlink "$LAKE_DIR") is missing; create it or remove the link" >&2
+  exit 1
+fi
+# A drifted UnicodeBasic pin fails only after the slow builds, when Lean loads its dynlib (#1073).
+scripts/check-docbuild-pins.sh
 mdbook_build() { if command -v mdbook >/dev/null; then mdbook build; else nix-shell -p mdbook --run 'mdbook build'; fi; }
 (cd book && mdbook_build)
+
+# The playground (book/src/playground.md): psync-graph compiled to WebAssembly. A toolchain whose
+# linker for wasm32 is missing (a distribution rustc without lld) can point
+# CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER at the rust-lld of a rustup toolchain.
+if [[ -z "${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER:-}" ]] && ! command -v rust-lld >/dev/null \
+  && ! command -v lld >/dev/null; then
+  LLD=$(ls "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/rust-lld 2>/dev/null | head -1 || true)
+  [[ -n "$LLD" ]] && export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER="$LLD"
+fi
+cargo build --release -p psync-play --target wasm32-unknown-unknown
+mkdir -p book/book/playground
+cp "${CARGO_TARGET_DIR:-$PWD/target}/wasm32-unknown-unknown/release/psync_play.wasm" book/book/playground/
 
 # Build output follows CARGO_TARGET_DIR (keep it on a fast disk). psync-check builds with another
 # toolchain, so it gets a directory of its own: PSYNC_CHECK_TARGET_DIR, by default next to it.
@@ -25,22 +46,22 @@ rustup_run() { if command -v rustup >/dev/null; then "$@"; else nix-shell -p rus
 # The Lean proofs, with doc-gen4 (theorem statements in LaTeX, rendered by MathJax). The first
 # build fetches and compiles doc-gen4 (several minutes); later builds take seconds.
 LEAN_BIN=${LEAN_BIN:-$HOME/.elan/toolchains/leanprover--lean4---v4.22.0/bin}
-# doc-gen4 links every declaration to its source on GitHub, found with `git remote get-url origin`.
-# In a clone whose origin is not GitHub (a local hub), map it to GitHub for this build only.
-ORIGIN=$(git remote get-url origin 2>/dev/null || true)
-GITHUB=${PSYNC_GITHUB:-https://github.com/sahastasai/psync}
-if [[ -n "$ORIGIN" && "$ORIGIN" != *github.com* ]]; then
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$GITHUB.insteadOf" GIT_CONFIG_VALUE_0="$ORIGIN"
-fi
+# doc-gen4 links each declaration to its source on GitHub; see scripts/docgen-origin.sh.
+SHIM_DIR=$(mktemp -d)
+trap 'rm -rf "$SHIM_DIR"' EXIT
+source scripts/docgen-origin.sh
+configure_docgen_origin "$SHIM_DIR"
 (cd verify/docbuild && PATH="$LEAN_BIN:$PATH" lake build PsyncVerify:docs GeneratedCerts:docs)
 
+LEAN_DOC_SRC=verify/docbuild/.lake/build/doc
+[[ -d "$LEAN_DOC_SRC" ]] || { echo "build-site: Lake wrote no $LEAN_DOC_SRC" >&2; exit 1; }
 rm -rf book/book/api && mkdir -p book/book/api
 cp -r "$TARGET/doc/." book/book/api/
 mkdir -p book/book/api/check && cp -r "$CHECK_TARGET/doc/." book/book/api/check/
 mkdir -p book/book/api/lean
 # An absolute destination: `.lake` may be a symlink to another disk, where `..` leads elsewhere.
 LEAN_DOCS_DEST="$PWD/book/book/api/lean"
-(cd verify/docbuild/.lake/build/doc && find . -type f ! -name '*.hash' ! -name '*.trace' -print0 \
+(cd "$LEAN_DOC_SRC" && find . -type f ! -name '*.hash' ! -name '*.trace' -print0 \
   | xargs -0 -I{} cp --parents {} "$LEAN_DOCS_DEST/")
 cat > book/book/api/index.html <<'HTML'
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

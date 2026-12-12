@@ -1,0 +1,4 @@
+# A `dyn` call whose implementation calls through a function pointer, for `cargo psync check`.
+[workspace]
+members = ["app"]
+resolver = "3"

@@ -4,7 +4,7 @@
 The book's chapter "Proofs" (Foundations) walks through this file. It uses only Lean's core
 library, like `Schedule.lean`, and every example is a smaller version of something there.
 
-    lean verify/Tutorial.lean      # prints nothing when every proof checks
+    cd verify && lean Tutorial.lean      # prints nothing when every proof checks
 -/
 
 namespace Tutorial

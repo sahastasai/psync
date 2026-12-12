@@ -58,7 +58,7 @@ For each block, the rewriter does five steps:
 
 ```text
  statements
-    │  for/while loops ──► loops.rs: prefetch, guards, fission, flattening
+    │  for/while loops ──► loops/: prefetch, guards, fission, flattening
     ▼
  hoist_tail          an awaited block value becomes `let t = ..; t`
     ▼
@@ -79,17 +79,29 @@ too. So psync never changes a block it cannot speed up. (The function as a whole
 |---|---|
 | `classify.rs` | node or barrier; awaits, exits, effects; labels |
 | `access.rs` | which variables and field paths a statement reads and writes |
-| `effects.rs` | what a call does outside the program: files, network, services, processes, hidden state |
+| `effects/` (`names.rs`: the name lists; `finder.rs`: a statement's calls and targets) | what a call does outside the program: files, network, services, processes, hidden state |
 | `specs.rs` | resource specifications (`psync.toml`, `#[psync::spec]`): declared instead of guessed |
 | `facts.rs` | the compiler's facts, when `cargo psync build` supplies them |
 | `hoist.rs` | how to split a statement so its await becomes its own node |
 | `schedule.rs` | edges, chain fusion, levels, and the generated join |
 | `gates.rs` | targets compared at run time: the relaxed plan and its gates |
 | `exits.rs` | how `?`/`return`/`break`/`continue` are recorded and replayed |
-| `loops.rs` | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
+| `loops/` (`shape.rs`: a body's scope and exits; `items.rs`: per-item code and target checks) | loop prefetch, guard hoisting and inversion, fission, nested-loop flattening |
 | `rewrite.rs` | the walk that ties it together |
 
-The next chapters take them one at a time.
+The next chapters take them one at a time. The rest of `psync-graph/src` serves them:
+
+| File | What it holds |
+|---|---|
+| `lib.rs` | `expand`, the macro's entry, and `transform_fn`, which runs the steps above |
+| `options.rs` | the `#[psync::graph(..)]` options: what each means, and parsing them |
+| `report.rs` | what the analysis found (`Report`), and `explain`, which prints it |
+| `cert/` (`loops.rs`: prefetched loops) | certificates of the schedules, for `psync-cert` and `cargo psync cert` |
+| `predict.rs` | what psync's schedule would make of a measured run (`psync-predict`) |
+| `touches.rs` | effects verified at run time: what a statement really did, against its effect list |
+| `profile.rs` | `#[psync::graph(profile)]`: the function as written, every awaiting statement timed |
+| `cli.rs`, `bin/` | the command-line tools: `psync-expand`, `psync-scan`, `psync-predict`, `psync-cert` |
+| `tests.rs` | the unit tests of reports and edges ([Adding a test](../contributing/tests.md)) |
 
 ## Exercises
 
@@ -112,7 +124,7 @@ For each question, name the module (or step) where you would look first.
    ordinary statements.)
 2. `hoist.rs`. A binding whose value is itself awaited is already its own node, so there is
    nothing to split: `len()` runs right after the await in the same chain, and costs nothing.
-3. `loops.rs`, which takes the prefix and checks what the rest of the body writes.
+3. `loops/`, which takes the prefix and checks what the rest of the body writes.
 4. `exits.rs`, which records exits and replays them in source order. A wrong order there would
    break the guarantee that `replay_correct` in `verify/Schedule.lean` proves for the model.
 5. `psync-expand FILE LINE`, which runs `psync_graph::expand` outside the compiler. The proc macro

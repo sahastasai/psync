@@ -235,7 +235,7 @@ pub(crate) const SHIPPED: &[(&str, &str)] = &[
 ];
 // ANCHOR_END: shipped
 
-/// The shipped specs, parsed once. Redis comes from the command lists in `effects.rs`, so the
+/// The shipped specs, parsed once. Redis comes from the command lists in `effects/names.rs`, so the
 /// lists stay the one source the driver also uses.
 pub(crate) fn shipped() -> &'static [Spec] {
     static SPECS: std::sync::OnceLock<Vec<Spec>> = std::sync::OnceLock::new();

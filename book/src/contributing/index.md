@@ -29,6 +29,9 @@ to check a change before you send it.
 | `tests/` | behaviour tests of the macro and the executors | stable |
 | `examples/graph_suite/` | sixteen real-world shapes, each run sequentially and with psync | stable |
 | `book/` | this book (mdBook) | `mdbook` |
+| `learning/` | one dated entry per solved problem: what happened, what would have been better, and the change that followed | none (Markdown) |
+| `docs/` | research notes (`docs/research/`) and the slide decks (`docs/slides/`) | none (Markdown, PDF) |
+| `scripts/` | the site build (`build-site.sh`) and the GitHub source URL it gives doc-gen4 when the checkout has no GitHub remote (`docgen-origin.sh`), its link preflight (`check-api-links.sh`) and the deploy that runs both (`deploy-book.sh`); offline tests for the source URL, the preflight and the deploy (`test-docgen-origin.sh`, `test-check-api-links.sh`, `test-deploy-book.sh`) | `bash` |
 
 `psync-check` is outside the Cargo workspace (`exclude` in the root `Cargo.toml`), because it
 links rustc's internal crates and needs its own toolchain.
@@ -39,15 +42,15 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
 
 1. **`psync-macros/src/lib.rs`** `graph(attr, item)` converts the token streams and calls
    `psync_graph::expand`.
-2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`), honours `off` and
+2. **`psync-graph/src/lib.rs`** `expand` parses the options (`Options::parse`, in `options.rs`), honours `off` and
    `PSYNC_GRAPH=off`, and calls `transform_fn`. That builds the `Scope` (which bindings are `mut`,
    `&mut` handles or `#[psync::fresh]`), loads the compiler facts if `PSYNC_FACTS` is set
    (`facts.rs`), runs the `Rewriter`, strips the hints, and adds the `__PSYNC_GRAPH` marker.
 3. **`rewrite.rs`** `Rewriter` is a `VisitMut`. For each block of async code, innermost first, it
-   sends `for` and `while` loops to `loops.rs`, then calls the hoisting and scheduling steps.
+   sends `for` and `while` loops to `loops/`, then calls the hoisting and scheduling steps.
 4. **`hoist.rs`** splits statements so each hidden await becomes its own binding.
 5. **`classify.rs`** decides for each statement: node or barrier, and for a node, what it binds,
-   whether it awaits, may exit or may panic, and its effects (from `effects.rs`) and accesses (from
+   whether it awaits, may exit or may panic, and its effects (from `effects/`) and accesses (from
    `access.rs`).
 6. **`schedule.rs`** `plan` draws the edges (`depends`), fuses chains and assigns levels. `emit`
    generates each level's join, with `exits.rs` providing the code that records exits and replays
@@ -57,20 +60,63 @@ Follow one `#[psync::graph] async fn` through the code, in the order things happ
    plumbing), and the markers `job_at` and `gated_by`. In a synchronous function, `par_run`
    (`src/par.rs`, with the `std` feature) runs a level's chains on psync's thread pool.
 
-`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `lib.rs`), and
+`#[graph(explain)]` prints the report that steps 5 and 6 build (`Report` in `report.rs`), and
 `psync-expand` prints it as JSON with the generated code.
+
+### Walk it yourself
+
+Save the function below as `refresh.rs` anywhere. `psync-expand` only parses the file, so it doesn't need
+to compile. Then run `cargo run -p psync-graph --features cli --bin psync-expand -- refresh.rs 2`
+from the repository root, giving the full path to `refresh.rs`.
+
+```rust,ignore
+#[psync::graph(explain)]
+async fn refresh(api: &Api, cache: &mut Cache, id: u64) -> Result<(), Error> {
+    let user = api.get_user(id).await?;
+    let posts = api.get_posts(id).await?;
+    cache.store(user, posts);
+    Ok(())
+}
+```
+
+The `explain` field of the JSON is the report. CI checks this copy with `scripts/check-book-examples.py`:
+
+```text
+region 0:
+  n0: user = get_user()? [await] {read `api` `id` (get_user)}
+  n1: posts = get_posts()? [await] {read `api` `id` (get_posts)}
+  n2: cache . store (user , po
+  n0 -> n2 (reads `user`)
+  n1 -> n2 (reads `posts`)
+  level 0: n0 || n1
+  level 1: n2
+  relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+```
+
+Trace each part of the output back to the code that produced it:
+
+| Output | Produced by |
+|---|---|
+| `n0`, `n1`, `n2`: one node per statement, with `[await]` and `?` | [`classify.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/classify.rs) (step 5) |
+| `` {read `api` `id` (get_user)} ``: the effect, and the verb it came from | `READ_VERBS` in [`effects/names.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/effects/names.rs) |
+| `` n0 -> n2 (reads `user`) ``: an edge and its reason | `depends` in [`schedule.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/schedule.rs) (step 6) |
+| `level 0: n0 \|\| n1`: the statements that run together | `plan` in [`schedule.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/schedule.rs) |
+| `relies on P11a`: the premise the schedule assumes | [`report.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/report.rs) |
+| `expanded`: `maybe_done_at`, `Branch::branch`, `Rethrow::rethrow` | `emit`, and [`exits.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/exits.rs), calling into [`src/graph_rt.rs`](https://github.com/sahastasai/psync/blob/main/src/graph_rt.rs) (step 7) |
 
 ## The life of `cargo psync build`
 
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
    `RUSTC_WRAPPER` set to `psync-driver` and the environment variables in `psync_check::env`.
-2. **`src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
-   and the `Analyzer` from `src/driver/analysis.rs`.
+2. **`psync-check/src/bin/psync-driver.rs`** is rustc with a callback. After analysis it runs the `Checker`
+   and the `Analyzer`, from `psync-check/src/driver/` (`checker.rs` and `analysis.rs`).
 3. **`analysis.rs`**: `Analyzer::summarize` computes summaries from MIR. Each body's own effects
    come from `local` and `call`, and summaries are fixed points over call-graph components
    (`component`). `call_facts` writes a fact for every call site in annotated functions, and
-   `write_summaries` writes the crate's summary file. `Checker::run` finds the macro's markers
-   (`markers`) and checks each level and loop prefix.
+   `write_summaries` writes the crate's summary file. What a call does by its resolved path
+   (`io_effect`) is in `calls.rs`, and hidden state (`Held`, `Statics`) in `state.rs`. In
+   `checker.rs`, `Checker::run` finds the macro's markers (`markers`) and checks each level and
+   loop prefix.
 4. **`src/lib.rs`** (`psync_check`, no compiler dependency) holds the shared model: `Effect`,
    `conflict`, the summary and findings file formats, and `link`, which resolves deferred `dyn`
    calls over the whole build. `facts_text` writes `facts.tsv`.
@@ -108,7 +154,15 @@ PsyncVerify GeneratedCerts` fetches nothing, because the proofs use only Lean's 
 
 The book: `cd book && mdbook build`, then open `book/book/index.html`. Links between pages are
 relative (never `/...`), so the book works offline and under any base path;
-`scripts/check-book-links.py` fails on any link that does not resolve.
+`scripts/check-book-links.py` checks the rendered HTML, including fragment IDs, and
+fails on any link that does not resolve or a build with no book pages. Build first:
+an empty directory is not evidence that links resolve. CI also runs the offline
+Rust controls in `scripts/test-book-links.rs`: valid relative links must pass,
+while planted missing files, wrong anchors and escaping paths must fail. The
+controls check API links both before and after the API reference is built.
+One more control plants a wrong expectation and asserts that the failure
+message names both the expected diagnostic and the checker's actual output.
+Run them as CI does: `rustc --edition=2021 --test scripts/test-book-links.rs`.
 
 ## Before you send a change
 
@@ -117,17 +171,20 @@ Run all of these. Each takes from seconds to a couple of minutes.
 ```sh
 cargo test --no-default-features                                    # graph + scheduling tests
 cargo test --no-default-features --features std --test multi        # MultiExecutor
-cargo test -p psync-graph                                           # analysis unit tests, Foundations examples
+cargo test -p psync-graph --features cli                            # analysis unit tests, Foundations examples
 cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
 (cd psync-check && cargo test)                                      # driver: check, --facts, fix
 (cd verify && lake build PsyncVerify GeneratedCerts)                # proofs and certificates
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
 ./scripts/check-book-examples.py                                    # every report in it is psync's
+./scripts/check-book-files.py                                       # every source file is named in it
 ```
 
 If your change alters what psync does, it changes the book too. Update the chapter that
-describes the behaviour, and the report output it shows. The rest of this part gives the
+describes the behaviour, and the report output it shows. A new source file needs a row in a
+file table ([the analysis](../internals/overview.md#the-modules), [the runtime](../internals/runtime.md#the-crates-files),
+or `psync-check/README.md`). The rest of this part gives the
 recipes for the most common changes:
 
 - [Adding an effect rule](./effect-rule.md): teach the macro or the driver what a call does.
@@ -154,6 +211,43 @@ recipes for the most common changes:
 - **Benchmark figures** are SVG drawn by `scripts/figures.py` into `book/src/figures/` and
   included with `\{{#include ../figures/NAME.svg}}`. The numbers live in the script, next to the
   name of the chapter that measured them: change both together, then run the script.
+
+## Exercises
+
+For each situation, name the file you would open first, and the command that shows your fix
+works. Answer from the two "life of" lists above.
+
+1. A user reports that psync treats `client.head(url).await` as a write, so it never overlaps
+   with anything.
+2. `psync-expand` prints the schedule you expect, but `cargo psync check` warns about the same
+   function.
+3. In a chain where two statements both fail, the caller sees the second statement's error
+   instead of the first's.
+4. You changed how one kind of effect is described in reports. CI fails, but no Rust test fails.
+5. `cargo psync build` checked a schedule, yet the binary behaves as if it was built without the
+   compiler's facts.
+
+<details>
+<summary>Answers</summary>
+
+1. `psync-graph/src/effects/names.rs`: the verb tables (`READ_VERBS` already lists `head`, so look at
+   how the call was classified: `#[psync::graph(explain)]` or `psync-expand` shows the effect and
+   where it came from). Check with `cargo test -p psync-graph --features cli --lib`, adding a unit
+   test for the call.
+2. The driver: `psync-check/src/driver/checker.rs`, `Checker::run`, which compares the macro's
+   markers with what MIR says. It builds with the pinned nightly, so check with
+   `(cd psync-check && cargo test)`.
+3. `psync-graph/src/exits.rs`, which records exits and replays them in program order, and the `?`
+   plumbing in `src/graph_rt.rs` (`Branch`, `Rethrow`). The test that states the rule is
+   `errors_are_replayed_in_program_order` in `tests/sync.rs`, and
+   `cargo test --no-default-features` runs it.
+4. The book. Reports shown in it are compared with what psync prints, so the chapter that shows
+   that effect needs the new output. Run `./scripts/check-book-examples.py` to see which.
+5. Step 5 of the life of `cargo psync build`, in `psync-check/src/bin/cargo-psync.rs`: the last
+   plain `cargo build` must see the same `PSYNC_FACTS` as the check pass. Otherwise the macro
+   schedules without facts, and the binary gets a schedule nobody checked.
+
+</details>
 
 ## What you can now decide yourself
 

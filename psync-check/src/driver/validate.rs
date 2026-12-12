@@ -52,9 +52,13 @@ fn normalize(steps: Vec<Step>) -> Vec<Step> {
     out
 }
 
+/// A gate of a plan, `(waits, on, pairs)`: the first statement of the chain that waits, the first
+/// statement of the chain it waits for, and how many pairs of targets the gate compares.
+pub type Gate = (usize, usize, usize);
+
 /// The plan as the macro embedded it: levels by `;`, chains by `|`, statements by `,`; gates
 /// after ` gates ` as `waits<on:pairs`.
-pub fn parse_plan(text: &str) -> Option<(Vec<Step>, Vec<(usize, usize, usize)>)> {
+pub fn parse_plan(text: &str) -> Option<(Vec<Step>, Vec<Gate>)> {
     let (levels, gates) = text.split_once(" gates ")?;
     let steps = levels
         .split(';')
@@ -152,6 +156,8 @@ struct Calls<'tcx> {
     joins: Vec<(BasicBlock, Vec<Place<'tcx>>)>,
     /// The value each job call is given (the closure or async block): (job body, place).
     job_values: Vec<(DefId, Place<'tcx>)>,
+    /// `tailed(head, tail)`: (the head's job body, where the branch goes, the tail's body).
+    tails: Vec<(DefId, Place<'tcx>, DefId)>,
     /// `Gate::new` / `SyncGate::new`: where the gate is put.
     gates: Vec<Place<'tcx>>,
     /// `files_overlap`, `paths_overlap`, `urls_overlap`, `keys_overlap`: (result, arguments,
@@ -165,6 +171,16 @@ struct Calls<'tcx> {
     job_exits: Vec<(DefId, bool, usize)>,
     /// `exit_at::<REGION, POS>()`: here the code replays statement `POS`'s recorded exit.
     exit_marks: Vec<(usize, usize)>,
+    /// `exit_at` again, with its block: for a loop, `REGION` is the loop and `POS` the slot.
+    exit_blocks: Vec<(BasicBlock, usize, usize)>,
+    /// `prefix_at::<LOOP, POS>()`: (block, loop, position in the prefix).
+    prefix_marks: Vec<(BasicBlock, usize, usize)>,
+    /// `rest_at::<LOOP, REST>()`: (block, loop, the rest's statement count).
+    rest_marks: Vec<(BasicBlock, usize, usize)>,
+    /// `over_at`: (block, the prefix's body).
+    overs: Vec<(BasicBlock, DefId)>,
+    /// `join_all_bounded_caught`: its block.
+    bounded: Vec<BasicBlock>,
 }
 
 /// What a gate's comparison compares, and what an effect's target names: a file, or a service's
@@ -204,7 +220,10 @@ fn defined_at<'tcx>(body: &Body<'tcx>, place: &Place<'tcx>) -> Option<(u32, u32)
         for st in &data.statements {
             if let StatementKind::Assign(assign) = &st.kind
                 && assign.0 == *place
-                && !matches!(assign.1, Rvalue::Use(..) | Rvalue::CopyForDeref(..) | Rvalue::Ref(..))
+                && !matches!(
+                    assign.1,
+                    Rvalue::Use(..) | Rvalue::CopyForDeref(..) | Rvalue::Ref(..)
+                )
             {
                 return Some(range(st.source_info.span));
             }
@@ -237,10 +256,8 @@ fn target_of<'tcx>(
                 if let Some(k) = upvar(&r) {
                     out.push((kind, Target::Upvar(k)));
                 } else if let Some(at) = defined_at(body, &r) {
-                    let mut upvars: Vec<usize> = roots(tcx, body, r, true)
-                        .iter()
-                        .filter_map(upvar)
-                        .collect();
+                    let mut upvars: Vec<usize> =
+                        roots(tcx, body, r, true).iter().filter_map(upvar).collect();
                     upvars.sort();
                     upvars.dedup();
                     let mut texts = literals(tcx, body, r, true);
@@ -445,14 +462,43 @@ fn calls<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Calls<'tcx> {
                     }
                 }
             }
+            ("psync", "tailed") => {
+                let head = gargs.type_at(0).walk().find_map(|g| match g.kind() {
+                    ty::GenericArgKind::Type(t) => match t.kind() {
+                        ty::Coroutine(d, _) => Some(*d),
+                        _ => None,
+                    },
+                    _ => None,
+                });
+                if let (Some(head), Some(tail)) = (head, super::coroutine_of(gargs.type_at(1))) {
+                    out.tails.push((head, *destination, tail));
+                }
+            }
             ("psync", "par_run") | ("core" | "std", "poll_fn") => {
                 out.joins.push((bb, places()));
             }
             ("psync", "exit_at") => {
                 if let (Some(r), Some(p)) = (usize_at(0), usize_at(1)) {
                     out.exit_marks.push((r as usize, p as usize));
+                    out.exit_blocks.push((bb, r as usize, p as usize));
                 }
             }
+            ("psync", "prefix_at") => {
+                if let (Some(l), Some(p)) = (usize_at(0), usize_at(1)) {
+                    out.prefix_marks.push((bb, l as usize, p as usize));
+                }
+            }
+            ("psync", "rest_at") => {
+                if let (Some(l), Some(r)) = (usize_at(0), usize_at(1)) {
+                    out.rest_marks.push((bb, l as usize, r as usize));
+                }
+            }
+            ("psync", "over_at") => {
+                if let Some(body) = super::coroutine_of(gargs.type_at(5)) {
+                    out.overs.push((bb, body));
+                }
+            }
+            ("psync", "join_all_bounded_caught") => out.bounded.push(bb),
             ("psync", "files_overlap" | "paths_overlap") => {
                 out.compares.push((*destination, places(), Kind::File));
             }
@@ -570,6 +616,15 @@ impl Order {
     /// `a` runs before `b` on every path to `b`.
     fn before(&self, a: BasicBlock, b: BasicBlock) -> bool {
         a != b && self.dom[b.as_usize()][a.as_usize()]
+    }
+
+    /// The block that decides whether `b` runs: its immediate dominator.
+    fn idom(&self, b: BasicBlock) -> Option<BasicBlock> {
+        let count = |d: usize| self.dom[d].iter().filter(|x| **x).count();
+        (0..self.dom.len())
+            .filter(|&d| d != b.as_usize() && self.dom[b.as_usize()][d])
+            .max_by_key(|&d| count(d))
+            .map(BasicBlock::from_usize)
     }
 
     /// The blocks in program order, if they are totally ordered.
@@ -957,8 +1012,256 @@ pub fn validate<'tcx, 'p>(
     (matched, mismatches)
 }
 
+/// A prefetched loop's plan as the macro embedded it (`__PSYNC_LOOP_<id>`):
+/// `loop prefix P rest R exits E`, `E` the prefix statements that can exit (`0,2` or `none`).
+pub struct PlannedLoop {
+    pub function: DefId,
+    pub id: usize,
+    pub prefix: usize,
+    pub rest: usize,
+    pub exits: Vec<usize>,
+    pub text: String,
+}
+
+/// Every `__PSYNC_LOOP_<id>` constant of the crate (one that does not parse has `prefix = 0`,
+/// which no loop validates against).
+pub fn loop_plans(tcx: TyCtxt<'_>) -> Vec<PlannedLoop> {
+    let mut out = Vec::new();
+    for owner in tcx.hir_body_owners() {
+        if tcx.def_kind(owner) != DefKind::Const {
+            continue;
+        }
+        let Some(name) = tcx.opt_item_name(owner.to_def_id()) else {
+            continue;
+        };
+        let Some(id) = name
+            .as_str()
+            .strip_prefix("__PSYNC_LOOP_")
+            .and_then(|r| r.parse().ok())
+        else {
+            continue;
+        };
+        let rustc_hir::ExprKind::Lit(lit) = tcx.hir_body_owned_by(owner).value.kind else {
+            continue;
+        };
+        let rustc_ast::LitKind::Str(text, _) = lit.node else {
+            continue;
+        };
+        let (prefix, rest, exits) = parse_loop_plan(text.as_str()).unwrap_or((0, 0, Vec::new()));
+        out.push(PlannedLoop {
+            function: tcx.typeck_root_def_id(tcx.parent(owner.to_def_id())),
+            id,
+            prefix,
+            rest,
+            exits,
+            text: text.to_string(),
+        });
+    }
+    out
+}
+
+/// `loop prefix P rest R exits E`, then ` streamed` for a loop whose rests are streamed (they
+/// run as their prefixes finish; the order checks here are the same), and ` streamed par` when
+/// the ready rests also run together on threads.
+fn parse_loop_plan(text: &str) -> Option<(usize, usize, Vec<usize>)> {
+    let words: Vec<&str> = text.split(' ').collect();
+    match words[..] {
+        ["loop", "prefix", p, "rest", r, "exits", e]
+        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed"]
+        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed", "par"] => {
+            let exits = match e {
+                "none" => Vec::new(),
+                e => e
+                    .split(',')
+                    .map(|x| x.parse().ok())
+                    .collect::<Option<Vec<usize>>>()?,
+            };
+            Some((p.parse().ok()?, r.parse().ok()?, exits))
+        }
+        _ => None,
+    }
+}
+
+/// P5 for prefetched loops: the compiled code runs each loop's plan.
+/// - Each item's prefix is the body `over_at` wraps, and it runs exactly the plan's prefix
+///   statements `0..P`, in order (dominance in that body).
+/// - In the host, `over_at` comes before the bounded join, and the join before the rest.
+/// - The rest starts once per item (`rest_at`), with the plan's statement count.
+/// - Each prefix statement in `E` is replayed (`exit_at::<id, slot>`) under a guard that comes
+///   after the join and decides the item's rest too, and never after the rest starts; no other
+///   prefix statement is replayed as an exit.
+///
+/// Premises left, printed with the certificate: the join's futures are `over_at`'s body applied
+/// to each item in order (they flow through `map` and `collect`, calls this does not follow),
+/// and the rest's statements follow `rest_at` as written.
+pub fn validate_loops<'tcx, 'p>(
+    tcx: TyCtxt<'tcx>,
+    planned: &'p [PlannedLoop],
+) -> (Vec<&'p PlannedLoop>, Vec<Mismatch>) {
+    let mut matched = Vec::new();
+    let mut mismatches = Vec::new();
+    let mut found: HashMap<DefId, HashMap<DefId, Calls<'tcx>>> = HashMap::new();
+    for plan in planned {
+        let function = plan.function;
+        let calls = found.entry(function).or_insert_with(|| {
+            tcx.hir_body_owners()
+                .map(LocalDefId::to_def_id)
+                .filter(|d| tcx.typeck_root_def_id(*d) == function && tcx.is_mir_available(*d))
+                .filter(|d| !matches!(tcx.def_kind(*d), DefKind::Const))
+                .map(|d| (d, calls(tcx, tcx.optimized_mir(d))))
+                .collect()
+        });
+        match recover_loop(tcx, plan, calls) {
+            Ok(()) => matched.push(plan),
+            Err(why) => mismatches.push(Mismatch {
+                function,
+                region: plan.id,
+                why: format!("prefetched loop: {why}"),
+            }),
+        }
+    }
+    (matched, mismatches)
+}
+
+/// `inner` is `outer` or a closure or coroutine within it (an async closure's body is a
+/// coroutine inside the closure `over_at` is given).
+fn encloses(tcx: TyCtxt<'_>, outer: DefId, mut inner: DefId) -> bool {
+    loop {
+        if inner == outer {
+            return true;
+        }
+        if !matches!(tcx.def_kind(inner), DefKind::Closure) {
+            return false;
+        }
+        inner = tcx.parent(inner);
+    }
+}
+
+fn recover_loop<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    plan: &PlannedLoop,
+    found: &HashMap<DefId, Calls<'tcx>>,
+) -> Result<(), String> {
+    let id = plan.id;
+    if plan.prefix == 0 {
+        return Err(format!("its embedded plan `{}` does not parse", plan.text));
+    }
+    // The prefix: the one body that names the loop's prefix statements.
+    let prefix_bodies: Vec<DefId> = found
+        .iter()
+        .filter(|(_, c)| c.prefix_marks.iter().any(|(_, l, _)| *l == id))
+        .map(|(d, _)| *d)
+        .collect();
+    let body = match prefix_bodies[..] {
+        [b] => b,
+        [] => return Err("none of its prefix statements is in the compiled code".into()),
+        _ => return Err("its prefix statements are spread over several bodies".into()),
+    };
+    let marks: Vec<(BasicBlock, usize)> = found[&body]
+        .prefix_marks
+        .iter()
+        .filter(|(_, l, _)| *l == id)
+        .map(|(b, _, p)| (*b, *p))
+        .collect();
+    let order = Order::new(tcx, body, tcx.optimized_mir(body));
+    let blocks: Vec<BasicBlock> = marks.iter().map(|(b, _)| *b).collect();
+    let sorted = order
+        .sort(&blocks)
+        .ok_or("its prefix statements are not straight-line code")?;
+    let runs: Vec<usize> = sorted
+        .iter()
+        .map(|b| marks.iter().find(|(x, _)| x == b).unwrap().1)
+        .collect();
+    if runs != (0..plan.prefix).collect::<Vec<_>>() {
+        return Err(format!(
+            "each item's prefix runs statements {runs:?} but the plan's prefix is 0..{}",
+            plan.prefix
+        ));
+    }
+    // The host: the one body whose `over_at` wraps that prefix.
+    let hosts: Vec<(DefId, BasicBlock)> = found
+        .iter()
+        .flat_map(|(d, c)| {
+            c.overs
+                .iter()
+                .filter(|(_, b)| encloses(tcx, *b, body))
+                .map(move |(bb, _)| (*d, *bb))
+        })
+        .collect();
+    let (host, over) = match hosts[..] {
+        [h] => h,
+        [] => {
+            return Err("no `over_at` wraps its prefix: the items' prefixes are not joined".into());
+        }
+        _ => return Err("its prefix is wrapped more than once".into()),
+    };
+    let calls = &found[&host];
+    let order = Order::new(tcx, host, tcx.optimized_mir(host));
+    let rests: Vec<(BasicBlock, usize)> = calls
+        .rest_marks
+        .iter()
+        .filter(|(_, l, _)| *l == id)
+        .map(|(b, _, n)| (*b, *n))
+        .collect();
+    let rest = match rests[..] {
+        [(bb, n)] if n == plan.rest => bb,
+        [(_, n)] => {
+            return Err(format!(
+                "its rest runs {n} statement(s) but the plan's rest has {}",
+                plan.rest
+            ));
+        }
+        [] => return Err("its rest is not in the compiled code beside the join".into()),
+        _ => return Err("its rest starts more than once".into()),
+    };
+    let join = calls
+        .bounded
+        .iter()
+        .copied()
+        .find(|j| order.before(over, *j) && order.before(*j, rest))
+        .ok_or("no bounded join of the prefixes comes between `over_at` and the rest")?;
+    for &slot in &plan.exits {
+        let replays: Vec<BasicBlock> = calls
+            .exit_blocks
+            .iter()
+            .filter(|(_, l, s)| *l == id && *s == slot)
+            .map(|(b, ..)| *b)
+            .collect();
+        if replays.is_empty() {
+            return Err(format!("exit {slot} of the prefix is never replayed"));
+        }
+        for e in replays {
+            // The guard: the nearest block that decides both the replay and the rest.
+            let mut guard = e;
+            while !order.before(guard, rest) {
+                guard = order.idom(guard).ok_or("an exit's replay has no guard")?;
+            }
+            if !order.before(join, guard) {
+                return Err(format!(
+                    "exit {slot} of the prefix is replayed before the join"
+                ));
+            }
+            if order.before(rest, e) {
+                return Err(format!(
+                    "exit {slot} of the prefix is replayed after the item's rest starts"
+                ));
+            }
+        }
+    }
+    if let Some((_, _, slot)) = calls
+        .exit_blocks
+        .iter()
+        .find(|(_, l, s)| *l == id && !plan.exits.contains(s))
+    {
+        return Err(format!(
+            "prefix statement {slot} is replayed as an exit, but the plan says it cannot exit"
+        ));
+    }
+    Ok(())
+}
+
 /// Gates as the plan writes them: `waits<on:pairs`.
-fn show_gates(gates: &[(usize, usize, usize)]) -> String {
+fn show_gates(gates: &[Gate]) -> String {
     if gates.is_empty() {
         return "nothing".into();
     }
@@ -987,9 +1290,9 @@ fn recover<'tcx>(
     r: usize,
     found: &HashMap<DefId, Calls<'tcx>>,
     effects: &HashMap<DefId, CallEffects>,
-) -> Result<(Vec<Step>, Vec<(usize, usize, usize)>), String> {
-    // A job of the region: a job whose own body names the region's statements.
-    let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
+) -> Result<(Vec<Step>, Vec<Gate>), String> {
+    // A body's statements of the region, in the order its code runs them.
+    let body_stmts = |job: DefId| -> Result<Vec<usize>, String> {
         let calls = found
             .get(&job)
             .ok_or_else(|| format!("the body of job {job:?} is not available"))?;
@@ -1009,15 +1312,32 @@ fn recover<'tcx>(
             .map(|b| marks.iter().find(|(x, _)| x == b).unwrap().1)
             .collect())
     };
-    let is_region_job = |job: DefId| {
+    // A chain the macro split at its last await (`tailed`): its head's job body, and its tail's.
+    let tail_of: HashMap<DefId, DefId> = found
+        .values()
+        .flat_map(|c| c.tails.iter().map(|(h, _, t)| (*h, *t)))
+        .collect();
+    // A job of the region: its statements are its body's, then its tail's.
+    let job_stmts = |job: DefId| -> Result<Vec<usize>, String> {
+        let mut stmts = body_stmts(job)?;
+        if let Some(tail) = tail_of.get(&job) {
+            stmts.extend(body_stmts(*tail)?);
+        }
+        Ok(stmts)
+    };
+    let names_region = |body: DefId| {
         found
-            .get(&job)
+            .get(&body)
             .is_some_and(|c| c.stmts.iter().any(|(_, region, _)| *region == r))
     };
+    let is_region_job =
+        |job: DefId| names_region(job) || tail_of.get(&job).is_some_and(|t| names_region(*t));
+    // The region's jobs, and their tails: none of them is the host.
     let job_bodies: HashSet<DefId> = found
         .values()
         .flat_map(|c| c.jobs.iter().map(|(_, _, j)| *j))
         .filter(|j| is_region_job(*j))
+        .flat_map(|j| std::iter::once(j).chain(tail_of.get(&j).copied()))
         .collect();
     // The host: the one body that creates the region's jobs and runs its other statements.
     let hosts: Vec<DefId> = found
@@ -1071,7 +1391,11 @@ fn recover<'tcx>(
     // Each job's join: where its value flows.
     let mut join_of: BTreeMap<BasicBlock, Vec<(BasicBlock, DefId)>> = BTreeMap::new();
     for (bb, dest, job) in calls.jobs.iter().filter(|(_, _, j)| job_bodies.contains(j)) {
-        let tracked = flows(body, *dest);
+        // A split chain's future goes into `tailed`, and the branch `tailed` returns to the join.
+        let mut tracked = flows(body, *dest);
+        for (_, branch, _) in calls.tails.iter().filter(|(h, _, _)| h == job) {
+            tracked.extend(flows(body, *branch));
+        }
         let joins: Vec<BasicBlock> = calls
             .joins
             .iter()
@@ -1237,13 +1561,18 @@ fn recover_gates<'tcx>(
                                 texts.dedup();
                                 (at, upvars, texts)
                             });
-                            job.targets.iter().filter(|(k, _)| k == kind).any(|(_, t)| match t {
-                                Target::Upvar(k) => holds(job, *k, r),
-                                Target::Text(x) => texts_here.contains(x),
-                                Target::Expr { at, upvars, texts } => expr
-                                    .as_ref()
-                                    .is_some_and(|(a, u, x)| a == at && u == upvars && x == texts),
-                            })
+                            job.targets
+                                .iter()
+                                .filter(|(k, _)| k == kind)
+                                .any(|(_, t)| match t {
+                                    Target::Upvar(k) => holds(job, *k, r),
+                                    Target::Text(x) => texts_here.contains(x),
+                                    Target::Expr { at, upvars, texts } => {
+                                        expr.as_ref().is_some_and(|(a, u, x)| {
+                                            a == at && u == upvars && x == texts
+                                        })
+                                    }
+                                })
                         })
                     };
                     read && match &args[..] {

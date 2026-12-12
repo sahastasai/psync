@@ -176,10 +176,17 @@ error[E0277]: `Cell<u32>` cannot be shared between threads safely
 As with two `&mut` borrows in async code, this is a compile error, not a race. Mark the statement
 `#[psync::seq]`, or share the value in a form that is `Sync`.
 
-One hazard has no type, and psync cannot see it yet: **thread-local state**. A callee that keeps a
-cache, a connection or a `tracing` span in a `thread_local!` sees a different one on a pool
-thread. The [design](./design.md#2-threads-are-not-tasks-three-new-hazards) plans a *thread*
-effect, which the driver can find in compiled code. Until then, do not mark such calls
+One hazard has no type, and the macro cannot see it from tokens: **thread-local state**. A callee
+that keeps a cache, a connection or a `tracing` span in a `thread_local!` sees a different one on a
+pool thread. `tests/thread_local.rs` shows it: two `#[psync::par]` lookups of a cache filled on the
+calling thread, where sequential code finds the value twice, and the lookup that runs on a pool
+thread finds the cache empty.
+
+The driver sees it. Every call of a `thread_local!` key's methods, in any crate, gives the
+function the *thread* effect (a key marked `#[psync::observed]` does not: it is measured on
+purpose). `cargo psync check` warns (`thread`) when a synchronous level runs such a call on a pool
+thread, that is, in any job but the first. With the facts (`cargo psync build`), a statement with
+the effect keeps its place on the calling thread. Without them, do not mark such calls
 `#[psync::par]`.
 
 ## How the jobs run
@@ -195,6 +202,80 @@ computes.
 
 The pool is psync's own, not rayon's. Its jobs block on I/O, and blocking rayon's CPU-sized pool
 would stall every other user of rayon in the process.
+
+## In async code: CPU work after the I/O
+
+In an async function, the join of a level polls its chains in one task. Their I/O overlaps, but
+the CPU work each chain does once its I/O is done runs one chain at a time. Mark that work
+`#[psync::par]`, as you would mark a blocking statement here:
+
+```rust,ignore
+#[psync::graph]
+async fn index_both(api: &Api) -> Result<(Index, Index), Error> {
+    let a = api.get("a").await?;
+    #[psync::par]
+    let ia = parse_and_index(&a); // 30 ms of CPU
+    let b = api.get("b").await?;
+    #[psync::par]
+    let ib = parse_and_index(&b);
+    Ok((ia, ib))
+}
+```
+
+```text
+region 0:
+  n0: a = get()? [await] {read `api` "a" (get)}
+  n1: ia = parse_and_index (& a) [par]
+  n2: b = get()? [await] {read `api` "b" (get)}
+  n3: ib = parse_and_index (& b) [par]
+  n0 -> n1 (reads `a`)
+  n2 -> n3 (reads `b`)
+  level 0: n0->n1 || n2->n3
+  relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
+```
+
+`[par]` marks the CPU work. The schedule is `level 0: n0->n1 || n2->n3`. Each chain is now split at its last await into
+a **head**, the async part, and a **tail**, the statements marked `#[psync::par]` after it. On
+each poll, the join polls every head. The tails whose heads finished during that poll then run
+together through `par_run`, before the poll returns. When both fetches finish in the same poll,
+the two `parse_and_index` calls run side by side, taking 30 ms in place of 60.
+
+It changes no result. A tail is part of its chain, and the chains of a level are independent of
+each other, so tails running side by side are one more interleaving of the level's chains, and
+`level_correct` ([What we proved](../safety/proved.md#schedules-in-memory-schedulelean)) covers every
+interleaving.
+
+Three properties follow from running the tails inside the poll:
+
+- **The tails may borrow.** `par_run` returns only when every tail has finished, so no borrow
+  outlives the poll that lent it, even if the caller leaks the function's future with
+  `mem::forget`. That is why the chains are not spawned as tasks: a spawned chain would need
+  `'static` data.
+- **It is never slower than one task, apart from the handoff.** A tail whose head finishes early
+  runs in that poll, while the other head's I/O is still pending, as it would in one task. Each
+  tail after the first costs about 10 µs to hand to a thread. So tails run on threads only when
+  you mark them, and only while they are worth it: each split chain remembers how long its tail
+  took recently. When the tails ready in one poll would save less than ten handoffs, all but the
+  longest, they run one after another on the polling thread instead. A tail not timed yet goes
+  to a thread, as marked.
+- **Only the tail crosses threads.** The head stays in the task, so it may hold an `Rc` or a
+  `RefCell` borrow across its awaits. What it hands to the tail, the tail itself and its result
+  must be `Send`. If one is not, rustc rejects the generated code; remove the mark or use
+  `#[psync::seq]`.
+
+Errors and panics keep their order. A head that stops at `?` skips its own tail, and its error is
+returned as sequential code would return it. A panic in a tail is caught and replayed at its
+statement, in program order. A later chain that only reads is
+[dropped](../guide/exits.md#a-lost-bet-is-dropped) once an earlier chain exits, split or not: while
+its head is pending, the head is dropped and its tail never runs.
+
+A chain is split only when it is in a level with other chains, has no gate, and its tail uses no
+`#[psync::fresh]` binding. Splitting needs psync's `std` feature. How often it pays is still open. In the 13 audit repositories
+checked so far, no async function has two independent fetches each followed by heavy CPU work at
+its top level: the candidates were tests, dependent chains, or CPU work that needs both results.
+The rest of a prefetched loop is the likelier place. The design and its measurements
+are in `docs/research/2026-12-05-phase2-cpu-tails.md`, and the tests are `async_tails` in
+`tests/multi.rs`.
 
 ## Measurements
 
@@ -263,10 +344,14 @@ before the exit too (`stash_tail` in the fixture).
   yet.
 - **Compiler facts.** `cargo psync build` records what each callee does, but the macro does not
   yet use those facts to decide which statements block, so helpers need `#[psync::par]`.
-- **The *thread* effect**, described above.
-- **The proof's last step.** The theorems are about whole statements, and threads interleave
-  finer. The [soundness argument](./design.md#soundness-argument) explains why data-race freedom
-  closes the gap. The Lean statement of it is still to be written.
+- **The *thread* effect in the certificates.** A region the effect changes is not certified
+  ([certificates](../safety/certificates.md)); the Lean model has no threads to place calls on.
+
+The step from whole statements to threads is proved: `micro_level_correct` in
+[`MicroSteps.lean`](../safety/proved.md#statements-on-threads-microstepslean) shows that any
+interleaving of a level's micro-steps ends as the level run statement by statement, given
+footprints that cover every micro-step. The [soundness argument](./design.md#soundness-argument)
+explains why data-race freedom lets threads be modelled that way.
 
 ## Exercises
 

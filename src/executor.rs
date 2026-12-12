@@ -22,21 +22,26 @@ impl Default for Executor {
     }
 }
 impl<P: Pool> Executor<P> {
+    /// An executor over `pool`, with no task yet.
     pub fn new(pool: P) -> Self {
         Self {
             pool: Rc::new(pool),
             park: Arc::new(P::Park::default()),
         }
     }
+    /// Spawn a boxed future at priority 0.
     pub fn spawn_future(&self, future: LocalBoxFuture<'static>) -> TaskHandle {
         self.spawn_future_with_priority(0, future)
     }
+    /// Box and spawn a future at priority 0.
     pub fn spawn_boxed(&self, future: impl Future<Output = ()> + 'static) -> TaskHandle {
         self.spawn(0, future)
     }
+    /// Spawn a future at `priority`: a ready task of higher priority is polled first.
     pub fn spawn(&self, priority: u16, future: impl Future<Output = ()> + 'static) -> TaskHandle {
         self.spawn_future_with_priority(priority, Box::pin(future))
     }
+    /// Spawn a boxed future at `priority`, and wake the executor if it is parked.
     pub fn spawn_future_with_priority(
         &self,
         priority: u16,
@@ -61,6 +66,7 @@ impl<P: Pool> Executor<P> {
     pub fn run_until_stalled(&self) {
         while self.poll_once() {}
     }
+    /// Whether every spawned task has finished.
     pub fn is_empty(&self) -> bool {
         self.pool.is_empty()
     }

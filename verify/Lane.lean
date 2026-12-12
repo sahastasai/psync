@@ -4,7 +4,7 @@ import Family
 /-!
 # psync as a member of the family
 
-`Family.lean` (a copy of the shared base, `handoff/ideas/lean/Family.lean`) proves once that a
+`Family.lean` (a copy of the shared family base kept in the handoff repository) proves once that a
 run of the object equals a run of the specification, for any lane that brings two step facts:
 `step_ok` (each step of the model agrees with the spec) and `gen_ok` (the object's step agrees
 with the model). This file states psync as such a lane:

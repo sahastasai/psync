@@ -4,6 +4,8 @@
 [The literature, mapped](./literature.md)
 [Getting started](./getting-started.md)
 [Project: concurrency by hand](./by-hand.md)
+[Playground](./playground.md)
+[What psync promises, and what it proves](./promise.md)
 
 # Guide
 
@@ -40,6 +42,7 @@
 - [Generated code](./internals/codegen.md)
 - [Loop rewriting](./internals/loops.md)
 - [Runtime support](./internals/runtime.md)
+- [Project: the compiler by hand](./internals/by-hand.md)
 - [From MIR to summaries across crates](./internals/compiler.md)
 - [What is checked, what is assumed](./internals/soundness.md)
 
@@ -51,6 +54,7 @@
 - [Scheduling with compiler facts: `cargo psync build`](./safety/facts.md)
 - [What psync guarantees about the outside world](./safety/world.md)
 - [Certified schedules](./safety/certificates.md)
+- [What we proved](./safety/proved.md)
 - [Roadmap: beyond tokens](./safety/roadmap.md)
 
 # Phase II: synchronous code

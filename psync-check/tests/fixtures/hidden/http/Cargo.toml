@@ -1,0 +1,7 @@
+# A stand-in for the `http` crate: `Request`'s constructors, its builder and `Method`, with
+# http's paths and shapes and nothing else, so the fixture needs no network crates.
+[package]
+name = "http"
+version = "0.0.0"
+edition = "2024"
+publish = false

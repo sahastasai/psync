@@ -1,0 +1,9 @@
+[package]
+name = "app"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+itoa = "1"
+helper = { path = "../../../../../outside/helper" }

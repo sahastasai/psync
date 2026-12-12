@@ -9,6 +9,45 @@ A spec is a fact about an **API**, not about one call. So you write it once, and
 that method is used. That is the difference from [hints](./hints.md) like `independent` and
 `speculate`, which are facts about two particular statements.
 
+## Run it first
+
+The guide's running example is `profile_page` from [Project: concurrency by hand](../by-hand.md),
+grown one chapter at a time in
+[`examples/profile.rs`](https://github.com/sahastasai/psync/blob/main/examples/profile.rs). It runs
+each function as written (`#[psync::graph(off)]`) and with psync, and checks that both return the
+same value. Every API call takes 100 ms. Here, the page adds related posts from a search, which the
+API takes as an HTTP `POST`:
+
+```sh
+cargo run --example profile --no-default-features -- specs
+```
+
+```text
+specs: related(7), a search sent as a POST
+  as written                  200 ms  2 calls
+  psync, name guessed         200 ms  2 calls
+  psync, #[psync::spec(read)] 100 ms  2 calls
+```
+
+```rust,ignore
+#[psync::graph(effects(read(user, posts, avatar, friends)))]
+async fn related(api: &Api, user_id: u64) -> Result<Vec<String>, Error> {
+    let posts = api.posts(user_id).await?;
+    #[psync::spec(read)]
+    let related = api.post_search("rust").await?;
+    Ok(posts.into_iter().chain(related).collect())
+}
+```
+
+From its name, psync guesses that `post_search` writes, so it waits for `posts`. The spec says it
+only reads, and the two overlap.
+
+The two graphs psync built, drawn from its reports. The guessed write orders the search after `posts`; the spec removes the edge:
+
+{{#include ../figures/graph-related_guessed.svg}}
+
+{{#include ../figures/graph-related.svg}}
+
 ## Definitions
 
 - A **resource** is something outside the function that calls act on: a file, a service, a
@@ -48,6 +87,16 @@ The same form is written in four places. psync uses the first one that has a spe
 | shipped with psync | psync's tables | open standards: HTTP methods, Redis commands, S3 operations, the file system |
 
 If no spec applies, psync guesses from the name, as described in [Side effects](../safety/effects.md).
+
+The older per-function form, `#[psync::graph(effects(read(user, posts)))]`, still works. It lists
+methods whose calls, in this one function, read (`read(..)`), write (`write(..)`) or write in an
+order that matters (`ordered(..)`). It comes after the two declared forms above and before
+psync's shipped specs. The report marks each call it classified with
+``spec: `effects(..)` in the attribute``, so you can tell it apart from a guess from the name:
+
+```text
+n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
+```
 
 Two declared specs (at first use, or in `psync.toml`) that disagree about the same method are a
 compile error. The error names both sources:

@@ -21,17 +21,25 @@ pub enum StoreError {
     Other(String),
 }
 impl ObjectStore {
-    pub async fn head(&self, path: &str) -> Result<u64, StoreError> {
-        sleep_ms(20).await;
-        match path {
-            p if p.contains("missing") => Err(StoreError::NotFound),
-            p if p.contains("denied") => Err(StoreError::Other(format!("access denied: {p}"))),
-            p => Ok(p.len() as u64),
+    #[track_caller]
+    pub fn head(&self, path: &str) -> impl std::future::Future<Output = Result<u64, StoreError>> {
+        crate::runtime::touch_service("head", false);
+        async move {
+            sleep_ms(20).await;
+            match path {
+                p if p.contains("missing") => Err(StoreError::NotFound),
+                p if p.contains("denied") => Err(StoreError::Other(format!("access denied: {p}"))),
+                p => Ok(p.len() as u64),
+            }
         }
     }
-    pub async fn get(&self, path: &str) -> Result<String, StoreError> {
-        sleep_ms(25).await;
-        Ok(format!("schema-of-{path}"))
+    #[track_caller]
+    pub fn get(&self, path: &str) -> impl std::future::Future<Output = Result<String, StoreError>> {
+        crate::runtime::touch_service("get", false);
+        async move {
+            sleep_ms(25).await;
+            Ok(format!("schema-of-{path}"))
+        }
     }
 }
 
@@ -92,14 +100,20 @@ pub struct Person {
 }
 
 /// A WebFinger lookup followed by fetching the actor: an HTTP round trip to a remote instance.
-pub async fn webfinger_resolve_actor(identifier: &str) -> Result<Person, String> {
-    sleep_ms(45).await;
-    if identifier.starts_with("ghost") {
-        Err("not found".into())
-    } else {
-        Ok(Person {
-            inbox: format!("https://{identifier}/inbox"),
-        })
+#[track_caller]
+pub fn webfinger_resolve_actor(
+    identifier: &str,
+) -> impl std::future::Future<Output = Result<Person, String>> {
+    crate::runtime::touch_service("webfinger_resolve_actor", false);
+    async move {
+        sleep_ms(45).await;
+        if identifier.starts_with("ghost") {
+            Err("not found".into())
+        } else {
+            Ok(Person {
+                inbox: format!("https://{identifier}/inbox"),
+            })
+        }
     }
 }
 
@@ -137,13 +151,24 @@ example! {
 /// A content-addressed blob store.
 pub struct CasClient;
 impl CasClient {
-    pub async fn put_blob(&self, _digest: &str) -> Result<(), String> {
-        sleep_ms(30).await;
-        Ok(())
+    #[track_caller]
+    pub fn put_blob(&self, _digest: &str) -> impl std::future::Future<Output = Result<(), String>> {
+        crate::runtime::touch_service("put_blob", true);
+        async move {
+            sleep_ms(30).await;
+            Ok(())
+        }
     }
-    pub async fn put_action_result(&self, outputs: usize) -> Result<usize, String> {
-        sleep_ms(30).await;
-        Ok(outputs)
+    #[track_caller]
+    pub fn put_action_result(
+        &self,
+        outputs: usize,
+    ) -> impl std::future::Future<Output = Result<usize, String>> {
+        crate::runtime::touch_service("put_action_result", true);
+        async move {
+            sleep_ms(30).await;
+            Ok(outputs)
+        }
     }
 }
 
@@ -206,9 +231,13 @@ impl PoolInner {
         Ok(Guard(self.size.get()))
     }
     /// TCP connect, TLS and the database's startup exchange: three round trips.
-    pub async fn connect(&self, guard: Guard) -> Result<u32, String> {
-        sleep_ms(3 * 15).await;
-        Ok(guard.0)
+    #[track_caller]
+    pub fn connect(&self, guard: Guard) -> impl std::future::Future<Output = Result<u32, String>> {
+        crate::runtime::touch_service("connect", true);
+        async move {
+            sleep_ms(3 * 15).await;
+            Ok(guard.0)
+        }
     }
     pub fn release(&self, conn: u32) {
         self.idle.borrow_mut().push(conn);
@@ -231,6 +260,10 @@ example! {
             let Some(guard) = pool.try_increment_size(permit).ok() else {
                 return Ok(pool.idle.borrow().len());
             };
+            // A connection's startup creates a session on the server: a write. Fission runs every
+            // reservation, with its early returns, before any connect starts, so no connect runs
+            // that the loop as written would have skipped.
+            #[psync::speculate]
             pool.release(pool.connect(guard).await?);
         }
         Ok(pool.idle.borrow().len())
@@ -242,9 +275,17 @@ example! {
 /// An Iceberg catalog and object store: writing a batch uploads data files and commits.
 pub struct Catalog;
 impl Catalog {
-    pub async fn write_data(&self, _table: &str, rows: &[u32]) -> Result<usize, String> {
-        sleep_ms(40).await;
-        Ok(rows.len())
+    #[track_caller]
+    pub fn write_data(
+        &self,
+        _table: &str,
+        rows: &[u32],
+    ) -> impl std::future::Future<Output = Result<usize, String>> {
+        crate::runtime::touch_service("write_data", true);
+        async move {
+            sleep_ms(40).await;
+            Ok(rows.len())
+        }
     }
 }
 
