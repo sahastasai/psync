@@ -6,6 +6,9 @@
 #      except the upstream links in api-links-allowlist.txt (Lean core and rustdoc
 #      docstrings we do not own; each entry names its source) and JavaScript
 #      template placeholders such as ${f}, which rustdoc fills in at run time.
+# Both parts confine targets to the root: a href that climbs out with `..`, or a file
+# reached through a symlink pointing outside, is unresolved even if the file exists,
+# because it is not part of the deployed site.
 # A plain `mdbook build` omits book/book/api, so run scripts/build-site.sh first.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +21,10 @@ allow="$here/api-links-allowlist.txt"
 python3 -I - "$root" <<'PY1' || pages_status=$?
 import os, re, sys, time
 root = sys.argv[1]
+real = os.path.realpath(root)
+def ok(t):  # t or t/index.html is a file whose real path stays inside the root
+    return any(os.path.isfile(c) and os.path.commonpath([real, os.path.realpath(c)]) == real
+               for c in (t, os.path.join(t, "index.html")))
 href_re = re.compile(r'href="(/api/[^"]*|(?:\.{1,2}/)*api/[^"]*)"')
 links = {}  # root-relative target with suffix -> (href, page) of first use
 for dp, ds, fs in os.walk(root):
@@ -35,8 +42,7 @@ for dp, ds, fs in os.walk(root):
 if not links:
     sys.exit(print(f"no /api/ hrefs found under {root}", file=sys.stderr) or 2)
 start = time.perf_counter()
-missing = [(h, p) for h, p, t in links.values()
-           if not (os.path.isfile(t) or os.path.isfile(os.path.join(t, "index.html")))]
+missing = [(h, p) for h, p, t in links.values() if not ok(t)]
 print(f"resolved {len(links)} hrefs in {(time.perf_counter() - start) * 1000:.0f} ms")
 for h, p in missing:
     print(f"unresolved: {h} (in {p})")
@@ -48,6 +54,10 @@ PY1
 python3 -I - "$root" "$allow" <<'PY'
 import os, re, sys
 root, allow_path = sys.argv[1], sys.argv[2]
+real = os.path.realpath(root)
+def ok(t):  # t or t/index.html is a file whose real path stays inside the root
+    return any(os.path.isfile(c) and os.path.commonpath([real, os.path.realpath(c)]) == real
+               for c in (t, os.path.join(t, "index.html")))
 allow = {l.strip() for l in open(allow_path, encoding="utf-8") if l.strip() and not l.startswith("#")}
 href_re = re.compile(r'href="([^"]*)"')
 total = skipped = 0
@@ -67,9 +77,7 @@ for dp, _, fs in os.walk(os.path.join(root, "api")):
             total += 1
             path = href.split("#", 1)[0].split("?", 1)[0]
             target = os.path.normpath(os.path.join(dp, path))
-            if os.path.isdir(target):
-                target = os.path.join(target, "index.html")
-            if os.path.isfile(target) or f"{rel} -> {href}" in allow:
+            if ok(target) or f"{rel} -> {href}" in allow:
                 continue
             bad.append(f"unresolved api page link: {rel} -> {href}")
 for line in bad:
