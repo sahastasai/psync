@@ -22,6 +22,7 @@ import LoopPerm
 import LoopPoll
 import LoopRecover
 import LoopRegion
+import LoopReplay
 import Loops
 import LoopSlots
 import LoopStampBump
