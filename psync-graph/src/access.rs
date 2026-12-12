@@ -592,6 +592,24 @@ mod tests {
         assert!(overlaps("self", "self.groups") && !overlaps("self.group", "self.groups"));
     }
 
+    /// Without facts, every `&mut` argument and every handle passed whole is written: tokens cannot
+    /// tell which parameter the callee writes through (book: roadmap, per-argument writes). Facts
+    /// may later narrow this set; they may never widen a shared borrow into a write.
+    #[test]
+    fn every_mut_argument_and_passed_handle_is_written() {
+        let handles: Set = ["h".to_string()].into();
+        let mut acc = Access::default();
+        scan(
+            quote!(fill(&mut a, &b, h, c.len())),
+            &Set::new(),
+            &handles,
+            &mut acc,
+        );
+        assert_eq!(acc.writes, ["a", "h"].map(String::from).into());
+        assert!(acc.rpaths.contains("b") && !acc.wpaths.contains("b"));
+        assert!(!acc.wpaths.contains("c"));
+    }
+
     #[test]
     fn format_strings_capture_names() {
         assert_eq!(format_names(r#""{a} {b:?} {{c}} {0} {}""#), ["a", "b"]);

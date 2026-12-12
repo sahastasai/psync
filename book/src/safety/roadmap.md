@@ -199,6 +199,26 @@ them. It also resolves `dyn` calls by link-time class-hierarchy analysis and tre
 as exits. Still open: `&mut`-precise argument effects (which parameter a callee writes through),
 and interior mutability as an effect rather than a note.
 
+**Design: which parameter a callee writes through.** Today the macro judges a call from its tokens
+alone. In `fill(&mut a, &b, h)`, where `h` is a `&mut` handle, it counts `a` and `h` as written and
+`b` as read. The test `every_mut_argument_and_passed_handle_is_written` in `psync-graph/src/access.rs`
+pins this rule. The rule is sound, but too strong: a `fill` that only reads `h` still orders every
+later use of `h` after the call.
+
+The plan is to add one more column to a fact. Today a fact's `on_arg` column says which argument
+an effect's *target* comes from. The new column, `writes_args`, lists the arguments whose
+memory the callee may write. `psync-driver` would compute it from MIR. Argument `j` is written if
+the body assigns through `*_j` or one of its projections, passes `_j` to a callee that writes that
+parameter, or passes it somewhere the driver cannot see. The macro would then narrow its write set
+to those arguments. The rules for narrowing:
+
+- it applies only if the fact is fresh and not `opaque`; otherwise the token rule stands;
+- it may remove a write, never add one, and a shared borrow `&b` never becomes a write;
+- receivers count as argument 0, as in `on_arg`.
+
+A test for this would give `fill` a fact that names only argument 0, and check that `h` is then
+only read. A mutant that ignores the column must fail that test.
+
 ## 9. A machine-checked argument
 
 The correctness argument is small enough to formalize. Model a region as statements with
