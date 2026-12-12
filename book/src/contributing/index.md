@@ -119,6 +119,9 @@ an empty directory is not evidence that links resolve. CI also runs the offline
 Rust controls in `scripts/test-book-links.rs`: valid relative links must pass,
 while planted missing files, wrong anchors and escaping paths must fail. The
 controls check API links both before and after the API reference is built.
+One more control plants a wrong expectation and asserts that the failure
+message names both the expected diagnostic and the checker's actual output.
+Run them as CI does: `rustc --edition=2021 --test scripts/test-book-links.rs`.
 
 ## Before you send a change
 
