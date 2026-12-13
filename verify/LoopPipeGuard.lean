@@ -19,6 +19,9 @@ on the new state.
 * `gpipe_mutant_ok`: LoopLane's mutant (`mf`/`mg`) breaks the unguarded pipeline
   (`pipe_needs_adj`). It is correct under the always-`true` guard, which discards every prefetch.
   `gpipe_mutant_fires`: the guard is needed there, because the kept prefetch would be stale.
+* `upipe_silent_correct` (#1542): along a run where the guard never fires (`Silent`), the
+  unguarded prefetch `uStep` equals the loop. The speculation stands unless the exit fires, as in
+  Exits.lean. `mutant_not_silent`: the mutant's run is not silent.
 
 Scope: a model. That a hardware address comparator meets `clash_sound` is assumed. The emitted
 code is P5 (`gen_ok`), which is still OPEN.
@@ -131,9 +134,48 @@ theorem gpipe_mutant_fires :
     mf 1 (mg 0 (mf 0 fun _ => 0) fun _ => 0) ≠ mf 1 (fun _ => 0) := by
   simp [mf, mg]
 
+/-! ## A silent guard: the speculation stands (#1542)
+
+Exits.lean's reading of a guard: speculative work commits unless an exit fires. Here the
+speculation is the unguarded depth-one prefetch `uStep`, which keeps every prefetch.
+`uStep_silent`: along a run where the guard never fires, `uStep` and `gStep` agree.
+`upipe_silent_correct`: so the unguarded pipeline equals the loop on such a run, with no
+adjacent premise. -/
+
+/-- The unguarded depth-one prefetch: every prefetch is kept. -/
+def uStep (c : GCfg Loc Val B) (i : Nat) (w : (Loc → Val) × (Nat → B)) :
+    (Loc → Val) × (Nat → B) :=
+  if i < c.n then (c.g i (w.2 i) w.1, upd w.2 (i + 1) (c.f (i + 1) w.1)) else w
+
+/-- The guard never fires on the first `k` steps of the guarded run. -/
+def Silent (c : GCfg Loc Val B) (k : Nat) (w : (Loc → Val) × (Nat → B)) : Prop :=
+  ∀ i, i < k → c.clash i ((run (gStep c) i w).2 i) (run (gStep c) i w).1 = false
+
+theorem uStep_silent (c : GCfg Loc Val B) (w : (Loc → Val) × (Nat → B)) :
+    ∀ k, Silent c k w → run (uStep c) k w = run (gStep c) k w
+  | 0, _ => rfl
+  | k + 1, h => by
+    show uStep c k (run (uStep c) k w) = gStep c k (run (gStep c) k w)
+    rw [uStep_silent c w k fun i hi => h i (by omega)]
+    simp only [uStep, gStep, next, h k (by omega)]
+    rfl
+
+/-- **Silent guard.** If the guard never fires, the unguarded prefetch run equals the loop. -/
+theorem upipe_silent_correct (c : GCfg Loc Val B) (k : Nat) (w : (Loc → Val) × (Nat → B))
+    (b : Nat → B) (h0 : 0 < c.n → w.2 0 = c.f 0 w.1) (hs : Silent c k w) :
+    (run (uStep c) k w).1 = (run (specStep c.n c.f c.g) k (w.1, b)).1 := by
+  rw [uStep_silent c w k hs]; exact gpipe_correct c k w b h0
+
+/-- On LoopLane's mutant the guard is not silent: it must fire at item 0. -/
+theorem mutant_not_silent : ¬ Silent mutCfg 1 ((fun _ => 0), fun _ => 0) := by
+  intro h; exact Bool.noConfusion (h 0 (by decide))
+
 end PsyncLoop.PipeGuard
 
 #print axioms PsyncLoop.PipeGuard.gpipe_correct
 #print axioms PsyncLoop.PipeGuard.ofPCfg_step
 #print axioms PsyncLoop.PipeGuard.gpipe_mutant_ok
 #print axioms PsyncLoop.PipeGuard.gpipe_mutant_fires
+#print axioms PsyncLoop.PipeGuard.uStep_silent
+#print axioms PsyncLoop.PipeGuard.upipe_silent_correct
+#print axioms PsyncLoop.PipeGuard.mutant_not_silent
