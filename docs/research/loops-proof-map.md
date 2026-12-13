@@ -23,6 +23,7 @@ below. Each one imports only files listed above it.
 | `LoopPipeGuard.lean` | Conflict guard at use replaces the premise |
 | `LoopPipeDepth.lean` | Depth d: issue `read (i+d)` before `body i`; correct when `W i ∩ R j = ∅` for `i < j ≤ i+d`; `d = 1` is `pipeStep`; mutant: adjacent holds, window clash, runs differ |
 | `LoopPipeExit.lean` (← Exits) | That guard is an Exits exit; silent replay commits |
+| `LoopPipeDepthExit.lean` (← Exits) | Depth d guarded: a window clash replays the window (`gd_correct`, no `win`); `win` is the never-firing guard; the clash is an Exits exit and a silent replay commits (`depth_exits_commit`); mutant: tight guard exits at item 0 |
 
 ## 3. Guards: speculation kept only if checked
 | File | Proves |
@@ -56,8 +57,8 @@ below. Each one imports only files listed above it.
 | `LoopReplay.lean` | `opLane`'s `Init` from `poll`'s result vector |
 
 ## Open limits (stated in the files)
-- Depth-d pipeline: the premise form is proved (`LoopPipeDepth`). The guarded form, where a
-  clash inside the window is an Exits exit (as `LoopPipeExit` does for depth one), is open.
+- Depth-d pipeline: both the premise form (`LoopPipeDepth`) and the guarded form
+  (`LoopPipeDepthExit`) are proved. A hardware comparator meeting `clash_sound` is assumed.
 - `LoopStampWindow`: the sliding transition and the counter-maintenance proof
   are open.
 - Model to Rust links are refinement lemmas over a model of `graph_rt.rs`,

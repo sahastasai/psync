@@ -24,6 +24,7 @@ import LoopPipeIssue
 import LoopPipeDepth
 import LoopPipeGuard
 import LoopPipeExit
+import LoopPipeDepthExit
 import LoopBound
 import LoopBridge
 import LoopBuffer
