@@ -311,6 +311,7 @@ two places of the one compiled body as two different items' copies would.
 | `exPre_apart`, `exTemp_apart` | Examples: two items' prefixes that touch their own items, or each their own temporary, are apart. |
 | `exRest_shared`, `exPre_writes_collection`, `exTemp_shared` | Counterexamples the check refuses: two rests writing one total, a prefix writing the collection itself, and a temporary shared by all items. |
 | `exRest_pre_apart`, `exRest_preReadsTotal_refused`, `loopHindB_refuses_prefetch_conflict` | **The prefetch mutant:** the rewrite runs item `i+1`'s prefix before item `i`'s rest. A prefix that reads the total every rest writes would prefetch a stale total; with the rests-pass-prefixes pair (`rp`) on, `loopHindB` refuses it whatever the other pairs say. The control prefix, which reads only its own item, is accepted. |
+| `exStale_inOrder`, `exStale_prefetched`, `exStale_witness`, `exPre_schedules_agree` | **The refusal is not vacuous:** run on one store, the mutant's two schedules give item 1 different results, 15 in item order and 10 prefetched (the stale total). With the control prefix the two schedules agree. Scope: one store, one pair of items. |
 | `map_segK_of_not_mem`, `keyPl_subst`, `Op.reads_keyed`, `fp_keyed`, `lpreK_of`, `overlapPl_instK`, `apartB_instK`, `fp_instK`, `disjoint_instK` | **Keys inside a path:** an item's key may sit in the middle of a place (a service's object named by the item). A key mark in the template stands for it, and each item's copy puts its own key there, so different items' keys do not overlap. |
 | `hind_of_loopHindK`, `Program.noKey` | The loop's premise with keys, decided by `loopHindK`, for summaries that never use the key mark, which `noKeyB` checks. |
 | `exKeyed_apart` | Example: two items' writes at their own keys are apart. |
@@ -351,6 +352,8 @@ independence for every pair of different items without enumerating a fixed item 
 | `exRest_pre_apart` | Control: the example rest's total is not read by the example prefix, so a rest and a later item's prefix are apart. |
 | `exRest_preReadsTotal_refused` | The prefetch mutant: a prefix reading the running total clashes with the rest that writes it. |
 | `loopHindB_refuses_prefetch_conflict` | Any certificate that lets rests pass prefixes (`rp`) rejects the mutant body, whatever its other pairs say. |
+| `exStale_witness` | Executed, the mutant's prefetch changes item 1's result (15 in order, 10 prefetched). |
+| `exPre_schedules_agree` | Control: with the prefix that reads only its own item, both schedules agree on that store. |
 | `map_segK_of_not_mem` | Replacing a key marker leaves a path without that marker unchanged. |
 | `keyPl_subst` | Key replacement commutes with argument substitution when the substituted path has no key marker. |
 | `Op.reads_keyed` | Replacing an operand's keys replaces its read places in the same way. |

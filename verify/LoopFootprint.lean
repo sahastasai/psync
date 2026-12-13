@@ -212,6 +212,51 @@ theorem loopHindB_refuses_prefetch_conflict (c : LoopCert) (hrp : c.rp = true) (
     loopHindB noCalls c [] exItem exColl exPreReadsTotal exRest carried = false := by
   simp [loopHindB, hrp, exRest_preReadsTotal_refused]
 
+/-! ### The refusal is not vacuous: a stale total, executed
+
+The Boolean refusal says the footprints meet; here the two schedules are run on one store and
+give different results. Item 0's result `_2[0].1` is 5, item 1's input `_2[1].0` is 10, the
+total starts at 0. In item order, `rest_0` adds 5 to the total and `pre_1` then reads 5, so item
+1's result is 15; prefetched, `pre_1` reads the stale total 0, so it is 10. With the control
+prefix `exPre`, the two schedules agree. Scope: one store, one pair of items, fuel 1. -/
+
+/-- No callees. -/
+def noBodies : Nat → Stmt := fun _ => .nop
+
+/-- Item 0's result is 5, item 1's input is 10, everything else (the total `_7`) is 0. -/
+def exMem : Mem := fun p => if p = (exColl, [0, 1]) then 5 else if p = (exColl, [1, 0]) then 10 else 0
+
+/-- Item `i`'s copy of a template statement, with no body locals. -/
+def exInst (i : Nat) (s : Stmt) : Stmt := Stmt.inst [] exItem exColl i s
+
+/-- In item order (`rest_0`, then `pre_1`), item 1's result `_2[1].1` is 15. -/
+theorem exStale_inOrder :
+    exec noBodies 1 (exInst 1 exPreReadsTotal) (exec noBodies 1 (exInst 0 exRest) exMem)
+      (exColl, [1, 1]) = 15 := by decide
+
+/-- Prefetched (`pre_1`, then `rest_0`), item 1's result is 10: the stale total. -/
+theorem exStale_prefetched :
+    exec noBodies 1 (exInst 0 exRest) (exec noBodies 1 (exInst 1 exPreReadsTotal) exMem)
+      (exColl, [1, 1]) = 10 := by decide
+
+/-- $$\mathrm{exec}(\mathit{pre}'_1, \mathrm{exec}(\mathit{rest}_0, m)) \ne \mathrm{exec}(\mathit{rest}_0, \mathrm{exec}(\mathit{pre}'_1, m))$$
+at item 1's result: the mutant's prefetch changes what the loop computes. -/
+theorem exStale_witness :
+    exec noBodies 1 (exInst 1 exPreReadsTotal) (exec noBodies 1 (exInst 0 exRest) exMem)
+      (exColl, [1, 1]) ≠
+    exec noBodies 1 (exInst 0 exRest) (exec noBodies 1 (exInst 1 exPreReadsTotal) exMem)
+      (exColl, [1, 1]) := by
+  rw [exStale_inOrder, exStale_prefetched]; decide
+
+/-- The control: with `exPre`, both schedules give item 1's result the same value on this store. -/
+theorem exPre_schedules_agree :
+    exec noBodies 1 (exInst 1 exPre) (exec noBodies 1 (exInst 0 exRest) exMem) (exColl, [1, 1]) =
+    exec noBodies 1 (exInst 0 exRest) (exec noBodies 1 (exInst 1 exPre) exMem) (exColl, [1, 1]) := by
+  decide
+
+#print axioms exStale_witness
+#print axioms exPre_schedules_agree
+
 /-! ## Keys that depend on the item
 
 A loop often writes a service at a key that is the item itself: `put_blob(upload)`,
