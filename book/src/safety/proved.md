@@ -374,6 +374,26 @@ and the mechanical connection to Rust are outside this hand model.
 | `pins_ne` | If two results equal distinct witness values, the results differ. |
 | `pins_ne'` | The same conclusion retains an additional premise, such as a guard firing. |
 
+### Version stamps instead of footprints: `LoopVersion.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `honest_of_prefetch` | If the stamp covers what each item reads, a buffer filled by prefetching is honest: a matching stamp means the prefetched value is the one the item would read now. |
+| `stamp_eq_spec` | With an honest buffer, one stamp-checked step equals one step of the plain loop. |
+| `stamp_prefetch_correct` | Every run of the stamp-checked loop equals the plain loop, as a psync Lane. |
+| `blind_stamp_breaks` | Mutant: a stamp that the writes do not change keeps a stale prefetch, and the result differs. |
+| `covering_stamp_ok` | The same example with a covering stamp sees item 0's write at item 1. |
+
+### Replaying the runtime's results: `LoopReplay.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `upTo_unwritten` | A location no earlier item writes still holds its snapshot value. |
+| `replay_eq` | For pairwise independent items, writing each snapshot result back in index order equals running the items in order. |
+| `upTo_fresh` | Running an item that has already run again changes nothing, when it reads nothing it writes. |
+| `poll_init` | The state after replaying the slots `poll` leaves satisfies the loop Lane's `Init`. |
+| `replay_needs_indep` | Mutant: without independence, no replay of snapshot results matches the in-order run. |
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
