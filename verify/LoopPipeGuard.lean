@@ -22,6 +22,8 @@ on the new state.
 * `upipe_silent_correct` (#1542): along a run where the guard never fires (`Silent`), the
   unguarded prefetch `uStep` equals the loop. The speculation stands unless the exit fires, as in
   Exits.lean. `mutant_not_silent`: the mutant's run is not silent.
+* `upipe_checked_correct` (#1543): the same with the guard evaluated on the unguarded run itself
+  (`SilentU`, via `silentU_silent`), which is what the hardware computes.
 
 Scope: a model. That a hardware address comparator meets `clash_sound` is assumed. The emitted
 code is P5 (`gen_ok`), which is still OPEN.
@@ -170,6 +172,39 @@ theorem upipe_silent_correct (c : GCfg Loc Val B) (k : Nat) (w : (Loc → Val) �
 theorem mutant_not_silent : ¬ Silent mutCfg 1 ((fun _ => 0), fun _ => 0) := by
   intro h; exact Bool.noConfusion (h 0 (by decide))
 
+/-! ## The guard checked on the run actually executed (#1543)
+
+`Silent` reads the guard along the guarded run, which an unguarded pipeline never computes. The
+hardware evaluates `clash` on its own run, `uStep`. `silentU_silent`: that check suffices, since
+the two runs agree until the first firing. -/
+
+/-- The guard never fires on the first `k` steps of the unguarded run. -/
+def SilentU (c : GCfg Loc Val B) (k : Nat) (w : (Loc → Val) × (Nat → B)) : Prop :=
+  ∀ i, i < k → c.clash i ((run (uStep c) i w).2 i) (run (uStep c) i w).1 = false
+
+theorem silentU_silent (c : GCfg Loc Val B) (w : (Loc → Val) × (Nat → B)) :
+    ∀ k, SilentU c k w → Silent c k w
+  | 0, _ => fun i hi => absurd hi (Nat.not_lt_zero i)
+  | k + 1, h => by
+    have ih := silentU_silent c w k fun i hi => h i (by omega)
+    intro i hi
+    by_cases hik : i < k
+    · exact ih i hik
+    · obtain rfl : i = k := by omega
+      rw [← uStep_silent c w i ih]
+      exact h i hi
+
+/-- **Self-checked speculation.** If the guard, evaluated on the unguarded run itself, never
+fires, that run equals the loop. -/
+theorem upipe_checked_correct (c : GCfg Loc Val B) (k : Nat) (w : (Loc → Val) × (Nat → B))
+    (b : Nat → B) (h0 : 0 < c.n → w.2 0 = c.f 0 w.1) (hs : SilentU c k w) :
+    (run (uStep c) k w).1 = (run (specStep c.n c.f c.g) k (w.1, b)).1 :=
+  upipe_silent_correct c k w b h0 (silentU_silent c w k hs)
+
+/-- The mutant also fails the self-check at item 0. -/
+theorem mutant_not_silentU : ¬ SilentU mutCfg 1 ((fun _ => 0), fun _ => 0) := by
+  intro h; exact Bool.noConfusion (h 0 (by decide))
+
 end PsyncLoop.PipeGuard
 
 #print axioms PsyncLoop.PipeGuard.gpipe_correct
@@ -179,3 +214,6 @@ end PsyncLoop.PipeGuard
 #print axioms PsyncLoop.PipeGuard.uStep_silent
 #print axioms PsyncLoop.PipeGuard.upipe_silent_correct
 #print axioms PsyncLoop.PipeGuard.mutant_not_silent
+#print axioms PsyncLoop.PipeGuard.silentU_silent
+#print axioms PsyncLoop.PipeGuard.upipe_checked_correct
+#print axioms PsyncLoop.PipeGuard.mutant_not_silentU
