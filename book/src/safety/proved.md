@@ -282,6 +282,35 @@ guard must recompute the prefix, which costs the read the prefetch hid. It pays 
 comparison is cheaper, such as a version number (`LoopVersion.lean`). That the emitted Rust runs
 this guard is P5, not proved.
 
+### Buffering a speculation's writes: `LoopBuffer.lean`
+
+`LoopGuard.lean` lets a speculated item read stale state and checks it at use. Here the item's
+writes are also kept off the state: each speculated item writes into a **buffer**, and the buffer
+is committed only when the item's guard agrees. A window of such buffers is a pipeline.
+
+| Theorem | In plain words |
+|---|---|
+| `bufStep_eq`, `bstep_eq`, `view_bufRun`, `buffered_eq_recover`, `buffered_correct` | **Buffered speculation is correct from any state:** the buffered step is the loop's iteration at every state, and it equals the discard-and-recover run. |
+| `bufLane_correct` | The family theorem: the buffered step is a psync Lane whose run equals the loop as written. |
+| `bufRun_support`, `bufChain_support` | A location is buffered exactly when the item writes it, so a buffer of size $\lvert W\rvert$ suffices; a chain buffers the union of the write sets. |
+| `view_bufChain` | Committing a chain of buffers once is running the items in order. |
+| `through_breaks`, `throughLane_breaks`, `underbuffer_breaks`, `stale_chain_breaks` | **Mutants:** writing through instead of buffering gives 8 where the loop gives 5, and `step_ok` fails even with `Inv = True`; dropping a write-only location loses the write; reading the stale base of a chain gives 0, not 7. |
+| `pipe_eq_recover`, `pipe_correct`, `pipe_needs_bound`, `keep_layers_breaks`, `recover_add` | **Pipelined discard** is correct under a bound and the bound is needed; keeping a later item's layer after an earlier one is discarded is wrong (the loop gives 6, the kept layer does not). Recovery splits at any point. |
+| `pipeW_eq_recover`, `pipeW_correct`, `pipeW_needs_bound`, `stale_window_breaks` | The same for a bounded window of every size. |
+| `length_specLayers`, `specLayers_snoc`, `slide_eq_recover`, `slide_correct`, `slide_needs_bound`, `slide_stale_breaks` | **A sliding window** is correct for every window size, with invariant "the window is the speculated layers of the next `min (w+1) m` items over the committed state"; refilling the window from a stale state breaks it. |
+
+**What it means:** buffering turns a speculation into a transaction, so a failed guard needs no
+undo. **Premise:** the buffer must hold the whole write set; the emitted Rust doing so is P5.
+
+### A bound on items in flight: `LoopBound.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `bstep_step`, `bsteps_steps`, `bstep_bound`, `bsteps_bound` | Every bounded step is an unbounded step, and no step exceeds the bound on items in flight. |
+| `bounded_final`, `bsteps_seq` | A finished bounded run yields the outputs in input order; with bound $b \ge 1$, admitting then completing one item at a time reaches the first $k$ outputs. |
+| `bounded_run_exists` | **Not vacuous:** for $b \ge 1$ every input list has a finished bounded run. |
+| `bstep0_active`, `bound_zero_stuck`, `bound_zero_no_finish` | **Mutant:** with bound 0 nothing is admitted, so no run on a nonempty list finishes. |
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
