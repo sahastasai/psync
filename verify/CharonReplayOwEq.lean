@@ -30,6 +30,23 @@ theorem replay_err1 (m : Mem) (h0 : m (1, [0]) ≠ 0) (h1 : m (1, [1]) = 0) :
     exec prog.body 100 body1 m (0, []) = 1 := by
   simp [exec, body1, body0, prog, Program.body, Stmt.subst, Op.subst, subst, Op.eval, h0, h1]
 
+set_option maxHeartbeats 8000000 in
+/-- $$ok_0 = 0 \implies s_k' = s_k,\ err' = val_0,\ ret = 1$$ -/
+theorem replay_err0 (m : Mem) (h0 : m (1, [0]) = 0) :
+    exec prog.body 100 body1 m (3, []) = m (3, []) ∧ exec prog.body 100 body1 m (4, []) = m (4, []) ∧
+    exec prog.body 100 body1 m (5, []) = m (5, []) ∧ exec prog.body 100 body1 m (6, []) = m (2, [0]) ∧
+    exec prog.body 100 body1 m (0, []) = 1 := by
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, Op.subst, subst, Op.eval, h0]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+/-- $$ok_0, ok_1 \ne 0,\ ok_2 = 0 \implies s_0' = val_0,\ s_1' = val_1,\ s_2' = s_2,\ err' = val_2,\ ret = 1$$ -/
+theorem replay_err2 (m : Mem) (h0 : m (1, [0]) ≠ 0) (h1 : m (1, [1]) ≠ 0) (h2 : m (1, [2]) = 0) :
+    exec prog.body 100 body1 m (3, []) = m (2, [0]) ∧ exec prog.body 100 body1 m (4, []) = m (2, [1]) ∧
+    exec prog.body 100 body1 m (5, []) = m (5, []) ∧ exec prog.body 100 body1 m (6, []) = m (2, [2]) ∧
+    exec prog.body 100 body1 m (0, []) = 1 := by
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, Op.subst, subst, Op.eval, h0, h1, h2]
+
 /-- `body1` with every `put` aimed at `s_0`: the write sets overlap (write-write conflict). -/
 def allOnS0 : Stmt → Stmt
   | .seq a b => .seq (allOnS0 a) (allOnS0 b)

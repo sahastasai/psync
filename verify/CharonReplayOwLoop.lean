@@ -58,6 +58,30 @@ theorem replay_ow_runAll (m : Mem) (h0 : m (1, [0]) ≠ 0) (h1 : m (1, [1]) ≠ 
   | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2]
   | _ + 3, h => exact absurd h (by omega)
 
+/-- $$(\forall i < j,\ ok_i \ne 0) \land ok_j = 0 \implies \mathrm{body1}(m)(s_k) = [\![ \mathrm{slot}_0, \dots, \mathrm{slot}_{j-1} ]\!](m)(s_k),\ err' = val_j,\ ret = 1$$
+
+The first `Err` slot is the loop's exit: the generated loop commits exactly the replay prefix
+before it, and none of the prefixes after it. -/
+theorem replay_ow_exit (m : Mem) (j : Nat) (hj : j < 3) (hok : ∀ i, i < j → m (1, [i]) ≠ 0)
+    (hz : m (1, [j]) = 0) (k : Nat) (hk : k < 3) :
+    exec prog.body 100 body1 m (3 + k, []) = Psync.runAll (Psync.upTo slot j) m (3 + k, []) ∧
+      exec prog.body 100 body1 m (6, []) = m (2, [j]) ∧ exec prog.body 100 body1 m (0, []) = 1 := by
+  rw [← PsyncLoop.replay_eq slot 3 (fun i j hij _ => slot_indep i j hij) m (u m)
+    (funext fun l => if_neg fun h => by have := h.2; omega) (fun k _ => slot_overlay m k) j (by omega)]
+  match j, hj with
+  | 0, _ =>
+    have ⟨e0, e1, e2, e6, er⟩ := replay_err0 m hz
+    match k, hk with
+    | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2, e6, er]
+  | 1, _ =>
+    have ⟨e0, e1, e2, e6, er⟩ := replay_err1 m (hok 0 (by omega)) hz
+    match k, hk with
+    | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2, e6, er]
+  | 2, _ =>
+    have ⟨e0, e1, e2, e6, er⟩ := replay_err2 m (hok 0 (by omega)) (hok 1 (by omega)) hz
+    match k, hk with
+    | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2, e6, er]
+
 /-! ## Mutant: every slot aimed at `s_0` is not independent -/
 theorem allOnS0_dependent : ¬ Psync.Independent (slotTo (fun _ => 3) 0) (slotTo (fun _ => 3) 1) :=
   fun h => (h.1 (3, []) rfl).2 rfl
@@ -66,3 +90,4 @@ end PsyncCharon.Replay_ow
 
 #print axioms PsyncCharon.Replay_ow.replay_ow_runAll
 #print axioms PsyncCharon.Replay_ow.allOnS0_dependent
+#print axioms PsyncCharon.Replay_ow.replay_ow_exit
