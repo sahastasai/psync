@@ -228,6 +228,13 @@ and the handle `h` become reads while `&mut a` stays a write. A mutant that igno
 fails it. The psync-check fixture `mutargs` checks the driver's side: `peek(&mut Tally)`, which only
 reads, gets an empty column, `bump(&mut Tally)` gets `0`, and `pair(u64, &Cell<u64>)` gets `1`.
 
+Lean checks the narrowing step itself. In `verify/Schedule.lean`, `narrow_covers` shows that when a
+callee's real writes lie in both the token rule's set $W$ and the column's set $F$, the set
+$W \cap F$ still holds every one of them and never grows past $W$. `narrow_keeps_conflicts` lifts
+this to pairs: if the narrowed footprints of two calls are independent, the calls really are, so no
+real conflict is lost. The premise "real writes lie in `writes_args`" is what the driver's MIR pass
+must make true. The theorem assumes it; the tests and the fixture above check it.
+
 **Exercise.** Why must a `&mut u32` parameter that the callee only reads still count as written
 when the callee passes it on to another function? (Hint: the driver does not follow callees.)
 
