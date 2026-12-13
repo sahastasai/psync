@@ -36,6 +36,10 @@ else
   CHECK_TARGET=${PSYNC_CHECK_TARGET_DIR:-$PWD/psync-check/target}
 fi
 
+# Any rustdoc warning fails the build: check-api-links.sh only sees links that rustdoc emitted, so a
+# broken intra-doc link (rendered as plain text, #1510) passes it. RUSTDOCFLAGS reaches rustdoc only,
+# not rustc or Lean, whose linter warnings stay warnings.
+export RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings"
 # The workspace crates: psync, psync-macros, psync-graph (internals included, for contributors).
 cargo doc --no-deps --no-default-features --features std -p psync -p psync-macros -p psync-graph \
   --document-private-items
