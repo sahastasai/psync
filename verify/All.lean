@@ -21,6 +21,7 @@ import Lane
 import LoopAdjacent
 import LoopPipe
 import LoopPipeGuard
+import LoopPipeExit
 import LoopBound
 import LoopBridge
 import LoopBuffer
