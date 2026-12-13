@@ -418,6 +418,50 @@ and the mechanical connection to Rust are outside this hand model.
 | `pollSteps_sim` | The same holds for any run of `poll` steps. |
 | `poll_final` | From the start, once the input is exhausted and nothing is in flight, `poll`'s slots are `xs.map f` in input order. |
 
+### Recovery after a fired exit: `LoopRecover.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `recover_step` | One recovering step: if the exit is silent, run the guarded rest; otherwise discard the speculative output and re-run the item as written. |
+| `recover_run` | For items `a, …, a+m-1` within the bound, the recovering run from the loop's state at `a` reaches the loop's state at `a+m`. |
+| `recover_correct` | From any state, with no freshness or independence premise, the recovering run equals the loop as written. |
+| `recover_silent` | When no exit fires, the recovering run is the guarded `seqX` run. |
+| `keep_breaks` | Mutant: keeping the speculative output after a fired exit leaves the accumulator at 0, while recovery and the loop give 5. |
+| `recover_needs_bound` | Mutant: past `c.n` the recovering run and the loop differ, so `k ≤ c.n` is needed. |
+
+### A stamped window: `LoopStampWindow.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `stampCommit_eq` | One commit step is the loop's step: a stale window recovers, a fresh one commits its checked head. |
+| `stampWindow_init` | A newly built window is fresh at any starting epoch. |
+| `stampWindow_bump` | An epoch bump makes every layer of an older window stale, whatever it holds. |
+| `stampCommit_stale_breaks` | Mutant: accepting a stamp that missed a bump commits 1 instead of 5. |
+| `stampSlide_eq_recover` | The stamped sliding window equals the recovering run, from any window satisfying `SInv`. |
+| `stampSlide_correct` | The stamped sliding window equals the loop, from any `SInv` window, fresh or stale. |
+| `slide_ignores_stamp_breaks` | Mutant: a window that ignores stamps commits 1 on a bumped window, while the stamped window and the loop give 5. |
+
+### Foreign writes and epoch bumps: `LoopStampBump.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `AllBump.cleanW` | If every foreign write bumps the epoch, the schedule satisfies `CleanW`. |
+| `interfere_SInv` | A bumped write only makes the window stale, and an unbumped one leaves the state unchanged; either way `SInv` holds. |
+| `stampSlideEnv_eq_recoverEnv` | Under `CleanW`, the stamped window equals the loop under the same foreign writes. |
+| `recoverEnv_none` | With no foreign writes, the loop under interference is the loop as written. |
+| `stampSlideEnv_missed_bump_breaks` | Mutant: a write that moves the accumulator without a bump makes the window commit 1, while the loop gives 5. |
+| `cleanW_not_clean` | `CleanW` is strictly weaker than `AllBump`: an unbumped no-op write satisfies only the first. |
+| `cleanW_state_flag` | A bump flag read from the state is needed: clearing a location that bumps only when it changes something satisfies `CleanW`; never bumping does not, and neither does `AllBump`. |
+
+### Foreign writes from counter-guarded loops: `LoopStampCounter.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Clean.cleanW` | LoopCounter's `Clean` at every write site gives `CleanW` for any schedule of those sites. |
+| `interfere_counterEnv` | Under `CInv`, a slot's epoch and state are the counter-guarded loop's `cstep` at its site. |
+| `stampSlide_counter_eq` | Given `Clean`, the stamped window equals the loop under foreign LoopCounter writes. |
+| `counterEnv_no_bump_breaks` | Mutant: LoopVersion's write site scheduled with no bump is neither `Clean` nor `CleanW`. |
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
