@@ -24,6 +24,7 @@ to check a change before you send it.
 | `psync-macros/` | the proc-macro crate: `#[graph]` and the hint attributes, all thin wrappers | stable |
 | `psync-graph/` | the analysis and code generation behind `#[graph]`, as an ordinary library; the `psync-expand` tool; the Foundations examples | stable |
 | `src/` (crate `psync`) | what users depend on: re-exports the macros, the runtime the generated code calls (`graph_rt.rs`, as `psync::__private`), and the executors | stable, `no_std` |
+| `psync-play/` | the playground on this site: `psync-graph` compiled to WebAssembly, so the book's examples run in the browser | stable, plus the `wasm32-unknown-unknown` target |
 | `psync-check/` | `cargo psync` and `psync-driver`, the compiler-level checks and facts | the pinned nightly |
 | `verify/` | the Lean proofs and the Lean tutorial (`PsyncVerify`), and the certificates `psync-cert` generates (`GeneratedCerts`) | Lean 4.22 |
 | `tests/` | behaviour tests of the macro and the executors | stable |
