@@ -20,6 +20,7 @@ import Footprint
 import Lane
 import LoopAdjacent
 import LoopPipe
+import LoopPipeGuard
 import LoopBound
 import LoopBridge
 import LoopBuffer
