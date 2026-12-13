@@ -63,4 +63,6 @@ below. Each one imports only files listed above it.
   (`stampSlideEnv_eq_recoverEnv`) and the counter's write sites (`stampSlide_counter_eq`)
   are proved, under `CleanW` (from `Clean` for counter sites); the mutants show the bump is load-bearing.
 - Model to Rust links are refinement lemmas over a model of `graph_rt.rs`,
-  read by hand. That link is a construal, not extracted code.
+  read by hand. That link is a construal, not extracted code. The
+  [runtime boundary](loop-runtime-boundary.md) records the reusable-slot/order gap
+  and the source/model drift gate; freshness does not establish refinement.

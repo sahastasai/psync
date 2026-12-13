@@ -5,7 +5,7 @@ import LoopPoll
 
 Board #413. Obligation R3 of `panini_401_joinall_poll_map.md`. In `src/graph_rt.rs`, a
 future that panics writes `Some(Err(payload))` to its slot and sets `iter = None`, so nothing new
-starts (`panicked`, lines 354-364). `poll` returns once nothing is in flight; the macro then
+starts (`advance` sets `panicked`, then clears `iter`). `poll` returns once nothing is in flight; the macro then
 replays the slots in order and rethrows the first `Err`.
 
 Each input's outcome is `g x : Except P Z` (`error` = panic), a pure, total function of the input,

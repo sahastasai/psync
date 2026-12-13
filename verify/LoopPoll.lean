@@ -7,14 +7,17 @@ import LoopSlots
 `iter.next()`, which yields `xs[k]` for `k` = the number of items consumed so far. This file
 carries `k` as a ghost counter and proves the two agree (obligation R1 of
 `panini_401_joinall_poll_map.md`), so every `poll` step is a model step or a run of them:
-* admission (graph_rt.rs 334-343) is one `Step.admit`;
-* one `retain_mut` pass (349-353) that completes the futures `ready` picks is a run of
+* abstract admission is one `Step.admit`;
+* one ordered abstract sweep that completes the futures `ready` picks is a run of
   `Step.complete`s (`pass_steps`);
 * exhaustion (`next() == None`) gives `results.length = xs.length`, the `hlen` of
   `run_final` (R4), so `poll`'s final vector is `xs.map f` (`poll_final`).
 
 Scope: as in `LoopSlots`, tokens and wakers are left out (panics, R3, are in `LoopPanic`), and the runtime side is a
-hand model of `src/graph_rt.rs`, not a checked translation.
+hand model of `src/graph_rt.rs`, not a checked translation. The current Rust `advance`
+reuses physical slots and scans them in physical order; `pass` scans the abstract active list.
+A relation allowing those orders to differ remains OPEN; see
+`docs/research/loop-runtime-boundary.md`. The drift gate pins inputs, not that relation.
 -/
 
 namespace LoopPoll
@@ -28,7 +31,7 @@ structure RSt (X Y : Type) where
   st : St X Y
   consumed : Nat
 
-/-- One `retain_mut` pass over `rest`: a ready future writes its slot and leaves; the others
+/-- One abstract ordered sweep over `rest`: a ready future writes its slot and leaves; the others
 stay, in order, after `kept`. -/
 def pass (f : X → Y) (ready : Nat × X → Bool) :
     List (Option Y) → List (Nat × X) → List (Nat × X) → St X Y
