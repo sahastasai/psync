@@ -278,3 +278,13 @@ Each mutant must fail inside its named theorem; unrelated compiler errors do
 not count. Logs remain at `$LOOP_MUT_LOG_DIR` (a fresh temporary directory by
 default). The Lean CI job runs this gate. This tests two proof dependencies,
 not coverage of every loop mutant or refinement of emitted Rust.
+
+The Rust `loop_source_mutation_gate_contract` fixture executes this same gate in
+an isolated copy with the real Lean source anchors and a fake `lake`. Its positive
+control requires the success marker and all five retained logs. Nine refusal
+cases cover build failure, control elaboration failure, wrong axioms, missing
+axiom output, either mutant unexpectedly passing, an error outside the named
+theorem, silent nonzero exit, and an error naming a different file. Each case has
+the fixture runner's five-second subprocess deadline. These fixtures test gate
+control flow and diagnostic selection; only real Lean elaboration establishes
+the proof and mutation results. Run them with the `lean_gates` suite above.

@@ -176,8 +176,14 @@ fn axiom_gate_contract() {
              Some required builds logged failures:\n- Bad\nerror: build failed\n",
             1,
         ),
-        ("'safe' does not depend on any axioms\nerror: build failed\n", 1),
-        ("'safe' does not depend on any axioms\n\u{2716} [4/5] Building Bad\n", 1),
+        (
+            "'safe' does not depend on any axioms\nerror: build failed\n",
+            1,
+        ),
+        (
+            "'safe' does not depend on any axioms\n\u{2716} [4/5] Building Bad\n",
+            1,
+        ),
         (
             "'unsafe' depends on axioms: [propext,\n Extra.assumption]\n",
             1,
@@ -416,4 +422,102 @@ fn fixture_exited_parent() {
         let _ = Command::new("kill").args(["-KILL", pid.trim()]).status();
     }
     assert!(stopped, "descendant survived exited-parent cleanup");
+}
+
+/// Exercise the real mutation gate; fake elaboration output is not proof evidence.
+#[test]
+fn loop_source_mutation_gate_contract() {
+    let root = PathBuf::from(option_env!("CARGO_MANIFEST_DIR").unwrap_or("."));
+    let f = Fixture::new();
+    fs::create_dir_all(f.0.join("verify/gates")).unwrap();
+    for name in [
+        "lean-toolchain",
+        "Loops.lean",
+        "CharonReplayEq.lean",
+        "gates/loop-srcmut.sh",
+    ] {
+        fs::copy(
+            root.join("verify").join(name),
+            f.0.join("verify").join(name),
+        )
+        .unwrap();
+    }
+    f.lake_script(
+        "fake-bin",
+        r#"
+case "$1" in
+  build) [ "$MODE" != build_fail ]; exit $? ;;
+esac
+src=$3
+case "$src" in
+  Loops.lean)
+    [ "$MODE" != control_fail ] || exit 1
+    if [ "$MODE" = wrong_axioms ]; then
+      echo "'Psync.prefetch_correct' depends on axioms: [sorryAx]"
+    else
+      echo "'Psync.prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]"
+    fi
+    exit 0 ;;
+  CharonReplayEq.lean)
+    [ "$MODE" != missing_report ] || exit 0
+    echo "'PsyncCharon.Replay.mutant_breaks_fold' does not depend on any axioms"
+    exit 0 ;;
+esac
+case "$src" in
+  */NoIndependence.lean) theorem=prefetch_correct; pass_mode=independence_pass ;;
+  */NoAlias.lean) theorem=mutant_breaks_fold; pass_mode=alias_pass ;;
+  *) exit 2 ;;
+esac
+[ "$MODE" != "$pass_mode" ] || exit 0
+line=$(awk -v name="$theorem" '$1=="theorem" && $2==name {print NR+1}' "$src")
+case "$MODE" in
+  unrelated_error) line=1 ;;
+  silent_failure) exit 1 ;;
+  wrong_file) src=Unrelated.lean ;;
+esac
+echo "$src:$line:0: error: fixture rejection"
+exit 1
+"#,
+    );
+    for (mode, success) in [
+        ("ok", true),
+        ("build_fail", false),
+        ("control_fail", false),
+        ("wrong_axioms", false),
+        ("missing_report", false),
+        ("independence_pass", false),
+        ("alias_pass", false),
+        ("unrelated_error", false),
+        ("silent_failure", false),
+        ("wrong_file", false),
+    ] {
+        let logs = f.0.join(mode);
+        let mut command = Command::new("bash");
+        command
+            .arg(f.0.join("verify/gates/loop-srcmut.sh"))
+            .env("LEAN_BIN", f.0.join("fake-bin"))
+            .env("LAKE", f.0.join("fake-bin/lake"))
+            .env("LOOP_MUT_LOG_DIR", &logs)
+            .env("MODE", mode);
+        let output = f.output(&mut command, Duration::from_secs(5)).unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            output.status.success(),
+            success,
+            "{mode}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(stdout.contains("LOOP_SRCMUT_PASS"), success, "{mode}");
+        if success {
+            for file in [
+                "build.log",
+                "Loops-control.log",
+                "CharonReplayEq-control.log",
+                "NoIndependence.log",
+                "NoAlias.log",
+            ] {
+                assert!(logs.join(file).is_file(), "missing {file}");
+            }
+        }
+    }
 }
