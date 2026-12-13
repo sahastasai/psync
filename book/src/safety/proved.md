@@ -331,6 +331,49 @@ undo. **Premise:** the buffer must hold the whole write set; the emitted Rust do
 
 **Scope:** a model written by hand from `src/graph_rt.rs`; the link to the Rust (P5) stays open.
 
+### Completion order meets the loop proof: `LoopBridge.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `TSteps.steps` | Forgetting the completion trace gives a run of the slot model. |
+| `trace_perm_inv`, `trace_perm_range` | Completed and active indices together are a permutation of the admitted indices; when all inputs are admitted and nothing is active, the completion trace contains every input index exactly once. |
+| `upTo_eq_map_range` | The list of the first $n$ operations is the map over indices $0, …, n-1$. |
+| `join_prefetch_correct` | Under pairwise prefix independence and independence of each earlier rest from each later prefix, prefixes in completion order followed by rests in input order give the sequential loop's state; the result slots contain the input-order outputs. |
+| `tsteps_seq`, `join_run_exists` | Admitting and completing one item at a time constructs a run through any input prefix, and hence a finished run. |
+| `runAll_skip_copy_zero` | Any list of skips and copies from location 0 to location 2 preserves the all-zero state. |
+| `join_needs_independence` | **Mutant:** prefix independence alone is insufficient. With two inputs, an earlier rest writes what the later prefix reads; every finished completion order gives 0 where the sequential loop gives 1. |
+
+**Premise:** this is the hand-written slot model, with pure item outputs. The connection to
+Rust's runtime remains P5; the existence theorem supplies a finished witness, not a fairness
+or termination guarantee for every scheduler.
+
+### Panics replay in input order: `LoopPanic.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pstep_poll` | Forgetting the stop flag turns a panic-model step into a poll-model step. |
+| `stopped_step`, `psteps_sim` | The stop flag keeps a witness: an admitted input that panics. From the initial state, a run retains this witness and simulates a poll-model run. |
+| `prefix_eq_map` | With no active items, the result slots are the outputs of the admitted input prefix. |
+| `mapM_take_of_error` | A prefix containing a failing input has the same sequential result as the whole input list. |
+| `poll_panic_final` | Once admission has stopped on panic or exhausted the inputs, and nothing remains active, replaying slots in input order equals the sequential loop, including its first panic. |
+
+**Premise:** each item's outcome is a pure, total function of its input. Tokens, wakers,
+and the mechanical connection to Rust are outside this hand model.
+
+### Why purity matters: `LoopImpure.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `run_in_order`, `run_reversed` | When an item adds the shared completion count to its input, two legal completion orders produce `[10, 21]` and `[11, 20]`. |
+| `no_pure_f` | No single pure function of the input describes both finished result vectors. This is a counterexample to dropping purity, not a claim that every impure body depends on order. |
+
+### Making mutant verdicts explicit: `LoopMutant.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pins_ne` | If two results equal distinct witness values, the results differ. |
+| `pins_ne'` | The same conclusion retains an additional premise, such as a guard firing. |
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
