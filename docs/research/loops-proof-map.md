@@ -4,7 +4,7 @@
 *prefix* (the reads it awaits first) runs before the item's body would
 have run it. That is correct when no earlier body writes what a later prefix
 read, or when a guard notices that it did and discards the prefetched value.
-The 27 `verify/Loop*.lean` files prove this in layers. Read them in the order
+The 28 `verify/Loop*.lean` files prove this in layers. Read them in the order
 below. Each one imports only files listed above it.
 
 ## 1. The model and its premise
@@ -21,6 +21,7 @@ below. Each one imports only files listed above it.
 | `LoopPipe.lean` | Issue `read (i+1)` before `body i`; correct under the adjacent premise |
 | `LoopPipeIssue.lean` | Issue only when `i+1 < n`, so nothing reads past the loop |
 | `LoopPipeGuard.lean` | Conflict guard at use replaces the premise |
+| `LoopPipeDepth.lean` | Depth d: issue `read (i+d)` before `body i`; correct when `W i ∩ R j = ∅` for `i < j ≤ i+d`; `d = 1` is `pipeStep`; mutant: adjacent holds, window clash, runs differ |
 | `LoopPipeExit.lean` (← Exits) | That guard is an Exits exit; silent replay commits |
 
 ## 3. Guards: speculation kept only if checked
@@ -55,8 +56,8 @@ below. Each one imports only files listed above it.
 | `LoopReplay.lean` | `opLane`'s `Init` from `poll`'s result vector |
 
 ## Open limits (stated in the files)
-- Depth-d pipeline (a window of d issued reads, where a clash inside the
-  window is the exit) is not modelled. Only depth one and all-at-entry are.
+- Depth-d pipeline: the premise form is proved (`LoopPipeDepth`). The guarded form, where a
+  clash inside the window is an Exits exit (as `LoopPipeExit` does for depth one), is open.
 - `LoopStampWindow`: the sliding transition and the counter-maintenance proof
   are open.
 - Model to Rust links are refinement lemmas over a model of `graph_rt.rs`,
