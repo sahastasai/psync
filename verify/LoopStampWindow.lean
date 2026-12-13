@@ -1,7 +1,8 @@
 import LoopBuffer
 
 /-! A stamped-window commit. Stamp freshness and the semantic exit are separate obligations.
-The sliding transition and counter-maintenance proof remain open. -/
+The sliding transition is `stampSlide_eq_recover` below; epoch bumps from foreign writes
+are LoopStampBump, and the counter's own write sites are LoopStampCounter. -/
 namespace PsyncLoop
 open Psync
 variable {Loc Val : Type}

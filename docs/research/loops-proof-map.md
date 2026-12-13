@@ -33,7 +33,7 @@ below. Each one imports only files listed above it.
 | `LoopBuffer.lean` | Write-buffered speculation, so no saved state is needed |
 | `LoopVersion.lean` | Cheap guard: compare a version stamp (needs `Covers`) |
 | `LoopCounter.lean` | A write counter as the stamp discharges `Covers` |
-| `LoopStampWindow.lean` | Stamped-window commit (sliding transition still open) |
+| `LoopStampWindow.lean` | Stamped-window commit; sliding window = `recover` = loop (`stampSlide_eq_recover`, `stampSlide_correct`) |
 | `LoopStampBump.lean` | Correct even when foreign writes bump the epoch mid-run |
 | `LoopStampCounter.lean` | Foreign writes from the counter's own write sites |
 
@@ -59,7 +59,8 @@ below. Each one imports only files listed above it.
 ## Open limits (stated in the files)
 - Depth-d pipeline: both the premise form (`LoopPipeDepth`) and the guarded form
   (`LoopPipeDepthExit`) are proved. A hardware comparator meeting `clash_sound` is assumed.
-- `LoopStampWindow`: the sliding transition and the counter-maintenance proof
-  are open.
+- Stamped window: sliding (`stampSlide_eq_recover`), mid-run bumps
+  (`stampSlideEnv_eq_recoverEnv`) and the counter's write sites (`stampSlide_counter_eq`)
+  are proved, under `CleanW` (from `Clean` for counter sites); the mutants show the bump is load-bearing.
 - Model to Rust links are refinement lemmas over a model of `graph_rt.rs`,
   read by hand. That link is a construal, not extracted code.
