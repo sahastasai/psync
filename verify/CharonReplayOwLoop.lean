@@ -58,20 +58,78 @@ theorem guardedSlot_nonzero (m : Mem) (k : Nat) (hz : m (1, [k]) ≠ 0) :
     Psync.seqX [guardedSlot k] m = ((slot k).run m, none) := by
   simp [Psync.seqX, guardedSlot, hz]
 
-/-- The first failing guard commits exactly the earlier copies, including no write at exit. -/
+/-- The guarded slots `0, …, n-1` in program order. -/
+def guardedUpTo : Nat → List (Psync.XOp Pl Int Int)
+  | 0 => []
+  | n + 1 => guardedUpTo n ++ [guardedSlot n]
+
+/-- Slots write only `s_k = (3 + k, [])`, so the guards `ok` and payloads `val` stay the snapshot's. -/
+theorem upTo_frame (m : Mem) (n : Nat) (l : Pl) (hl : l.1 < 3) :
+    Psync.runAll (Psync.upTo slot n) m l = m l := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Psync.upTo, Psync.runAll_append, Psync.runAll, slotTo]
+    rw [if_neg fun h => by subst h; exact absurd (show 3 + n < 3 from hl) (by omega)]
+    exact ih
+
+/-- Passing guards commit the plain replay prefix and do not exit. -/
+theorem guardedUpTo_pass (m : Mem) (n : Nat) (hok : ∀ i, i < n → m (1, [i]) ≠ 0) :
+    Psync.seqX (guardedUpTo n) m = (Psync.runAll (Psync.upTo slot n) m, none) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [guardedUpTo, Psync.seqX_append_none (ih fun i hi => hok i (by omega)),
+      guardedSlot_nonzero _ _ (by rw [upTo_frame m n _ (by simp)]; exact hok n (by omega)),
+      Psync.upTo, Psync.runAll_append]
+    rfl
+
+/-- $$(\forall i < j,\ ok_i \ne 0) \land ok_j = 0 \land j < n \implies
+\mathrm{seq}_X(\mathrm{guarded}_{0..n})(m) = ([\![ \mathrm{slot}_0, \dots, \mathrm{slot}_{j-1} ]\!](m),\ \mathrm{some}\ val_j)$$
+
+For any slot count: the first failing guard commits exactly the earlier copies and none at exit. -/
+theorem guardedUpTo_prefix (m : Mem) (j n : Nat) (hj : j < n)
+    (hok : ∀ i, i < j → m (1, [i]) ≠ 0) (hz : m (1, [j]) = 0) :
+    Psync.seqX (guardedUpTo n) m = (Psync.runAll (Psync.upTo slot j) m, some (m (2, [j]))) := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [guardedUpTo]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with h | rfl
+    · exact Psync.seqX_append_some (ih h)
+    · rw [Psync.seqX_append_none (guardedUpTo_pass m j hok), guardedSlot_zero _ _
+        (by rw [upTo_frame m j _ (by simp)]; exact hz), upTo_frame m j _ (by simp)]
+
+/-- The three-slot instance used by `replay_ow_seqX`. -/
 theorem guardedReplay_prefix (m : Mem) (j : Nat) (hj : j < 3)
     (hok : ∀ i, i < j → m (1, [i]) ≠ 0) (hz : m (1, [j]) = 0) :
     Psync.seqX [guardedSlot 0, guardedSlot 1, guardedSlot 2] m =
-      (Psync.runAll (Psync.upTo slot j) m, some (m (2, [j]))) := by
-  match j, hj with
-  | 0, _ => simp [Psync.seqX, guardedSlot, hz, Psync.upTo, Psync.runAll]
-  | 1, _ =>
-    have h0 := hok 0 (by omega)
-    simp [Psync.seqX, guardedSlot, slotTo, h0, hz, Psync.upTo, Psync.runAll]
-  | 2, _ =>
-    have h0 := hok 0 (by omega)
-    have h1 := hok 1 (by omega)
-    simp [Psync.seqX, guardedSlot, slotTo, h0, h1, hz, Psync.upTo, Psync.runAll]
+      (Psync.runAll (Psync.upTo slot j) m, some (m (2, [j]))) :=
+  guardedUpTo_prefix m j 3 hj hok hz
+
+/-! ## Mutant: an unguarded copy at the exit breaks the prefix
+
+`unguardedSlot` has the same exit but always copies, so the exiting slot's write is committed.
+Witness: `ok_0 = 0`, `val_0 = 1`, `s_0 = 0`. -/
+def unguardedSlot (k : Nat) : Psync.XOp Pl Int Int where
+  op := {
+    run := (slot k).run
+    R := fun l => l = (1, [k]) ∨ l = (2, [k])
+    W := (slot k).W
+    frame := (slot k).frame
+    local_dep := fun s t h l hw => (slot k).local_dep s t (fun l hl => h l (Or.inr hl)) l hw }
+  exit s := if s (1, [k]) = 0 then some (s (2, [k])) else none
+  exit_dep := by
+    intro s t h
+    rw [h (1, [k]) (Or.inl rfl), h (2, [k]) (Or.inr rfl)]
+
+theorem unguarded_not_prefix : ∃ m : Mem, m (1, [0]) = 0 ∧
+    Psync.seqX [unguardedSlot 0, unguardedSlot 1, unguardedSlot 2] m ≠
+      (Psync.runAll (Psync.upTo slot 0) m, some (m (2, [0]))) := by
+  let m : Mem := fun l => if l = (2, [0]) then 1 else 0
+  refine ⟨m, by simp [m], fun h => ?_⟩
+  have := congrArg (fun p => p.1 (3, [])) h
+  simp [m, Psync.seqX, unguardedSlot, slotTo, Psync.upTo, Psync.runAll] at this
 
 /-- After `j` replay steps, `s_i = val_i` for `i < j`; every other place is the snapshot's. -/
 def u (m : Mem) (j : Nat) : Mem := fun l =>
@@ -170,4 +228,6 @@ end PsyncCharon.Replay_ow
 #print axioms PsyncCharon.Replay_ow.guardedSlot_zero
 #print axioms PsyncCharon.Replay_ow.guardedSlot_nonzero
 #print axioms PsyncCharon.Replay_ow.guardedReplay_prefix
+#print axioms PsyncCharon.Replay_ow.guardedUpTo_prefix
+#print axioms PsyncCharon.Replay_ow.unguarded_not_prefix
 #print axioms PsyncCharon.Replay_ow.replay_ow_seqX
