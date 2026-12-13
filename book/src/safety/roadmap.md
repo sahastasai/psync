@@ -48,9 +48,10 @@ and optionally after `canonicalize` (one extra syscall per path).
 **Result.** The loop assumption becomes a check, and computed targets stop blocking concurrency.
 **Cost.** Code size, one comparison per pair, and the rule that target expressions must be pure.
 
-**Status.** Built for loops and files ([Checking per-item files](../internals/loops.md#checking-per-item-files)).
-When every per-item path can be evaluated ahead, the items' paths are compared before the loop
-starts, and with a duplicate the loop runs as written. Straight-line asynchronous code is built
+**Status.** Built for loops ([Checking per-item files](../internals/loops.md#checking-per-item-files)):
+files, HTTP URLs and Redis keys. When every per-item target can be evaluated ahead, the items'
+targets are compared before the loop starts, and with a duplicate the loop runs as written; when
+one cannot, distinct items are still assumed. Straight-line asynchronous code is built
 too ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)). It does
 not branch between two schedules. Each dropped dependency becomes a gate that orders the two
 chains when their paths overlap. Since then the rest of it is built too: files are compared by
@@ -322,7 +323,7 @@ tokio) is open.
 
 | Step | Closes | Effort |
 |---|---|---|
-| 1. runtime target checks (built for files: loops and asynchronous straight-line code) | the duplicate-item assumption, computed paths | small: other domains, Phase II, the checker next |
+| 1. runtime target checks (built for files, URLs and Redis keys: loops and straight-line code) | the duplicate-item assumption, computed paths | small: other domains, Phase II, the checker next |
 | 3. effect sanitizer (middleware + differential traces) | everything the static model misses, in tests | medium |
 | 2. type-checked effect contracts | lying names | medium, ongoing per ecosystem |
 | 4. HTTP semantics | coarse service conflicts | small |
