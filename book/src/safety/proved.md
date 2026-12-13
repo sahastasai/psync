@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 256 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 455 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -252,6 +252,35 @@ with exits, as long as the checker's conditions hold. The counterexamples are th
 psync's rules about loops ([Loop rewriting](../internals/loops.md)). **Premise:** items name
 different objects, checked at run time for files and assumed for services (assumption 4 in
 [What is checked, what is assumed](../internals/soundness.md)).
+
+### A prefetch as a speculation: `LoopGuard.lean`
+
+The loop rewrite uses item `i+1`'s prefetched value whether or not it is still current, so it is
+correct only under the macro's rule `indep` (`lane_needs_indep` is the mutant). Here the prefetch
+is a **speculation** instead. At use, a guard recomputes the prefix on the current state and
+compares. If they agree, the prefetched value is used. If not, it is discarded and the recomputed
+value is used. The disagreement is the guard's *exit* in the sense of `Exits.lean`: an outcome
+checked at use, not assumed.
+
+| Theorem | In plain words |
+|---|---|
+| `guard_eq_spec`, `guarded_prefetch_correct` | **The guard alone makes speculation safe:** the guarded step is the loop's own step for every loop and every buffer, so the guarded run equals the loop as written from any start. No `indep` is assumed. |
+| `guard_agrees`, `guard_silent_step`, `spec_inv` | Under `LoopLane`'s invariant the guard never disagrees, so the guarded step is psync's unguarded step: the guard costs a comparison, never a re-read. Along the loop as written, `indep` keeps that invariant. |
+| `guard_fires_on_mutant`, `mutant_fires` | **Not vacuous:** on `lane_needs_indep`'s mutant the guard fires at item 1. The guarded run still equals the loop as written, while the unguarded run does not. |
+| `guard_silent_model` | **Replay with a recorded exit:** run the unguarded rewrite and record at each item whether the guard would fire. If none fires, the unguarded run equals the loop as written. |
+| `indep_silent`, `indep_via_guard` | **The static rule implies the dynamic check:** on every loop the macro accepts, started from a prefetched buffer, the recorded guard never fires. The guard accepts every loop the macro accepts, and more. |
+| `fresh_dep`, `guardX_exit_none`, `guardList_silent`, `guardList_fresh`, `guardList_eq_map`, `firstExit_outcomes_none` | Lemmas: whether a prefetched value is fresh depends only on its reads and writes, and a list of guarded items records no exit when each is fresh. |
+| `guardX_silent_correct`, `fresh_silent` | **The guard as an `Exits.lean` exit:** run the rests one after another as statements with exits. If no exit fires, the state is the loop as written. From a prefetched state under the macro's rule, no exit fires. |
+| `guard_exits_commit` | The same under reordering: the guarded items, each recording its exit in its own slot, may run in any order `Exits.lean` allows. If no slot records an exit, the state off the slots is the loop as written. |
+| `run_opModel`, `guard_prefetch_end_to_end` | **Prefetch, then guard, end to end:** the prefixes complete in any order, the guarded rests then record no exit, and the state equals the loop as written. |
+| `wCfg_end_to_end`, `wCfg_two_example`, `wCfg_exits_commit` | The end-to-end hypotheses hold on a concrete family `wCfg n` for every `n`. For `n = 2` with prefixes completed out of order, inputs 5 and 7 reach the accumulator and no exit fires. |
+| `input_write_fires`, `unrelated_write_silent` | A write to item 1's input after its prefetch makes the saved value stale, and the exit fires. An unrelated write leaves it silent. |
+
+**What it means:** a prefetch need not be proved independent ahead of time if its use checks it.
+The check must hold on every item, and a fired check falls back to the read. **Premise:** a real
+guard must recompute the prefix, which costs the read the prefetch hid. It pays only when the
+comparison is cheaper, such as a version number (`LoopVersion.lean`). That the emitted Rust runs
+this guard is P5, not proved.
 
 ## The certificate checker: `Cert.lean`
 
