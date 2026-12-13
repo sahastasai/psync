@@ -9,3 +9,6 @@ scripts/charon/*/target/
 *.llbc
 scripts/audit/*/work/
 scripts/audit/*/bin/
+
+# Cargo.lock files that psync-check fixtures generate when their tests run
+psync-check/tests/fixtures/**/Cargo.lock

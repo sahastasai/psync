@@ -35,4 +35,7 @@ python3 scripts/check-book-examples.py
 echo "== learning entries (scripts/check-learning-headings.sh)"
 scripts/check-learning-headings.sh
 
+echo "== testing chapter quotes (scripts/check-test-docs.py)"
+python3 scripts/check-test-docs.py
+
 echo "check-book: all checks passed"

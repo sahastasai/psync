@@ -47,6 +47,8 @@ jobs:
       run: ./scripts/book-graphs.py --check
     - name: Every source file is named in the book (or psync-check's README)
       run: ./scripts/check-book-files.py
+    - name: The testing chapter quotes CI and .gitignore exactly
+      run: ./scripts/check-test-docs.py
     - name: Book deploy wrapper fails closed (stubbed, no network)
       run: bash scripts/test-deploy-book.sh
     - name: API link preflight passes valid and fails broken fixtures (offline)
