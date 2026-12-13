@@ -394,6 +394,30 @@ and the mechanical connection to Rust are outside this hand model.
 | `poll_init` | The state after replaying the slots `poll` leaves satisfies the loop Lane's `Init`. |
 | `replay_needs_indep` | Mutant: without independence, no replay of snapshot results matches the in-order run. |
 
+### Any completion order: `LoopPerm.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `interleave_single` | Inserting one operation anywhere in a list is an interleaving of that operation with the list. |
+| `interleaveAll_of_perm` | Every permutation of a list interleaves the list's single-operation chains. |
+| `chains_eq_map` | The single-prefix chains are the prefixes `p 0, …, p (n-1)` split into singletons. |
+| `prefetch_correct_perm` | If the prefixes complete in any order and the rests then run in item order, the state is the sequential loop's state, under the same independence hypotheses. |
+| `witness_indep` | Both independence hypotheses hold for a small witness loop, for every `n`. |
+| `witness_nontrivial` | The witness is not trivial: its rest reads what its prefix wrote, and the prefix changes the state. |
+| `witness_prefetch_correct` | `prefetch_correct_perm` applied to the witness loop. |
+
+### The runtime's poll loop: `LoopPoll.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `steps_trans` | Two runs of slot steps compose into one run. |
+| `steps_head` | One slot step followed by a run is a run. |
+| `pass_steps` | One `retain_mut` pass that completes the ready futures is a run of `complete` steps. |
+| `pass_length` | A pass keeps the number of result slots. |
+| `pollStep_sim` | Each `poll` step keeps the ghost counter equal to the number of filled slots, and is a run of model steps. |
+| `pollSteps_sim` | The same holds for any run of `poll` steps. |
+| `poll_final` | From the start, once the input is exhausted and nothing is in flight, `poll`'s slots are `xs.map f` in input order. |
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
