@@ -755,7 +755,16 @@ mod tests {
             &fx(Domain::Fs, Access::Read, None),
             &fx(Domain::Fs, Access::Read, None)
         ));
-        assert!(conflict(&fx(Domain::Process, Access::Write, None), &w));
+        let process = fx(Domain::Process, Access::Write, None);
+        assert!(conflict(&process, &w));
+        // Book, "Effects and summaries", exercise 4: a child process cannot touch this
+        // process's memory or environment, so only an environment write orders it.
+        assert!(!conflict(
+            &process,
+            &fx(Domain::State("CACHE".into()), Access::Write, None)
+        ));
+        assert!(!conflict(&process, &fx(Domain::Env, Access::Read, None)));
+        assert!(conflict(&process, &fx(Domain::Env, Access::Write, None)));
         let api = |a| fx(Domain::Service("kube::Api".into()), a, None);
         assert!(conflict(&api(Access::Write), &api(Access::Read)));
         assert!(!conflict(
