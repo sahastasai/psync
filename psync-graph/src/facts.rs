@@ -36,6 +36,9 @@ pub(crate) struct Fact {
     /// It reaches a `thread_local!` (a `thread:` effect): on another thread it would see another
     /// copy, so in synchronous code it stays on the calling thread.
     pub thread: bool,
+    /// The arguments whose memory the callee may write (0 is a method's receiver). `None`:
+    /// unknown (an older driver, or a malformed field), so the token rule stands.
+    pub writes_args: Option<Vec<usize>>,
 }
 
 fn table() -> &'static HashMap<String, Fact> {
@@ -52,8 +55,9 @@ fn table() -> &'static HashMap<String, Fact> {
 pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
     let mut out = HashMap::new();
     for line in text.lines() {
-        let mut fields = line.splitn(5, '\t');
-        let (Some(site), Some(name), Some(panics), Some(opaque), effects) = (
+        let mut fields = line.splitn(6, '\t');
+        let (Some(site), Some(name), Some(panics), Some(opaque), effects, writes_args) = (
+            fields.next(),
             fields.next(),
             fields.next(),
             fields.next(),
@@ -134,6 +138,7 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
             effects,
             on_arg,
             thread,
+            writes_args: writes_args.and_then(parse_args),
         };
         // A site listed twice (two builds of one crate): keep everything either says.
         match out.get_mut(site) {
@@ -144,6 +149,16 @@ pub(crate) fn parse(text: &str) -> HashMap<String, Fact> {
                 old.thread |= fact.thread;
                 old.effects.extend(fact.effects);
                 old.on_arg.extend(fact.on_arg);
+                old.writes_args = old
+                    .writes_args
+                    .take()
+                    .zip(fact.writes_args)
+                    .map(|(mut a, b)| {
+                        a.extend(b);
+                        a.sort_unstable();
+                        a.dedup();
+                        a
+                    });
             }
             None => {
                 out.insert(site.to_string(), fact);
@@ -283,9 +298,37 @@ fn site_key(span: proc_macro2::Span) -> Option<String> {
     ))
 }
 
+/// A comma-separated list of argument indices (empty: none). Any malformed entry: `None`.
+fn parse_args(text: &str) -> Option<Vec<usize>> {
+    text.split(',')
+        .filter(|j| !j.is_empty())
+        .map(|j| j.parse().ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sixth field: the arguments the callee may write. Missing or malformed: unknown.
+    #[test]
+    fn parses_written_arguments() {
+        let t = parse(concat!(
+            "/a.rs:1:1\tfill\t0\t0\t\t0,2\n",
+            "/a.rs:2:1\tpeek\t0\t0\t\t\n",
+            "/a.rs:3:1\told\t0\t0\t\n",
+            "/a.rs:4:1\tbad\t0\t0\t\t0,x\n",
+        ));
+        assert_eq!(t["/a.rs:1:1"].writes_args, Some(vec![0, 2]));
+        assert_eq!(t["/a.rs:2:1"].writes_args, Some(vec![]));
+        assert_eq!(t["/a.rs:3:1"].writes_args, None);
+        assert_eq!(t["/a.rs:4:1"].writes_args, None);
+        // Two builds of one site: the union, and unknown wins.
+        let t = parse("/b.rs:1:1\tf\t0\t0\t\t1\n/b.rs:1:1\tf\t0\t0\t\t0\n");
+        assert_eq!(t["/b.rs:1:1"].writes_args, Some(vec![0, 1]));
+        let t = parse("/b.rs:1:1\tf\t0\t0\t\t1\n/b.rs:1:1\tf\t0\t0\t\n");
+        assert_eq!(t["/b.rs:1:1"].writes_args, None);
+    }
 
     /// A fourth field: the effect's target is the call's argument `j`.
     #[test]
