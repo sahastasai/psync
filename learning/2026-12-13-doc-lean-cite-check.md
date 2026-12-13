@@ -20,3 +20,12 @@ cites were gated. The script now also fails on any backticked `File.lean` or `ve
 in docs/**/*.md that does not exist (29 names today). Mutants: bare and `verify/`-prefixed
 missing names rc1; good names rc0; stale line cite still rc1. Limit: theorem names cited in
 prose without a line number stay unchecked; they are the next candidates if renames recur.
+
+## Follow-up (#1387): names in Lean context
+A naive survey of all 284 backticked tokens in docs/ left 147 unresolved, mostly Rust names,
+keywords and file names: too noisy to gate. Scoping to lines that name a `.lean` file leaves
+47 tokens; dropping 1–2 character tokens (bound variables `i`, `n`, `s0`) leaves 41, all of
+which resolve once structure fields (`step_ok`) count as declarations. The script now fails on
+any such undeclared name. Mutants: misspelled theorem and misspelled field rc1; the same name
+on a line without a `.lean` reference is out of scope (rc0, by design). Limit: matching is by
+last dotted component across all of verify/, not per cited file.

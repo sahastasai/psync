@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Every "`name ...` (File.lean:N)" cite in the given Markdown files points at a
 # line N of verify/File.lean that declares `name` (def/theorem/lemma/structure/...),
-# and every backticked `File.lean` / `verify/File.lean` names an existing file.
+# every backticked `File.lean` / `verify/File.lean` names an existing file, and every
+# other backticked identifier (3+ chars) on a line that names a .lean file is declared
+# in verify/ (decl head or structure field; the last dotted component is matched).
 # Usage: scripts/check-doc-lean-cites.sh [DOC.md ...]   (default: docs/**/*.md)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,5 +25,14 @@ while IFS=: read -r doc file; do
   m=$((m + 1)); file=${file//\`/}
   [ -f "$root/verify/${file#verify/}" ] || { echo "missing file: $doc: $file" >&2; bad=1; }
 done < <(command grep -oHE '`(verify/)?[A-Za-z0-9_/]+\.lean`' "${files[@]}" || true)
-[ "$bad" = 0 ] && echo "OK: $n Lean cites resolve, $m Lean file names exist"
+decls=$(command grep -rhoE '^[[:space:]]*(private |protected |noncomputable |@\[[^]]*\] )*(def|theorem|lemma|abbrev|structure|inductive|instance|class|opaque|axiom)[[:space:]]+[^[:space:](:]+|^[[:space:]]+[A-Za-z_][A-Za-z0-9_'"'"']*[[:space:]]*:[^=]' \
+           "$root/verify" --include='*.lean' | sed -E 's/[[:space:]]*:.*$//; s/.*[[:space:]]//; s/.*\.//' | sort -u)
+k=0
+while IFS=$'\t' read -r loc name; do
+  [ "${#name}" -ge 3 ] || continue
+  k=$((k + 1))
+  command grep -qxF "${name##*.}" <<<"$decls" || { echo "undeclared name: $loc \`$name\`" >&2; bad=1; }
+done < <(command grep -nHE '\.lean' "${files[@]}" | command grep -oE '^[^:]+:[0-9]+:|`[A-Za-z_][A-Za-z0-9_.'"'"']*`' \
+           | awk '/:$/ {loc = $0; next} {t = $0; gsub(/`/, "", t); if (t !~ /\.lean$/) print loc "\t" t}')
+[ "$bad" = 0 ] && echo "OK: $n Lean cites resolve, $m Lean file names exist, $k Lean-context names declared"
 exit "$bad"
