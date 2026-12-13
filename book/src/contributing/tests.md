@@ -66,6 +66,46 @@ the first region: `edges_of(f: syn::ItemFn) -> Vec<(usize, usize, String)>` (eac
 `explain` prints: regions with nodes, edges and their reasons, levels, barriers with reasons, and
 loops with refusals.
 
+## A test receipt
+
+A **receipt** is what you report when you say the tests pass: the revision (`git rev-parse
+HEAD`), each command, and that command's own exit status. It is a conjunction. Each command
+must exit 0 at that revision, and one passing command says nothing about another. A **clean
+tree** (`git status --porcelain` prints nothing) is a separate claim: it says the revision is
+all that was tested, not that the tests passed.
+
+Three things break a receipt without anyone noticing:
+
+- **A shared exit status.** In `cmd1 && cmd2 | tail`, or a script whose last line succeeds, the
+  status you see belongs to the last command. Capture each status right after its command, and
+  never pipe a test's output.
+- **One feature set standing in for another.** `--no-default-features --lib` and
+  `--features cli --lib` build `psync-graph` twice, with different code. Each has its own
+  status (see [Analysis decisions](#analysis-decisions-psync-graph-unit-tests)).
+- **Generated files read as changes.** The fixture's tests run `cargo` inside
+  `psync-check/tests/fixtures/`, which writes a `Cargo.lock` in each fixture workspace.
+  `.gitignore` excludes them with `psync-check/tests/fixtures/**/Cargo.lock`, so a tree that was
+  clean stays clean after the tests. Any other new file after a test run is a real change.
+
+A script that writes a receipt keeps every status:
+
+```bash
+#!/usr/bin/env bash
+set -u
+echo "HEAD=$(git rev-parse HEAD)"
+cargo test -p psync-graph --no-default-features --lib > nofeat.log 2>&1; nofeat=$?
+cargo test -p psync-graph --features cli --lib > cli.log 2>&1; cli=$?
+(cd psync-check && cargo test) > check.log 2>&1; check=$?
+echo "nofeat=$nofeat cli=$cli check=$check"
+test -z "$(git status --porcelain)" && echo clean || echo dirty
+[ "$nofeat" = 0 ] && [ "$cli" = 0 ] && [ "$check" = 0 ]
+```
+
+Its last line is the script's status, so the script fails when any command did. It runs
+without `set -e`, so a failing test does not stop the others from being run and reported.
+`scripts/check-test-docs.py` checks, in CI, that this chapter still names both `psync-graph`
+commands exactly as CI runs them and the `.gitignore` rule as the repository writes it.
+
 ## Behaviour: `tests/graph.rs`
 
 These tests compile real annotated functions and run them on psync's `Executor`. Time is counted
