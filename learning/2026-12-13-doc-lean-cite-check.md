@@ -29,3 +29,9 @@ which resolve once structure fields (`step_ok`) count as declarations. The scrip
 any such undeclared name. Mutants: misspelled theorem and misspelled field rc1; the same name
 on a line without a `.lean` reference is out of scope (rc0, by design). Limit: matching is by
 last dotted component across all of verify/, not per cited file.
+
+## Follow-up (#1391): the gate's mutants are now a committed test
+
+- **See it how it is.** #1379/#1383/#1387 checked their mutants by hand, so a later edit could make the gate vacuous unseen. The first fixture run failed: the "out-of-scope" prose line said "no .lean file", which itself matches the `.lean` scope filter.
+- **See it better.** Commit the mutants with the gate, from the first PR.
+- **Make it so.** `scripts/test-check-doc-lean-cites.sh` (CI step after the gate): 7 cases on a fixture verify/+docs tree, a valid pass, stale line, wrong name, missing file, misspelled field, scope flip and no-cites exit 2.
