@@ -1,5 +1,6 @@
 import CharonReplayOwEq
 import LoopReplay
+import Exits
 
 /-!
 # `replay_ow` is `LoopReplay.replay_eq`'s synchronous replay
@@ -23,6 +24,54 @@ def slotTo (d : Nat → Nat) (k : Nat) : Psync.Op Pl Int where
   local_dep _ _ h _ hW := by simp only [if_pos hW]; exact h _ rfl
 
 abbrev slot := slotTo (3 + ·)
+
+/-- `seqX` executes even an exiting op: a failed guard must suppress the copy. -/
+def guardedSlot (k : Nat) : Psync.XOp Pl Int Int where
+  op := {
+    run := fun s => if s (1, [k]) = 0 then s else (slot k).run s
+    R := fun l => l = (1, [k]) ∨ l = (2, [k]) ∨ (slot k).W l
+    W := (slot k).W
+    frame := by
+      intro s l h
+      by_cases hz : s (1, [k]) = 0
+      · simp [hz]
+      · simp [hz, (slot k).frame s l h]
+    local_dep := by
+      intro s t h l hw
+      have hok := h (1, [k]) (Or.inl rfl)
+      simp only [hok]
+      split
+      · exact h l (Or.inr (Or.inr hw))
+      · exact (slot k).local_dep s t (fun l hl => h l (Or.inr (Or.inl hl))) l hw }
+  exit s := if s (1, [k]) = 0 then some (s (2, [k])) else none
+  exit_dep := by
+    intro s t h
+    rw [h (1, [k]) (Or.inl rfl), h (2, [k]) (Or.inr (Or.inl rfl))]
+
+/-- A failing guard exits with its payload and commits no copy, including at the exit. -/
+theorem guardedSlot_zero (m : Mem) (k : Nat) (hz : m (1, [k]) = 0) :
+    Psync.seqX [guardedSlot k] m = (m, some (m (2, [k]))) := by
+  simp [Psync.seqX, guardedSlot, hz]
+
+/-- A successful guard commits precisely its slot copy and continues. -/
+theorem guardedSlot_nonzero (m : Mem) (k : Nat) (hz : m (1, [k]) ≠ 0) :
+    Psync.seqX [guardedSlot k] m = ((slot k).run m, none) := by
+  simp [Psync.seqX, guardedSlot, hz]
+
+/-- The first failing guard commits exactly the earlier copies, including no write at exit. -/
+theorem guardedReplay_prefix (m : Mem) (j : Nat) (hj : j < 3)
+    (hok : ∀ i, i < j → m (1, [i]) ≠ 0) (hz : m (1, [j]) = 0) :
+    Psync.seqX [guardedSlot 0, guardedSlot 1, guardedSlot 2] m =
+      (Psync.runAll (Psync.upTo slot j) m, some (m (2, [j]))) := by
+  match j, hj with
+  | 0, _ => simp [Psync.seqX, guardedSlot, hz, Psync.upTo, Psync.runAll]
+  | 1, _ =>
+    have h0 := hok 0 (by omega)
+    simp [Psync.seqX, guardedSlot, slotTo, h0, hz, Psync.upTo, Psync.runAll]
+  | 2, _ =>
+    have h0 := hok 0 (by omega)
+    have h1 := hok 1 (by omega)
+    simp [Psync.seqX, guardedSlot, slotTo, h0, h1, hz, Psync.upTo, Psync.runAll]
 
 /-- After `j` replay steps, `s_i = val_i` for `i < j`; every other place is the snapshot's. -/
 def u (m : Mem) (j : Nat) : Mem := fun l =>
@@ -94,6 +143,19 @@ theorem replay_ow_exit_not_next : ∃ m : Mem, m (1, [0]) = 0 ∧
   rw [(replay_err0 m h0).1]
   simp [m, Psync.runAll, Psync.upTo, slotTo]
 
+/-- Generated replay agrees with sequential guarded exits on its three output slots. -/
+theorem replay_ow_seqX (m : Mem) (j : Nat) (hj : j < 3)
+    (hok : ∀ i, i < j → m (1, [i]) ≠ 0) (hz : m (1, [j]) = 0)
+    (k : Nat) (hk : k < 3) :
+    exec prog.body 100 body1 m (3 + k, []) =
+      (Psync.seqX [guardedSlot 0, guardedSlot 1, guardedSlot 2] m).1 (3 + k, []) ∧
+    (Psync.seqX [guardedSlot 0, guardedSlot 1, guardedSlot 2] m).2 =
+      some (exec prog.body 100 body1 m (6, [])) ∧
+    exec prog.body 100 body1 m (0, []) = 1 := by
+  rw [guardedReplay_prefix m j hj hok hz]
+  obtain ⟨hs, he, hr⟩ := replay_ow_exit m j hj hok hz k hk
+  exact ⟨hs, congrArg some he.symm, hr⟩
+
 /-! ## Mutant: every slot aimed at `s_0` is not independent -/
 theorem allOnS0_dependent : ¬ Psync.Independent (slotTo (fun _ => 3) 0) (slotTo (fun _ => 3) 1) :=
   fun h => (h.1 (3, []) rfl).2 rfl
@@ -104,3 +166,8 @@ end PsyncCharon.Replay_ow
 #print axioms PsyncCharon.Replay_ow.allOnS0_dependent
 #print axioms PsyncCharon.Replay_ow.replay_ow_exit
 #print axioms PsyncCharon.Replay_ow.replay_ow_exit_not_next
+
+#print axioms PsyncCharon.Replay_ow.guardedSlot_zero
+#print axioms PsyncCharon.Replay_ow.guardedSlot_nonzero
+#print axioms PsyncCharon.Replay_ow.guardedReplay_prefix
+#print axioms PsyncCharon.Replay_ow.replay_ow_seqX
