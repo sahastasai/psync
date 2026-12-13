@@ -82,6 +82,18 @@ theorem replay_ow_exit (m : Mem) (j : Nat) (hj : j < 3) (hok : ∀ i, i < j → 
     match k, hk with
     | 0, _ | 1, _ | 2, _ => simp [u, e0, e1, e2, e6, er]
 
+/-! ## Mutant: the exit commits no more than the prefix before it
+
+`replay_ow_exit` fails with `upTo slot (j + 1)`: at `j = 0` the exiting slot's own copy is not
+committed. Witness: `ok_0 = 0`, `val_0 = 1`, `s_0 = 0`. -/
+theorem replay_ow_exit_not_next : ∃ m : Mem, m (1, [0]) = 0 ∧
+    exec prog.body 100 body1 m (3, []) ≠ Psync.runAll (Psync.upTo slot 1) m (3, []) := by
+  let m : Mem := fun l => if l = (2, [0]) then 1 else 0
+  have h0 : m (1, [0]) = 0 := by simp [m]
+  refine ⟨m, h0, ?_⟩
+  rw [(replay_err0 m h0).1]
+  simp [m, Psync.runAll, Psync.upTo, slotTo]
+
 /-! ## Mutant: every slot aimed at `s_0` is not independent -/
 theorem allOnS0_dependent : ¬ Psync.Independent (slotTo (fun _ => 3) 0) (slotTo (fun _ => 3) 1) :=
   fun h => (h.1 (3, []) rfl).2 rfl
@@ -91,3 +103,4 @@ end PsyncCharon.Replay_ow
 #print axioms PsyncCharon.Replay_ow.replay_ow_runAll
 #print axioms PsyncCharon.Replay_ow.allOnS0_dependent
 #print axioms PsyncCharon.Replay_ow.replay_ow_exit
+#print axioms PsyncCharon.Replay_ow.replay_ow_exit_not_next
