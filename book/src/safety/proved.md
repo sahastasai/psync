@@ -192,6 +192,9 @@ each service, and the four facts, match the real service. That comes from the se
 | `interleave_readonly` | Operations that write nothing, interleaved anywhere in a run, leave its state as it was. |
 | `cut_correct` | **Dropping work past an exit is sound.** If an exit fires among the first statements, running those, with any part of the later ones in any order, and replaying the first statements' outcomes, gives sequential code's state and exit. |
 | `cut_needs_exit_first` | Counterexample: dropping a statement before the exit, which might exit first, replays the wrong exit. |
+| `seqX_of_firstExit_none` | If no recorded outcome exits, sequential code with exits is the plain run; no `SpecSafe` premise is needed, since nothing ran past an exit. |
+| `exits_commit` | **Committing a silent replay.** If a run ends as the recording program does and its slots record no exit, its state off the slots is the plain sequential state. |
+| `exits_commit_needs_none`, `exits_commit_needs_none_slots` | Counterexamples for `exits_commit`: drop the premise that the replay is silent, and committing the run gives the wrong state, both for the whole state and with every other premise holding at the slot level. |
 
 **What it means:** `?`, `return`, `break` and `continue` inside concurrent chains behave as in the
 code as written. The first exit in program order wins, and the state is right everywhere except
@@ -599,6 +602,29 @@ listed observed places hidden; it does not establish independence for those omit
 | `l11_loopHindB`, `l12_loopHindB`, `l13_loopHindB` (`CharonChains.lean`) | The same check accepts the three chain example loops. |
 | `l14_loopHindB` (`CharonLate.lean`) | The same check accepts the extension-fetching loop. |
 | `l15_loopHindB`, `l16_loopHindB`, `l17_loopHindB`, `l18_loopHindB` (`CharonLoops.lean`) | The same check accepts the file-availability, schema-inference, commit and routing loops. |
+
+### Replaying a compiled loop: `CharonReplayEq.lean`, `CharonReplayOwEq.lean`, `CharonReplayOwLoop.lean`
+
+These files run the translated `replay` functions of `scripts/charon/replay` and `replay_ow` in the
+compiled-code semantics, and check them against the loop as written. `CharonReplayEq.lean` folds
+three results into one accumulator; `CharonReplayOwEq.lean` writes each result to its own slot.
+
+| Theorem | In plain words |
+|---|---|
+| `replay_all_ok` (`CharonReplayEq.lean`) | When every result is `Ok`, the compiled replay leaves the fold of the three values, keeps the error and returns 0. |
+| `replay_err1` (`CharonReplayEq.lean`) | When the second result is the first error, only the first value is added, the error is that payload and it returns 1. |
+| `mutant_breaks_fold` | Mutant: redirect the rest to write the slot the next iteration reads, and the result is no longer the fold. |
+| `replay_all_ok`, `replay_err0`, `replay_err1`, `replay_err2` (`CharonReplayOwEq.lean`) | Each slot gets its value up to the first error; later slots keep their old values, and the error payload and return code are the first error's. |
+| `mutant_loses_slot0` | Mutant: aim every slot at `s_0`, and slot 0's value is overwritten. |
+| `guardedSlot_zero`, `guardedSlot_nonzero` | One guarded slot: a failing guard exits with its payload and copies nothing; a passing one copies exactly its slot and continues. |
+| `upTo_frame` | Slots write only their own outputs, so every guard and payload stays the snapshot's. |
+| `guardedUpTo_pass`, `guardedUpTo_prefix`, `guardedReplay_prefix` | Guarded slots run one after another as statements with exits: passing guards commit the plain prefix, and the first failing guard stops there with its payload; the last is the three-slot instance. |
+| `unguarded_not_prefix` | Mutant: without the guard, the sequence does not stop at the failing slot. |
+| `slot_indep`, `slot_overlay` | Different slots are independent, and each slot's write is an overlay in the sense of the loop proofs. |
+| `replay_ow_runAll`, `replay_ow_exit` | **The compiled replay equals the guarded loop:** with all results `Ok` it is all three slot copies; with a first error at `j` it is the copies before `j`, plus the exit. |
+| `replay_ow_exit_not_next` | Counterexample: when slot 0 fails, the replay differs from committing slot 0 as well, so the failing slot's copy must be dropped. |
+| `replay_ow_seqX` | The compiled replay agrees with sequential code with exits on its three output slots. |
+| `allOnS0_dependent` | Mutant: slots that all write `s_0` are not independent. |
 
 **What it means:** these concrete footprint checks can feed `LoopRegion.ofStmtsK`, together
 with each loop's certificate check and the program's summary-validity proof, for any model item
