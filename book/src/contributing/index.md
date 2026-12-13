@@ -173,7 +173,7 @@ cargo test --no-default-features                                    # graph + sc
 cargo test --no-default-features --features std --test multi        # MultiExecutor
 cargo test -p psync-graph --features cli                            # analysis unit tests, Foundations examples
 cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
-(cd psync-check && cargo test)                                      # driver: check, --facts, fix
+(cd psync-check && nix-shell -p rustup --run 'cargo test')                                    # driver: check, --facts, fix
 (cd verify && lake build PsyncVerify GeneratedCerts)                # proofs and certificates
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
@@ -236,7 +236,7 @@ works. Answer from the two "life of" lists above.
    test for the call.
 2. The driver: `psync-check/src/driver/checker.rs`, `Checker::run`, which compares the macro's
    markers with what MIR says. It builds with the pinned nightly, so check with
-   `(cd psync-check && cargo test)`.
+   `(cd psync-check && nix-shell -p rustup --run 'cargo test')`.
 3. `psync-graph/src/exits.rs`, which records exits and replays them in program order, and the `?`
    plumbing in `src/graph_rt.rs` (`Branch`, `Rethrow`). The test that states the rule is
    `errors_are_replayed_in_program_order` in `tests/sync.rs`, and

@@ -18,7 +18,7 @@ test answers.
 | Does the analysis draw this edge, place this barrier, refuse this loop? | unit tests in `psync-graph/src/*.rs` | `cargo test -p psync-graph --features cli` |
 | Does the rewritten function return the same thing, and overlap what it should? | `tests/graph.rs` | `cargo test --no-default-features --test graph` |
 | Do the executors schedule as documented? | `tests/scheduling.rs`, `tests/multi.rs` | `cargo test --no-default-features`; `--features std --test multi` |
-| Does the driver find this effect, report this finding, compute these facts? | the fixture, `psync-check/tests/fixture.rs` | `cd psync-check && cargo test` |
+| Does the driver find this effect, report this finding, compute these facts? | the fixture, `psync-check/tests/fixture.rs` | `cd psync-check && nix-shell -p rustup --run 'cargo test'` (pinned nightly; system cargo fails) |
 | Does a synchronous function keep its results, errors and panics on threads? | `tests/sync.rs` | `cargo test --no-default-features --features std --test sync` |
 | Is this real-world shape faster, and still correct? | `examples/graph_suite/` | `cargo run --example graph_suite --no-default-features -- --brief` |
 | How much do synchronous shapes gain, over real sockets? | `examples/phase2.rs` | `cargo run --release --example phase2 --no-default-features --features std` |
