@@ -123,6 +123,8 @@ jobs:
       run: ./scripts/check-axioms.sh verify/build.log
     - name: Every Lean root is documented in verify/README.md
       run: ./scripts/check-verify-docs.sh
+    - name: Loop independence and replay alias mutations fail at their named theorems
+      run: bash verify/gates/loop-srcmut.sh
     - name: Every `name` (File.lean:N) cite in docs points at its declaration; every `File.lean` exists
       run: ./scripts/check-doc-lean-cites.sh
     - name: The doc cite check itself rejects planted stale cites, missing files and undeclared names

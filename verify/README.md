@@ -269,3 +269,12 @@ returning; timeout group-signal failures are I/O errors rather than panics.
 This is a Linux fixture contract,
 not a timeout policy for real Lean builds. It requires the system `kill` command;
 children that deliberately escape the process group are outside this fixture model.
+
+`bash verify/gates/loop-srcmut.sh` checks `Loops` and `CharonReplayEq` with the
+pinned toolchain. It requires exact axiom reports for `Psync.prefetch_correct`
+and `PsyncCharon.Replay.mutant_breaks_fold`, then removes the rest/prefix
+independence premise and the redirected next-slot write in isolated copies.
+Each mutant must fail inside its named theorem; unrelated compiler errors do
+not count. Logs remain at `$LOOP_MUT_LOG_DIR` (a fresh temporary directory by
+default). The Lean CI job runs this gate. This tests two proof dependencies,
+not coverage of every loop mutant or refinement of emitted Rust.
