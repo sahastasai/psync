@@ -164,9 +164,10 @@ flow to the call.
    The same trait method gets different `DefId`s in different crates' compilations. A
    `DefPathHash` is computed from the definition's path and its crate's stable identity, so it is
    the same everywhere, which a key shared between compilations needs.
-3. "Call through a function pointer", which is opaque, and it panics (`unwrap` is an explicit
-   panic). The callee is a runtime value with no trait method to look up, so there is no hierarchy
-   to analyse.
+3. "Call through a function pointer", which is opaque, and it may panic: the driver flags
+   `Result::unwrap` as a possible panic (`panicking` in `psync-check/src/driver/calls.rs`), though
+   it panics only on `Err`. The callee is a runtime value with no trait method to look up, so
+   there is no hierarchy to analyse.
 4. The program may run any of them, so a sound summary must include the effects of every one. A
    single one would be right only for the programs that happen to pass that type.
 
