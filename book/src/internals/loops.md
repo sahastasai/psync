@@ -277,7 +277,7 @@ exits with `some i` exactly when rerunning the prefix would change the current s
 initial `Fresh` premise; it does not prove recovery after an exit.
 
 So is a prefetch a speculation, committed only when its guard agrees? In this model, yes.
-`exits_commit` (`Exits.lean`) drops the `SpecSafe` premise that `exits_correct` needs; a fired
+`exits_commit` (`Exits.lean`) drops the `SpecSafe` premise that `exits_restrict` needs; a fired
 guard is never `SpecSafe`, because its rest still writes. Instead it checks the outcome. In the
 recorded program `recProg`, each item writes its exit to its own slot, a location that no item's
 op reads or writes; the theorem assumes this model, it does not check emitted code. Run the items in
@@ -294,6 +294,29 @@ on the static refusals at the top of this chapter, and the Lean theorems are abo
 rewrite, not about the Rust the macro prints. A guard that reruns the prefix also pays for the
 read the prefetch was meant to hide. Section 7a of the research note models a cheaper guard
 that compares a version stamp instead.
+
+## A generated loop's early exit
+
+The models above are hand-written. `verify/CharonReplayOwLoop.lean` checks the same guard idea
+on a loop body that Charon generated from Rust. The Rust function `replay_ow` walks three slots.
+At slot `i` it copies `val_i` into the output `s_i` while the flag `ok_i` is nonzero, and it
+returns `val_j` at the first slot `j` whose flag is zero.
+
+The model gives each slot a guard that is an `Exits.lean` exit. `guardedSlot k` exits with
+payload `val_k` when `ok_k = 0`, and copies `val_k` into `s_k` only when `ok_k ≠ 0`. The copy
+must be guarded because `seqX` runs a step's operation whether or not its exit fires.
+
+- `guardedUpTo_prefix` (CharonReplayOwLoop.lean:91): for any slot count `n`, if the first zero
+  flag is at `j < n`, the guarded run commits exactly the copies of the slots before `j` and
+  exits with `val_j`.
+- `replay_ow_seqX` (CharonReplayOwLoop.lean:205): Charon's generated body agrees with that run
+  on the three output slots, the exit value and the return code.
+- The mutant `unguarded_not_prefix` (CharonReplayOwLoop.lean:126) always copies. With
+  `ok_0 = 0` and `val_0 = 1` it commits `s_0 = 1`, so the exit no longer leaves only the prefix.
+
+Limits: the link to generated code covers the three slots Charon generated, not a symbolic slot
+count, and it compares the output slots, the exit value and the return code, not all of memory.
+Section 7e of `docs/research/2026-12-09-loops-chapter.md` gives the proofs.
 
 ## Exercises
 
