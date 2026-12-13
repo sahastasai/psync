@@ -13,3 +13,10 @@ A check that runs in CI on every push makes a stale cite fail the build instead 
 must land on a line of verify/File.lean that declares `name`. Tested: 3 cites resolve (rc0);
 shifted line, swapped name and missing file each rc1; a doc with no cites rc2.
 Limit: only the `(File.lean:N)` form is checked; bare backticked names are not.
+
+## Follow-up (#1383): file names too
+A sweep of the loops chapter's backticked names found every `File.lean` real, but only line
+cites were gated. The script now also fails on any backticked `File.lean` or `verify/File.lean`
+in docs/**/*.md that does not exist (29 names today). Mutants: bare and `verify/`-prefixed
+missing names rc1; good names rc0; stale line cite still rc1. Limit: theorem names cited in
+prose without a line number stay unchecked; they are the next candidates if renames recur.
