@@ -328,11 +328,46 @@ after the renames.
 **Open:** at most one write lands between items, and it is sequential, with no concurrent
 tearing. No Rust code changed; P5 remains open.
 
+## 7e. A generated loop's early exit: `CharonReplayOwLoop.lean`
+
+§7 made the guard an `XOp.exit`. This section applies that to a body Charon generated from Rust:
+`replay_ow`, which copies `val_i` into the output slot `s_i` while the flag `ok_i` is nonzero
+and returns `val_j` at the first `ok_j = 0`.
+
+**Definition.** `guardedSlot k` is an `XOp` whose exit fires when `ok_k = 0`, with payload
+`val_k`. Its operation copies `val_k → s_k` only when `ok_k ≠ 0`. Program order is
+`guardedUpTo n = [guardedSlot 0, …, guardedSlot (n-1)]`.
+
+Why the copy must be guarded: `seqX` runs the operation on both exit branches. An unguarded copy
+at the exit therefore commits the failing slot.
+
+**Proved (Lean, #1332, psync hub `claude/psync-p3-loops-4` at 29460ee):**
+
+* `upTo_frame`: slots write only `s_k`, so the guards and payloads stay the snapshot's.
+* `guardedUpTo_pass`: if every guard below `n` passes, `seqX` commits `runAll (upTo slot n)` and
+  does not exit.
+* `guardedUpTo_prefix`: for **any** slot count `n`, if the first failing guard is at `j < n`,
+  `seqX` commits exactly `runAll (upTo slot j)` and exits with `val_j`. The proof is by induction
+  on `n` through `seqX_append_none`/`seqX_append_some`.
+* `guardedReplay_prefix` is the `n = 3` instance. `replay_ow_seqX` uses it to show that the
+  generated body agrees with that `seqX` on the output slots 3..5, the exit value and the
+  return code.
+* Mutant `unguarded_not_prefix`: `unguardedSlot` has the same exit but always copies. With
+  `ok_0 = 0` and `val_0 = 1`, it commits `s_0 = 1`, which falsifies the prefix.
+
+**Tested:** build trs `j261213034121381-1897707-0` rc0; `check-all.sh` trs
+`j261213034334740-1912183-0` rc0, 55/55, no `sorryAx`.
+
+**Limit:** the general `n` holds for the abstract guarded `seqX`. The bridge to Charon's
+generated body stays at its three generated slots; a body with a symbolic slot count is open.
+The equalities are on the output slots, the exit value and the return code, not all of memory.
+
 ## 10. Map
 
 ```text
 Loops (L1, mutant) ─► LoopPerm (any order) ─► LoopLane (family, invariant) ─► LoopGuard (guard = exit)
                                                                                    ├► LoopVersion (stamp) ─► LoopCounter (write counter)
+                                                                                   ├► CharonReplayOwLoop (generated exit, any n)
                                                                                    └► LoopRecover (discard) ─► LoopBuffer (buffer, layers) ─► LoopStampWindow (epoch) ─► LoopStampBump (bumps in run)
       │                    ▲                                                     
       └► LoopRegion ◄─ LoopCert          LoopSlots ─► LoopBridge (slot bookkeeping)

@@ -12,8 +12,11 @@ identity branch retains its old value while the static write footprint includes 
 slots = `runAll (upTo slot j)` plus exit payload `m (2,[j])`) and `replay_ow_seqX` (generated
 `replay_ow` agrees with that seqX on output slots 3..5, exit value and return code). Axioms ⊆
 {propext, Classical.choice, Quot.sound}; no sorry.
-**Limit:** the prefix lemma is a three-case match for this generated loop, not yet derived from
-`exits_commit`/`exits_restrict` for general `j`.
+**Limit (superseded by 2b1fa38):** the prefix lemma was first a three-case match for this
+generated loop. **Proved (Lean, 2b1fa38, build trs j261213034121381-1897707-0 rc0; check-all.sh
+trs j261213034334740-1912183-0 rc0, 55/55):** `guardedUpTo_prefix` holds for any slot count `n`,
+by induction with `seqX_append_none`/`seqX_append_some` and `upTo_frame`;
+`guardedReplay_prefix` is its `n = 3` instance.
 
 ## See it better than it is
 
@@ -26,6 +29,8 @@ suffix does not automatically satisfy.
 
 Drafted guardedSlot and guardedSlot_zero; retained replay_ow_exit_not_next unchanged.
 Done: the successful guard case, the finite committed prefix and the bridge to the generated body.
-Next: a general-`j` derivation through Exits.lean and an unguarded-exit mutant.
-The full activity remains open. Do not infer a full-memory equality from the existing
+Done (2b1fa38): the general-`n` derivation and the unguarded-exit mutant `unguarded_not_prefix`.
+Next: a Charon body with a symbolic slot count, so the generated bridge uses
+`guardedUpTo_prefix` beyond `n = 3`. The loops chapter §7e records this result.
+Do not infer a full-memory equality from the existing
 three output-slot equalities.
