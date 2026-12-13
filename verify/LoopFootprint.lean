@@ -188,6 +188,30 @@ theorem exTemp_apart : disjointH noCalls [5] exItem exColl exTemp exTemp = true 
 /-- $$\neg\,\mathrm{disjointH}_{[\,]}(\mathit{tmp}, \mathit{tmp})$$: shared, the temporary would be written by two items. -/
 theorem exTemp_shared : disjointH noCalls [] exItem exColl exTemp exTemp = false := by decide
 
+/-! ## The prefetch-conflict mutant (BRIEF step 4)
+
+The rewrite issues item `i+1`'s prefix before item `i`'s rest. That is sound only when
+`writes(rest_i) ∩ reads(pre_{i+1}) = ∅`, the `rp` pair of `loopHindB`. The mutant prefix reads the
+total `_7` that every rest writes, so item `i+1` would prefetch a stale total. The check refuses
+it, and the control (the same rest against `exPre`) is accepted. -/
+
+/-- `_3.1 = _7 + _3.0`: a prefix that reads the running total. -/
+def exPreReadsTotal : Stmt :=
+  .assign (exItem, [1]) (fun a b => a + b) (.place (7, [])) (.place (exItem, [0]))
+
+/-- $$\mathrm{disjointH}(\mathit{rest}, \mathit{pre})$$: the control; the rest's total is not read by a prefix. -/
+theorem exRest_pre_apart : disjointH noCalls [] exItem exColl exRest exPre = true := by decide
+
+/-- $$\neg\,\mathrm{disjointH}(\mathit{rest}, \mathit{pre}')$$: the rest writes what the next prefix reads. -/
+theorem exRest_preReadsTotal_refused :
+    disjointH noCalls [] exItem exColl exRest exPreReadsTotal = false := by decide
+
+/-- $$c.\mathit{rp} \implies \neg\,\mathrm{loopHindB}$$: no certificate that lets rests pass prefixes
+admits the mutant, whatever its other pairs say. -/
+theorem loopHindB_refuses_prefetch_conflict (c : LoopCert) (hrp : c.rp = true) (carried : Stmt) :
+    loopHindB noCalls c [] exItem exColl exPreReadsTotal exRest carried = false := by
+  simp [loopHindB, hrp, exRest_preReadsTotal_refused]
+
 /-! ## Keys that depend on the item
 
 A loop often writes a service at a key that is the item itself: `put_blob(upload)`,
