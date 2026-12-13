@@ -123,6 +123,8 @@ jobs:
       run: ./scripts/check-axioms.sh verify/build.log
     - name: Every Lean root is documented in verify/README.md
       run: ./scripts/check-verify-docs.sh
+    - name: Every `name` (File.lean:N) cite in docs points at its declaration
+      run: ./scripts/check-doc-lean-cites.sh
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
 
