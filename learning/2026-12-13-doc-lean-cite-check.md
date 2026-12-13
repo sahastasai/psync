@@ -35,3 +35,9 @@ last dotted component across all of verify/, not per cited file.
 - **See it how it is.** #1379/#1383/#1387 checked their mutants by hand, so a later edit could make the gate vacuous unseen. The first fixture run failed: the "out-of-scope" prose line said "no .lean file", which itself matches the `.lean` scope filter.
 - **See it better.** Commit the mutants with the gate, from the first PR.
 - **Make it so.** `scripts/test-check-doc-lean-cites.sh` (CI step after the gate): 7 cases on a fixture verify/+docs tree, a valid pass, stale line, wrong name, missing file, misspelled field, scope flip and no-cites exit 2.
+
+## Follow-up (#1397): should names resolve only in the file named on the same line?
+
+- **See it how it is.** #1387 left a limit: a Lean-context name may be declared anywhere in verify/. Tightening it seemed the natural next step. **Measured** on docs/: 41 names, 39 resolve in a `.lean` file named on their own line, and 2 don't: `guard_silent_model` and `OpCfg` (loops chapter, lines 103 and 106). Both are right. The line says "the Exits.lean pattern" and "Exits.lean's own sense", so the file is context there, not the source. A per-file rule would reject correct prose.
+- **See it better.** "The line names File.lean" was being taken for "the line's names are declared in File.lean". Only the `(File.lean:N)` cite form states the source, and that form is already checked exactly. Measuring first kept a false-positive gate out of CI.
+- **Make it so.** No change to the gate. Self-test case 7 pins the decision: a name declared in another verify/ file passes on a line that mentions Loops.lean. If a future change makes the rule per-file, that case fails and the change has to say why.
