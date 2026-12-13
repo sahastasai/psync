@@ -5,7 +5,7 @@
 //! the region binds or anything `mut`), the region is scheduled as if differently written paths
 //! named different files, and each dependency that drops is kept at run time instead: the paths
 //! are compared at the start of the region, and when they overlap, the later chain waits for the
-//! earlier one to end before it starts ([`crate::__private`]'s `Gate`).
+//! earlier one to end before it starts (`psync::__private`'s `Gate`).
 //!
 //! The same holds for an HTTP request's URL (`request(Method::PUT, url)`), compared by path
 //! segments as files are, and for a Redis command's key (`redis::cmd("SET").arg(k)`), compared
