@@ -17,3 +17,10 @@ this pass ran the same check on `book/src/foundations/dataflow.md` exercises 1-4
 ## Lesson
 The book's own `hoisted` example is the authority: changing it in a scratch copy and rerunning answers the
 "which edges appear" question faster than reasoning from the rule.
+
+## Answer 5 (chain fusion counterexample)
+Checked against `plan` in psync-graph/src/schedule.rs:161-185. For `k → r`, `succs[k] = {r, m}`, so the
+single-successor case fails; the second case needs `!k.awaits` (true) and `m` reachable from `r`
+(false: `m` reads only `k`). So `plan` does not fuse, and the answer's rule ("only when `u` does not
+await and `w` would wait for `v` anyway") matches the code comment and condition. Status: read
+against the code, no new test (no plan-level unit test covers this case yet; a follow-up could add one).
