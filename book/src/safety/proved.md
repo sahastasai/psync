@@ -311,6 +311,26 @@ undo. **Premise:** the buffer must hold the whole write set; the emitted Rust do
 | `bounded_run_exists` | **Not vacuous:** for $b \ge 1$ every input list has a finished bounded run. |
 | `bstep0_active`, `bound_zero_stuck`, `bound_zero_no_finish` | **Mutant:** with bound 0 nothing is admitted, so no run on a nonempty list finishes. |
 
+### A write counter as the stamp: `LoopCounter.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `prefetch_inv`, `cstep_inv` | A buffer prefetched at the start state satisfies the invariant "every stamp is at most the counter, and a stamp equal to the counter holds the prefix's current value"; one counter-guarded step keeps it and matches the loop as written. |
+| `counter_prefetch_correct` | If every step reported clean writes nothing (`Clean`), the counter-guarded run's state equals the loop as written. No read-set analysis is needed. |
+| `never_bump_breaks`, `always_bump_ok` | **Mutant:** a counter that is never bumped keeps a stale prefetch and gives the wrong answer; bumping on every step gives the spec's answer. |
+| `exactDirty_clean`, `exactDirty_least`, `exact_prefetch_correct` | The exact flag "this step changed the state" is clean, and it is the least clean flag; with it the theorem holds with no premise left. |
+| `reread_mono`, `cstep_counter_mono`, `run_buf`, `run_counter_mono`, `rereads_mono`, `exactDirty_rereads_least` | A clean flag that bumps less keeps the counter lower and never causes more re-reads; the exact flag re-reads least. |
+
+### Slot indices of `join_all_bounded`: `LoopSlots.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `inv_init`, `inv_step`, `inv_steps`, `lt_of_getElem?_eq_some`, `get_push` | The bookkeeping invariant (each active future owns a distinct empty slot; filled slots hold their item's output) holds at the start and after any admission or completion. |
+| `final_eq_map`, `run_final`, `filterMap_some_map` | **Final vector in input order:** when everything is admitted and nothing is in flight, the slots read in order are the outputs in input order, whatever order the futures completed in. |
+| `mapM_map_id`, `final_mapM` | **Earliest error:** replaying the final slots in order gives the same first error as running the loop sequentially. |
+
+**Scope:** a model written by hand from `src/graph_rt.rs`; the link to the Rust (P5) stays open.
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
