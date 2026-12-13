@@ -18,6 +18,8 @@ import Exits
 import Family
 import Footprint
 import Lane
+import LoopAdjacent
+import LoopPipe
 import LoopBound
 import LoopBridge
 import LoopBuffer
