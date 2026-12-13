@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 256 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 258 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -92,6 +92,8 @@ writes.
 | `reorders_correct` | An order that only moves operations earlier past independent ones has the effect of the program as written. |
 | `replay_correct` | Running every operation, recording each outcome, and replaying the first exit in program order gives the state and exit of sequential code, provided only reads run past the first exit. |
 | `recording_slot` | A statement that records its outcome in its own slot is an ordinary operation, and the slot holds that outcome. So all the theorems above cover programs with exits. |
+| `narrow_covers` | Per-argument narrowing keeps the real writes: when a callee writes only within both the token rule's set $W$ and its `writes_args` set $F$, the narrowed set $W \cap F$ holds every real write and is a subset of $W$. |
+| `narrow_keeps_conflicts` | **Narrowing loses no conflict.** If declared footprints cover the real ones and each call's real writes lie in its `writes_args` set, independence of the narrowed footprints implies real independence. The premise is what `psync-check` must establish from MIR; the theorem does not check the MIR pass itself. |
 
 **What it means for psync:** the schedule psync builds, chains joined level by level, computes
 what the function computes, if the edges are right. **Premise:** the footprints are complete,
