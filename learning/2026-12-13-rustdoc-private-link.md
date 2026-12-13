@@ -20,6 +20,9 @@ should have been read for `warning:` lines, not only for the exit code.
 - Write this entry in the same PR as any rustdoc fix (done here before the PR is opened).
 - Before a link is written to a crate, check where the item is defined. Use plain code text for
   names that live in another crate or in a facade.
-- Next: make `build-site.sh` fail on any `warning:` line from `cargo doc`, with a mutant that
-  reintroduces `[`crate::__private`]` and must make the gate exit non-zero. This is a follow-up,
-  not yet done.
+- Done in #1515 (ff4abb5): `build-site.sh` exports `RUSTDOCFLAGS="... -D warnings"` before
+  `cargo doc`, so rustdoc itself fails the build. A grep for `warning:` would also catch the
+  Lean linter warnings in `StreamLane.lean`; the flag reaches rustdoc only. The mutant restores
+  `[`crate::__private`]` and must make `build-site.sh` exit non-zero with "unresolved link".
+  Tested 2026-12-13 under trs: mutant `build-site.sh` exit 101 (unresolved link, rustdoc
+  `-D warnings`); baseline `build-site.sh` 0 and `check-api-links.sh` 0 (GATE1515_PASS).
