@@ -1,0 +1,63 @@
+# P3 loops: a map of the proofs
+
+**What a loop prefetch is.** psync rewrites a `for` loop so that an item's
+*prefix* (the reads it awaits first) runs before the item's body would
+have run it. That is correct when no earlier body writes what a later prefix
+read, or when a guard notices that it did and discards the prefetched value.
+The 27 `verify/Loop*.lean` files prove this in layers. Read them in the order
+below. Each one imports only files listed above it.
+
+## 1. The model and its premise
+| File | Proves |
+|---|---|
+| `Loops.lean` (← Exits) | All-at-entry prefix prefetch equals the sequential fold, given the footprint premise |
+| `LoopMutant.lean` | Shared verdict lemmas: a pinned mutant value differs from the loop's |
+| `LoopLane.lean` (← Family, Loops) | The prefetch as a family Lane: the steps are iterations, and `LaneInv` = "prefetched value = state at use" |
+| `LoopAdjacent.lean` | The BRIEF's adjacent premise `writes(i) ∩ reads(i+1) = ∅` is too weak for all-ahead prefetch (counterexample); it suffices for depth one |
+
+## 2. Depth-one pipeline (the BRIEF's schedule)
+| File | Proves |
+|---|---|
+| `LoopPipe.lean` | Issue `read (i+1)` before `body i`; correct under the adjacent premise |
+| `LoopPipeIssue.lean` | Issue only when `i+1 < n`, so nothing reads past the loop |
+| `LoopPipeGuard.lean` | Conflict guard at use replaces the premise |
+| `LoopPipeExit.lean` (← Exits) | That guard is an Exits exit; silent replay commits |
+
+## 3. Guards: speculation kept only if checked
+| File | Proves |
+|---|---|
+| `LoopGuard.lean` | Recompute-at-use guard; no premise needed when no exit fires |
+| `LoopRecover.lean` | After a fired exit, discard and re-run from the prior state |
+| `LoopBuffer.lean` | Write-buffered speculation, so no saved state is needed |
+| `LoopVersion.lean` | Cheap guard: compare a version stamp (needs `Covers`) |
+| `LoopCounter.lean` | A write counter as the stamp discharges `Covers` |
+| `LoopStampWindow.lean` | Stamped-window commit (sliding transition still open) |
+| `LoopStampBump.lean` | Correct even when foreign writes bump the epoch mid-run |
+| `LoopStampCounter.lean` | Foreign writes from the counter's own write sites |
+
+## 4. Certificates (what `psync-cert` emits)
+| File | Proves |
+|---|---|
+| `LoopCert.lean` (← Cert) | Loop certificate format and its decidable checker |
+| `LoopRegion.lean` (← Lane) | A certified prefetched loop is a step of psync's lane |
+| `LoopFootprint.lean` (← Footprint) | The `hind` premise decided on real statements |
+
+## 5. Runtime bridge (`join_all_bounded`, `src/graph_rt.rs`)
+| File | Proves |
+|---|---|
+| `LoopSlots.lean` | Slot `j` holds input `j`'s output, whatever the completion order |
+| `LoopPerm.lean` | Any completion order is an interleaving |
+| `LoopBridge.lean` | The runtime trace is a permutation, as `LoopPerm` needs |
+| `LoopBound.lean` | The admission bound refines the slot model |
+| `LoopPoll.lean` | `poll`'s body refines `LoopSlots.Steps` (R1) |
+| `LoopImpure.lean` | The purity premise is load-bearing (R2 counterexample) |
+| `LoopPanic.lean` | A panic gives the sequential loop's first panic (R3) |
+| `LoopReplay.lean` | `opLane`'s `Init` from `poll`'s result vector |
+
+## Open limits (stated in the files)
+- Depth-d pipeline (a window of d issued reads, where a clash inside the
+  window is the exit) is not modelled. Only depth one and all-at-entry are.
+- `LoopStampWindow`: the sliding transition and the counter-maintenance proof
+  are open.
+- Model to Rust links are refinement lemmas over a model of `graph_rt.rs`,
+  read by hand. That link is a construal, not extracted code.
