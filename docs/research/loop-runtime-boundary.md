@@ -51,6 +51,27 @@ storage allocation/reuse. Running counts, panic handling and final-state
 conditions remain separate obligations. A transported abstract run alone is
 not evidence that the physical runtime executes that run.
 
+### The storage pool (Sarasvati #1619)
+
+**Proved (Lean v4.22, trs j261214013551477-2332085-0, `GATE1619_PASS`):**
+`verify/LoopSlotPool.lean` models storage as `slots : List (Option (Nat × X))`
+(`none` is a cleared future, `some (j, x)` is result index `j` with input `x`)
+and a `free` stack. `PStep` has three cases, as in `advance`: `reuse` pops
+storage slot `s` and writes result index `results.len()` into it, `fresh` pushes a slot,
+and `complete` writes `results[j]`, clears slot `s` and pushes `s` to `free`.
+The abstraction keeps live slots in physical order. Under `FreeOk` (the free
+stack has no duplicates, and each entry names a cleared slot), `pstep_sim`
+shows that every pool step preserves `FreeOk` and is a `LoopSlots.Step` up to `Rel`.
+`psteps_sim` extends this to finite runs through `step_transport`. For example,
+reusing storage slot 0 for input 2 appends `(2, x)` to the abstract list even
+though it sits first physically. `live_reuse_mutant` pops a free entry that
+names a live slot: input 0's entry is overwritten, and no abstract step relates.
+Axioms: `fill_perm` uses `propext`; the others use `propext, Quot.sound`.
+
+This closes the storage allocation/reuse obligation for the model only. Rust must
+still establish `FreeOk` (the code pushes `s` exactly when it clears that slot's future),
+and readiness, tokens, wakes and panics are not modelled in `PStep`.
+
 Wake delivery, atomic memory ordering, token liveness, cancellation and streaming
 (`poll_next_in_order` / `poll_ready_in_order`, which take results out) are outside
 this completion-only mapping. Pure, total per-input outcomes remain a premise.

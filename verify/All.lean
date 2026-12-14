@@ -39,6 +39,7 @@ import LoopPanic
 import LoopPerm
 import LoopPoll
 import LoopSlotOrder
+import LoopSlotPool
 import LoopRecover
 import LoopRegion
 import LoopReplay
