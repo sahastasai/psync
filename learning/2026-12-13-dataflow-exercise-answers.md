@@ -23,10 +23,10 @@ Checked against `plan` in psync-graph/src/schedule.rs:161-185. For `k → r`, `s
 single-successor case fails; the second case needs `!k.awaits` (true) and `m` reachable from `r`
 (false: `m` reads only `k`). So `plan` does not fuse, and the answer's rule ("only when `u` does not
 await and `w` would wait for `v` anyway") matches the code comment and condition. Status: tested
-(#1604). `schedule::tests::fanout_keeps_independent_consumers_in_parallel` plans `k`, `r = get(&k).await`,
-`m = slow_other(&k).await` and asserts edges `(0,1),(0,2)`, three singleton chains and levels
+(#1604). `schedule::tests::fanout_keeps_independent_consumers_in_parallel` plans `k`, `r = api.get(&k).await`,
+`m = other.get(&k).await` and asserts edges `(0,1),(0,2)`, three singleton chains and levels
 `[0],[1,2]`. Two mutants fail it: replacing the reachability test with `true`, and replacing the whole
-second case with `true`.
+second case with `true`. A first draft used a bare call `slow_other(&k)`, which psync orders as a write, so it added the edge `(1,2)` and made `m` wait for `r`: a fan-out test must use reads.
 
 ## Make it how you see it
 - Answer an exercise about the book's example by editing a scratch copy and rerunning it.
