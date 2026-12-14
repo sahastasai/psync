@@ -43,6 +43,7 @@ fn rejects_runtime_and_model_drift_and_missing_inputs() {
         ),
         ("src/graph_rt.rs", "slot.index = index;", "slot.index = 0;"),
         ("verify/LoopPoll.lean", "r.consumed + 1", "r.consumed + 2"),
+        ("verify/LoopSlotPool.lean", "sl.set s none, s :: fr", "sl.set s none, fr"),
     ] {
         let path = root.join(name);
         let original = fs::read_to_string(&path).unwrap();

@@ -90,7 +90,8 @@ CARGO_MANIFEST_DIR="$PWD" rustc --edition=2024 --test tests/loop_runtime_drift.r
 For a manual build outside Cargo, set `CARGO_MANIFEST_DIR` to the checkout root
 on the `rustc` command. The test rejects changed runtime and model bytes and
 missing files. Its fixtures change the result destination, the reused slot's
-index, and the model's consumed count, and remove a model file; the unchanged
+index, the model's consumed count and the pool model's free-stack push
+(`verify/LoopSlotPool.lean`, pinned since #1627), and remove a model file; the unchanged
 fixture must pass first. GNU `sha256sum` is an external trusted tool in this gate.
 
 The entire files are pinned deliberately: even comment-only edits request a
