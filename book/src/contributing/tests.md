@@ -192,6 +192,14 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+A chapter may also quote what an example prints, as `foundations/dataflow.md` quotes
+`cargo run -p psync-graph --example dataflow`. `scripts/check-book-outputs.py` runs each example
+listed in its `OUTPUTS` table and checks every `text` block whose first line the example prints:
+each quoted line must appear in the output, in order. A chapter may leave lines out, but may not
+change one. `OUTPUTS` also records how many blocks quote each example, so a block whose first
+line goes stale fails the check rather than silently dropping out of it. When you quote a new
+example's output, add the chapter, its `cargo run` arguments and its block count to `OUTPUTS`.
+
 Before you push a book change, run every book check with one command:
 
 ```text
