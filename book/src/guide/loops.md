@@ -68,6 +68,34 @@ The graph psync built for it, drawn from its report. The loop is one node of the
 The promise is the one from [Basic concepts](./concepts.md): each item's body sees the values it
 would have seen, and the statements after the prefix run in item order.
 
+## Why the overlap preserves the loop
+
+Think of the loop as a fold: start with state `s₀`, run `body` for item 0 to get `s₁`, then run it
+for item 1 to get `s₂`, and continue. Prefetching overlaps only the prefix computations. For each
+item, it must still use the value that the sequential fold would have supplied when that prefix is
+used. In the pure value-buffer model, a rest must not write a location a later prefix reads, for
+every earlier/later pair. In the operation model, independence also excludes shared writes and
+conflicts in the other direction, and prefixes must be pairwise independent. The theorem `prefetch_correct` in `verify/Loops.lean` shows that every
+allowed interleaving has the sequential result under those premises; `prefetch_needs_independence`
+is a counterexample when the premise is removed. The full list of statements and their premises is
+in [the internals proof map](../internals/loops.md#the-proof-map).
+
+For example, with two items, the sequential order is `prefix(0), rest(0), prefix(1), rest(1)`.
+The prefetched order may be `prefix(0), prefix(1), rest(0), rest(1)`. If `rest(0)` writes a value
+that `prefix(1)` reads, the latter order can give item 1 an old value. If those locations are
+independent in this fuller sense, moving `prefix(1)` earlier preserves the state. This is the small
+induction step behind the fold argument: after each rest, the next prefix's saved reads still
+match the state at their sequential point of use.
+
+This argument is about the bounded Lean schedule model and its stated footprints. It does not by
+itself prove that Rust code has those footprints or that generated code follows the model. The remaining assumptions and available
+certificate and code-link checks are described in [What we proved](../safety/proved.md#how-we-know-they-are-right)
+for those separate links. Exits need an additional condition: a later speculative prefix may
+not change live state when an earlier item exits; see `prefetch_exits` and its counterexample in
+that same theorem map. At the final item, the generated schedule must also avoid reading item `n`
+when the loop has only `n` items; `issue_correct` in `verify/LoopPipeIssue.lean` proves that guarded
+depth-one case.
+
 ## Prefetching
 
 ```rust,ignore

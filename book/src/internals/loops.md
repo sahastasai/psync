@@ -243,6 +243,71 @@ has no `break` (which would end only the inner loop), and the outer pattern is a
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
 
+## The proof map
+
+A bounded loop is a **fold**: starting at state `s₀`, iteration `i` computes a prefix value
+`vᵢ = f(i, sᵢ)` and applies the rest, `sᵢ₊₁ = g(i, vᵢ, sᵢ)`. Here the prefix is pure and total;
+its value is saved separately from the state. Prefetching computes that value earlier. The
+question is whether the saved value still equals `f(i, sᵢ)` when the rest uses it.
+
+### The value that must stay equal
+
+In `LoopLane.lean`, `Cfg` gives the prefix's read footprint `R` and the rest's write footprint
+`W`, together with proofs that these footprints describe the functions. Its independence rule is
+
+```text
+for every 0 ≤ i < j < n: W(i) ∩ R(j) = ∅.
+```
+
+This includes adjacent items, but adjacent disjointness alone does not justify running *all*
+prefixes ahead: rest 0 could write what prefix 2 reads without affecting prefix 1. The quantified
+rule covers every earlier rest crossed by a later prefix.
+
+The invariant before item `i` is: **every unused prefetched value equals the state's value at
+use**. More precisely, for every `i ≤ j < n`, the buffer entry for `j` equals `f(j, state)`.
+The induction has three parts:
+
+1. **Initialize.** `Prefetched` requires every saved value to agree with the initial state.
+2. **Use.** At `j = i`, substitute that equality: consuming the buffer performs exactly the
+   sequential step. This is the lane's `step_ok`.
+3. **Preserve.** The rest changes only `W(i)`. Later prefixes depend only on `R(j)`, which is
+   disjoint from those writes. Their saved values therefore remain equal for the next step.
+
+`loop_prefetch_correct` (LoopLane.lean:90) applies the family induction to obtain equal runs
+from that initial buffer. Iterations at or beyond `n` are identity steps in this model.
+
+For two items, suppose each prefix reads its item's immutable input (`10` and `20`), and each
+rest adds the saved value to a separate total. Reading both inputs before either rest gives the
+same total `30` as reading each just before use: updating the total changes neither input.
+Change prefix 1 to read the total instead, initially `0`, and let rest 0 increment it. Prefix 1
+now sees `1` sequentially but saves `0` if moved ahead. The concrete operation-model mutant
+`prefetch_needs_independence` (Loops.lean:181) proves precisely this `0` versus `1` difference at
+location 2. The value-buffer mutant is `lane_needs_indep` (LoopLane.lean:109).
+
+### From rewrite checks to model premises
+
+The operation model represents prefixes as operations that write their outputs into state.
+Its independence relation excludes write/read conflicts **in both directions** and shared
+writes. A single write/read test is therefore only part of its premise.
+
+| Rewrite decision | Model premise it is intended to support | Exact result |
+|---|---|---|
+| Refusal 4: prefix writes a non-local path | Moving a later prefix must not overwrite an earlier rest's inputs or outputs; per-item outputs must also avoid other prefixes' footprints. This check is only part of establishing independence. | `prefetch_correct` (Loops.lean:127) requires independent prefix pairs and independent earlier-rest/later-prefix pairs. |
+| Refusal 5: prefix reads carried state | An earlier rest must not write a later prefix's input; all earlier/later pairs matter. | `prefetch_seq` (Loops.lean:107) assumes independent earlier-rest/later-prefix pairs, for prefixes kept in order. |
+| Fission: the halves do not touch the same carried state | With carried part `c`, prefix `p`, rest `r`, require independent pairs `pᵢ/cⱼ`, `rᵢ/cⱼ`, `rᵢ/pⱼ` for `i < j`, and independent prefix pairs. | `fission_correct` (Loops.lean:475) permits an interleaving of prefixes after the carried parts. |
+
+For the same invariant expressed using operations, freshness means rerunning an unused prefix
+changes nothing. `op_prefetch_correct` (LoopLane.lean:180) assumes that initial freshness;
+`prefetched_init` (LoopLane.lean:196) establishes it after the prefix level, under pairwise prefix
+independence and disjoint read/write footprints within each prefix.
+
+These are conditional results about finite, total Lean models and declared footprints. The
+checks above explain the intended connection, not a proof that token analysis finds all Rust
+effects or that emitted Rust executes the model. Early exits require additional hypotheses;
+stale-value recovery is a separate model below. See [What we proved](../safety/proved.md#loops-loopslean-loopregionlean-looplanelean-loopcertlean-streamedlean-streamlanelean-streamregionlean-parrestslean)
+for the complete theorem map and [the guide](../guide/loops.md#why-the-overlap-preserves-the-loop)
+for the schedule without the proof notation.
+
 ## Models of stale-prefetch recovery (not implemented)
 
 The rewrite above refuses a loop whose prefix could read state an earlier body writes. It never
