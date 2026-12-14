@@ -2,6 +2,30 @@
 use std::{fs, path::Path, process::Command};
 
 const MANIFEST: &str = include_str!("../verify/loop-runtime.sha256");
+const PROOF_MAP: &str = include_str!("../docs/research/loops-proof-map.md");
+/// `LoopImpure.lean` is a counterexample, not a model of the runtime.
+const EXEMPT: &[&str] = &["LoopImpure.lean"];
+
+/// §5 runtime-bridge model files missing from `manifest`.
+fn unpinned(map: &str, manifest: &str) -> Vec<String> {
+    map.split("\n## ")
+        .find(|s| s.starts_with("5. Runtime bridge"))
+        .expect("proof map §5")
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `")?.split_once('`').map(|(f, _)| f))
+        .filter(|f| !EXEMPT.contains(f) && !manifest.contains(&format!("  verify/{f}\n")))
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn every_runtime_bridge_model_is_pinned() {
+    assert_eq!(unpinned(PROOF_MAP, MANIFEST), Vec::<String>::new());
+    for line in MANIFEST.lines().filter(|l| l.contains("verify/")) {
+        let dropped = MANIFEST.replacen(&format!("{line}\n"), "", 1);
+        assert_eq!(unpinned(PROOF_MAP, &dropped).len(), 1, "accepted unpinned: {line}");
+    }
+}
 
 fn check(root: &Path) -> bool {
     Command::new("sha256sum")
