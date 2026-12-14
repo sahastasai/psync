@@ -467,6 +467,180 @@ and the mechanical connection to Rust are outside this hand model.
 | `stampSlide_counter_eq` | Given `Clean`, the stamped window equals the loop under foreign LoopCounter writes. |
 | `counterEnv_no_bump_breaks` | Mutant: LoopVersion's write site scheduled with no bump is neither `Clean` nor `CleanW`. |
 
+### The adjacent premise is too weak for all-at-entry prefetch: `LoopAdjacent.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `af_dep`, `ag_frame` | Facts about the three-item example: item 2's prefix reads what item 0 writes, and item 1 touches neither. |
+| `adjacent_not_enough` | **The adjacent premise is not enough.** Every item's writes miss the next item's reads, and every loop field holds except `indep`, yet psync's all-at-entry prefetch and the loop as written differ. So the all-at-entry schedule needs `∀ i < j`, not only adjacent items. |
+
+### The depth-one pipeline: `LoopPipe.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `upd_self`, `pipeSpec_fst` | Bookkeeping: the ghost buffer never reaches the state, so the spec's state is the plain loop's from any buffer. |
+| `pipe_correct` | **Depth one is correct.** If the buffer starts with the first item's read, and no item writes what the next item reads, the pipeline that issues `read (i+1)` before `body i` ends in the loop's state. |
+| `pipe_adjacent_ok` | On `adjacent_not_enough`'s input, where the all-at-entry run differs from the loop, the depth-one pipeline agrees with it. |
+| `pipe_needs_adj` | Mutant: item 0's rest writes the total that item 1's prefix reads, so the adjacent premise fails and the pipeline differs from the loop. |
+
+### Reads issued only inside the loop: `LoopPipeIssue.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `issue_step_agree`, `issue_run_agree` | The pipeline that issues `read (i+1)` only when `i + 1 < n` keeps the same state as `LoopPipe`'s, and the same buffer below `n`. |
+| `issue_correct` | So it ends in the loop's state, with no premise about a read past the loop. |
+
+### A depth-d window: `LoopPipeDepth.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `depth_one`, `slot_frame`, `depthSpec_fst` | Bookkeeping: depth one is `LoopPipe`'s step; a slot in the window keeps its value across a body that the window premise keeps away from it; the ghost buffer never reaches the state. |
+| `depth_correct` | **Depth d is correct.** If the prologue reads the first `d` items, and no body writes what a read in its window (`i < j ≤ i + d`) depends on, the pipeline ends in the loop's state. Depth one is the adjacent premise; depth `n` is psync's `Cfg.indep`. |
+| `depth_needs_win` | Mutant: `LoopAdjacent`'s items at depth two satisfy the adjacent premise but not the window premise, and the pipeline differs from the loop. |
+
+### A guard at depth one: `LoopPipeGuard.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gSpec_fst`, `ofPCfg_step`, `uStep_silent`, `silentU_silent` | Bookkeeping: the ghost buffer never reaches the state; a `LoopPipe` configuration gives a guarded one; a silent guard leaves the unguarded step unchanged. |
+| `gpipe_correct` | **Guarded depth one.** From the read issued before the loop, the pipeline that re-reads when its guard reports a clash ends in the loop's state, with no read or write sets. |
+| `gpipe_mutant_ok`, `gpipe_mutant_fires` | On `pipe_needs_adj`'s mutant the guarded pipeline agrees with the loop, and the guard is needed: after item 0's body the prefetch for item 1 is stale. |
+| `upipe_silent_correct` | If the guard never fires, the unguarded run equals the loop. |
+| `upipe_checked_correct` | **Self-checked speculation.** If the guard, evaluated on the unguarded run itself, never fires, that run equals the loop. |
+| `mutant_not_silent`, `mutant_not_silentU` | On `LoopLane`'s mutant the guard must fire at item 0, and the self-check fails there too. |
+
+### The guard is an exit: `LoopPipeExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pipeX_runAll`, `firstExit_append_none`, `pipeX_silentU` | Each iteration is an `XOp` whose exit is the guard; a replay whose exits are silent is the self-check `SilentU`. |
+| `pipe_exits_commit` | **The guard as exit.** If the replayed exits of the first `k` iterations are silent, `Exits.lean`'s rule commits the speculation: sequential execution with exits is the loop. |
+| `mutant_exits` | On `LoopLane`'s mutant the replay records the exit at item 0. |
+
+### The depth-d guard is an exit: `LoopPipeDepthExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gdSpec_fst`, `ofDCfg_step`, `dU_silent`, `dSilentU_silent`, `dpipeX_runAll`, `dpipeX_silentU` | Bookkeeping, as at depth one: a silent replay of the iterations' exits is `dSilentU`. |
+| `gd_correct` | **Guarded depth d.** From a prologue that reads the first `d` items, the pipeline that replays its window on a clash ends in the loop's state, with no window premise. |
+| `udepth_checked_correct` | **Self-checked depth d.** If the guard, evaluated on the unguarded run, never fires, that run equals the loop. |
+| `depth_exits_commit` | **The depth-d guard as exit.** If the replayed exits of the first `k` iterations are silent, sequential execution with exits is the loop. |
+| `tight_exits` | The tight guard's replay records the exit at item 0, so `depth_needs_win`'s stale speculation is not committed. |
+
+### Active storage order does not matter: `LoopSlotOrder.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `step_transport`, `steps_transport` | A step, and any finite run, of the completion model can be replayed from a permuted list of active entries, with the same result vector. No freshness premise is needed. |
+| `sweep_transport` | A sweep in physical order may start from any abstract order of the same entries; the endpoints agree up to `Rel`. |
+| `step_results` | What a step can do to the result vector. |
+| `unpaired_mutant` | Mutant: permuting the active indices and inputs separately, not as pairs, relates states that a step tells apart. |
+| `storage_index_mutant` | Mutant: storage indices cannot replace result indices; after a slot is reused they disagree. |
+
+### Rust's physical slot pool: `LoopSlotPool.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Rel.trans`, `PSteps.trans`, `step_len`, `init_freeOk`, `done_steps`, `sweep_steps` | Bookkeeping: relations and runs compose, a step keeps the pool's length, the empty pool satisfies `FreeOk`. |
+| `fill_perm`, `clear_split` | Filling a cleared slot appends its entry, up to order; clearing a live slot removes exactly its entry. |
+| `pstep_sim`, `psteps_sim` | Under `FreeOk` (the free stack names only cleared slots), one pool step, and any pool run, is an abstract `LoopSlots` step up to `Rel`. |
+| `run_sim` | **The pool is the model.** Every pool run from the empty pool is an abstract run from `St.init` up to `Rel`. |
+| `sweep_sim` | A readiness sweep keeps `FreeOk` and is an abstract run, whatever the woken flags say. |
+| `live_reuse_mutant`, `push_live_mutant` | Mutants: a free stack naming a live slot lets reuse overwrite input 0's entry, which no abstract step relates; pushing a slot without clearing its future breaks `FreeOk`. |
+
+**What it means:** the BRIEF's adjacent premise is right for a pipeline that reads one item ahead,
+and a window premise is right for `d` ahead; a run-time guard replaces both premises, and it is
+`Exits.lean`'s exit. `LoopSlotPool` connects `join_all_bounded`'s reused storage slots
+(`src/graph_rt.rs`) to the completion model. **Limits:** wakes, tokens, panics and the iterator's
+own state are not modelled in the pool.
+
+### The adjacent premise is too weak for all-at-entry prefetch: `LoopAdjacent.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `af_dep`, `ag_frame` | The three-item example meets its footprints: a prefix depends only on the locations it declares read, and a rest leaves every location it does not declare written. |
+| `adjacent_not_enough` | **The adjacent premise is not enough.** Every item's writes miss the next item's reads, and every loop field holds except `indep`, yet psync's all-at-entry prefetch and the loop as written differ. So the all-at-entry schedule needs `∀ i < j`, not only adjacent items. |
+
+### The depth-one pipeline: `LoopPipe.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `upd_self`, `pipeSpec_fst` | Bookkeeping: the ghost buffer never reaches the state, so the spec's state is the plain loop's from any buffer. |
+| `pipe_correct` | **Depth one is correct.** If the buffer starts with the first item's read, and no item writes what the next item reads, the pipeline that issues `read (i+1)` before `body i` ends in the loop's state. |
+| `pipe_adjacent_ok` | On `adjacent_not_enough`'s input, where the all-at-entry run differs from the loop, the depth-one pipeline agrees with it. |
+| `pipe_needs_adj` | Mutant: item 0's rest writes the total that item 1's prefix reads, so the adjacent premise fails and the pipeline differs from the loop. |
+
+### Reads issued only inside the loop: `LoopPipeIssue.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `issue_step_agree`, `issue_run_agree` | The pipeline that issues `read (i+1)` only when `i + 1 < n` keeps the same state as `LoopPipe`'s, and the same buffer below `n`. |
+| `issue_correct` | So it ends in the loop's state, with no premise about a read past the loop. |
+
+### A depth-d window: `LoopPipeDepth.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `depth_one`, `slot_frame`, `depthSpec_fst` | Bookkeeping: depth one is `LoopPipe`'s step; a slot in the window keeps its value across a body that the window premise keeps away from it; the ghost buffer never reaches the state. |
+| `depth_correct` | **Depth d is correct.** If the prologue reads the first `d` items, and no body writes what a read in its window (`i < j ≤ i + d`) depends on, the pipeline ends in the loop's state. Depth one is the adjacent premise; depth `n` is psync's `Cfg.indep`. |
+| `depth_needs_win` | Mutant: `LoopAdjacent`'s items at depth two satisfy the adjacent premise but not the window premise, and the pipeline differs from the loop. |
+
+### A guard at depth one: `LoopPipeGuard.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gSpec_fst`, `ofPCfg_step`, `uStep_silent`, `silentU_silent` | Bookkeeping: the ghost buffer never reaches the state; a `LoopPipe` configuration gives a guarded one; a silent guard leaves the unguarded step unchanged. |
+| `gpipe_correct` | **Guarded depth one.** From the read issued before the loop, the pipeline that re-reads when its guard reports a clash ends in the loop's state, with no read or write sets. |
+| `gpipe_mutant_ok`, `gpipe_mutant_fires` | On `pipe_needs_adj`'s mutant the guarded pipeline agrees with the loop, and the guard is needed: after item 0's body the prefetch for item 1 is stale. |
+| `upipe_silent_correct` | If the guard never fires, the unguarded run equals the loop. |
+| `upipe_checked_correct` | **Self-checked speculation.** If the guard, evaluated on the unguarded run itself, never fires, that run equals the loop. |
+| `mutant_not_silent`, `mutant_not_silentU` | On `LoopLane`'s mutant the guard must fire at item 0, and the self-check fails there too. |
+
+### The guard is an exit: `LoopPipeExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pipeX_runAll`, `firstExit_append_none`, `pipeX_silentU` | Each iteration is an `XOp` whose exit is the guard; a replay whose exits are silent is the self-check `SilentU`. |
+| `pipe_exits_commit` | **The guard as exit.** If the replayed exits of the first `k` iterations are silent, `Exits.lean`'s rule commits the speculation: sequential execution with exits is the loop. |
+| `mutant_exits` | On `LoopLane`'s mutant the replay records the exit at item 0. |
+
+### The depth-d guard is an exit: `LoopPipeDepthExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gdSpec_fst`, `ofDCfg_step`, `dU_silent`, `dSilentU_silent`, `dpipeX_runAll`, `dpipeX_silentU` | Bookkeeping, as at depth one: a silent replay of the iterations' exits is `dSilentU`. |
+| `gd_correct` | **Guarded depth d.** From a prologue that reads the first `d` items, the pipeline that replays its window on a clash ends in the loop's state, with no window premise. |
+| `udepth_checked_correct` | **Self-checked depth d.** If the guard, evaluated on the unguarded run, never fires, that run equals the loop. |
+| `depth_exits_commit` | **The depth-d guard as exit.** If the replayed exits of the first `k` iterations are silent, sequential execution with exits is the loop. |
+| `tight_exits` | The tight guard's replay records the exit at item 0, so `depth_needs_win`'s stale speculation is not committed. |
+
+### Active storage order does not matter: `LoopSlotOrder.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `step_transport`, `steps_transport` | A step, and any finite run, of the completion model can be replayed from a permuted list of active entries, with the same result vector. No freshness premise is needed. |
+| `sweep_transport` | A sweep in physical order may start from any abstract order of the same entries; the endpoints agree up to `Rel`. |
+| `step_results` | What a step can do to the result vector. |
+| `unpaired_mutant` | Mutant: permuting the active indices and inputs separately, not as pairs, relates states that a step tells apart. |
+| `storage_index_mutant` | Mutant: storage indices cannot replace result indices; after a slot is reused they disagree. |
+
+### Rust's physical slot pool: `LoopSlotPool.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Rel.trans`, `PSteps.trans`, `step_len`, `init_freeOk`, `done_steps`, `sweep_steps` | Bookkeeping: relations and runs compose, a step adds or removes exactly one active entry, the empty pool satisfies `FreeOk`, and a completion or a sweep is a pool run. |
+| `fill_perm`, `clear_split` | Filling a cleared slot appends its entry, up to order; clearing a live slot removes exactly its entry. |
+| `pstep_sim`, `psteps_sim` | Under `FreeOk` (the free stack names only cleared slots), one pool step, and any pool run, is an abstract `LoopSlots` step up to `Rel`. |
+| `run_sim` | **The pool is the model.** Every pool run from the empty pool is an abstract run from `St.init` up to `Rel`. |
+| `sweep_sim` | A readiness sweep keeps `FreeOk` and is an abstract run, whatever the woken flags say. |
+| `live_reuse_mutant`, `push_live_mutant` | Mutants: a free stack naming a live slot lets reuse overwrite input 0's entry, which no abstract step relates; pushing a slot without clearing its future breaks `FreeOk`. |
+
+**What it means:** the BRIEF's adjacent premise is right for a pipeline that reads one item ahead,
+and a window premise is right for `d` ahead; a run-time guard replaces both premises, and it is
+`Exits.lean`'s exit. `LoopSlotPool` connects `join_all_bounded`'s reused storage slots
+(`src/graph_rt.rs`) to the completion model. **Limits:** wakes, tokens, panics and the iterator's
+own state are not modelled in the pool.
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
