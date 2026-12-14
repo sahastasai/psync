@@ -1,0 +1,2 @@
+'PsyncLoop.guard_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'PsyncLoop.recover_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
