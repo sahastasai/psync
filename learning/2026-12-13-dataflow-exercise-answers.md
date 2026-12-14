@@ -22,9 +22,12 @@ The book's own `hoisted` example is the authority: changing it in a scratch copy
 Checked against `plan` in psync-graph/src/schedule.rs:161-185. For `k → r`, `succs[k] = {r, m}`, so the
 single-successor case fails; the second case needs `!k.awaits` (true) and `m` reachable from `r`
 (false: `m` reads only `k`). So `plan` does not fuse, and the answer's rule ("only when `u` does not
-await and `w` would wait for `v` anyway") matches the code comment and condition. Status: read
-against the code, no new test (no plan-level unit test covers this case yet; a follow-up could add one).
+await and `w` would wait for `v` anyway") matches the code comment and condition. Status: tested
+(#1604). `schedule::tests::fanout_keeps_independent_consumers_in_parallel` plans `k`, `r = api.get(&k).await`,
+`m = other.get(&k).await` and asserts edges `(0,1),(0,2)`, three singleton chains and levels
+`[0],[1,2]`. Two mutants fail it: replacing the reachability test with `true`, and replacing the whole
+second case with `true`. A first draft used a bare call `slow_other(&k)`, which psync orders as a write, so it added the edge `(1,2)` and made `m` wait for `r`: a fan-out test must use reads.
 
 ## Make it how you see it
 - Answer an exercise about the book's example by editing a scratch copy and rerunning it.
-- A plan-level unit test for the `k → r`, `k → m` case would turn Answer 5 from read into tested.
+- Done (#1604): the plan-level test above turned Answer 5 from read into tested.
