@@ -25,6 +25,32 @@ It does prevent identifying the physical sweep with `LoopPoll.pass` by definitio
 A suitable next proof is a simulation directly into `LoopSlots.Steps`, with a
 relation from live physical slots to abstract entries that ignores their order.
 
+### Order transport draft (Sarasvati #1596)
+
+**Proved (Lean v4.22, trs j261214012425662-2257573-0 exit 0):**
+`verify/LoopSlotOrder.lean` defines
+`Rel`: result vectors are equal and active lists are permutations of entire
+`(result index, input)` pairs. `step_transport` replays a step
+from a related state with an existential related endpoint; `steps_transport`
+extends this to finite runs. `sweep_transport` applies it to `LoopPoll.pass`
+in an arbitrary physical order. This does not assert equality of the surviving
+active lists or equate the two ready-predicate evaluations.
+
+Preserving just the sets of indices and inputs separately would lose their
+association: `unpaired_mutant` gives two states whose index lists and input
+lists are each permutations, yet a completion in one has no counterpart with the
+same result vector in the other. `storage_index_mutant` distinguishes writing result 2
+from writing storage slot 0 after reuse. Axioms: the three transport lemmas and
+`step_results` use only `propext`; `unpaired_mutant` uses
+`propext, Classical.choice, Quot.sound`; `storage_index_mutant` uses none.
+`check-1596.sh` rejects any other axiom, including `sorryAx`.
+
+Even after these lemmas pass, Rust must establish unique live result indices,
+correct inputs and iterator consumption, physical readiness decisions, and
+storage allocation/reuse. Running counts, panic handling and final-state
+conditions remain separate obligations. A transported abstract run alone is
+not evidence that the physical runtime executes that run.
+
 Wake delivery, atomic memory ordering, token liveness, cancellation and streaming
 (`poll_next_in_order` / `poll_ready_in_order`, which take results out) are outside
 this completion-only mapping. Pure, total per-input outcomes remain a premise.
