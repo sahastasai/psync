@@ -122,4 +122,71 @@ theorem live_reuse_mutant :
   have e2 : q.abs.active.length = 1 := rfl
   rcases step_len hv with h | h <;> omega
 
+/-! ## Discharging `FreeOk` from `advance`
+
+`advance` starts with an empty free stack and pushes `s` only right after
+`slot.future.set(None)`, which is `PStep.complete`. So every pool reached from the
+empty pool is `FreeOk`, and no caller has to assume it. -/
+
+def Pool.init : Pool X Y := ⟨[], [], []⟩
+
+theorem init_freeOk : (Pool.init : Pool X Y).FreeOk := ⟨List.nodup_nil, by simp [Pool.init]⟩
+
+/-- Every pool run from the empty pool is an abstract run from `St.init` up to `Rel`. -/
+theorem run_sim {xs : List X} {f : X → Y} {q : Pool X Y} (h : PSteps xs f Pool.init q) :
+    q.FreeOk ∧ ∃ v, Steps xs f St.init v ∧ Rel q.abs v :=
+  psteps_sim init_freeOk h
+
+/-- Mutant: pushing `s` without clearing its future breaks `FreeOk`. -/
+theorem push_live_mutant : ¬ (⟨[none], [some (0, 5)], [0]⟩ : Pool Nat Nat).FreeOk :=
+  fun h => by simpa using h.cleared 0 (by simp)
+
+/-! ## The readiness sweep
+
+`for (s, slot) in slots.iter_mut().enumerate()` skips empty slots and slots whose
+`woken` flag is clear, and polls the rest; `ready s` says slot `s` was woken and its
+poll returned `Ready`. Skipping is no step; a ready slot is one `complete`. -/
+
+/-- Complete slot `s` if it is live. -/
+def Pool.done (f : X → Y) (p : Pool X Y) (s : Nat) : Pool X Y :=
+  match p.slots[s]? with
+  | some (some (j, x)) => ⟨p.results.set j (some (f x)), p.slots.set s none, s :: p.free⟩
+  | _ => p
+
+/-- One pass over slot indices `ss` (Rust: `0..slots.len()` in order). -/
+def sweep (f : X → Y) (ready : Nat → Bool) : List Nat → Pool X Y → Pool X Y
+  | [], p => p
+  | s :: ss, p => sweep f ready ss (if ready s then p.done f s else p)
+
+theorem PSteps.trans {xs : List X} {f : X → Y} {p q r : Pool X Y}
+    (h1 : PSteps xs f p q) (h2 : PSteps xs f q r) : PSteps xs f p r := by
+  induction h2 with
+  | refl => exact h1
+  | tail _ h ih => exact PSteps.tail ih h
+
+theorem done_steps {xs : List X} {f : X → Y} (p : Pool X Y) (s : Nat) :
+    PSteps xs f p (p.done f s) := by
+  obtain ⟨r, sl, fr⟩ := p
+  unfold Pool.done
+  split
+  · next j x h => exact PSteps.tail (PSteps.refl _) (PStep.complete r sl fr s j x h)
+  · exact PSteps.refl _
+
+theorem sweep_steps {xs : List X} {f : X → Y} (ready : Nat → Bool) :
+    ∀ (ss : List Nat) (p : Pool X Y), PSteps xs f p (sweep f ready ss p)
+  | [], p => PSteps.refl p
+  | s :: ss, p => by
+    refine PSteps.trans ?_ (sweep_steps ready ss _)
+    split
+    · exact done_steps p s
+    · exact PSteps.refl p
+
+/-- A readiness sweep, whatever the woken flags say, keeps `FreeOk` and is an
+abstract run up to `Rel`. -/
+theorem sweep_sim {xs : List X} {f : X → Y} (ready : Nat → Bool) {p : Pool X Y}
+    (hp : p.FreeOk) :
+    let q := sweep f ready (List.range p.slots.length) p
+    q.FreeOk ∧ ∃ v, Steps xs f p.abs v ∧ Rel q.abs v :=
+  psteps_sim hp (sweep_steps ready _ p)
+
 end LoopSlotPool
