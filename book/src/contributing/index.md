@@ -24,6 +24,7 @@ to check a change before you send it.
 | `psync-macros/` | the proc-macro crate: `#[graph]` and the hint attributes, all thin wrappers | stable |
 | `psync-graph/` | the analysis and code generation behind `#[graph]`, as an ordinary library; the `psync-expand` tool; the Foundations examples | stable |
 | `src/` (crate `psync`) | what users depend on: re-exports the macros, the runtime the generated code calls (`graph_rt.rs`, as `psync::__private`), and the executors | stable, `no_std` |
+| `psync-play/` | the playground on this site: `psync-graph` compiled to WebAssembly, so the book's examples run in the browser | stable, plus the `wasm32-unknown-unknown` target |
 | `psync-check/` | `cargo psync` and `psync-driver`, the compiler-level checks and facts | the pinned nightly |
 | `verify/` | the Lean proofs and the Lean tutorial (`PsyncVerify`), and the certificates `psync-cert` generates (`GeneratedCerts`) | Lean 4.22 |
 | `tests/` | behaviour tests of the macro and the executors | stable |
@@ -173,13 +174,19 @@ cargo test --no-default-features                                    # graph + sc
 cargo test --no-default-features --features std --test multi        # MultiExecutor
 cargo test -p psync-graph --features cli                            # analysis unit tests, Foundations examples
 cargo run --example graph_suite --no-default-features -- --brief    # speedups: geometric mean ~2.7x
-(cd psync-check && cargo test)                                      # driver: check, --facts, fix
+(cd psync-check && nix-shell -p rustup --run 'cargo test')                                    # driver: check, --facts, fix
 (cd verify && lake build PsyncVerify GeneratedCerts)                # proofs and certificates
 (cd book && mdbook build)                                           # the book
 ./scripts/check-book-links.py                                       # every link in it resolves
 ./scripts/check-book-examples.py                                    # every report in it is psync's
 ./scripts/check-book-files.py                                       # every source file is named in it
+./scripts/check-learning-headings.sh                                # every learning entry has its three headings
 ```
+
+A fixed bug gets a dated entry in `learning/`, in the same change as the fix. The gate
+checks that each `learning/2026-*.md` file has a heading for each of the three parts: what
+happened, what would have been better, and the change that followed. It exits 1 and names
+the file and the missing part when one is absent.
 
 If your change alters what psync does, it changes the book too. Update the chapter that
 describes the behaviour, and the report output it shows. A new source file needs a row in a
@@ -236,7 +243,7 @@ works. Answer from the two "life of" lists above.
    test for the call.
 2. The driver: `psync-check/src/driver/checker.rs`, `Checker::run`, which compares the macro's
    markers with what MIR says. It builds with the pinned nightly, so check with
-   `(cd psync-check && cargo test)`.
+   `(cd psync-check && nix-shell -p rustup --run 'cargo test')`.
 3. `psync-graph/src/exits.rs`, which records exits and replays them in program order, and the `?`
    plumbing in `src/graph_rt.rs` (`Branch`, `Rethrow`). The test that states the rule is
    `errors_are_replayed_in_program_order` in `tests/sync.rs`, and

@@ -162,6 +162,7 @@ third, profiled run of each predicts the rewrite's time ([Predicting the speedup
 |---|---|
 | `scripts/certify.sh` | regenerate `verify/Certs.lean` with `psync-cert`, then `lake build` it |
 | `scripts/check-book-examples.py` | run `psync-expand` on every book example that is followed by a report, and fail with a diff if psync now prints something else |
+| `scripts/check-book-outputs.py` | run each example in its `OUTPUTS` table and fail if a chapter quotes a line of its output, in order, that it no longer prints |
 | `scripts/spec-check/check_logs.py` | check Kubernetes audit logs (`--kube`) or S3 server logs (`--s3`) against the commutativity specifications ([What psync guarantees](../safety/world.md)) |
 | `scripts/spec-check/selftest.sh` | the log checker on logs with planted violations |
 | `scripts/charon/` | Rust → Charon → the MIR fragment of `verify/Footprint.lean` (its `README.md`) |

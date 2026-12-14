@@ -237,8 +237,11 @@ counts only *explicit* panics in your own code (`unwrap`, `expect`, `panic!`, `a
    concurrent schedule if they differ, the sequential one if they are the same file. The report
    says `level 0: n0 || n1` and `targets compared at run time: 1 pair(s) of chains wait for each
    other if their files, URLs or keys overlap` ([Paths compared at run time](../internals/schedule.md#paths-compared-at-run-time)).
-4. Domain `Process`, access `Write`, no target. It conflicts with every other effect except a read
-   of the environment, because the child can do anything to files, the network or services.
+4. Domain `Process`, access `Write`, no target. It conflicts with every effect outside this
+   process, because the child can do anything to files, the network or services. It does not
+   conflict with this process's own memory (a static or a shared reference) or with a read of the
+   environment: a child can change neither. A write to the environment does conflict, since the
+   child inherits it (`conflict` in `psync-check/src/lib.rs`).
    (Recognizing `ls` as read-only is item 7 of the roadmap.)
 5. Every API call (`list`, `get`, `watch`) sends bytes over a socket, so each one would be a write
    to the network domain. Every pair of calls would conflict, and no two requests could ever

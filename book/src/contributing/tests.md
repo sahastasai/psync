@@ -18,7 +18,7 @@ test answers.
 | Does the analysis draw this edge, place this barrier, refuse this loop? | unit tests in `psync-graph/src/*.rs` | `cargo test -p psync-graph --features cli` |
 | Does the rewritten function return the same thing, and overlap what it should? | `tests/graph.rs` | `cargo test --no-default-features --test graph` |
 | Do the executors schedule as documented? | `tests/scheduling.rs`, `tests/multi.rs` | `cargo test --no-default-features`; `--features std --test multi` |
-| Does the driver find this effect, report this finding, compute these facts? | the fixture, `psync-check/tests/fixture.rs` | `cd psync-check && cargo test` |
+| Does the driver find this effect, report this finding, compute these facts? | the fixture, `psync-check/tests/fixture.rs` | `cd psync-check && nix-shell -p rustup --run 'cargo test'` (pinned nightly; system cargo fails) |
 | Does a synchronous function keep its results, errors and panics on threads? | `tests/sync.rs` | `cargo test --no-default-features --features std --test sync` |
 | Is this real-world shape faster, and still correct? | `examples/graph_suite/` | `cargo run --example graph_suite --no-default-features -- --brief` |
 | How much do synchronous shapes gain, over real sockets? | `examples/phase2.rs` | `cargo run --release --example phase2 --no-default-features --features std` |
@@ -65,6 +65,46 @@ the first region: `edges_of(f: syn::ItemFn) -> Vec<(usize, usize, String)>` (eac
 (the reason of one edge, if there is one). The report has everything
 `explain` prints: regions with nodes, edges and their reasons, levels, barriers with reasons, and
 loops with refusals.
+
+## A test receipt
+
+A **receipt** is what you report when you say the tests pass: the revision (`git rev-parse
+HEAD`), each command, and that command's own exit status. It is a conjunction. Each command
+must exit 0 at that revision, and one passing command says nothing about another. A **clean
+tree** (`git status --porcelain` prints nothing) is a separate claim: it says the revision is
+all that was tested, not that the tests passed.
+
+Three things break a receipt without anyone noticing:
+
+- **A shared exit status.** In `cmd1 && cmd2 | tail`, or a script whose last line succeeds, the
+  status you see belongs to the last command. Capture each status right after its command, and
+  never pipe a test's output.
+- **One feature set standing in for another.** `--no-default-features --lib` and
+  `--features cli --lib` build `psync-graph` twice, with different code. Each has its own
+  status (see [Analysis decisions](#analysis-decisions-psync-graph-unit-tests)).
+- **Generated files read as changes.** The fixture's tests run `cargo` inside
+  `psync-check/tests/fixtures/`, which writes a `Cargo.lock` in each fixture workspace.
+  `.gitignore` excludes them with `psync-check/tests/fixtures/**/Cargo.lock`, so a tree that was
+  clean stays clean after the tests. Any other new file after a test run is a real change.
+
+A script that writes a receipt keeps every status:
+
+```bash
+#!/usr/bin/env bash
+set -u
+echo "HEAD=$(git rev-parse HEAD)"
+cargo test -p psync-graph --no-default-features --lib > nofeat.log 2>&1; nofeat=$?
+cargo test -p psync-graph --features cli --lib > cli.log 2>&1; cli=$?
+(cd psync-check && cargo test) > check.log 2>&1; check=$?
+echo "nofeat=$nofeat cli=$cli check=$check"
+test -z "$(git status --porcelain)" && echo clean || echo dirty
+[ "$nofeat" = 0 ] && [ "$cli" = 0 ] && [ "$check" = 0 ]
+```
+
+Its last line is the script's status, so the script fails when any command did. It runs
+without `set -e`, so a failing test does not stop the others from being run and reported.
+`scripts/check-test-docs.py` checks, in CI, that this chapter still names both `psync-graph`
+commands exactly as CI runs them and the `.gitignore` rule as the repository writes it.
 
 ## Behaviour: `tests/graph.rs`
 
@@ -152,6 +192,26 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+A chapter may also quote what an example prints, as `foundations/dataflow.md` quotes
+`cargo run -p psync-graph --example dataflow`. `scripts/check-book-outputs.py` runs each example
+listed in its `OUTPUTS` table and checks every `text` block whose first line the example prints:
+each quoted line must appear in the output, in order. A chapter may leave lines out, but may not
+change one. `OUTPUTS` also records how many blocks quote each example, so a block whose first
+line goes stale fails the check rather than silently dropping out of it. When you quote a new
+example's output, add the chapter, its `cargo run` arguments and its block count to `OUTPUTS`.
+
+Before you push a book change, run every book check with one command:
+
+```text
+scripts/check-book.sh                     # mdbook build, then links, then examples
+BOOK_SKIP_BUILD=1 scripts/check-book.sh   # check the existing book/book without rebuilding
+```
+
+It stops at the first failure and exits nonzero. It never pipes a step's output, because
+`mdbook build | tail` reports the exit status of `tail`, so a failed build would look green.
+The link checker reads only each page's `<main>` element; a link in the page chrome is not
+checked.
+
 ## Exercises
 
 1. Which suite answers each question? (a) A new hint should remove one edge. (b) A rewritten
@@ -194,6 +254,33 @@ reproduce every report.
 
    It passes as written (checked when this exercise was added).
 </details>
+
+## Known link defects are exact exceptions
+
+An exception in `scripts/book-links-known.txt` names one generated source page and one
+broken link, separated by `: `. For example, `chapter.html: missing.js` excuses only
+`missing.js` from `chapter.html`; another broken link still fails. Keep exceptions for
+upstream generated output, with a comment explaining their origin.
+
+Every record must be valid before the checker considers whether its source page exists.
+The source must be a canonical relative `.html` path: no leading slash, `..`, repeated
+separators or `./`. The link must be nonempty. Thus `missing.html` without `: link`
+fails even in a partial build without that page. A well-formed record for an absent page
+is inactive, allowing a book-only build to omit the API reference. Once its page is
+present, the exception must match a current defect; a fixed link makes the entry stale
+and the checker asks you to remove it.
+
+Run the offline controls from the repository root:
+
+```text
+rustc --edition=2021 --test scripts/test-book-links.rs -o /tmp/psync-book-links
+/tmp/psync-book-links
+```
+
+The malformed-record control also tries a valid inactive exception, an exact current
+defect and a different broken link. To check that it bites, run it against the old
+checker: it must fail because that checker silently ignores the malformed record.
+These are executable regression tests, not a formal proof of the checker.
 
 ## What you can now decide yourself
 

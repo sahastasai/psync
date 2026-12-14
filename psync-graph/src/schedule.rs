@@ -1207,3 +1207,39 @@ fn strip_expr_hints(e: &mut syn::Expr) {
     };
     attrs.retain(|a| !HINTS.iter().any(|h| is_psync_attr(a, h)));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::classify::{Class, Scope, classify};
+
+    #[test]
+    fn fanout_keeps_independent_consumers_in_parallel() {
+        let block: syn::Block = syn::parse_quote!({
+            let k = key();
+            let r = api.get(&k).await;
+            let m = other.get(&k).await;
+        });
+        let scope = Scope {
+            mutable: Default::default(),
+            handles: Default::default(),
+            owned: Default::default(),
+            fresh: Default::default(),
+            effects: Default::default(),
+            sync: false,
+        };
+        let nodes: Vec<Node> = block
+            .stmts
+            .iter()
+            .map(|stmt| match classify(stmt, &scope, false) {
+                Class::Node(node) => *node,
+                Class::Barrier(why) => panic!("expected a movable node: {why:?}"),
+            })
+            .collect();
+        let plan = plan(&nodes);
+        let edges: Vec<_> = plan.report.edges.iter().map(|e| (e.0, e.1)).collect();
+        assert_eq!(edges, [(0, 1), (0, 2)]);
+        assert_eq!(plan.chains, [vec![0], vec![1], vec![2]]);
+        assert_eq!(plan.levels, [vec![0], vec![1, 2]]);
+    }
+}

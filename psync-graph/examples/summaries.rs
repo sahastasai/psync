@@ -188,3 +188,30 @@ fn main() {
         println!("  {name:<9} {:?}", exact[name]);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn third_implementation_preserves_all_possible_effects() {
+        let mut p = program();
+        p.insert(
+            "NetStore::checkpoint",
+            Function {
+                own: &["write net"],
+                calls: vec![],
+                implements: Some("Store::checkpoint"),
+            },
+        );
+        let expected = Effects::from(["write file state.db", "write net"]);
+        assert_eq!(fixed_point(&p)["snapshot"], expected);
+        let mut memo = Memo {
+            program: &p,
+            impls: implementations(&p),
+            memo: BTreeMap::new(),
+            in_progress: BTreeSet::new(),
+        };
+        assert_eq!(memo.summarize("snapshot"), expected);
+    }
+}

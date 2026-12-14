@@ -220,6 +220,10 @@ pub struct CallFact {
     pub deferred: Vec<String>,
     /// Some of its callees could not be seen through.
     pub opaque: bool,
+    /// The arguments whose memory the callee may write (0 is a method's receiver); `None`:
+    /// unknown, so the macro keeps its token rule.
+    #[serde(default)]
+    pub writes_args: Option<Vec<usize>>,
 }
 
 /// Every summary of one crate, keyed by the stable hash of each function's definition path.
@@ -404,7 +408,8 @@ pub fn resolve_call(
 
 /// The facts file the macro reads (`PSYNC_FACTS`): one call site per line,
 /// `site \t name \t panics \t opaque \t effects` (`opaque`: some callee could not be seen through), effects separated by `\x1e`, each
-/// `domain \x1f access \x1f target`. Domains: `fs`, `net`, `env`, `process`, `output`,
+/// `domain \x1f access \x1f target`, then an optional sixth field `writes_args`: the
+/// arguments the callee may write, comma-separated (empty: none; absent: unknown). Domains: `fs`, `net`, `env`, `process`, `output`,
 /// `svc:<owner>`, `state:<static path>` (`state:` alone: the state behind the argument in the
 /// fourth field, or, without one, any state), `observed:<static path>`, `thread:<key path>` (empty: a key of a library); accesses `r`, `w`, `o`. A line-based format keeps the macro free of a JSON
 /// dependency. A `thread:` effect ([`Domain::Thread`]) orders nothing: it keeps a synchronous statement on
@@ -412,13 +417,25 @@ pub fn resolve_call(
 pub fn facts_text(crates: &[CrateSummaries], linked: &BTreeMap<String, Resolved>) -> String {
     // One site can be compiled more than once (a crate built with two feature sets): merge the
     // facts conservatively.
-    let mut merged: BTreeMap<&str, (&CallFact, Vec<Effect>, bool, bool)> = BTreeMap::new();
+    type Merged<'a> = (&'a CallFact, Vec<Effect>, bool, bool, Option<Vec<usize>>);
+    let mut merged: BTreeMap<&str, Merged> = BTreeMap::new();
     for c in crates {
         for (site, fact) in &c.calls {
             let (effects, panics, opaque) = resolve_call(fact, linked);
             let entry = merged
                 .entry(site)
-                .or_insert_with(|| (fact, Vec::new(), false, false));
+                .or_insert_with(|| (fact, Vec::new(), false, false, fact.writes_args.clone()));
+            // Union of what each build writes; unknown in any build is unknown.
+            entry.4 = entry
+                .4
+                .take()
+                .zip(fact.writes_args.as_ref())
+                .map(|(mut a, b)| {
+                    a.extend(b);
+                    a.sort_unstable();
+                    a.dedup();
+                    a
+                });
             for e in effects {
                 if !entry.1.iter().any(|x| same_effect(x, &e)) {
                     entry.1.push(e);
@@ -430,8 +447,7 @@ pub fn facts_text(crates: &[CrateSummaries], linked: &BTreeMap<String, Resolved>
     }
     let mut out = String::new();
     {
-        for (site, (fact, effects, panics, opaque)) in merged {
-            let (effects, panics, opaque) = (effects, panics, opaque);
+        for (site, (fact, effects, panics, opaque, writes_args)) in merged {
             let effects: Vec<String> = effects
                 .iter()
                 .map(|e| {
@@ -460,8 +476,14 @@ pub fn facts_text(crates: &[CrateSummaries], linked: &BTreeMap<String, Resolved>
                     )
                 })
                 .collect();
+            let writes_args = writes_args
+                .map(|a| {
+                    let a: Vec<String> = a.iter().map(usize::to_string).collect();
+                    format!("\t{}", a.join(","))
+                })
+                .unwrap_or_default();
             out += &format!(
-                "{site}\t{}\t{}\t{}\t{}\n",
+                "{site}\t{}\t{}\t{}\t{}{writes_args}\n",
                 fact.name,
                 u8::from(panics),
                 u8::from(opaque),
@@ -599,6 +621,36 @@ pub mod env {
 mod tests {
     use super::*;
 
+    /// The sixth facts field: the written arguments, unioned over builds of one site; unknown
+    /// in any build leaves the field out.
+    #[test]
+    fn facts_text_writes_args() {
+        let text = |builds: &[Option<Vec<usize>>]| {
+            let crates: Vec<CrateSummaries> = builds
+                .iter()
+                .map(|w| {
+                    let mut c = CrateSummaries::default();
+                    c.calls.insert(
+                        "s".into(),
+                        CallFact {
+                            name: "f".into(),
+                            writes_args: w.clone(),
+                            ..Default::default()
+                        },
+                    );
+                    c
+                })
+                .collect();
+            facts_text(&crates, &link(&crates))
+        };
+        assert_eq!(text(&[Some(vec![])]), "s\tf\t0\t0\t\t\n");
+        assert_eq!(
+            text(&[Some(vec![2]), Some(vec![0, 2])]),
+            "s\tf\t0\t0\t\t0,2\n"
+        );
+        assert_eq!(text(&[Some(vec![1]), None]), "s\tf\t0\t0\t\n");
+    }
+
     fn fx(domain: Domain, access: Access, target: Option<&str>) -> Effect {
         Effect {
             domain,
@@ -703,7 +755,16 @@ mod tests {
             &fx(Domain::Fs, Access::Read, None),
             &fx(Domain::Fs, Access::Read, None)
         ));
-        assert!(conflict(&fx(Domain::Process, Access::Write, None), &w));
+        let process = fx(Domain::Process, Access::Write, None);
+        assert!(conflict(&process, &w));
+        // Book, "Effects and summaries", exercise 4: a child process cannot touch this
+        // process's memory or environment, so only an environment write orders it.
+        assert!(!conflict(
+            &process,
+            &fx(Domain::State("CACHE".into()), Access::Write, None)
+        ));
+        assert!(!conflict(&process, &fx(Domain::Env, Access::Read, None)));
+        assert!(conflict(&process, &fx(Domain::Env, Access::Write, None)));
         let api = |a| fx(Domain::Service("kube::Api".into()), a, None);
         assert!(conflict(&api(Access::Write), &api(Access::Read)));
         assert!(!conflict(

@@ -36,6 +36,10 @@ else
   CHECK_TARGET=${PSYNC_CHECK_TARGET_DIR:-$PWD/psync-check/target}
 fi
 
+# Any rustdoc warning fails the build: check-api-links.sh only sees links that rustdoc emitted, so a
+# broken intra-doc link (rendered as plain text, #1510) passes it. RUSTDOCFLAGS reaches rustdoc only,
+# not rustc or Lean, whose linter warnings stay warnings.
+export RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings"
 # The workspace crates: psync, psync-macros, psync-graph (internals included, for contributors).
 cargo doc --no-deps --no-default-features --features std -p psync -p psync-macros -p psync-graph \
   --document-private-items
@@ -79,5 +83,10 @@ a{color:#006d77}li{margin:.4rem 0}@media(prefers-color-scheme:dark){body{backgro
 <li><a href="check/cargo_psync/index.html">cargo-psync</a>: the cargo subcommand</li>
 <li><a href="lean/index.html">Lean proofs</a> (doc-gen4): every theorem with its statement in mathematical notation; start at <a href="lean/Schedule.html">Schedule</a>, <a href="lean/World.html">World</a>, <a href="lean/Cert.html">Cert</a>, <a href="lean/Footprint.html">Footprint</a>, <a href="lean/Specs.html">Specs</a></li>
 </ul>
+HTML
+# rustdoc's help and settings pages link to ./index.html, which only a root crate list fills.
+cat > book/book/api/check/index.html <<'HTML'
+<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../index.html">
+<title>psync API reference</title><a href="../index.html">psync API reference</a>
 HTML
 echo "site built in book/book (book + api/)"

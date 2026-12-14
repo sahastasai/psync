@@ -349,4 +349,33 @@ theorem recording_slot [DecidableEq Loc] (x : XOp Loc Val E) (k : Loc) (enc : Op
     (s : State Loc Val) : (x.recording k enc).run s k = enc (x.exit s) := by
   simp [XOp.recording]
 
+/-- `DeclIndep Ra Wa Rb Wb`: declared footprints with no edge between them, the check psync runs on
+the footprints it computes rather than the real ones. -/
+def DeclIndep (Ra Wa Rb Wb : Loc → Prop) : Prop :=
+  (∀ l, Wa l → ¬ Rb l ∧ ¬ Wb l) ∧ (∀ l, Wb l → ¬ Ra l)
+
+/-- $$W_o \subseteq W \land W_o \subseteq F \implies W_o \subseteq W \cap F \subseteq W$$
+
+**8.** Per-argument narrowing keeps the real writes. The token rule declares $W$ (every `&mut`
+argument); the `writes_args` fact $F$ names the parameters the callee writes through. When the
+callee's real writes lie in both, the narrowed set $W \cap F$ still holds them all, and it only
+removes locations from $W$. -/
+theorem narrow_covers (o : Op Loc Val) (W F : Loc → Prop) (hW : ∀ l, o.W l → W l)
+    (hF : ∀ l, o.W l → F l) : (∀ l, o.W l → W l ∧ F l) ∧ (∀ l, W l ∧ F l → W l) :=
+  ⟨fun l h => ⟨hW l h, hF l h⟩, fun _ h => h.1⟩
+
+/-- $$R_a \subseteq R'_a,\ W_a \subseteq W'_a \cap F_a,\ (\text{same for } b),\
+\mathrm{DeclIndep}(R'_a, W'_a \cap F_a, R'_b, W'_b \cap F_b) \implies a \mathrel{I} b$$
+
+**9.** Narrowing loses no conflict. If two operations' declared footprints cover their real ones,
+and each one's real writes lie in its `writes_args` set, then the narrowed footprints are
+independent only when the operations really are: every real conflict is still flagged. -/
+theorem narrow_keeps_conflicts (a b : Op Loc Val) (Ra Wa Fa Rb Wb Fb : Loc → Prop)
+    (hRa : ∀ l, a.R l → Ra l) (hWa : ∀ l, a.W l → Wa l) (hFa : ∀ l, a.W l → Fa l)
+    (hRb : ∀ l, b.R l → Rb l) (hWb : ∀ l, b.W l → Wb l) (hFb : ∀ l, b.W l → Fb l)
+    (h : DeclIndep Ra (fun l => Wa l ∧ Fa l) Rb (fun l => Wb l ∧ Fb l)) : Independent a b :=
+  ⟨fun l ha => have hn := h.1 l ⟨hWa l ha, hFa l ha⟩
+      ⟨fun hr => hn.1 (hRb l hr), fun hw => hn.2 ⟨hWb l hw, hFb l hw⟩⟩,
+    fun l hb => fun hr => h.2 l ⟨hWb l hb, hFb l hb⟩ (hRa l hr)⟩
+
 end Psync

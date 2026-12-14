@@ -43,10 +43,14 @@ jobs:
       run: python3 scripts/theorems.py --check
     - name: The book's example reports are what psync prints
       run: ./scripts/check-book-examples.py
+    - name: The output a chapter quotes from a `cargo run --example` is what it prints
+      run: ./scripts/check-book-outputs.py
     - name: The guide's graph figures are what psync reports
       run: ./scripts/book-graphs.py --check
     - name: Every source file is named in the book (or psync-check's README)
       run: ./scripts/check-book-files.py
+    - name: The testing chapter quotes CI and .gitignore exactly
+      run: ./scripts/check-test-docs.py
     - name: Book deploy wrapper fails closed (stubbed, no network)
       run: bash scripts/test-deploy-book.sh
     - name: API link preflight passes valid and fails broken fixtures (offline)

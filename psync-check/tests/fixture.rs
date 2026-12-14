@@ -1411,3 +1411,36 @@ fn what_runs_after_a_send_or_spawn_stays_after() {
         app.functions
     );
 }
+
+/// The facts name the arguments a callee writes through (the sixth column): none for `peek`, which
+/// only reads its `&mut Tally`; the first for `bump`, which writes it; the second for `pair`,
+/// which writes a `Cell` behind a shared reference. Mutant: marking every argument written (the
+/// token rule) gives `"0"` for `peek`.
+#[test]
+fn the_facts_name_the_arguments_a_callee_writes() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mutargs");
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fixture-mutargs");
+    let _ = std::fs::remove_dir_all(target.join("psync"));
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-psync"))
+        .args(["psync", "cert"])
+        .current_dir(&fixture)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .expect("run cargo psync");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let facts = std::fs::read_to_string(target.join("psync/facts.tsv"))
+        .unwrap_or_else(|e| panic!("facts: {e}\n{stderr}"));
+    let writes = |name: &str| {
+        let row: Vec<&str> = facts
+            .lines()
+            .find(|l| l.split('\t').nth(1) == Some(name))
+            .unwrap_or_else(|| panic!("no fact for `{name}`:\n{facts}"))
+            .split('\t')
+            .collect();
+        row.get(5).map(|w| w.to_string())
+    };
+    assert_eq!(writes("peek").as_deref(), Some(""), "{facts}");
+    assert_eq!(writes("bump").as_deref(), Some("0"), "{facts}");
+    assert_eq!(writes("pair").as_deref(), Some("1"), "{facts}");
+}
