@@ -22,7 +22,7 @@ location in `R i` (`g_frame`). So:
 
 | Schedule | Where `read j` is issued | Premise it needs | Lean |
 |---|---|---|---|
-| psync today: **all at entry** (`#[psync::graph]` `for`, Loops.lean) | `s_0`, for every `j` | `∀ i < j < n, W i ∩ R j = ∅` (`Cfg.indep`, `hrp`) | `loop_prefetch_correct`, `prefetch_correct` (**proved**) |
+| psync today: **all at entry** (`#[psync::graph]` `for`, Loops.lean) | the start state, for every `j` | `∀ i < j < n, W i ∩ R j = ∅` (`Cfg.indep`, `hrp`) | `loop_prefetch_correct`, `prefetch_correct` (**proved**) |
 | BRIEF: **depth one** | `s_{j-1}`, before `body (j-1)` | `∀ i, i + 1 < n → W i ∩ R (i+1) = ∅` (adjacent) | §4 (**open**) |
 | depth `d` (generalization) | `s_{max(0, j-d)}` | `∀ i < j < n, j - i ≤ d → W i ∩ R j = ∅` | not stated |
 
@@ -95,7 +95,7 @@ depth one as follows.
 
 ## 4. Proof seam: Lean sketch (draft, not compiled)
 
-**Superseded by `handoff/panini/LoopPipe.lean`** (second infra-blocked pass, still not compiled).
+**Superseded by `verify/LoopPipe.lean`** (second infra-blocked pass, still not compiled).
 That file was checked by reading against `Family.lean`'s `LaneInv` fields (`init_inv c w`, `keep c i v`,
 `step_ok c i v`, `gen_ok c i v`) and `LoopLane.lean`. Changes from the sketch below:
 - a local `upd`/`upd_self` replaces `Function.update` (Mathlib), and the step functions take
@@ -106,7 +106,7 @@ That file was checked by reading against `Family.lean`'s `LaneInv` fields (`init
 Expected values, computed by hand: at location 3 the pipe and the loop both give 1, while
 all-at-entry gives 0; for `mf`/`mg` at location 2 the pipe gives 0 and the loop gives 1.
 
-To be added as `verify/LoopPipe.lean`, importing `LoopLane`. Names follow `LoopLane.lean`.
+Added as `verify/LoopPipe.lean` (commit 4820b8a), importing `LoopLane.lean`. Names follow `LoopLane.lean`.
 `Function.update` needs `DecidableEq Nat` only. The `LaneInv` field names and argument order
 must be checked against `Family.lean` before building; the order below copies `LoopLane.lane`.
 

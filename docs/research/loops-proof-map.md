@@ -49,12 +49,13 @@ below. Each one imports only files listed above it.
 |---|---|
 | `LoopSlots.lean` | Slot `j` holds input `j`'s output, whatever the completion order |
 | `LoopPerm.lean` | Any completion order is an interleaving |
-| `LoopBridge.lean` | The runtime trace is a permutation, as `LoopPerm` needs |
+| `LoopBridge.lean` | The runtime trace is a permutation, as `LoopPerm.lean` needs |
 | `LoopBound.lean` | The admission bound refines the slot model |
-| `LoopPoll.lean` | `poll`'s body refines `LoopSlots.Steps` (R1) |
+| `LoopPoll.lean` | One `pollStep_sim` step refines `LoopSlots.Steps` (R1); `pollSteps_sim` runs them |
 | `LoopImpure.lean` | The purity premise is load-bearing (R2 counterexample) |
 | `LoopPanic.lean` | A panic gives the sequential loop's first panic (R3) |
-| `LoopReplay.lean` | `opLane`'s `Init` from `poll`'s result vector |
+| `LoopReplay.lean` | `opLane`'s `Init` from the final vector (`poll_final`) |
+| `LoopSlotPool.lean` | The Rust pool with a free stack (#1619) simulates the slot steps under `Pool.FreeOk`: `run_sim` from `Pool.init` (`init_freeOk` holds at the empty pool, so no assumption); `push_live_mutant` shows a push without clear breaks `FreeOk`; the readiness sweep is a fold of completions (`sweep_steps`, `sweep_sim`, #1621) |
 
 ## Open limits (stated in the files)
 - Depth-d pipeline: both the premise form (`LoopPipeDepth`) and the guarded form
