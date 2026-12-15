@@ -104,3 +104,82 @@ mistaken review or a matching edit to the manifest.
 Prusti: missing for this test harness; Lean: no theorem about this harness.
 It is tested CI tooling, not a newly verified Rust deliverable. Existing Lean
 proof bodies and production Rust are unchanged.
+
+## Emitted Rust boundary (Sarasvati #1701, 2026-12-15)
+
+**Measured baseline:** inspected candidate
+`96a297c3addb31676c144425b0d2153b2dab30f5`, not GitHub main. The emitter is now
+[loops/mod.rs](../../psync-graph/src/loops/mod.rs); older notes naming
+`psync-graph/src/loops.rs` describe an earlier layout. The inherited correspondence
+results above are historical evidence, not new runs at this candidate.
+
+**Construal, source correspondence:** for an ordinary non-streamed, non-parallel
+prefetch, the boundary has four separate pieces:
+
+| Source at that candidate | What must be connected |
+|---|---|
+| Rewriter::prefetch, loops/mod.rs:214–224 and 329–400 | chain_code_with returns the same item's exit slots and live bindings that binding_pattern later unpacks; reraise precedes unwrap and every rest statement |
+| Rewriter::prefetch, loops/mod.rs:357–362 and 413–422 | futures are created in input order, the whole bounded join finishes, then its vector is replayed in input order; this is all-prefixes-first, not depth one |
+| JoinAllBounded::advance and poll, graph_rt.rs:469–570 | a completion writes its carried result index, not reusable storage position; normal final results are collected in index order |
+| ChainCode::binding_pattern and chain_code_with, schedule.rs:409–447; Slots::reraise, exits.rs:46 | the tuple decoder preserves binding identity and the original residual behavior, including which source exit resumes |
+
+The exact Rust files are linked below; line ranges here identify the inspected
+baseline and are not stable API references:
+[emitter](../../psync-graph/src/loops/mod.rs),
+[chain builder](../../psync-graph/src/schedule.rs),
+[exit builder](../../psync-graph/src/exits.rs),
+[runtime](../../src/graph_rt.rs).
+
+**Proved in models, reported:** `final_mapM` (LoopSlots.lean:211) handles
+input-ordered error replay. `poll_init` (LoopReplay.lean:75) derives freshness
+under its snapshot, independence and Overlay premises. The pool's
+`run_sim` (LoopSlotPool.lean:136) starts from its empty model pool, so it is
+no longer necessary to leave FreeOk as an initial assumption for that theorem.
+None of these statements extracts Rust. `LoopLane.lean` still gives the lane
+reflexive gen_ok fields with implementation equal to model.
+
+### Smallest source-bound obligation
+
+**Construal, proposed checkable definition:** first restrict to a single prefix
+returning Result and a synchronous rest, finite input, no panic, no iterator side
+effects, no streaming, fission, parallel rests or fallback. Given a vector of
+normally completed outcomes in input order, translate the *actual emitted replay
+block* and its residual/binding decoder. For every such vector, its decoded
+return value and carried state must equal the sequential fold of the same rest,
+stopping at the first input-order Err before that item's rest. The prefix result
+and its carried item must stay paired, even when values repeat. This is a
+conditional replay theorem, not whole-loop gen_ok: it assumes the vector's
+provenance and needs an explicit state/tuple decoder.
+
+The minimal translation should consume expansion produced by the real emitter,
+rather than a second handwritten Rust replay helper. Attempt the synchronous
+subset through the existing [Charon path](../../scripts/charon/llbc2lean.py),
+record unsupported constructs, and put the source/expansion digest and decoder
+beside the generated semantics. Acceptance requires a Lean replay theorem with
+only the allowed axioms and the corresponding Rust Prusti contract with overflow
+checks and a failing negation probe. Neither translation nor these new proofs
+has run in #1701. Do not replace an unsupported construct with a trusted claim.
+
+After that, separately establish that real advance/poll transitions refine the
+pool model, that final-state hypotheses hold, and that prefix closures implement
+the declared operations and footprint premises. The synchronous replay theorem
+alone cannot establish those facts or termination. Duplicate-target fallback
+and bound normalization to at least one need their own cases. BRIEF's adjacent
+premise belongs to the depth-one model, not this all-prefixes-first emitter.
+
+### Freshness and falsification
+
+**Tested-tool contract:** the manifest now also pins the emitter, chain builder
+and exit builder, with drift controls for reversed replay, deleted residual
+replay and renamed decoder builders. These are byte-drift tests; the rename
+controls are not compiled semantic mutants. Existing runtime/model controls
+remain. No production Rust or proof body changes.
+
+The existing [correspondence tests](../../tests/loop_correspondence.rs) are the
+smallest executable witness: three distinct inputs under bound two force slot
+refill and out-of-order completion; two different errors distinguish input order
+from completion order. Empty, singleton and duplicate inputs are controls. A
+reversed vector is the semantic falsifier reported in the older correspondence
+note; new drift checks must not be reported as a rerun of that semantic mutant.
+Prusti: missing for the changed test harness; Lean: no new theorem about it.
+A passing test is tested tooling, not a verified Rust/Lean translation.

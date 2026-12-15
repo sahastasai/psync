@@ -23,7 +23,11 @@ fn every_runtime_bridge_model_is_pinned() {
     assert_eq!(unpinned(PROOF_MAP, MANIFEST), Vec::<String>::new());
     for line in MANIFEST.lines().filter(|l| l.contains("verify/")) {
         let dropped = MANIFEST.replacen(&format!("{line}\n"), "", 1);
-        assert_eq!(unpinned(PROOF_MAP, &dropped).len(), 1, "accepted unpinned: {line}");
+        assert_eq!(
+            unpinned(PROOF_MAP, &dropped).len(),
+            1,
+            "accepted unpinned: {line}"
+        );
     }
 }
 
@@ -61,13 +65,37 @@ fn rejects_runtime_and_model_drift_and_missing_inputs() {
     assert!(check(&root), "fixture control must pass");
     for (name, from, to) in [
         (
+            "psync-graph/src/loops/mod.rs",
+            "for __psync_item in __psync_items",
+            "for __psync_item in __psync_items.into_iter().rev()",
+        ),
+        (
+            "psync-graph/src/loops/mod.rs",
+            "#(#reraise)*",
+            "/* residual replay removed */",
+        ),
+        (
+            "psync-graph/src/schedule.rs",
+            "pub fn binding_pattern(&self) -> TokenStream",
+            "pub fn wrong_binding_pattern(&self) -> TokenStream",
+        ),
+        (
+            "psync-graph/src/exits.rs",
+            "pub fn reraise(&self, krate: &TokenStream",
+            "pub fn wrong_reraise(&self, krate: &TokenStream",
+        ),
+        (
             "src/graph_rt.rs",
             "this.results[slot.index] = Some(done);",
             "this.results[0] = Some(done);",
         ),
         ("src/graph_rt.rs", "slot.index = index;", "slot.index = 0;"),
         ("verify/LoopPoll.lean", "r.consumed + 1", "r.consumed + 2"),
-        ("verify/LoopSlotPool.lean", "sl.set s none, s :: fr", "sl.set s none, fr"),
+        (
+            "verify/LoopSlotPool.lean",
+            "sl.set s none, s :: fr",
+            "sl.set s none, fr",
+        ),
     ] {
         let path = root.join(name);
         let original = fs::read_to_string(&path).unwrap();
