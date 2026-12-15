@@ -215,3 +215,14 @@ These are acceptance checks for the map and freshness tooling only. No new
 Lean or Prusti run occurred, and emitted-Rust gen_ok remains open. Later edits
 in this activity change this documentation and learning/receipt files only;
 source, tests and pinned inputs retain the tested candidate's bytes.
+
+## The emitted single-prefix replay (Sarasvati #1737, 2026-12-15)
+
+**Tested:** the replay loop that `psync-expand` prints for `tests/loop_correspondence.rs::emitted`
+is sliced verbatim, with one path rewrite, into
+[scripts/charon/replay_emitted](../../scripts/charon/replay_emitted/FINDINGS.md). There it satisfies
+`replay(map enc os, out) == sequential(os, out)` on the named distinct, repeated and two-error cases, and on 682
+exhaustive small cases. An exit-drop mutant fails. The decoder `enc` is hand-read (**construal**).
+**Measured:** Charon 0.1.341 translates the block (rc 0). The existing `llbc2lean` path cannot read
+0.1.341 names, and its integer-footprint fragment lacks Vec, Option, `?` and trait dispatch, so no Lean
+replay theorem exists yet. Prusti is not installed. No gen_ok and no emitter change.

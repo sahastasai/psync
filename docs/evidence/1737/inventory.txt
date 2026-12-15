@@ -1,0 +1,12 @@
+statement/terminator kinds: {'Adt': 1, 'Assign': 28, 'Break': 1, 'BuiltinOrAuto': 3, 'Call': 11, 'Continue': 1, 'Discriminant': 7, 'Drop': 66, 'Fun': 77, 'Global': 2, 'Integer': 1, 'Local': 146, 'Loop': 1, 'Projection': 14, 'StorageDead': 440, 'StorageLive': 38, 'Switch': 4, 'TraitImpl': 7, 'UnwindTerminate': 57}
+call 1x alloc::vec::<impl>::into_iter
+call 1x alloc::vec::<impl>::push
+call 1x alloc::vec::into_iter::<impl>::next
+call 1x core::option::<impl>::unwrap
+call 1x core::result::<impl>::branch
+call 1x core::result::<impl>::from_residual
+call 1x replay_emitted::rt::<impl>::rethrow
+call 1x replay_emitted::rt::exit_at
+call 1x replay_emitted::rt::item_at
+call 1x replay_emitted::rt::rest_at
+call 1x replay_emitted::rt::resume
