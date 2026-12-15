@@ -1,0 +1,151 @@
+{
+  "bound": 2,
+  "changed": true,
+  "end_line": 34,
+  "expanded": "async fn emitted(items: Vec<(u32, u32)>) -> Result<Vec<u32>, u32> {\n    #[allow(dead_code)]\n    const __PSYNC_P11A: &str = \"unnamed services (1 pair(s))\";\n    #[allow(dead_code)]\n    const __PSYNC_GRAPH: ::core::option::Option<&str> = ::core::option_env!(\n        \"PSYNC_FACTS_STAMP\"\n    );\n    let mut out = Vec::new();\n    {\n        let __psync_iter = items;\n        {\n            #[allow(dead_code, non_upper_case_globals)]\n            const __PSYNC_LOOP_2: &str = \"loop prefix 1 rest 1 exits 0\";\n            #[allow(non_upper_case_globals)]\n            static __PSYNC_LOOP_SITE_2: ::psync::__private::Site = ::psync::__private::Site(\n                __PSYNC_LOOP_2,\n                ::core::file!(),\n                ::core::line!(),\n                \"emitted\",\n            );\n            ::psync::__private::loop_at(&__PSYNC_LOOP_SITE_2);\n            let __psync_each = ::psync::__private::over_at::<\n                3,\n                true,\n                false,\n                false,\n                _,\n                _,\n                _,\n            >(\n                &__psync_iter,\n                async |(item, delay)| {\n                    let mut __psync_e2_0_0 = ::core::option::Option::None;\n                    #[allow(unused_labels, unreachable_code, clippy::let_unit_value)]\n                    let __psync_out = '__psync_chain2: {\n                        ::psync::__private::prefix_at::<2, 0>(&__PSYNC_LOOP_SITE_2);\n                        let value = match ::psync::__private::Branch::branch(\n                            read_item(item, delay).await,\n                        ) {\n                            ::core::result::Result::Ok(v) => v,\n                            ::core::result::Result::Err(r) => {\n                                __psync_e2_0_0 = ::core::option::Option::Some(r);\n                                break '__psync_chain2 (::core::option::Option::None);\n                            }\n                        };\n                        ::core::option::Option::Some((value,))\n                    };\n                    (__psync_e2_0_0, __psync_out)\n                },\n            );\n            let __psync_futures: ::psync::__private::Vec<_> = ::core::iter::IntoIterator::into_iter(\n                    __psync_iter,\n                )\n                .map(|__psync_item| __psync_each(__psync_item))\n                .collect();\n            let __psync_items = ::psync::__private::join_all_bounded_caught(\n                    __psync_futures.into_iter(),\n                    2usize,\n                )\n                .await;\n            for __psync_item in __psync_items {\n                ::psync::__private::item_at(&__PSYNC_LOOP_SITE_2);\n                let (__psync_e2_0_0, __psync_out) = match __psync_item {\n                    ::core::result::Result::Ok(v) => v,\n                    #[allow(unreachable_patterns)]\n                    ::core::result::Result::Err(p) => ::psync::__private::resume(p),\n                };\n                if let ::core::option::Option::Some(r) = __psync_e2_0_0 {\n                    ::psync::__private::exit_at::<2, 0>();\n                    ::psync::__private::Rethrow::rethrow(r)?;\n                }\n                #[allow(unused_mut)]\n                let (value,) = __psync_out.unwrap();\n                ::psync::__private::rest_at::<2, 1>(&__PSYNC_LOOP_SITE_2);\n                out.push(value);\n            }\n            ::psync::__private::loop_end(&__PSYNC_LOOP_SITE_2);\n        }\n    }\n    Ok(out)\n}\n",
+  "explain": "  loop `for (item , delay) in items`: prefetch [value = read_item()?], 2 at a time\n    relies on P11a for unnamed services (1 pair(s)): no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)\n",
+  "function": "emitted",
+  "report": {
+    "barriers": [],
+    "loops": [
+      {
+        "bound": 2,
+        "cert": {
+          "carried": {
+            "observed": [],
+            "reads": [],
+            "writes": []
+          },
+          "carried_exits": false,
+          "dead": [],
+          "exits": true,
+          "fission": false,
+          "independent": false,
+          "item_targets": true,
+          "own": [
+            [
+              "n",
+              "value",
+              "$item"
+            ],
+            [
+              "x",
+              "$item"
+            ]
+          ],
+          "pre": {
+            "observed": [],
+            "reads": [
+              [
+                "n",
+                "delay",
+                "$item"
+              ],
+              [
+                "n",
+                "item",
+                "$item"
+              ],
+              [
+                "n",
+                "read_item"
+              ],
+              [
+                "p",
+                "delay",
+                "$item"
+              ],
+              [
+                "p",
+                "item",
+                "$item"
+              ],
+              [
+                "p",
+                "read_item"
+              ],
+              [
+                "w",
+                "svc",
+                "$hole:receiver",
+                "$item"
+              ]
+            ],
+            "writes": [
+              [
+                "n",
+                "value",
+                "$item"
+              ],
+              [
+                "x",
+                "$item"
+              ]
+            ]
+          },
+          "rest": {
+            "observed": [],
+            "reads": [
+              [
+                "n",
+                "out"
+              ],
+              [
+                "n",
+                "value",
+                "$item"
+              ],
+              [
+                "p",
+                "out"
+              ],
+              [
+                "p",
+                "value",
+                "$item"
+              ],
+              [
+                "x",
+                "$item"
+              ]
+            ],
+            "writes": [
+              [
+                "p",
+                "out"
+              ],
+              [
+                "e"
+              ]
+            ]
+          },
+          "speculate": false
+        },
+        "changed": true,
+        "check": "",
+        "end_line": 32,
+        "guessed": [],
+        "label": "for (item , delay) in items",
+        "line": 29,
+        "plan": "loop prefix 1 rest 1 exits 0",
+        "prefetched": [
+          "value = read_item()?"
+        ],
+        "prefetched_lines": [
+          [
+            30,
+            30
+          ]
+        ],
+        "reason": "",
+        "relies": [
+          "service"
+        ],
+        "stream": ""
+      }
+    ],
+    "regions": [],
+    "unclassified_writes": true
+  },
+  "start_line": 26
+}
