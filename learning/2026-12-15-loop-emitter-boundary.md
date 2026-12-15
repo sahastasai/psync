@@ -20,8 +20,11 @@ it timed out without findings. No independent review is claimed.
 
 ## Make it how you see it
 
-Completed artifact: the bounded map and stronger freshness contract. Verification
-commands/results are recorded in #1701 and the lane checkpoint after they finish.
+Completed artifact: the bounded map and stronger freshness contract. **Tested:**
+trs j261215180611947-2109876-0 terminal0/C1701_PASS on d3b7963; 43 tests pass
+(38 graph, 2 emitter witnesses, 3 drift gates), eight changed-source negatives
+and the missing-file negative rejected. Twelve pins and three explicit citations
+resolve. Receipts: docs/evidence/1701/{gate.log,terminal.txt}. No fresh proof run.
 Open engineering work: source-derived semantics of the single-prefix synchronous
 replay, explicit tuple/state decoder, Lean fold theorem and Rust Prusti image
 with negation probe. This remains separate from the real poll refinement,

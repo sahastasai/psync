@@ -2,7 +2,8 @@
 
 A runtime slot is reusable storage for a future. A result index identifies an
 input permanently. Those are different identities: `Slot.index` connects them.
-The Lean models retain result indices but have no reusable storage pool.
+The slot models retain result indices; the later pool model below also represents
+reusable physical storage. These remain hand-written models.
 
 **Construal:** the following is a hand-read correspondence, not extracted Rust
 semantics. `pollStep_sim` proves a relation between Lean models only.
@@ -11,7 +12,7 @@ semantics. `pollStep_sim` proves a relation between Lean models only.
 |---|---|---|
 | `advance`: `index = results.len()`, `results.push(None)`, `slot.index = index` (or a new `Slot`) | `LoopSlots.Step.admit`, `LoopPoll.PollStep.admit` | Iterator consumption and reusable slot ownership must agree with the ghost count |
 | `advance`: write `results[slot.index]`, clear the future, push storage index to `free` | `LoopSlots.Step.complete` | Live storage slots must carry distinct result indices and the right input |
-| `advance`: enumerate physical slots, skip sleeping or empty ones | `LoopPoll.pass` uses a ready predicate over an abstract list | Physical scan order need not equal admission order; a reordering simulation is still required |
+| `advance`: enumerate physical slots, skip sleeping or empty ones | `LoopPoll.pass` uses a ready predicate over an abstract list | Connect the actual physical sweep to the existing order transport and pool sweep models |
 | `advance`: `running < bound`; constructor uses `bound.max(1)` | `LoopBound.BStep`, positive bound | Connect running count to live slots; tokens may restrict admission further |
 | `advance`: catch a panic, stop new admission after the sweep | `LoopPanic.PStep.sweep` | Connect caught outcomes and stop flag; already started work still drains |
 | `poll`: return when running is zero and iterator absent | `LoopPoll.poll_final` / `LoopPanic.poll_panic_final` | Establish final-state hypotheses for the actual runtime |
@@ -22,8 +23,8 @@ finishes while 1 remains pending. Input 2 reuses storage slot 0, whose
 abstract admission-ordered active list is [1, 2]. This is not evidence of a
 wrong result: `LoopSlots.Step.complete` allows completion anywhere in its list.
 It does prevent identifying the physical sweep with `LoopPoll.pass` by definition.
-A suitable next proof is a simulation directly into `LoopSlots.Steps`, with a
-relation from live physical slots to abstract entries that ignores their order.
+The order and pool simulations below relate the hand models to `LoopSlots.Steps`
+while ignoring active-list order. Connecting actual Rust to these models remains open.
 
 ### Order transport draft (Sarasvati #1596)
 
@@ -183,3 +184,34 @@ reversed vector is the semantic falsifier reported in the older correspondence
 note; new drift checks must not be reported as a rerun of that semantic mutant.
 Prusti: missing for the changed test harness; Lean: no new theorem about it.
 A passing test is tested tooling, not a verified Rust/Lean translation.
+
+
+### Acceptance for this bounded map
+
+**Tested (2026-12-15):** candidate
+`d3b79634450eb8d2455d1e5b5f500aa6f488202b`, trs
+`j261215180611947-2109876-0`, terminal exit 0 and C1701_PASS.
+The command was:
+
+```sh
+cargo test --no-default-features --features std \
+  --test loop_runtime_drift --test loop_correspondence --test graph
+rustfmt --edition 2024 --check tests/loop_runtime_drift.rs
+bash scripts/check-doc-lean-cites.sh docs/research/loop-runtime-boundary.md
+git diff --check
+```
+
+All 43 tests passed: 38 graph regressions, two actual macro/runtime witnesses,
+and three drift/coverage tests. The drift fixture first accepts unchanged bytes,
+then rejects eight changed-source cases and a missing model file. Twelve input
+hashes match. The citation gate resolved three theorem citations. The receipt is
+[gate.log](../evidence/1701/gate.log), with
+[resource/terminal record](../evidence/1701/terminal.txt).
+**Measured:** peak memory 0.73 GiB, 82 CPU-seconds; this is a run cost, not a
+productivity or optimality result. The governed consult timed out (124) during
+startup with no findings; independent review remains unclaimed.
+
+These are acceptance checks for the map and freshness tooling only. No new
+Lean or Prusti run occurred, and emitted-Rust gen_ok remains open. Later edits
+in this activity change this documentation and learning/receipt files only;
+source, tests and pinned inputs retain the tested candidate's bytes.
