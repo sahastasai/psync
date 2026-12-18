@@ -1,0 +1,226 @@
+{
+ "charon_version": "0.1.341",
+ "crate": "replay_sync1737",
+ "external": {
+  "alloc::vec::Impl::into_iter": "Opaque",
+  "alloc::vec::Impl::push": "Opaque",
+  "alloc::vec::into_iter::Impl::next": "Opaque",
+  "core::option::Impl::unwrap": "Opaque",
+  "core::result::Impl::branch": "Opaque",
+  "core::result::Impl::from_residual": "Opaque",
+  "core::result::Impl::map_err": "Opaque",
+  "core::slice::iter::Impl::into_iter": "Opaque",
+  "core::slice::iter::Impl::next": "Opaque"
+ },
+ "fun_decls": 60,
+ "has_errors": false,
+ "local": {
+  "replay_sync1737::enc": {
+   "adts": {
+    "Builtin": 6,
+    "core::option::Option": 6,
+    "core::result::Result": 3,
+    "replay_sync1737::rt::ResultResidual": 4
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 1
+  },
+  "replay_sync1737::replay": {
+   "adts": {
+    "Builtin": 7,
+    "alloc::alloc::Global": 2,
+    "alloc::vec::Vec": 2,
+    "alloc::vec::into_iter::IntoIter": 1,
+    "core::ops::control_flow::ControlFlow": 1,
+    "core::option::Option": 7,
+    "core::result::Result": 6,
+    "replay_sync1737::rt::ResultResidual": 4,
+    "replay_sync1737::rt::Site": 2
+   },
+   "body": "Structured",
+   "calls": {
+    "alloc::vec::Impl::into_iter": 1,
+    "alloc::vec::Impl::push": 1,
+    "alloc::vec::into_iter::Impl::next": 1,
+    "core::option::Impl::unwrap": 1,
+    "core::result::Impl::branch": 1,
+    "core::result::Impl::from_residual": 1,
+    "replay_sync1737::rt::Impl::rethrow": 1,
+    "replay_sync1737::rt::exit_at": 1,
+    "replay_sync1737::rt::item_at": 1,
+    "replay_sync1737::rt::rest_at": 1,
+    "replay_sync1737::rt::resume": 1
+   },
+   "loops": 1,
+   "switches": 4
+  },
+  "replay_sync1737::replay::__PSYNC_LOOP_SITE_2": {
+   "adts": {
+    "replay_sync1737::rt::Site": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::replay_state": {
+   "adts": {
+    "Builtin": 7,
+    "alloc::alloc::Global": 3,
+    "alloc::vec::Vec": 4,
+    "alloc::vec::into_iter::IntoIter": 2,
+    "core::ops::control_flow::ControlFlow": 2,
+    "core::option::Option": 8,
+    "core::result::Result": 6,
+    "replay_sync1737::rt::ResultResidual": 4,
+    "replay_sync1737::rt::Site": 3
+   },
+   "body": "Structured",
+   "calls": {
+    "alloc::vec::Impl::into_iter": 1,
+    "alloc::vec::Impl::push": 1,
+    "alloc::vec::into_iter::Impl::next": 1,
+    "core::option::Impl::unwrap": 1,
+    "core::result::Impl::branch": 1,
+    "core::result::Impl::from_residual": 1,
+    "replay_sync1737::rt::Impl::rethrow": 1,
+    "replay_sync1737::rt::exit_at": 1,
+    "replay_sync1737::rt::item_at": 1,
+    "replay_sync1737::rt::rest_at": 1,
+    "replay_sync1737::rt::resume": 1
+   },
+   "loops": 1,
+   "switches": 4
+  },
+  "replay_sync1737::replay_state::__PSYNC_LOOP_SITE_2": {
+   "adts": {
+    "replay_sync1737::rt::Site": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::Impl::branch": {
+   "adts": {
+    "Builtin": 1,
+    "core::result::Result": 3,
+    "replay_sync1737::rt::ResultResidual": 3
+   },
+   "body": "Structured",
+   "calls": {
+    "core::result::Impl::map_err": 1
+   },
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::Impl::call_once": {
+   "adts": {
+    "Builtin": 1,
+    "replay_sync1737::rt::ResultResidual": 1
+   },
+   "body": "Structured",
+   "calls": {
+    "replay_sync1737::rt::ResultResidual": 1
+   },
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::Impl::rethrow": {
+   "adts": {
+    "Builtin": 1,
+    "core::result::Result": 2,
+    "replay_sync1737::rt::ResultResidual": 2
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::ResultResidual": {
+   "adts": {
+    "replay_sync1737::rt::ResultResidual": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::ResultResidual::Impl::Builtin": {
+   "adts": {
+    "Builtin": 1,
+    "replay_sync1737::rt::ResultResidual": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::exit_at": {
+   "adts": {
+    "Builtin": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::item_at": {
+   "adts": {
+    "Builtin": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::prefix_at": {
+   "adts": {
+    "Builtin": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::rest_at": {
+   "adts": {
+    "Builtin": 1
+   },
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::rt::resume": {
+   "adts": {},
+   "body": "Structured",
+   "calls": {},
+   "loops": 0,
+   "switches": 0
+  },
+  "replay_sync1737::sequential": {
+   "adts": {
+    "Builtin": 1,
+    "alloc::alloc::Global": 1,
+    "alloc::vec::Vec": 1,
+    "core::ops::control_flow::ControlFlow": 2,
+    "core::option::Option": 2,
+    "core::result::Result": 3,
+    "core::slice::iter::Iter": 9
+   },
+   "body": "Structured",
+   "calls": {
+    "alloc::vec::Impl::push": 1,
+    "core::result::Impl::branch": 1,
+    "core::result::Impl::from_residual": 1,
+    "core::slice::iter::Impl::into_iter": 1,
+    "core::slice::iter::Impl::next": 1
+   },
+   "loops": 1,
+   "switches": 2
+  }
+ }
+}

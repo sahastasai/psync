@@ -38,8 +38,23 @@ in the lane's private checkpoint directory.
 the exact current experiment and receipt inputs. Historical r1/r2/r3 commands
 precede later test additions, as their logs and commits show.
 
-**Pending at bounded-pass closure:** r6 j261218050638328-5803-0, fresh pinned
-Charon extraction of the retained sync source, has no terminal result as of
-2026-12-18T05:20Z. It is queued on scheduler I/O admission. Its existence is
-continuation state, not passing evidence. Consume the same request before any
-retry; the checkpoint contains the exact script and expected artifacts.
+**r6 Charon extraction (consumed 2026-12-18):** trs j261218050638328-5803-0
+ran 05:38:55-05:39:13Z, exit0 (`r6.log`, `r6-trs.log`, `charon-sync.log`).
+Charon0.1.341 extracted the retained sync source with `has_errors=false`;
+`charon-sync.sha256` binds the ignored LLBC (e31d1b62...) to the exact sources.
+`llbc2lean.py` then exits1 with `KeyError: 0` (`llbc2lean-sync.stderr`): it
+reads names as flat lists, while 0.1.341 hash-conses them as linked
+`{parent, elem}` paths. This is a translator schema mismatch, measured, and
+precedes any construct question. Extraction is not a Lean proof.
+
+**LLBC inventory (tested, read-only):** `scripts/charon/replay_emitted/inventory-sync.sh`
+re-checks the LLBC digest, resolves 0.1.341 names and writes
+`llbc-inventory.json`. `replay_state` has a Structured body with one loop and
+calls `Vec::push`, `Vec::into_iter`, `IntoIter::next`, `Option::unwrap`,
+`Result::branch`/`from_residual` and the local `rt` helpers. All nine reached
+`core`/`alloc` functions are `Opaque` in this LLBC. A source-derived Lean value
+refinement must therefore state their behaviour as explicit, checked
+assumptions (or obtain bodies), which the allowed-axiom gate must see; nothing
+here supplies them. `llbc-inventory-check.txt` records the recorded-facts check
+(REAL_OK) and its negation control: the same check rejects a copy with the loop
+nodes removed (NOLOOP_REJECTED). This is a finite structural check, not semantics.

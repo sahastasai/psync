@@ -122,3 +122,14 @@ unsupported source into a trusted function or weaken the emitted loop to obtain
 an exit0. Next establish Vec iterator/ownership contracts or extract a checked
 value fragment linked to the exact source, then require positive and negative
 formal gates. Runtime provenance, panic payloads and whole-loop gen_ok remain open.
+
+**Measured (r6, 2026-12-18):** Charon0.1.341 extracts the synchronous replay
+(`has_errors=false`); `llbc2lean.py` stops at `KeyError: 0` because 0.1.341
+encodes item names as hash-consed linked paths. `llbc_inventory.py` resolves
+them: `replay_state` is one Structured loop over `Vec::into_iter`/`IntoIter::next`
+with `Vec::push` and `?`-desugared `Result::branch`/`from_residual`; every reached
+`core`/`alloc` function is `Opaque`. So the Lean side needs (a) the translator to
+read linked names and (b) explicit, gate-visible models of those nine opaque
+functions, before any value refinement of the actual source is possible. The
+inventory check has a negation control (loop removed is rejected); it is a
+structural check, not a semantic one.
