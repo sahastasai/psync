@@ -133,3 +133,16 @@ read linked names and (b) explicit, gate-visible models of those nine opaque
 functions, before any value refinement of the actual source is possible. The
 inventory check has a negation control (loop removed is rejected); it is a
 structural check, not a semantic one.
+
+**Tested (regression, 2026-12-18):** `regress-llbc2lean.sh` re-extracts the committed
+crates `drain`, `replay` and `replay_ow` with Charon 0.1.341 and translates each with the
+current and the pre-patch (b2f4067) `llbc2lean.py`. The first run showed that 9f73a25's
+name fix was not enough: all three crashed in `const_value` (`KeyError`), because 0.1.341
+hash-conses a constant as `[id, {"kind", "ty"}]` instead of `[id, [kind, ty]]`.
+`const_kind` now reads both shapes. With it, all three outputs are byte-identical to the
+committed `verify/CharonDrain.lean`, `CharonReplay.lean` and `CharonReplayOw.lean`. The pre-patch
+translator still fails on all three (`KeyError: 0`, names), and a cross-file diff
+control is detected (trs `j261218114117318-3065889-0`, `REGRESS1737_PASS`; receipts in
+`docs/evidence/1737/regress-20261218`). On the r6 sync LLBC (sha256 e31d1b62…, unchanged),
+translation still stops at `enc: unsupported: switch on Discriminant (enum match)`. This
+is a regression of the footprint translator only; no value semantics is claimed.

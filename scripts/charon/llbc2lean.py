@@ -53,15 +53,23 @@ TYPES = {}  # deduplicated types: id -> type (a separate id space from constants
 TYPE_KINDS = {"Scalar", "Literal", "Adt", "Ref", "Array", "Slice", "RawPtr", "Never", "TypeVar"}
 
 
+def const_kind(c):
+    """A constant's kind: `[kind, ty]` up to Charon 0.1.330, `{"kind", "ty"}` in 0.1.341."""
+    if isinstance(c, list) and c and isinstance(c[0], dict):
+        return c[0]
+    if isinstance(c, dict) and set(c) == {"kind", "ty"} and isinstance(c["kind"], dict):
+        return c["kind"]
+    return None
+
+
 def collect_dedup(x):
     """Charon hash-conses values: `{"Value": [id, x]}` the first time, `{"Deduplicated": id}`
     after. Record every first occurrence (types may be recursive, so nothing is expanded)."""
     if isinstance(x, dict):
         v = x.get("Value")
         # Ids are per kind of value; only constants are needed here.
-        if (len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int)
-                and isinstance(v[1], list) and v[1] and isinstance(v[1][0], dict)
-                and set(v[1][0]) & {"Integer", "Bool"}):
+        if len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int) \
+                and set(const_kind(v[1]) or ()) & {"Integer", "Bool"}:
             DEDUP.setdefault(v[0], v[1])
         if (len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int)
                 and isinstance(v[1], dict) and len(v[1]) == 1 and set(v[1]) <= TYPE_KINDS):
@@ -116,7 +124,7 @@ def name_of(f):
 def const_value(c):
     if "Deduplicated" in c:
         c = {"Value": [c["Deduplicated"], DEDUP[c["Deduplicated"]]]}
-    v = c["Value"][1][0] if "Value" in c else None
+    v = const_kind(c["Value"][1]) if "Value" in c else None
     if v and "Integer" in v:
         return int(list(v["Integer"].values())[0][1])
     if v and "Bool" in v:

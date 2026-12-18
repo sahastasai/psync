@@ -48,3 +48,13 @@ permission diagnostic (r5, j261218045343272-4103075-0). No semantic contract or
 negation pass follows. Keep the exact source and source observer when choosing
 an ownership/value abstraction; an easier handwritten loop would change the
 question. Lean/Prusti refinement and independent review remain open on #1737.
+
+## 2026-12-18: a translator fix needs a regression on the old inputs
+
+**See it how it is.** 9f73a25 taught `llbc2lean.py` Charon 0.1.341's linked names and was
+checked on the new sync LLBC only. Re-extracting the three crates whose Lean is committed
+showed a second schema change, in constants, that crashed every one of them.
+**See it better.** When a translator is patched for a new tool version, run it on the inputs
+behind every committed output and diff the output, in the same commit as the patch.
+**Make it how you see it.** `regress-llbc2lean.sh` is that gate: identical output is required
+from the new translator, a failure from the old one, and a detected cross-file control.

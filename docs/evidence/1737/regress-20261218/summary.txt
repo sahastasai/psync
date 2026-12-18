@@ -1,0 +1,7 @@
+drain new translate_rc=0 diff_rc=0
+drain old translate_rc=1 diff_rc=1
+replay new translate_rc=0 diff_rc=0
+replay old translate_rc=1 diff_rc=1
+replay_ow new translate_rc=0 diff_rc=0
+replay_ow old translate_rc=1 diff_rc=1
+control drain-new-vs-CharonReplay diff_rc=1
