@@ -58,3 +58,15 @@ assumptions (or obtain bodies), which the allowed-axiom gate must see; nothing
 here supplies them. `llbc-inventory-check.txt` records the recorded-facts check
 (REAL_OK) and its negation control: the same check rejects a copy with the loop
 nodes removed (NOLOOP_REJECTED). This is a finite structural check, not semantics.
+
+**Translator after linked-name support (tested):** `llbc2lean.py` now flattens
+0.1.341 linked names on load (flat names from older Charon are untouched) and
+reports a `Switch` on a non-operand scrutinee as `Unsupported` instead of a
+`KeyError`. Rerun on the same LLBC (`llbc2lean-sync-linked.stderr`, rc1):
+`enc: unsupported: switch on Discriminant (enum match)`. In 0.1.341 a `match`
+on `Result` is a `Switch` on the place's discriminant; the footprint
+translator has no enum-match or value semantics. Both edits change behaviour
+only on inputs that previously crashed (by inspection, construal); the
+committed `verify/Charon*.lean` regeneration check needs their original LLBC
+and was not rerun in this pass.
+

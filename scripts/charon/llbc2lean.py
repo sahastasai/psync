@@ -73,6 +73,35 @@ def collect_dedup(x):
             collect_dedup(y)
 
 
+def flatten_names(d):
+    """Charon 0.1.341 hash-conses names as linked paths, `{"Value": [id, {"parent", "elem"}]}` then
+    `{"Deduplicated": id}`; rewrite them to the flat lists of path elements older versions emit."""
+    nodes = {}
+
+    def collect(x):
+        if isinstance(x, dict):
+            v = x.get("Value")
+            if len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[1], dict) \
+                    and set(v[1]) == {"parent", "elem"}:
+                nodes.setdefault(v[0], v[1])
+            for y in x.values():
+                collect(y)
+        elif isinstance(x, list):
+            for y in x:
+                collect(y)
+
+    def path(n):
+        if n is None:
+            return []
+        n = nodes[n["Deduplicated"]] if "Deduplicated" in n else n["Value"][1]
+        return path(n["parent"]) + [n["elem"]]
+
+    collect(d)
+    for f in d["fun_decls"]:
+        if f and isinstance(f["item_meta"]["name"], dict):
+            f["item_meta"]["name"] = path(f["item_meta"]["name"])
+
+
 def name_of(f):
     """The item's own name; a compiler-made item (a promoted constant's initializer) is named
     after its kind and the function it was made in."""
@@ -186,7 +215,10 @@ class Fn:
                 return seq(out), True
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
-                c = self.operand(sw["data"]["scrutinee"]["Value"])
+                scrutinee = sw["data"]["scrutinee"]
+                if "Value" not in scrutinee:
+                    raise Unsupported(f"switch on {next(iter(scrutinee))} (enum match)")
+                c = self.operand(scrutinee["Value"])
                 if c[0] != "place":
                     raise Unsupported("constant condition")
                 branches = sw["branches"]
@@ -434,6 +466,7 @@ def main():
     path, entry = sys.argv[1], sys.argv[2]
     d = json.load(open(path))["translated"]
     collect_dedup(d)
+    flatten_names(d)
     crate = d["crate_name"]
     by_id = {f["def_id"]: f for f in d["fun_decls"] if f}
     local = [f for f in d["fun_decls"]
