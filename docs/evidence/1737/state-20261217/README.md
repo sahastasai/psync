@@ -37,3 +37,9 @@ in the lane's private checkpoint directory.
 **Source identity:** final-source.sha256 (added after extraction closure) records
 the exact current experiment and receipt inputs. Historical r1/r2/r3 commands
 precede later test additions, as their logs and commits show.
+
+**Pending at bounded-pass closure:** r6 j261218050638328-5803-0, fresh pinned
+Charon extraction of the retained sync source, has no terminal result as of
+2026-12-18T05:20Z. It is queued on scheduler I/O admission. Its existence is
+continuation state, not passing evidence. Consume the same request before any
+retry; the checkpoint contains the exact script and expected artifacts.
