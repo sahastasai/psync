@@ -92,3 +92,69 @@ fn prefix_and_replay_ast_match_the_fresh_emitter() {
         normalize(&fs::read_to_string(p.join("replay_block.rs")).unwrap())
     );
 }
+
+#[test]
+fn branch_and_rethrow_are_exact_runtime_images() {
+    let runtime = syn::parse_file(include_str!("../src/graph_rt.rs")).unwrap();
+    let probe =
+        syn::parse_file(include_str!("../scripts/charon/replay_emitted/src/lib.rs")).unwrap();
+    let copied = probe
+        .items
+        .into_iter()
+        .find_map(|i| match i {
+            syn::Item::Mod(m) if m.ident == "rt" => Some(m.content.unwrap().1),
+            _ => None,
+        })
+        .unwrap();
+    let select = |items: Vec<syn::Item>| -> Vec<syn::Item> {
+        items
+            .into_iter()
+            .filter(|i| match i {
+                syn::Item::Trait(t) => t.ident == "Branch" || t.ident == "Rethrow",
+                syn::Item::Struct(s) => s.ident == "ResultResidual",
+                syn::Item::Impl(i) => {
+                    let trait_name = i
+                        .trait_
+                        .as_ref()
+                        .map(|(_, p, _)| p.segments.last().unwrap().ident.to_string());
+                    let ty = match &*i.self_ty {
+                        syn::Type::Path(p) => p.path.segments.last().unwrap().ident.to_string(),
+                        _ => String::new(),
+                    };
+                    matches!(
+                        (trait_name.as_deref(), ty.as_str()),
+                        (Some("Branch"), "Result") | (Some("Rethrow"), "ResultResidual")
+                    )
+                }
+                _ => false,
+            })
+            .collect()
+    };
+    let render = |mut items: Vec<syn::Item>| {
+        // Definitions may appear in different order; compare each item's serialized syntax.
+        for i in &mut items {
+            match i {
+                syn::Item::Trait(i) => i.attrs.clear(),
+                syn::Item::Struct(i) => i.attrs.clear(),
+                syn::Item::Impl(i) => i.attrs.clear(),
+                _ => unreachable!(),
+            }
+        }
+        let mut texts: Vec<_> = items
+            .into_iter()
+            .map(|i| {
+                prettyplease::unparse(&syn::File {
+                    shebang: None,
+                    attrs: vec![],
+                    items: vec![i],
+                })
+            })
+            .collect();
+        texts.sort();
+        texts
+    };
+    let actual = render(select(runtime.items));
+    let local = render(select(copied));
+    assert_eq!(actual.len(), 5);
+    assert_eq!(actual, local);
+}

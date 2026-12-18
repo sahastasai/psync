@@ -1,0 +1,27 @@
+
+running 2 tests
+test tests::named_cases ... FAILED
+test tests::exhaustive_small ... FAILED
+
+failures:
+
+---- tests::named_cases stdout ----
+
+thread 'tests::named_cases' (4015082) panicked at /tmp/tmp.f2JUL8xD9L/runs/drop-rest/src/lib.rs:102:9:
+assertion `left == right` failed
+  left: Ok([])
+ right: Ok([1, 2, 3])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::exhaustive_small stdout ----
+
+thread 'tests::exhaustive_small' (4015081) panicked at /tmp/tmp.f2JUL8xD9L/runs/drop-rest/src/lib.rs:128:21:
+[Ok(0)]
+
+
+failures:
+    tests::exhaustive_small
+    tests::named_cases
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

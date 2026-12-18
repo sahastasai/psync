@@ -1,0 +1,9 @@
+
+running 4 tests
+test return_equality_does_not_imply_state_equality ... ok
+test source_decoder_covers_distinct_repeated_and_two_errors ... ok
+test state_survives_first_error_and_rest_stops ... ok
+test exhaustive_state_contract ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

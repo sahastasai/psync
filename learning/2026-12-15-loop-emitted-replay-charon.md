@@ -37,3 +37,14 @@ state tests in replay_emitted/state-gate.sh. Open on #1737: compiling state and
 decoder mutants, actual installed Prusti gate and negation controls, source-derived
 Lean value semantics. The Prusti wrapper and binary now exist; the old missing
 installation statement is historical and requires a new probe.
+
+**Tested follow-through:** r4 has46root+2legacy+4state tests and six compiling
+semantic mutants. Four mutants pass the old tests but fail the new state/source
+decoder checks. The unchanged baseline compiles and passes first. Copies of
+Branch/Rethrow are compared with the actual runtime, avoiding a stale stand-in.
+**Measured:** actual Prusti exists and exits101, not "tool missing". Removing only
+the async prefix wrapper in a scratch source isolates one remaining Vec loop
+permission diagnostic (r5, j261218045343272-4103075-0). No semantic contract or
+negation pass follows. Keep the exact source and source observer when choosing
+an ownership/value abstraction; an easier handwritten loop would change the
+question. Lean/Prusti refinement and independent review remain open on #1737.

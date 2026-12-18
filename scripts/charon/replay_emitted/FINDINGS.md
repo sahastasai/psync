@@ -85,3 +85,39 @@ prettyplease serialization before comparing. Failed r1 receipt is retained.
 
 **Open:** compiling state/decoder mutants, current actual Prusti attempt, Lean
 value semantics/source refinement, runtime provenance and independent review.
+
+### Compiling controls and current Prusti boundary
+
+**Tested:** r4 (`j261218044120122-4009968-0`) repeats the state gate with
+46 root tests (including exact source images of the five Branch/Rethrow items),
+two legacy and four state tests. `mutants.rs` first compiles and accepts the
+unchanged source. All six independently compiled mutants then fail the three
+intended state obligations: extra write on error, clear state on error, reverse
+replay, drop rest, wrong decoded error, wrong decoded value. Four of these still
+pass the legacy tests; only reverse and drop-rest fail the old observer. Sources
+are deterministic scratch transformations, with per-case compile and test logs
+in `state-20261217/mutant-runs`. These are finite tests, not proofs.
+
+**Measured:** the installed Prusti tool now exists. With overflow checks enabled,
+`/mnt/ssrhdd/tools/prusti/bin/cargo-prusti --manifest-path
+scripts/charon/replay_emitted/Cargo.toml` exits101. It reports unsupported
+Coroutine type encoding (`rust_ty.rs:490`) plus a carried-Vec loop permission
+invariant. r4's combined job therefore fails101 despite `STATE1737_PASS` in its
+state log. No Prusti pass is inferred from the other functions or from the tests.
+
+`sync_probe.rs` removes only the experiment's `emitted_prefix` async wrapper to
+materialize a scratch crate; the replay block and synchronous functions stay
+unchanged. r5 (`j261218045343272-4103075-0`, overflow checks enabled) again exits101,
+now with just `invariant.not.established:insufficient.permission` for the mutable
+Vec loop. This isolates a synchronous blocker independently of coroutine support.
+Saved sync source and logs are beside the receipts. Peak0.53GiB/37CPU-s.
+
+**Current gate status:** Prusti unsupported for this unchanged state-visible
+replay (permission invariant diagnostic); semantic postcondition and its failing
+negation probe remain missing. Lean source-derived value refinement remains
+missing, with its strict allowed-axiom requirement unchanged. Neither raw probe
+had a semantic postcondition; neither is a verification result. Do not turn an
+unsupported source into a trusted function or weaken the emitted loop to obtain
+an exit0. Next establish Vec iterator/ownership contracts or extract a checked
+value fragment linked to the exact source, then require positive and negative
+formal gates. Runtime provenance, panic payloads and whole-loop gen_ok remain open.

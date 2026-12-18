@@ -239,3 +239,13 @@ state witness pass in trs j261218042521870-3897712-0. See the
 [bounded experiment findings](../../scripts/charon/replay_emitted/FINDINGS.md#state-visible-boundary-slot2-continuation-2026-12-17).
 These checks do not extract a value semantics, prove the read implementation,
 or establish generated-Rust gen_ok. Prusti and Lean refinement remain open.
+
+**Tested:** six compiling semantic controls now reject state writes/clears on
+error, reversed replay, missing rest and wrong prefix error/value. Four pass the
+old return-only tests. Fresh checks also compare the copied Branch/Rethrow
+methods with runtime source. **Measured:** current Prusti raw and sync-only
+probes exit101; isolating the synchronous source leaves a mutable-Vec loop
+permission diagnostic. See the findings for exact commands and receipts.
+`prusti: unsupported (unchanged Vec loop permission invariant); lean: missing`
+for this source refinement. Semantic postconditions, negation probes and strict
+Lean acceptance remain requirements. No emitter or runtime implementation changed.
