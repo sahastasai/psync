@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/llbc2lean.py", line 519, in <module>
+    main()
+    ~~~~^^
+  File "/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/llbc2lean.py", line 440, in main
+    if f and f["item_meta"]["name"][0] == {"Ident": [crate, 0]} and "Structured" in (f.get("body") or {})]
+             ~~~~~~~~~~~~~~~~~~~~~~^^^
+KeyError: 0
