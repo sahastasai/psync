@@ -16,3 +16,24 @@ I also used a pipeline whose rc was the tail's. The gate script captures each rc
 - Done: `scripts/charon/replay_emitted/{extract.py,gate.sh,inventory.py,FINDINGS.md}`.
 - Open (board #1737): port llbc2lean names to 0.1.341, or use Aeneas for a value semantics. Then prove
   `replay ∘ map enc = sequential` in Lean. Prusti needs an installed toolchain.
+
+## State observation follow-through (2026-12-17, #1737 slot2)
+
+### See it how it is
+**Tested:** the old Result<Vec,Err> equality discards Vec on Err. A state-visible
+wrapper over the same emitted block now checks `(Result<(),Err>, Vec)` and the
+emitted prefix closure constructs the tested tuples with a supplied ready read
+outcome. r2 trs j261218042521870-3897712-0 passes 45 root +2 legacy +4 state tests,
+including1,023 finite state cases. No universal source theorem follows.
+
+### See it better than it is
+Ask what remains observable on an early return before choosing the comparison.
+**Missed:** direct Eq on constructed/reparsed syn ASTs failed in r1; normalizing
+through the actual expansion serializer fixes the representation mismatch.
+
+### Make it how you see it
+Completed: real-emitter capture freshness, prefix slice syntax check and finite
+state tests in replay_emitted/state-gate.sh. Open on #1737: compiling state and
+decoder mutants, actual installed Prusti gate and negation controls, source-derived
+Lean value semantics. The Prusti wrapper and binary now exist; the old missing
+installation statement is historical and requires a new probe.

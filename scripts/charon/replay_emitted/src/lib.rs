@@ -15,11 +15,24 @@ pub mod rt {
     pub fn item_at(_site: &'static Site) {}
     pub fn exit_at<const REGION: usize, const POS: usize>() {}
     pub fn rest_at<const LOOP: usize, const REST: usize>(_site: &'static Site) {}
+    pub fn prefix_at<const LOOP: usize, const PREFIX: usize>(_site: &'static Site) {}
+    pub trait Branch {
+        type Output;
+        type Residual: Rethrow;
+        fn branch(self) -> Result<Self::Output, Self::Residual>;
+    }
     pub trait Rethrow {
         type Carrier;
         fn rethrow(self) -> Self::Carrier;
     }
     pub struct ResultResidual<E>(pub E);
+    impl<T, E> Branch for Result<T, E> {
+        type Output = T;
+        type Residual = ResultResidual<E>;
+        fn branch(self) -> Result<T, ResultResidual<E>> {
+            self.map_err(ResultResidual)
+        }
+    }
     impl<E> Rethrow for ResultResidual<E> {
         type Carrier = Result<(), E>;
         fn rethrow(self) -> Result<(), E> {
@@ -38,6 +51,22 @@ pub fn enc(o: Result<u32, u32>) -> Item {
         Ok(v) => (None, Some((v,))),
         Err(e) => (Some(rt::ResultResidual(e)), None),
     })
+}
+
+/// The actual emitted closure with the awaited read replaced by a supplied, ready outcome.
+/// This boundary checks tuple construction; it does not implement the source's read_item.
+pub async fn emitted_prefix(outcome: Result<u32, u32>) -> Item {
+    static __PSYNC_LOOP_SITE_2: rt::Site = rt::Site;
+    let read_item = |_item: u32, _delay: u32| core::future::ready(outcome);
+    let prefix = include!("prefix_closure.rs");
+    Ok(prefix((17, 0)).await)
+}
+
+/// Retain the carried vector even on Err. The included replay block is unchanged.
+pub fn replay_state(__psync_items: Vec<Item>, out: &mut Vec<u32>) -> Result<(), u32> {
+    static __PSYNC_LOOP_SITE_2: rt::Site = rt::Site;
+    include!("replay_block.rs");
+    Ok(())
 }
 
 /// The emitted replay, from carried state `out` (the source's `let mut out`) to the function's return.
@@ -70,9 +99,18 @@ mod tests {
     #[test]
     fn named_cases() {
         // distinct values, repeated values (pairing must not depend on value identity), two errors
-        assert_eq!(replay([Ok(1), Ok(2), Ok(3)].map(enc).into(), vec![]), Ok(vec![1, 2, 3]));
-        assert_eq!(replay([Ok(5), Ok(5), Ok(5)].map(enc).into(), vec![9]), Ok(vec![9, 5, 5, 5]));
-        assert_eq!(replay([Ok(1), Err(91), Err(92)].map(enc).into(), vec![]), Err(91));
+        assert_eq!(
+            replay([Ok(1), Ok(2), Ok(3)].map(enc).into(), vec![]),
+            Ok(vec![1, 2, 3])
+        );
+        assert_eq!(
+            replay([Ok(5), Ok(5), Ok(5)].map(enc).into(), vec![9]),
+            Ok(vec![9, 5, 5, 5])
+        );
+        assert_eq!(
+            replay([Ok(1), Err(91), Err(92)].map(enc).into(), vec![]),
+            Err(91)
+        );
         assert_eq!(replay([Err(92), Err(91)].map(enc).into(), vec![]), Err(92));
         assert_eq!(replay(vec![], vec![4]), Ok(vec![4]));
     }
@@ -83,7 +121,9 @@ mod tests {
         let mut cases = 0u32;
         for n in 0..=4u32 {
             for code in 0..4u32.pow(n) {
-                let os: Vec<_> = (0..n).map(|k| alphabet[(code / 4u32.pow(k) % 4) as usize]).collect();
+                let os: Vec<_> = (0..n)
+                    .map(|k| alphabet[(code / 4u32.pow(k) % 4) as usize])
+                    .collect();
                 for out in [vec![], vec![3]] {
                     assert!(agree(&os, out), "{os:?}");
                     cases += 1;

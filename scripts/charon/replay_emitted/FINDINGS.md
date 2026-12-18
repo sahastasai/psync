@@ -51,3 +51,37 @@ Lean output from this same LLBC or a new value fragment. It must not be a hand-w
 failing negation probe (`prusti-rustc` is not installed on this host), provenance of the outcome
 vector (join/pool refinement), panic payloads, and the decoder as a checked property of the
 emitted prefix closure instead of a hand-read one.
+
+## State-visible boundary (slot2 continuation, 2026-12-17)
+
+**Tested:** `tests/loop_replay_source.rs` invokes the actual emitter on the
+original annotated function and compares its published syntax with the capture.
+It then checks both included slices (prefix closure and replay) modulo only the
+`::psync::__private::` to `rt::` path substitution. This catches a stale capture;
+it is a syntax freshness contract, not a Rust/Lean refinement proof.
+
+`emitted_prefix` executes that closure using a ready supplied outcome at the
+`read_item` call boundary. This tests the real tuple construction against `enc`;
+it does not establish how the actual async read produces its outcome.
+`replay_state` borrows the carried vector and includes the exact replay block,
+returning `Result<(), u32>`. Its observer is `(return, carried vector)`, so the
+vector remains visible on Err. Four tests cover 1,023 finite vectors/initial
+states, named distinct/repeated/two-error cases and max-u32 values. The explicit
+stop witness retains `[44, 1, 2]` after `[Ok(1), Ok(2), Err(91), Ok(3), Err(92)]`.
+The original owned-Vec result erases this distinction on Err: an extra state
+write before returning the same error is invisible to return-only equality.
+
+**Tested acceptance:** `state-gate.sh` via trs j261218042521870-3897712-0
+exited0 (`STATE1737_PASS`), 45 root tests + two legacy replay tests + four state
+tests; historical exit-drop control still fails both legacy tests. Resource
+record: 0.24GiB peak and 2CPU-s, not a productivity measure. Log:
+`docs/evidence/1737/state-20261217/r2.log`.
+
+**Missed:** r1 directly compared emitter-constructed ASTs with reparsed ASTs and
+failed on punctuation representation. The assumption was that syn's structural
+Eq identifies those forms. The question "what representation does psync-expand
+actually publish?" would have caught it. r2 round-trips through the actual
+prettyplease serialization before comparing. Failed r1 receipt is retained.
+
+**Open:** compiling state/decoder mutants, current actual Prusti attempt, Lean
+value semantics/source refinement, runtime provenance and independent review.

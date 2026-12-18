@@ -226,3 +226,16 @@ exhaustive small cases. An exit-drop mutant fails. The decoder `enc` is hand-rea
 **Measured:** Charon 0.1.341 translates the block (rc 0). The existing `llbc2lean` path cannot read
 0.1.341 names, and its integer-footprint fragment lacks Vec, Option, `?` and trait dispatch, so no Lean
 replay theorem exists yet. Prusti is not installed. No gen_ok and no emitter change.
+
+### Source decoder and state observation (#1737 slot2, 2026-12-17)
+
+**Tested:** `tests/loop_replay_source.rs` regenerates the captured function with
+the actual emitter and checks both experiment slices against its published
+syntax. `replay_emitted::emitted_prefix` executes the actual prefix closure with
+a ready supplied read outcome, and `replay_state` retains carried state on Err.
+The observer is now `(Result<(), error>, carried Vec)`: Result<Vec,error> alone
+hides state changes on error paths. The 1,023 finite cases and named first-error
+state witness pass in trs j261218042521870-3897712-0. See the
+[bounded experiment findings](../../scripts/charon/replay_emitted/FINDINGS.md#state-visible-boundary-slot2-continuation-2026-12-17).
+These checks do not extract a value semantics, prove the read implementation,
+or establish generated-Rust gen_ok. Prusti and Lean refinement remain open.
