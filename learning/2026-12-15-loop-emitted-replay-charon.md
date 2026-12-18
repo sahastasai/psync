@@ -15,7 +15,7 @@ I also used a pipeline whose rc was the tail's. The gate script captures each rc
 ## Make it how you see it
 - Done: `scripts/charon/replay_emitted/{extract.py,gate.sh,inventory.py,FINDINGS.md}`.
 - Open (board #1737): port llbc2lean names to 0.1.341, or use Aeneas for a value semantics. Then prove
-  `replay ∘ map enc = sequential` in Lean. Prusti needs an installed toolchain.
+  `replay ∘ map enc = sequential` in Lean. The initial pass reported a missing Prusti toolchain; the measured current failure below supersedes that report.
 
 ## State observation follow-through (2026-12-17, #1737 slot2)
 

@@ -48,7 +48,7 @@ what a translation must cover beyond that schema port:
 Lean output from this same LLBC or a new value fragment. It must not be a hand-written Lean copy of the block.
 
 **Open.** Lean replay theorem (allowed axioms), Rust Prusti contract with overflow checks and a
-failing negation probe (`prusti-rustc` is not installed on this host), provenance of the outcome
+failing negation probe (the initial missing-tool report is superseded by the measured diagnostics below), provenance of the outcome
 vector (join/pool refinement), panic payloads, and the decoder as a checked property of the
 emitted prefix closure instead of a hand-read one.
 
@@ -83,8 +83,9 @@ Eq identifies those forms. The question "what representation does psync-expand
 actually publish?" would have caught it. r2 round-trips through the actual
 prettyplease serialization before comparing. Failed r1 receipt is retained.
 
-**Open:** compiling state/decoder mutants, current actual Prusti attempt, Lean
-value semantics/source refinement, runtime provenance and independent review.
+**Open after r2:** compiling mutants and the current Prusti probe were addressed
+in r4/r5 below. Lean value semantics/source refinement, formal Rust postconditions
+and negation controls, runtime provenance and independent review remain open.
 
 ### Compiling controls and current Prusti boundary
 
