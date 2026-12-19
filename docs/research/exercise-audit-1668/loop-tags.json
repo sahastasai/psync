@@ -1,0 +1,261 @@
+{
+  "bound": 8,
+  "changed": false,
+  "end_line": 10,
+  "expanded": "async fn sizes(store: &Store, keys: &[String]) -> Result<u64, Error> {\n    #[allow(dead_code)]\n    const __PSYNC_GRAPH: ::core::option::Option<&str> = ::core::option_env!(\n        \"PSYNC_FACTS_STAMP\"\n    );\n    let mut total = 0;\n    for key in keys {\n        let meta = store.head(key).await?;\n        let tags = store.tags(key).await?;\n        total += meta.size + tags.len() as u64;\n    }\n    Ok(total)\n}\n",
+  "explain": "  region 0 (unchanged):\n    n0: meta = head()? [await] {read `store` `key` (head)}\n    n1: tags = tags()? [await] {write unknown (tags)}\n    n2: total += meta . size + t\n    n0 -> n1 (write unknown (tags) vs read `store` `key` (head))\n    n0 -> n2 (reads `meta`)\n    n1 -> n2 (reads `tags`)\n    level 0: n0\n    level 1: n1\n    level 2: n2\n  loop `for key in keys`: write unknown (tags) vs read `store` `key` (head), which every iteration performs\n  unclassified (ordered writes to anything): tags\n",
+  "function": "sizes",
+  "report": {
+    "barriers": [],
+    "loops": [
+      {
+        "bound": 0,
+        "cert": null,
+        "changed": false,
+        "check": "",
+        "end_line": 8,
+        "guessed": [],
+        "label": "for key in keys",
+        "line": 4,
+        "plan": "",
+        "prefetched": [],
+        "prefetched_lines": [],
+        "reason": "write unknown (tags) vs read `store` `key` (head), which every iteration performs",
+        "relies": [],
+        "stream": ""
+      }
+    ],
+    "regions": [
+      {
+        "cert": [
+          {
+            "observed": [],
+            "reads": [
+              [
+                "n",
+                "key"
+              ],
+              [
+                "n",
+                "store"
+              ],
+              [
+                "p",
+                "key"
+              ],
+              [
+                "p",
+                "store"
+              ],
+              [
+                "w",
+                "svc",
+                "$hole:named",
+                "store"
+              ]
+            ],
+            "writes": [
+              [
+                "n",
+                "meta"
+              ],
+              [
+                "x",
+                "0"
+              ]
+            ]
+          },
+          {
+            "observed": [],
+            "reads": [
+              [
+                "n",
+                "key"
+              ],
+              [
+                "n",
+                "store"
+              ],
+              [
+                "p",
+                "key"
+              ],
+              [
+                "p",
+                "store"
+              ],
+              [
+                "x",
+                "0"
+              ]
+            ],
+            "writes": [
+              [
+                "n",
+                "tags"
+              ],
+              [
+                "w"
+              ],
+              [
+                "x",
+                "1"
+              ]
+            ]
+          },
+          {
+            "observed": [],
+            "reads": [
+              [
+                "n",
+                "meta"
+              ],
+              [
+                "n",
+                "tags"
+              ],
+              [
+                "n",
+                "total"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "p",
+                "meta",
+                "size"
+              ],
+              [
+                "p",
+                "tags"
+              ],
+              [
+                "p",
+                "total"
+              ],
+              [
+                "p",
+                "u64"
+              ],
+              [
+                "x",
+                "0"
+              ],
+              [
+                "x",
+                "1"
+              ]
+            ],
+            "writes": [
+              [
+                "p",
+                "total"
+              ],
+              [
+                "e"
+              ]
+            ]
+          }
+        ],
+        "chains": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "changed": false,
+        "edges": [
+          [
+            0,
+            1,
+            "write unknown (tags) vs read `store` `key` (head)"
+          ],
+          [
+            0,
+            2,
+            "reads `meta`"
+          ],
+          [
+            1,
+            2,
+            "reads `tags`"
+          ]
+        ],
+        "guessed": [
+          [
+            5,
+            "head"
+          ]
+        ],
+        "levels": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "nodes": [
+          {
+            "awaits": true,
+            "blocks": false,
+            "effect": false,
+            "effects": [
+              "read `store` `key` (head)"
+            ],
+            "end_line": 5,
+            "exits": true,
+            "label": "meta = head()?",
+            "line": 5,
+            "speculate": false
+          },
+          {
+            "awaits": true,
+            "blocks": false,
+            "effect": false,
+            "effects": [
+              "write unknown (tags)"
+            ],
+            "end_line": 6,
+            "exits": true,
+            "label": "tags = tags()?",
+            "line": 6,
+            "speculate": false
+          },
+          {
+            "awaits": false,
+            "blocks": false,
+            "effect": true,
+            "effects": [],
+            "end_line": 7,
+            "exits": false,
+            "label": "total += meta . size + t",
+            "line": 7,
+            "speculate": false
+          }
+        ],
+        "plan": "",
+        "relies": [],
+        "runtime_checks": 0,
+        "unclassified": [
+          [
+            6,
+            "tags"
+          ]
+        ]
+      }
+    ],
+    "unclassified_writes": true
+  },
+  "start_line": 1
+}

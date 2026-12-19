@@ -219,9 +219,9 @@ checked.
    inside a dependency. (d) A real project's loop should now run 4× faster.
 2. A test of a rewrite only checks `assert_eq!(seq, par)`. Name a wrong rewrite it would pass.
    What would you add to catch it?
-3. Write a `psync-graph` unit test that `tokio::fs::rename("draft.html", "site.html")` orders a
-   later read of `site.html` after it, and leaves a read of `about.html` free. Use the helpers
-   `edges_of` and `edge` from `psync-graph/src/tests.rs`.
+3. Write a `psync-graph` unit test that `tokio::fs::rename("draft.html", "site.html")` orders
+   later reads of both paths after it. Compare default options with `path_text`: what happens
+   to a read of `about.html`, and why? Use `report` and `edge` from `psync-graph/src/tests.rs`.
 
 <details>
 <summary>Answers</summary>
@@ -237,22 +237,19 @@ checked.
 3. Indices count the statements of the region from 0:
 
    ```rust,ignore
-   #[test]
-   fn a_rename_orders_reads_of_both_paths() {
-       let e = edges_of(syn::parse_quote! {
-           async fn publish() -> std::io::Result<String> {
-               tokio::fs::rename("draft.html", "site.html").await?;
-               let page = tokio::fs::read_to_string("site.html").await?;
-               let other = tokio::fs::read_to_string("about.html").await?;
-               Ok(page + &other)
-           }
-       });
-       assert!(edge(&e, 0, 1).is_some_and(|why| why.contains("site.html")), "{e:?}");
-       assert_eq!(edge(&e, 0, 2), None, "{e:?}");
-   }
+   {{#include ../../../psync-graph/src/tests.rs:rename_exercise}}
    ```
 
-   It passes as written (checked when this exercise was added).
+   This is the unit test in `psync-graph/src/tests.rs`, included directly so the answer stays
+   identical to the test CI runs. The reads are syntax used to inspect the dependency graph;
+   this test does not execute a rename or try to read the removed source file. Removing either
+   path's effect must fail its matching assertion in `path_text` mode.
+
+   By default, `owned_files` is enabled: different path strings may name the same file through
+   links, so this function keeps the `about.html` read ordered too. Explicit `path_text` uses
+   path spellings as the disjointness premise; only there does this test expect no edge to
+   `about.html`. This opt-in does not prove that the paths name different files. See
+   [file identity checks](../guide/concepts.md) before using it in an application.
 </details>
 
 ## Known link defects are exact exceptions
