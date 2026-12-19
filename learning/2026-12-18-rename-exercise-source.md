@@ -9,8 +9,8 @@ both rename paths but asserted only the destination edge. Its test was not in
 `effects/finder.rs`; this change adds regression coverage, not a new effect rule.
 
 **Construal:** a statement that an example once passed is weaker than a test CI
-runs. The new test checks source and destination edges and leaves an unrelated
-literal path free. The answer includes that exact test with an mdbook anchor.
+runs. The new test checks source and destination edges in both modes. It keeps an
+unrelated path ordered by default and expects no edge only with explicit `path_text`. The answer includes that exact test with an mdbook anchor.
 These are graph-analysis claims; no filesystem operation runs in this test.
 
 ## See it better than it is
@@ -26,3 +26,12 @@ vyasa / edf-vyasa-slot2. Run both library feature configurations, then independe
 remove each path effect and require the named regression to fail for that path.
 Record actual statuses in `docs/research/exercise-audit-1668/README.md`.
 Previous audit coverage and a formal proof of the analyzer are outside this step.
+
+**Missed, then tested:** the first regression repeated the old answer's wrong
+premise that different literal paths are independent by default. Local TRS
+`j261219050515016-2339233-0` and CI run `50448191594` both failed that assertion
+(78 passed, 1 failed locally). `Options::default` enables `owned_files`; widening
+allows file identities to alias even when their spellings differ. The question
+“what options does the helper actually use?” would have caught the assumption.
+The repaired exercise compares the default with explicit `path_text`, preserving
+the existing alias-protection behavior. No analyzer gate is changed.

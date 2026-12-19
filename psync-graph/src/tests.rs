@@ -15,7 +15,7 @@ fn edge(edges: &[(usize, usize, String)], from: usize, to: usize) -> Option<&str
 // ANCHOR: rename_exercise
 #[test]
 fn a_rename_orders_reads_of_both_paths() {
-    let e = edges_of(syn::parse_quote! {
+    let f: ItemFn = syn::parse_quote! {
         async fn publish() -> std::io::Result<String> {
             tokio::fs::rename("draft.html", "site.html").await?;
             let page = tokio::fs::read_to_string("site.html").await?;
@@ -23,16 +23,24 @@ fn a_rename_orders_reads_of_both_paths() {
             let other = tokio::fs::read_to_string("about.html").await?;
             Ok(page + &draft + &other)
         }
-    });
-    assert!(
-        edge(&e, 0, 1).is_some_and(|why| why.contains("site.html")),
-        "{e:?}"
-    );
-    assert!(
-        edge(&e, 0, 2).is_some_and(|why| why.contains("draft.html")),
-        "{e:?}"
-    );
-    assert_eq!(edge(&e, 0, 3), None, "{e:?}");
+    };
+    for options in [
+        Options::default(),
+        Options::parse(quote!(path_text)).unwrap(),
+    ] {
+        let owned_files = options.owned_files;
+        let r = report(options, f.clone());
+        let e = &r.regions[0].edges;
+        assert!(
+            edge(e, 0, 1).is_some_and(|why| why.contains("site.html")),
+            "{e:?}"
+        );
+        assert!(
+            edge(e, 0, 2).is_some_and(|why| why.contains("draft.html")),
+            "{e:?}"
+        );
+        assert_eq!(edge(e, 0, 3).is_some(), owned_files, "{e:?}");
+    }
 }
 // ANCHOR_END: rename_exercise
 

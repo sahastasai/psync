@@ -73,3 +73,19 @@ This is test coverage and documentation. Production analyzer/runtime code and
 Lean sources are unchanged. No new Prusti or Lean pass is claimed. Deployment
 activity #151 remains held for the owner's go-ahead; publishing a branch or PR
 does not discharge that hold.
+
+## First execution: a real answer defect
+
+**Tested:** local initial job `j261219050515016-2339233-0` exited101:
+78 passed, one failed. CI run `50448191594` failed the same new test at candidate
+`cec3fe2ca612f8a855fcda04b4d36ec721be6e5a`; its other five jobs passed.
+The assertion that `about.html` has no edge is false with the helper's default
+options. `Options::default` sets `owned_files=true` (`options.rs`), and
+`gates::widen_files` treats different path strings as potentially aliasing file
+identities. Merely adding the source-path assertion did not repair that premise.
+
+**Missed:** the initial candidate repeated the exercise's path-text assumption.
+Read the options used by the helper before treating literal disjointness as the
+default. The repaired exercise and regression explicitly compare both modes;
+the default retains the edge and `path_text` alone removes it in this fixture.
+The production implementation is unchanged. The initial failure log is retained.
