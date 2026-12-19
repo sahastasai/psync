@@ -1,0 +1,16 @@
+trs: waiting: needs 2.0 cores, 0.0 free
+trs: waiting: needs 2.0 cores, 0.1 free
+trs: waiting: needs 2.0 cores, 0.0 free
+trs: waiting: needs 2.0 cores, 0.3 free
+trs: waiting: needs 2.0 cores, 0.6 free
+trs: waiting: needs 2.0 cores, 0.7 free
+trs: waiting: needs 2.0 cores, 1.0 free
+trs: waiting: needs 2.0 cores, 0.0 free
+### trs panini-1737-aeneas-iso-r2 j261219063433839-2948241-0 start 2026-12-19T06:37:11.886745698+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+V0_unchanged charon_rc=0 aeneas_rc=1 expand_errors=2 sorry=2
+V1_inline_empty_match charon_rc=0 aeneas_rc=0 expand_errors=0 sorry=0
+V2_irrefutable_ok charon_rc=0 aeneas_rc=0 expand_errors=0 sorry=0
+V3_no_exit_block charon_rc=0 aeneas_rc=1 expand_errors=2 sorry=2
+AENEAS1737_ISOLATE_DONE
+trs: j261219063433839-2948241-0 finished
+rc=0

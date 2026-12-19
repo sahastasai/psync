@@ -1,0 +1,7 @@
+9,12c9
+<     if let ::core::option::Option::Some(r) = __psync_e2_0_0 {
+<         rt::exit_at::<2, 0>();
+<         rt::Rethrow::rethrow(r)?;
+<     }
+---
+>     let _ = __psync_e2_0_0;

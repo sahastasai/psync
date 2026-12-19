@@ -146,3 +146,25 @@ control is detected (trs `j261218114117318-3065889-0`, `REGRESS1737_PASS`; recei
 `docs/evidence/1737/regress-20261218`). On the r6 sync LLBC (sha256 e31d1b62…, unchanged),
 translation still stops at `enc: unsupported: switch on Discriminant (enum match)`. This
 is a regression of the footprint translator only; no value semantics is claimed.
+
+**Measured/tested (Aeneas, 2026-12-19):** the existing Aeneas build paired with Charon 0.1.341
+(`aeneas b89ab1e`, `/nix/store/07yfy51n…-aeneas-0.1.0`) translates every function of the sync
+crate except `replay_state` and `replay`, which become `sorry` with *"Not allowed to expand
+enumerations with several variants"* at `replay_block.rs:5`. The reference fold `sequential`
+translates in full, with Aeneas Std models of `Iter::next`, `branch`, `from_residual` and `Vec::push`.
+`-loops-to-rec` and `-loops-no-rec` do not change the error. `aeneas-isolate.sh` (trs
+`j261219063433839-2948241-0`, exit 0, `AENEAS1737_ISOLATE_DONE`) re-extracts four scratch
+copies of the block. V0 (unchanged) reproduces LLBC sha256 `e31d1b62…` and the error, which is the control.
+V1 replaces only `Err(p) => rt::resume(p)` with `Err(p) => match p {}`, and V2 makes the binding
+an irrefutable `let Ok(..)`. Both translate with no error and no `sorry`. V3 removes the exit block
+and still fails, so the trigger is exactly the call to the `!`-returning `rt::resume` on the
+uninhabited `Err` arm. V1 is the body of `rt::resume` inlined (`Payload = Infallible`). Aeneas then gives
+`replay_state_loop.body` over `IntoIter::next`, `Option::unwrap`, `Vec::push` and the
+`?`-desugared `Rethrow`/`branch`/`from_residual`, with the carried `out` returned on both `Ok`
+and `Err`. The uninhabited arm is `fail panic`. Receipts: `docs/evidence/1737/aeneas-20261219`.
+
+**Not established:** the V1 Lean has not been elaborated yet. No Aeneas Lean library is installed here,
+so whether `IteratorIntoIter.next` and the other names resolve to definitions or to axioms is unchecked.
+V1 is a source edit, not the emitted text. Using it needs a stated equivalence
+(`rt::resume` is `match payload {}` in this variant) or an emitter change, and the emitter change is not
+authorized by this research step. No refinement theorem against `sequential` exists yet.

@@ -1,0 +1,4 @@
+V0_unchanged charon_rc=0 aeneas_rc=1 expand_errors=2 sorry=2
+V1_inline_empty_match charon_rc=0 aeneas_rc=0 expand_errors=0 sorry=0
+V2_irrefutable_ok charon_rc=0 aeneas_rc=0 expand_errors=0 sorry=0
+V3_no_exit_block charon_rc=0 aeneas_rc=1 expand_errors=2 sorry=2

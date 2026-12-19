@@ -1,0 +1,8 @@
+4,8c4
+<     let (__psync_e2_0_0, __psync_out) = match __psync_item {
+<         ::core::result::Result::Ok(v) => v,
+<         #[allow(unreachable_patterns)]
+<         ::core::result::Result::Err(p) => rt::resume(p),
+<     };
+---
+>     let ::core::result::Result::Ok((__psync_e2_0_0, __psync_out)) = __psync_item;

@@ -1,0 +1,4 @@
+7c7
+<         ::core::result::Result::Err(p) => rt::resume(p),
+---
+>         ::core::result::Result::Err(p) => match p {},
