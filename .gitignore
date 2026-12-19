@@ -15,3 +15,5 @@ verify/build-*.log
 verify/build-*.out
 # Cargo.lock files that psync-check fixtures generate when their tests run
 psync-check/tests/fixtures/**/Cargo.lock
+scripts/charon/*/*/target/
+__pycache__/

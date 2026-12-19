@@ -1,0 +1,9 @@
+     Locking 11 packages to latest Rust 1.95.0 compatible versions
+   Compiling zmij v1.0.23
+   Compiling serde_core v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling decoder-value1737 v0.1.0 (/mnt/ssrhdd/panini1737-slot2-decoder-yv0brx50/scripts/charon/replay_emitted/decoder_value)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.69s
+     Running `target/debug/decoder-value1737 /mnt/ssrhdd/panini1737-slot2-decoder-yv0brx50/docs/evidence/1737/state-20261217/sync-source/replay_sync1737.llbc`

@@ -19,7 +19,7 @@ fn main() {
     let enc = item(&source, "pub fn enc(", "\n}");
     let contract = fs::read_to_string(root.join("decoder_spec.rs")).unwrap();
     let lib = format!(
-        "use prusti_contracts::*;\npub mod rt {{\n{residual}\npub type Payload = core::convert::Infallible;\n}}\n{alias}\n{contract}\n#[pure]\n#[ensures(encodes(o, result))]\n{enc}\n"
+        "use prusti_contracts::*;\npub mod rt {{\n{residual}\npub type Payload = core::convert::Infallible;\n}}\n{alias}\n{contract}\n#[pure]\n#[ensures(encodes(o, &result))]\n{enc}\n"
     );
     fs::create_dir_all(out.join("src")).unwrap();
     fs::write(out.join("src/lib.rs"), lib).unwrap();
