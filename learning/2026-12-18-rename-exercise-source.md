@@ -35,3 +35,9 @@ allows file identities to alias even when their spellings differ. The question
 “what options does the helper actually use?” would have caught the assumption.
 The repaired exercise compares the default with explicit `path_text`, preserving
 the existing alias-protection behavior. No analyzer gate is changed.
+
+**Tested follow-through:** candidate2869914, TRS j261219054624768-2633378-0
+exit0:79 no-feature and104 CLI library tests,3 separately rejected compiled
+mutants,restored positive,and the complete book gate. CI50450983993 passed all
+six jobs at the same head. The replay and logs live beside the audit README.
+No production or analyzer proof claim follows from these finite tests.

@@ -49,12 +49,12 @@ and an unrelated path only. That named test was absent from the source suite.
 The implementation already emits both filesystem path effects in
 `psync-graph/src/effects/finder.rs::path_call`.
 
-The new regression requires edges to both `site.html` and `draft.html`, plus no
-edge to `about.html`. The book includes the exact source through the
+The final regression requires edges to both `site.html` and `draft.html`, plus
+an edge to `about.html` by default and no such edge with explicit `path_text`. The book includes the exact source through the
 `rename_exercise` anchor. Reads in this test are input syntax for analysis: they
 do not run on a real filesystem after a rename has removed its source path.
 
-Execution receipts will be recorded below after the admitted job completes.
+Execution receipts are recorded below, including the initial failed premise.
 Initial job: `j261219050515016-2339233-0`, `vyasa-1668-rename`, interactive,
 6 GiB, 2 CPUs, 20-minute job timeout. A queued job is not a passing test.
 
@@ -89,3 +89,51 @@ Read the options used by the helper before treating literal disjointness as the
 default. The repaired exercise and regression explicitly compare both modes;
 the default retains the edge and `path_text` alone removes it in this fixture.
 The production implementation is unchanged. The initial failure log is retained.
+
+## Repaired candidate: passing replay
+
+**Tested:** candidate `2869914ce1ab20bbeccad4daeaa4b43b5700fd3b`, local
+TRS `j261219054624768-2633378-0`, exited0 with
+`RENAME_EXERCISE_REPLAY_PASS`. Run:
+
+```text
+CARGO_BUILD_JOBS=2 bash docs/research/exercise-audit-1668/replay.sh
+```
+
+Admitted limits:6 GiB,2 CPUs. The replay passed79 no-feature library tests and104
+CLI library tests. Each of three separately edited variants compiled, ran the
+single named test and failed it (exit101): drop rename's source effect, drop its
+destination effect, erase literal-path distinctions. The original finder bytes
+were restored, a fresh focused positive passed, and `git diff --exit-code --
+psync-graph/src/effects/finder.rs` returned0. Negative controls are tests, not a
+universal proof of the effect analysis.
+
+The full book gate passed:65 pages with0 broken links;27/27 reports;3 output
+blocks with0 stale;31 learning entries;3 testing-chapter quotes. Exact receipts
+are the adjacent `.log` files. CI run `50450983993` passed all six jobs at that
+same candidate. These results supersede the earlier failed candidate; that
+failure remains retained for the corrected premise.
+
+**Measured:** the successful local replay used1.21 GiB peak memory and116
+CPU-seconds according to TRS. Waiting for host I/O admission was not productivity
+or a completed test. No deployment occurred, and #151 stays held.
+
+## Open: guide/loops answer1 needs a corrected premise
+
+**Tested:** running the freshly built expander on `loop-tags.rs` returned0:
+
+```text
+target/debug/psync-expand docs/research/exercise-audit-1668/loop-tags.rs 2
+```
+
+`loop-tags.json` retains the result. The chapter's exact `bound=8` example plus
+its requested `store.tags(key).await?` is **not** prefetched: `changed=false`,
+`write unknown (tags)` conflicts across iterations, and the report lists `tags`
+as an unclassified ordered write. This contradicts answer1's “Both” prefix.
+The prior source-only audit did not catch that `tags` is not a read verb.
+
+**Construal/next:** explicitly declare `effects(read(tags))` in this exercise if
+the API really is read-only, then expand both fixtures and retain a regression
+for the undeclared refusal and declared two-call prefix. Do not silently add
+`tags` to the global verb tables. Activity1668 remains open for that correction;
+this PR's tested rename correction does not constitute full exercise acceptance.

@@ -1,0 +1,18 @@
+== mdbook build (book/)
+ INFO Book building has started
+ INFO Running the html backend
+ WARN unclosed HTML tag `<string>` found in `contributing/tests.md` while exiting Paragraph
+HTML tags must be closed before exiting a markdown element.
+ WARN unclosed HTML tag `<details>` found in `contributing/tests.md`
+ INFO HTML book written to `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-vyasa/psync-1668/book/book`
+== links (scripts/check-book-links.py)
+65 page(s), 0 broken link(s)
+== examples (scripts/check-book-examples.py)
+27 of 27 example reports match psync
+== example outputs (scripts/check-book-outputs.py)
+check-book-outputs: 3 blocks checked, 0 stale
+== learning entries (scripts/check-learning-headings.sh)
+checked 31 entries, rc=0
+== testing chapter quotes (scripts/check-test-docs.py)
+check-test-docs: 3 quotes match
+check-book: all checks passed
