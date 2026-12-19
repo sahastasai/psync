@@ -58,3 +58,28 @@ showed a second schema change, in constants, that crashed every one of them.
 behind every committed output and diff the output, in the same commit as the patch.
 **Make it how you see it.** `regress-llbc2lean.sh` is that gate: identical output is required
 from the new translator, a failure from the old one, and a detected cross-file control.
+
+## 2026-12-19: a source rewrite needs evidence at both boundaries
+
+### See it how it is
+**Tested:** replacing `resume(p)` with its empty-match body lets Aeneas translate
+the no-std replay. The V1 replay/sequential theorem was checked in the preceding
+pass (566620f). A model theorem alone does not bind the changed Rust text.
+The new `tests/never.rs` checks the complete one-arm source delta and compiler
+type of `resume`, then compares return and carried state for original, V1 and
+sequential on 1,024 cases. Six tests pass, including the four existing state
+tests (trs j261219231546096-1923670-0, exit0).
+
+### See it better than it is
+**Construal:** ask which part is a source fact, which part is a theorem inside
+the translated model, and which compiler/extraction assumptions still connect
+them. The governed review independently raised that distinction. A proof about
+an empty arm cannot justify changing the reachable Ok branch.
+
+### Make it how you see it
+Completed: exact V1 fixture, source-drift controls and finite state comparisons
+in the existing Rust research crate; included in `state-gate.sh`. Evidence:
+`docs/evidence/1737/never-20261219/`. Open on #1737: check the empty-type Lean
+lemmas and inhabited/reachable-branch controls, then the Prusti semantic
+contract/negation probe. These tests do not close Rust semantics, extraction or
+whole-emitter `gen_ok`; the production emitter remains unchanged.

@@ -1,0 +1,5 @@
+panini-1737-never-rust (interactive) done: finished
+  submitted 2026-12-19 23:15:46.096180295 UTC  started Some(2026-12-19T23:15:48.443402301Z)  ended Some(2026-12-19T23:15:59.153417216Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.07 GiB, 2 CPU-seconds, 5.5 MB IO   log /home/sahasta/.local/state/trs/logs/panini-1737-never-rust-j261219231546096-1923670-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)
