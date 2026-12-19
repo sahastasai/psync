@@ -1,0 +1,28 @@
+# Keep a code exercise connected to its regression
+
+## See it how it is
+
+**Measured (source inspection):** at psync main
+`79f393869300ab4f6eda3f7c2164b032220ec17c`, contributing/tests exercise 3 named
+both rename paths but asserted only the destination edge. Its test was not in
+`psync-graph/src/tests.rs`. The analyzer already records both effects in
+`effects/finder.rs`; this change adds regression coverage, not a new effect rule.
+
+**Construal:** a statement that an example once passed is weaker than a test CI
+runs. The new test checks source and destination edges and leaves an unrelated
+literal path free. The answer includes that exact test with an mdbook anchor.
+These are graph-analysis claims; no filesystem operation runs in this test.
+
+## See it better than it is
+
+Match the assertions to every noun in the exercise. A test called “both paths”
+needs to distinguish losing the source effect from losing the destination effect.
+Keep runnable answers in the source suite and include them in the book.
+
+## Make it how you see it
+
+Activity sarasvati #1668; code issue sahastasai/psync#108, owned by
+vyasa / edf-vyasa-slot2. Run both library feature configurations, then independently
+remove each path effect and require the named regression to fail for that path.
+Record actual statuses in `docs/research/exercise-audit-1668/README.md`.
+Previous audit coverage and a formal proof of the analyzer are outside this step.

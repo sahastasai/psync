@@ -12,6 +12,30 @@ fn edge(edges: &[(usize, usize, String)], from: usize, to: usize) -> Option<&str
         .map(|(.., why)| why.as_str())
 }
 
+// ANCHOR: rename_exercise
+#[test]
+fn a_rename_orders_reads_of_both_paths() {
+    let e = edges_of(syn::parse_quote! {
+        async fn publish() -> std::io::Result<String> {
+            tokio::fs::rename("draft.html", "site.html").await?;
+            let page = tokio::fs::read_to_string("site.html").await?;
+            let draft = tokio::fs::read_to_string("draft.html").await?;
+            let other = tokio::fs::read_to_string("about.html").await?;
+            Ok(page + &draft + &other)
+        }
+    });
+    assert!(
+        edge(&e, 0, 1).is_some_and(|why| why.contains("site.html")),
+        "{e:?}"
+    );
+    assert!(
+        edge(&e, 0, 2).is_some_and(|why| why.contains("draft.html")),
+        "{e:?}"
+    );
+    assert_eq!(edge(&e, 0, 3), None, "{e:?}");
+}
+// ANCHOR_END: rename_exercise
+
 /// A format string's implicit arguments are reads: `println!("{n}")` waits for `n += 1`.
 #[test]
 fn a_format_capture_waits_for_the_write() {
