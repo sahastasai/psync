@@ -1,0 +1,5 @@
+panini-1737-aeneas-lean (research) done: finished
+  submitted 2026-12-19 16:55:18.234245921 UTC  started Some(2026-12-19T16:55:20.684142575Z)  ended Some(2026-12-19T17:20:51.517274322Z)  exit Some(0)
+  hints: 8.0 GiB, 8 cpus, heavy=true  |  given: 18 cores, 8.0 GiB, heavy=true
+  used: peak 8.00 GiB, 1987 CPU-seconds, 13769.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini-1737-aeneas-lean-j261219165518234-3349067-0.log
+  cpu: booked 22, now 18, peak 22 cores; throttled 0% of periods (last minute)

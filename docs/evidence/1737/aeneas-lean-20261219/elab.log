@@ -1,0 +1,9 @@
+ReplaySync1737.lean:159:4: warning: The declaration 'replay_state.__PSYNC_LOOP_SITE_2' contains '__', which does not follow the mathlib naming conventions. Consider using single underscores instead.
+
+Note: This linter can be disabled with `set_option linter.style.nameCheck false`
+ReplaySync1737.lean:235:33: warning: The declaration 'replay.__PSYNC_LOOP_SITE_2' contains '__', which does not follow the mathlib naming conventions. Consider using single underscores instead.
+
+Note: This linter can be disabled with `set_option linter.style.nameCheck false`
+'replay_sync1737.replay_state' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.replay' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.sequential' depends on axioms: [propext, Classical.choice, Quot.sound]
