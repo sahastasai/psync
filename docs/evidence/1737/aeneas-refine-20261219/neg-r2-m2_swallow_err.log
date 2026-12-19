@@ -1,0 +1,90 @@
+Neg_m2_swallow_err.lean:159:4: warning: The declaration 'replay_state.__PSYNC_LOOP_SITE_2' contains '__', which does not follow the mathlib naming conventions. Consider using single underscores instead.
+
+Note: This linter can be disabled with `set_option linter.style.nameCheck false`
+Neg_m2_swallow_err.lean:235:33: warning: The declaration 'replay.__PSYNC_LOOP_SITE_2' contains '__', which does not follow the mathlib naming conventions. Consider using single underscores instead.
+
+Note: This linter can be disabled with `set_option linter.style.nameCheck false`
+Neg_m2_swallow_err.lean:411:37: warning: Unused tactic linter: `(unfold alloc.vec.Vec.from; rfl)` is never executed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+Neg_m2_swallow_err.lean:411:72: warning: Unused tactic linter: `simp [alloc.vec.Vec.from]` is never executed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+Neg_m2_swallow_err.lean:411:37: warning: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+Neg_m2_swallow_err.lean:411:72: warning: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+Neg_m2_swallow_err.lean:492:40: error: unsolved goals
+it : alloc.vec.into_iter.IntoIter (core.result.Result (Option (rt.ResultResidual U32) × Option U32) Never)
+out : alloc.vec.Vec U32
+e : U32
+tl : List (core.result.Result (Option (rt.ResultResidual U32) × Option U32) Never)
+hit : ↑it = encItem (core.result.Result.Err e) :: tl
+it' : alloc.vec.into_iter.IntoIter (core.result.Result (Option (rt.ResultResidual U32) × Option U32) Never)
+hn : alloc.vec.into_iter.IteratorIntoIter.next it = ok (some (encItem (core.result.Result.Err e)), it')
+⊢ False
+Neg_m2_swallow_err.lean:532:6: warning: `dif_neg` has been deprecated: Use `dite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  d̵i̵f̵_̵n̵e̵g̵d̲i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+Neg_m2_swallow_err.lean:532:24: warning: This simp argument is unused:
+  Slice.len_val
+
+Hint: Omit it from the simp argument list.
+  [apply] simp
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+Neg_m2_swallow_err.lean:542:6: warning: `dif_pos` has been deprecated: Use `dite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  d̵i̵f̵_̵p̵o̵s̵d̲i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+Neg_m2_swallow_err.lean:542:24: warning: This simp argument is unused:
+  Slice.len_val
+
+Hint: Omit it from the simp argument list.
+  [apply] simp
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+Neg_m2_swallow_err.lean:544:27: warning: Unused tactic linter: `simp [Slice.getElem_Nat_eq]` is never executed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+Neg_m2_swallow_err.lean:544:27: warning: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+Neg_m2_swallow_err.lean:602:6: warning: Unused tactic linter: `simp [h1]` is never executed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+Neg_m2_swallow_err.lean:606:6: warning: Unused tactic linter: `simp [h2]` is never executed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+Neg_m2_swallow_err.lean:602:6: warning: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+Neg_m2_swallow_err.lean:606:6: warning: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+'replay_sync1737.enc_eq' depends on axioms: [propext, Quot.sound]
+'replay_sync1737.replaySpec_seqSpec' depends on axioms: [propext]
+'replay_sync1737.next_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.next_cons' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.push_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.loop_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.loop_err' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.loop_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.replay_state_loop_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.toList_inj' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.rloop_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.rloop_err' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'replay_sync1737.rloop_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.replay_loop_spec' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'replay_sync1737.snext_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.snext_cons' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.sloop_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.sloop_err' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.sloop_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.sequential_loop_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'replay_sync1737.replay_refines_sequential' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+axiom_gate theorems=21 reported=21 non_std=sorryAx
+refine_rc=1

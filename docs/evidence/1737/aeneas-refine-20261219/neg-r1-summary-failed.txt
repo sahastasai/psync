@@ -1,0 +1,6 @@
+BAD control expect=pass rc=1 first_error=Neg_control.lean:476:62: error(lean.unknownIdentifier): Unknown identifier `Vec.ext`
+OK m1_push_after_err expect=fail rc=1 first_error=Neg_m1_push_after_err.lean:427:51: error: unsolved goals
+OK m2_swallow_err expect=fail rc=1 first_error=Neg_m2_swallow_err.lean:476:62: error(lean.unknownIdentifier): Unknown identifier `Vec.ext`
+OK m3_seq_skip_err expect=fail rc=1 first_error=Neg_m3_seq_skip_err.lean:476:62: error(lean.unknownIdentifier): Unknown identifier `Vec.ext`
+OK m4_wrong_spec expect=fail rc=1 first_error=Neg_m4_wrong_spec.lean:455:65: error: Application type mismatch: The argument
+NEG_RESULT=FAIL
