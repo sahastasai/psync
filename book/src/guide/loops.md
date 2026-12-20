@@ -443,7 +443,8 @@ Predict the `loop` line of the report, then check with `psync-expand FILE LINE` 
 the function.
 
 1. Add a second lookup to `sizes`, after `meta`: `let tags = store.tags(key).await?;`, and add
-   `tags.len() as u64` to `total`. What does psync prefetch, and how many at a time?
+   `tags.len() as u64` to `total`. What does psync prefetch, and how many at a time? What
+   changes if `tags` only reads, and you say so with `#[psync::graph(bound = 8, effects(read(tags)))]`?
 2. Instead, add `store.touch(key).await?;` after `meta`. What is prefetched now? Why? What would
    `#[psync::speculate]` on the loop change?
 3. Predict the report for both of these. Why do they differ?
@@ -493,8 +494,17 @@ the function.
 <details>
 <summary>Answers</summary>
 
-1. Both: ``prefetch [meta = head()?, tags = tags()?], 8 at a time``. The prefix is every leading
+1. As written, nothing:
+   ``write unknown (tags) vs read `store` `key` (head), which every iteration performs``.
+   `head` is a read verb, but `tags` is not ([Side effects](../safety/effects.md)), so psync
+   takes the call as an unclassified write to anything, and the report lists `tags` under
+   `unclassified`. Running later items' `head` before an earlier item's `tags` could change
+   what they read. Once declared a read, both are prefetched:
+   ``prefetch [meta = head()?, tags = tags()?], 8 at a time``. The prefix is every leading
    awaited statement that touches only the item, and `bound = 8` sets how many run at once.
+   Declare a read only for a call that really changes nothing. The unit test
+   `a_second_lookup_is_prefetched_only_when_declared_a_read` in `psync-graph/src/tests.rs`
+   checks both reports.
 2. ``prefetch [meta = head()?], 8 at a time``. `touch` is one of the method names psync treats
    as a write to its receiver ([Side effects](../safety/effects.md)), and `head`'s `?` can end
    the loop. A prefetching loop would touch later keys before knowing whether an earlier key

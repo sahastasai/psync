@@ -12,6 +12,38 @@ fn edge(edges: &[(usize, usize, String)], from: usize, to: usize) -> Option<&str
         .map(|(.., why)| why.as_str())
 }
 
+// ANCHOR: rename_exercise
+#[test]
+fn a_rename_orders_reads_of_both_paths() {
+    let f: ItemFn = syn::parse_quote! {
+        async fn publish() -> std::io::Result<String> {
+            tokio::fs::rename("draft.html", "site.html").await?;
+            let page = tokio::fs::read_to_string("site.html").await?;
+            let draft = tokio::fs::read_to_string("draft.html").await?;
+            let other = tokio::fs::read_to_string("about.html").await?;
+            Ok(page + &draft + &other)
+        }
+    };
+    for options in [
+        Options::default(),
+        Options::parse(quote!(path_text)).unwrap(),
+    ] {
+        let owned_files = options.owned_files;
+        let r = report(options, f.clone());
+        let e = &r.regions[0].edges;
+        assert!(
+            edge(e, 0, 1).is_some_and(|why| why.contains("site.html")),
+            "{e:?}"
+        );
+        assert!(
+            edge(e, 0, 2).is_some_and(|why| why.contains("draft.html")),
+            "{e:?}"
+        );
+        assert_eq!(edge(e, 0, 3).is_some(), owned_files, "{e:?}");
+    }
+}
+// ANCHOR_END: rename_exercise
+
 /// A format string's implicit arguments are reads: `println!("{n}")` waits for `n += 1`.
 #[test]
 fn a_format_capture_waits_for_the_write() {
@@ -1477,3 +1509,38 @@ fn effect_options_parse() {
     assert!(o.effects.strict && o.effects.writes == ["bump"] && o.effects.ordered == ["log_line"]);
     assert!(Options::parse(quote!(effects(maybe(x)))).is_err());
 }
+
+// ANCHOR: loop_tags_exercise
+/// The loops chapter's first exercise. `tags` is no read verb, so as written the call is an
+/// unclassified write and the loop stays as written; declaring it a read prefetches both calls.
+/// Mutants: `tags` added to `READ_VERBS`, or declared reads ignored.
+#[test]
+fn a_second_lookup_is_prefetched_only_when_declared_a_read() {
+    let sizes = |options| {
+        report(
+            options,
+            syn::parse_quote! {
+                async fn sizes(store: &Store, keys: &[String]) -> Result<u64, Error> {
+                    let mut total = 0;
+                    for key in keys {
+                        let meta = store.head(key).await?;
+                        let tags = store.tags(key).await?;
+                        total += meta.size + tags.len() as u64;
+                    }
+                    Ok(total)
+                }
+            },
+        )
+        .loops
+        .remove(0)
+    };
+    let undeclared = sizes(Options::parse(quote!(bound = 8)).unwrap());
+    assert!(!undeclared.changed, "{undeclared:?}");
+    assert!(undeclared.reason.contains("write unknown (tags)"), "{}", undeclared.reason);
+
+    let declared = sizes(Options::parse(quote!(bound = 8, effects(read(tags)))).unwrap());
+    assert!(declared.changed, "{}", declared.reason);
+    assert_eq!(declared.prefetched, ["meta = head()?", "tags = tags()?"]);
+    assert_eq!(declared.bound, 8);
+}
+// ANCHOR_END: loop_tags_exercise

@@ -14,10 +14,21 @@ cd "$ROOT"
 
 if [[ "${BOOK_SKIP_BUILD:-0}" != 1 ]]; then
   echo "== mdbook build (book/)"
+  build_log="$(mktemp)"
+  trap 'rm -f "$build_log"' EXIT
+  status=0
   if command -v mdbook >/dev/null 2>&1; then
-    (cd book && mdbook build)
+    (cd book && mdbook build) >"$build_log" 2>&1 || status=$?
   else
-    (cd book && nix-shell -p mdbook --run 'mdbook build')
+    (cd book && nix-shell -p mdbook --run 'mdbook build') >"$build_log" 2>&1 || status=$?
+  fi
+  cat "$build_log"
+  [[ $status == 0 ]] || exit "$status"
+  # An unclosed tag means Markdown escaped its block: an unindented include in a list item
+  # turns the rest of the page into a code block, and every link check still passes.
+  if grep -q 'unclosed HTML tag' "$build_log"; then
+    echo "check-book: mdbook reported an unclosed HTML tag (see above)" >&2
+    exit 1
   fi
 fi
 
