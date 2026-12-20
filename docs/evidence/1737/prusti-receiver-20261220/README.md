@@ -53,3 +53,29 @@ Full source correspondence, independent refinement review and gen_ok remain open
 
 **Construal:** distinguishing inherent, trait, match and quantifier contexts may
 locate the failed encoding; this is an experimental question, not its answer.
+
+## Final independent runtime regression
+
+**Tested:** trs `j261220035842813-4000828-0` exits0. `regression.sh` replaces
+exactly two increment operations with no-ops in a separate temporary crate;
+the mutant compiles and all four witness tests fail assertions (cargo exit101).
+The check explicitly rejects compilation failure as a successful mutation control.
+This is runtime sensitivity, not Prusti vacuity evidence. Retained source:
+`no-increment.rs`; diagnostic: `no-increment.log`.
+
+The same job passes the existing two Never tests and four state tests (including
+the prior1,024 original/V1/sequential cases). The existing Rust compatibility
+checker passes four previous-output identities, exact annotation erasure and
+two unchanged replay includes. Logs: `replay-regression.log` and
+`source-compatibility.log`. Earlier strict Lean models were not modified/rerun.
+The receipt reports peak0.07GiB and2CPU-seconds; these are scheduler readings,
+not a productivity estimate. All owned jobs are terminal; no model child ran.
+
+**Known limitation:** the board consult rule's automatic `choose` command has
+no configured schedule. Existing advisory research was read, but no new
+consult ran and no provider/model or quota configuration was changed. The
+current pass does not claim independent model review or full refinement review.
+
+**Remaining blocker:** only the new Prusti executions need the current tool
+path. The activity as a whole remains doing; semantic source/Lean correspondence
+and independent refinement acceptance remain unfinished work, not owner decisions.

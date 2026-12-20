@@ -1,0 +1,3 @@
+### trs panini1737-receiver-regression j261220035842813-4000828-0 start 2026-12-20T03:58:45.962217547+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+RUNTIME_MUTANT_REJECTED four assertion failures; not a Prusti negation
+RECEIVER_RUNTIME_REGRESSION_PASS; formal gates unavailable/missing

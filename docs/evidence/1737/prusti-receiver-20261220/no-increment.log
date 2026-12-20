@@ -1,0 +1,53 @@
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling replay_receiver1737 v0.1.0 (/tmp/tmp.r6sNJQXsOK)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.54s
+     Running unittests src/lib.rs (/tmp/tmp.r6sNJQXsOK/target/debug/deps/replay_receiver1737-84239885cd596197)
+
+running 4 tests
+test tests::inherent_witnesses ... FAILED
+test tests::match_witnesses ... FAILED
+test tests::quantifier_witnesses ... FAILED
+test tests::trait_witnesses ... FAILED
+
+failures:
+
+---- tests::inherent_witnesses stdout ----
+
+thread 'tests::inherent_witnesses' (4003021) panicked at src/lib.rs:99:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::match_witnesses stdout ----
+
+thread 'tests::match_witnesses' (4003022) panicked at src/lib.rs:117:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+---- tests::quantifier_witnesses stdout ----
+
+thread 'tests::quantifier_witnesses' (4003023) panicked at src/lib.rs:126:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+---- tests::trait_witnesses stdout ----
+
+thread 'tests::trait_witnesses' (4003024) panicked at src/lib.rs:108:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+
+failures:
+    tests::inherent_witnesses
+    tests::match_witnesses
+    tests::quantifier_witnesses
+    tests::trait_witnesses
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

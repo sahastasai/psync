@@ -162,3 +162,10 @@ Open on the same activity: obtain the current documented Prusti path, run each
 feature's positive then semantic negation, and return to unchanged replay
 ownership/capacity and first-error semantics. Exact-source Lean and full
 refinement acceptance remain open. No production or permission boundary changed.
+
+**Tested follow-through:** j261220035842813-4000828-0 passes unchanged replay's
+six existing tests and materializer source-identity checks. Its separate
+no-increment mutant compiles and fails all four receiver assertions, which
+establishes runtime test sensitivity only. A Rust compiler erasing annotations
+must never be mistaken for the verifier accepting them. Exact Prusti negation
+controls remain unrun until the tool path is restored.
