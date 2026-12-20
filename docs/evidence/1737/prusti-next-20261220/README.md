@@ -93,3 +93,8 @@ reproduction plus tests; it is not a next/replay proof. Exact resource receipts
 are the job-named txt files. Source/receipt identities are in `hashes.json`.
 Baseline source commit ffbe0b2; final delivery commit is supplied on the board.
 No live job/child remains after these terminal receipts.
+
+Archive normalization: three saved outputs have trailing blank lines removed
+for repository whitespace hygiene. `normalization.json` retains their raw
+SHA-256 identities; the raw generated std-contract source is reproducible by
+the materializer. No source tokens or diagnostic text changed.

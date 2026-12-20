@@ -43,4 +43,3 @@ impl<T, A: Allocator> IntoIterator for Vec<T, A> {
     #[ensures(forall(|i: usize| (i < old(self.len())) ==> (&result.as_slice()[i] === old(&self.as_slice()[i]))))]
     fn into_iter(self) -> IntoIter<T, A>;
 }
-
