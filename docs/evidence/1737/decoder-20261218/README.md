@@ -21,11 +21,26 @@ The r2 trs jobs were `panini1737-decoder-controls` (j261218164059072-1130018-0, 
 and `panini1737-decoder-borrow-r2` (j261218165129164-1221602-0, Prusti), run in the
 scratch copy `/mnt/ssrhdd/panini1737-slot2-decoder-yv0brx50`.
 
+## Lean gate registration (r3)
+
+`Decoder1737` is a `PsyncVerify` root and `CharonDecoder1737` (byte-identical to the
+copy here) a `GeneratedCerts` root; both are imported by `All.lean`.
+`scripts/lean-gate.sh` built both: `enc_ok` and `enc_err` depend on no axioms
+(`lean-gate-r3.log`). **Tested.**
+
 ## Not accepted
 
 - `negative-r1` exited 101 on E0507 (the spec moved a non-Copy `Item`), a compile
   error, not a semantic failure. The predicate now borrows `&Item`.
 - `model-r1` failed on an unused `DecidableEq` derivation; it was removed.
+- `mutant-r3` exited 0 without checking the mutant: the three controls shared one
+  `CARGO_TARGET_DIR`, and the mutant's `src/lib.rs` (edited before the positive run)
+  was older than the positive run's fingerprint, so cargo reported it fresh
+  (`Finished` in 0.31s, no `Checking` line). The script's own gate failed the run.
+  `decoder-controls.sh` now uses one target dir per control and requires a
+  `Checking decoder_contract1737` line in every control log; applied to the r3 logs,
+  that check rejects `mutant-r3`. `positive-r3` (0) and `negative-r3` (101,
+  verification error at the probe) repeat r2.
 
 ## Trust boundary
 

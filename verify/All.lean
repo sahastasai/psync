@@ -2,6 +2,7 @@
 import Cert
 import Certs
 import CharonChains
+import CharonDecoder1737
 import CharonDrain
 import CharonFixture
 import CharonGraph
@@ -14,6 +15,7 @@ import CharonReplayOwEq
 import CharonReplayOwLoop
 import CharonSuite
 import Conflict
+import Decoder1737
 import Exits
 import Family
 import Footprint
