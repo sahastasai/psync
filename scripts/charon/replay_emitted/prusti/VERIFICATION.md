@@ -22,3 +22,21 @@ negated value properties. Evidence and exact commands:
 lemma `push_ok` states append and preservation, but is not an extraction of these
 client functions. This probe is not a dual-gate verified Rust deliverable. The local absolute dependency
 identifies the installed tool's paired contracts; it is not a portable release.
+
+## December20 next-contract investigation (partial)
+
+Feature `next-probe` enables the candidate generic `Iterator::next` extern
+contract and its nonempty/empty clients. **Prusti: unsupported**, not a passing
+proof: current implementation rejects mutable receiver dereference while encoding
+its postconditions; six attempts are retained in
+`docs/evidence/1737/prusti-next-20261220/`. No failed positive is a vacuity result.
+The feature is diagnostic isolation, not a skipped acceptance gate: unchanged
+replay acceptance still requires a positive proof and failing semantic negations.
+Default Vec clients were rerun with overflow checks and pass (job
+j261220015613581-3106570-0). Their exact-source Lean gate remains missing.
+
+`sync_probe ROOT OUTPUT VEC_CONTRACT_SOURCE` now materializes the same synchronous
+source with those std contracts imported in a separate module. Original mode is
+retained. The replay include and runtime definitions are unchanged; imports and
+a compiler feature are added only to the diagnostic harness. Full replay
+permission/semantic verification remains pending; no function is marked trusted.

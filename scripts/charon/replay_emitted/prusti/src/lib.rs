@@ -21,6 +21,21 @@ impl<T, A: Allocator> IntoIter<T, A> {
     fn as_slice(&self) -> &[T];
 }
 
+#[cfg(feature = "next-probe")]
+#[extern_spec]
+impl<T, A: Allocator> Iterator for IntoIter<T, A> {
+    #[trusted]
+    #[ensures(match result {
+        None => old(self.as_slice().len()) == 0 && self.as_slice().len() == 0,
+        Some(ref value) => old(self.as_slice().len()) > 0
+            && self.as_slice().len() == old(self.as_slice().len()) - 1
+            && (value === old(&self.as_slice()[0])),
+    })]
+    #[ensures(forall(|i: usize| (i < self.as_slice().len()) ==>
+        (&self.as_slice()[i] === old(&self.as_slice()[i + 1]))))]
+    fn next(&mut self) -> Option<T>;
+}
+
 #[extern_spec]
 impl<T, A: Allocator> IntoIterator for Vec<T, A> {
     #[trusted]
@@ -47,4 +62,34 @@ pub fn push_into_iter(mut out: Vec<u32>, value: u32) -> IntoIter<u32> {
     #[cfg(feature = "vacuity")]
     prusti_assert!(iter.as_slice()[iter.as_slice().len() - 1] != value);
     iter
+}
+
+#[cfg(feature = "next-probe")]
+#[requires(iter.as_slice().len() > 0)]
+#[ensures(result == old(iter.as_slice()[0]))]
+#[ensures(iter.as_slice().len() == old(iter.as_slice().len()) - 1)]
+#[ensures(forall(|i: usize| (i < iter.as_slice().len()) ==>
+    (iter.as_slice()[i] == old(iter.as_slice()[i + 1]))))]
+pub fn next_once(iter: &mut IntoIter<u32>) -> u32 {
+    #[cfg(feature = "vacuity")]
+    let first = iter.as_slice()[0];
+    let value = match iter.next() {
+        Some(value) => value,
+        None => unreachable!(),
+    };
+    #[cfg(feature = "vacuity")]
+    prusti_assert!(value != first);
+    value
+}
+
+#[cfg(feature = "next-probe")]
+#[requires(iter.as_slice().len() == 0)]
+#[ensures(iter.as_slice().len() == 0)]
+pub fn next_empty(iter: &mut IntoIter<u32>) {
+    match iter.next() {
+        None => (),
+        Some(_) => unreachable!(),
+    }
+    #[cfg(feature = "vacuity")]
+    prusti_assert!(iter.as_slice().len() != 0);
 }

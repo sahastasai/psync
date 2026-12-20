@@ -105,3 +105,28 @@ ownership/iterator-next contracts to the unchanged replay, prove its semantic
 postcondition with a failing negation, and obtain full source refinement review.
 The diagnostic crate lacks an exact-source Lean proof; neither it nor the
 unchanged replay is claimed dual-gate verified. No emitter change or exemption.
+
+## December20: an external contract must be encodable before composition
+
+### See it how it is
+**Tested:** generic next head/tail/empty contract attempts r1-r6 fail before a
+positive proof. Mutable receiver reads are unsupported in pure postconditions;
+old(receiver) also moves a non-Copy mutable reference, and an impl spec for the
+default ExactSizeIterator len method is rejected. Sources/diagnostics are retained
+in `docs/evidence/1737/prusti-next-20261220`. Governed read-only advice proposed
+length/snapshot patterns; testing did not establish them. Existing Vec clients
+still pass with overflow checks (j261220015613581-3106570-0).
+
+### See it better than it is
+**Construal:** investigate the encoder and split a nested quantifier before
+trying several equivalent snapshot spellings. Source inspection identifies the
+pure versus impure context distinction, but it is not a proved root cause for
+all diagnostic paths. A passing smaller client cannot establish loop ownership.
+
+### Make it how you see it
+Completed: explicit unsupported feature probe, retained hypotheses and negative
+results, baseline rerun, and optional std-contract import in sync materializer.
+Open on #1737: unchanged replay application result, a supported next contract,
+carried-Vec loop invariant and first-error return/state proof with negation.
+No production emitter, trust-gate or permission change. Exact-source Lean remains
+missing for this diagnostic crate; prior model proofs are separate evidence.

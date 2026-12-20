@@ -10,3 +10,4 @@ prusti-contracts = { path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contract
 
 [features]
 vacuity = []
+next-probe = []
