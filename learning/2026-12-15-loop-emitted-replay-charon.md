@@ -58,3 +58,18 @@ showed a second schema change, in constants, that crashed every one of them.
 behind every committed output and diff the output, in the same commit as the patch.
 **Make it how you see it.** `regress-llbc2lean.sh` is that gate: identical output is required
 from the new translator, a failure from the old one, and a detected cross-file control.
+
+## 2026-12-20: a mutant that "passes" may not have been checked
+
+**See it how it is.** The decoder controls ran positive, negation and a body mutant through
+`cargo-prusti` with one `CARGO_TARGET_DIR`. The mutant's `src/lib.rs` was edited before the
+positive run, so its mtime was older than the fingerprint that run left; cargo, which records
+dep-info paths relative to the package, judged the mutant fresh and Prusti never saw it
+(`mutant-r3`: exit 0, `Finished` in 0.31s, no `Checking` line). The script's gate rejected the
+run, so no false claim was made. **Tested** fix (r4): one target dir per control and a required
+`Checking decoder_contract1737` line in each log; the mutant then fails the postcondition (101).
+**See it better.** A control is evidence only if it ran on its input. Check that the tool
+processed the changed file, not only its exit status.
+**Make it how you see it.** `decoder-controls.sh` enforces both; the freshness check applied
+to the r3 logs rejects `mutant-r3`. Other control scripts that share a target dir across a
+positive and an edited copy should be checked for the same mtime ordering.
