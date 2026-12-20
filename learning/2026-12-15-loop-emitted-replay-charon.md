@@ -138,3 +138,27 @@ failures. Final existing client baseline+two failing negations pass their check
 four old-mode files against the pinned previous generator and erases the three
 new harness-only imports/feature lines exactly. Next work must isolate a supported
 mutable-receiver trait spec before claiming a head/tail or first-error proof.
+
+## December20 receiver isolation: absence of a verifier is a different result
+
+### See it how it is
+**Tested:** startup on the inherited exact tool path exits127 because the
+cargo-prusti target is missing (trs j261220032637789-3750102-0). No annotation
+was encoded. Added a small Rust receiver probe separating inherent, generic
+trait, match and quantifier forms. Its four ordinary Rust tests pass on six
+concrete inputs each (j261220033911634-3841947-0); that does not make any
+specification accepted. Exact evidence: docs/evidence/1737/prusti-receiver-20261220.
+
+### See it better than it is
+**Construal:** retain separate status for unavailable tool, unsupported encoding,
+verification failure and semantic negation rejection. Inspect the exact wrapper
+first; do not repeat unrelated recovery scans or rebuild a shared verifier in a
+research lane. Runtime witnesses can reject operational mistakes but cannot
+prove a postcondition that the compiler erased.
+
+### Make it how you see it
+Completed: source isolation and runtime witnesses; missing tool reported on1737.
+Open on the same activity: obtain the current documented Prusti path, run each
+feature's positive then semantic negation, and return to unchanged replay
+ownership/capacity and first-error semantics. Exact-source Lean and full
+refinement acceptance remain open. No production or permission boundary changed.

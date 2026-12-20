@@ -1,0 +1,22 @@
+### trs panini1737-receiver-runtime j261220033911634-3841947-0 start 2026-12-20T03:39:14.900760149+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+     Locking 2 packages to latest compatible versions
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling replay_receiver1737 v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted/prusti-receiver)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.45s
+     Running unittests src/lib.rs (scripts/charon/replay_emitted/prusti-receiver/target/debug/deps/replay_receiver1737-84239885cd596197)
+
+running 4 tests
+test tests::inherent_witnesses ... ok
+test tests::match_witnesses ... ok
+test tests::quantifier_witnesses ... ok
+test tests::trait_witnesses ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests replay_receiver1737
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

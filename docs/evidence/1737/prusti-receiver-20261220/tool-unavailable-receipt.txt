@@ -1,0 +1,5 @@
+panini1737-receiver-positive (interactive) failed: exited with 127
+  submitted 2026-12-20 03:26:37.789755624 UTC  started Some(2026-12-20T03:26:38.078620800Z)  ended Some(2026-12-20T03:26:41.216708256Z)  exit Some(127)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.00 GiB, 0 CPU-seconds, 0.0 MB IO   log /home/sahasta/.local/state/trs/logs/panini1737-receiver-positive-j261220032637789-3750102-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)
