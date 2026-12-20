@@ -1509,3 +1509,38 @@ fn effect_options_parse() {
     assert!(o.effects.strict && o.effects.writes == ["bump"] && o.effects.ordered == ["log_line"]);
     assert!(Options::parse(quote!(effects(maybe(x)))).is_err());
 }
+
+// ANCHOR: loop_tags_exercise
+/// The loops chapter's first exercise. `tags` is no read verb, so as written the call is an
+/// unclassified write and the loop stays as written; declaring it a read prefetches both calls.
+/// Mutants: `tags` added to `READ_VERBS`, or declared reads ignored.
+#[test]
+fn a_second_lookup_is_prefetched_only_when_declared_a_read() {
+    let sizes = |options| {
+        report(
+            options,
+            syn::parse_quote! {
+                async fn sizes(store: &Store, keys: &[String]) -> Result<u64, Error> {
+                    let mut total = 0;
+                    for key in keys {
+                        let meta = store.head(key).await?;
+                        let tags = store.tags(key).await?;
+                        total += meta.size + tags.len() as u64;
+                    }
+                    Ok(total)
+                }
+            },
+        )
+        .loops
+        .remove(0)
+    };
+    let undeclared = sizes(Options::parse(quote!(bound = 8)).unwrap());
+    assert!(!undeclared.changed, "{undeclared:?}");
+    assert!(undeclared.reason.contains("write unknown (tags)"), "{}", undeclared.reason);
+
+    let declared = sizes(Options::parse(quote!(bound = 8, effects(read(tags)))).unwrap());
+    assert!(declared.changed, "{}", declared.reason);
+    assert_eq!(declared.prefetched, ["meta = head()?", "tags = tags()?"]);
+    assert_eq!(declared.bound, 8);
+}
+// ANCHOR_END: loop_tags_exercise

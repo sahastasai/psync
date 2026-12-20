@@ -234,22 +234,24 @@ checked.
    two writes in the wrong order, if the result does not show it. Assert the concurrency (peak
    in flight, polls taken) to catch the first, and compare a log of side effects to catch the
    second.
-3. Indices count the statements of the region from 0:
 
-   ```rust,ignore
-   {{#include ../../../psync-graph/src/tests.rs:rename_exercise}}
-   ```
+**3.** Indices count the statements of the region from 0:
 
-   This is the unit test in `psync-graph/src/tests.rs`, included directly so the answer stays
-   identical to the test CI runs. The reads are syntax used to inspect the dependency graph;
-   this test does not execute a rename or try to read the removed source file. Removing either
-   path's effect must fail its matching assertion in `path_text` mode.
+```rust,ignore
+{{#include ../../../psync-graph/src/tests.rs:rename_exercise}}
+```
 
-   By default, `owned_files` is enabled: different path strings may name the same file through
-   links, so this function keeps the `about.html` read ordered too. Explicit `path_text` uses
-   path spellings as the disjointness premise; only there does this test expect no edge to
-   `about.html`. This opt-in does not prove that the paths name different files. See
-   [file identity checks](../guide/concepts.md) before using it in an application.
+This is the unit test in `psync-graph/src/tests.rs`, included directly so the answer stays
+identical to the test CI runs. The reads are syntax used to inspect the dependency graph;
+this test does not execute a rename or try to read the removed source file. Removing either
+path's effect must fail its matching assertion in `path_text` mode.
+
+By default, `owned_files` is enabled: different path strings may name the same file through
+links, so this function keeps the `about.html` read ordered too. Explicit `path_text` uses
+path spellings as the disjointness premise; only there does this test expect no edge to
+`about.html`. This opt-in does not prove that the paths name different files. See
+[file identity checks](../guide/concepts.md) before using it in an application.
+
 </details>
 
 ## Known link defects are exact exceptions
