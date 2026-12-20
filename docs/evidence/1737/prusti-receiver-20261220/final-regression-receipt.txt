@@ -1,0 +1,5 @@
+panini1737-receiver-final (interactive) done: finished
+  submitted 2026-12-20 04:30:45.007635549 UTC  started Some(2026-12-20T04:30:45.208700435Z)  ended Some(2026-12-20T04:31:00.623058563Z)  exit Some(0)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.06 GiB, 1 CPU-seconds, 8.9 MB IO   log /home/sahasta/.local/state/trs/logs/panini1737-receiver-final-j261220043045007-49624-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

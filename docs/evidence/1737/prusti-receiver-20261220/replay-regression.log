@@ -1,4 +1,3 @@
-   Compiling replay_emitted v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted)
 warning: unnecessary parentheses around `break` value
   --> src/prefix_closure.rs:12:39
    |
@@ -13,7 +12,7 @@ help: remove these parentheses
    |
 
 warning: `replay_emitted` (lib) generated 1 warning (run `cargo fix --lib -p replay_emitted` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.80s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
      Running tests/never.rs (scripts/charon/replay_emitted/target/debug/deps/never-f3b97ed2f5d8e5c9)
 
 running 2 tests

@@ -86,3 +86,5 @@ only final newline bytes were removed. The regression command now performs the
 same normalization while retaining raw hashes in `regression-normalization.json`.
 No diagnostic/source tokens are removed. This correction is a packaging check,
 not new semantic evidence.
+
+Final packaging rerun: **tested** j261220043045007-49624-0 exits0 after log normalization was added: four runtime mutant assertion failures, six existing replay/Never tests and exact materializer compatibility all pass their checks. Final receipt reports peak0.06GiB,1CPU-second. No formal gate was rerun or waived.

@@ -1,0 +1,17 @@
+{
+  "no-increment.log": {
+    "raw_sha256": "4b6dac6073c8279aac1a6b595b704a2a246c23b07a0263d70447e850963f0ee2",
+    "archive_sha256": "4b6dac6073c8279aac1a6b595b704a2a246c23b07a0263d70447e850963f0ee2",
+    "removed_terminal_newlines": 0
+  },
+  "replay-regression.log": {
+    "raw_sha256": "64dad2a35eb242b21fa3ead247c59d1de2a68e69f165ed159f7eed14fc0162a4",
+    "archive_sha256": "cae1fccc81b8f8e95ffb7a1680df94a3e34471705d12327e56a9ff9192bc505b",
+    "removed_terminal_newlines": 1
+  },
+  "source-compatibility.log": {
+    "raw_sha256": "e3f75a268e0c91ad5e5a7ff58fbb6955e08c4c3b55dad55649aa8041e3cc541b",
+    "archive_sha256": "e3f75a268e0c91ad5e5a7ff58fbb6955e08c4c3b55dad55649aa8041e3cc541b",
+    "removed_terminal_newlines": 0
+  }
+}
