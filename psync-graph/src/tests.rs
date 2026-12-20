@@ -1549,16 +1549,36 @@ fn a_second_lookup_is_prefetched_only_when_declared_a_read() {
 #[test]
 fn remaining_loop_exercise_reports_match_the_answers() {
     let cases = [
-        (include_str!("../../docs/research/exercise-audit-1668/loops/ex2.rs"), 8,
-         &["meta = head()?"][..], ""),
-        (include_str!("../../docs/research/exercise-audit-1668/loops/ex2-speculate.rs"), 8,
-         &["meta = head()?", "touch()?"], ""),
-        (include_str!("../../docs/research/exercise-audit-1668/loops/ex3a.rs"), 0,
-         &[], "would write file \"out.json\" (fs::write) in every iteration at once"),
-        (include_str!("../../docs/research/exercise-audit-1668/loops/ex3b.rs"), 16,
-         &["bytes = item . json ()", "fs::write()"], ""),
-        (include_str!("../../docs/research/exercise-audit-1668/loops/ex4.rs"), 0,
-         &[], "reads `last`, which the loop body writes"),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex2.rs"),
+            8,
+            &["meta = head()?"][..],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex2-speculate.rs"),
+            8,
+            &["meta = head()?", "touch()?"],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex3a.rs"),
+            0,
+            &[],
+            "would write file \"out.json\" (fs::write) in every iteration at once",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex3b.rs"),
+            16,
+            &["bytes = item . json ()", "fs::write()"],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex4.rs"),
+            0,
+            &[],
+            "reads `last`, which the loop body writes",
+        ),
     ];
     for (source, bound, prefetched, reason) in cases {
         let options = if source.contains("bound = 8") {

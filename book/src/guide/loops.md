@@ -527,6 +527,8 @@ the function.
    body runs for the first item. That is fine when the big object is usually late, or not there.
    It is wasteful when it is usually early, and harmful against a rate-limited service. Then
    keep the loop sequential with `#[psync::seq]`, or split the keys into batches.
+   This count assumes every `head` completes without panicking; a nonterminating lookup can
+   prevent the rewritten loop from reaching its first rest.
 
 </details>
 
@@ -535,8 +537,9 @@ The source fixtures in `docs/research/exercise-audit-1668/loops/` are inputs to
 `loop_exercise_return_keeps_the_read_prefix` in `psync-graph/src/tests.rs`.
 `loop_exercise::all_thousand_prefixes_finish_before_the_first_return` in
 `tests/graph.rs` also runs exercise 5 against simulated reads: it checks the
-returned size, requests started and completed, and peak requests in flight for
-both the sequential and rewritten loops. The counters are test observations;
+returned size, simulated calls started and completed, and peak calls in flight for
+both loops, with the first big item at index 0, at index 517, or absent. The
+counters are test observations;
 they are not a claim that a real service's reads have no side effects.
 
 ## What you can now decide yourself

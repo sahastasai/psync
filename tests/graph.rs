@@ -94,12 +94,19 @@ mod loop_exercise {
     struct Store {
         calls: Cell<usize>,
         completed: Cell<usize>,
+        first_big: Option<usize>,
     }
 
     impl Store {
-        async fn head(&self, _key: &String) -> Meta {
+        async fn head(&self, key: &String) -> Meta {
             self.calls.set(self.calls.get() + 1);
-            let meta = io(1, Meta { size: 101 }).await;
+            let i = key.parse::<usize>().unwrap();
+            let size = if self.first_big.is_some_and(|first| i >= first) {
+                101 + i as u64
+            } else {
+                1
+            };
+            let meta = io(if i % 2 == 0 { 2 } else { 1 }, Meta { size }).await;
             self.completed.set(self.completed.get() + 1);
             meta
         }
@@ -119,20 +126,31 @@ mod loop_exercise {
 
     #[test]
     fn all_thousand_prefixes_finish_before_the_first_return() {
-        for rewritten in [false, true] {
-            let ((value, calls, completed), _, peak) = run(async move {
-                let store = Store { calls: Cell::new(0), completed: Cell::new(0) };
-                let keys = (0..1000).map(|i| i.to_string()).collect::<Vec<_>>();
-                let value = if rewritten {
-                    first_big(&store, &keys).await
+        for first_big_index in [Some(0), Some(517), None] {
+            for rewritten in [false, true] {
+                let ((value, calls, completed), _, peak) = run(async move {
+                    let store = Store {
+                        calls: Cell::new(0),
+                        completed: Cell::new(0),
+                        first_big: first_big_index,
+                    };
+                    let keys = (0..1000).map(|i| i.to_string()).collect::<Vec<_>>();
+                    let value = if rewritten {
+                        first_big(&store, &keys).await
+                    } else {
+                        sequential(&store, &keys).await
+                    };
+                    (value, store.calls.get(), store.completed.get())
+                });
+                assert_eq!(value, first_big_index.map(|i| 101 + i as u64));
+                let expected = if rewritten {
+                    1000
                 } else {
-                    sequential(&store, &keys).await
+                    first_big_index.map_or(1000, |i| i + 1)
                 };
-                (value, store.calls.get(), store.completed.get())
-            });
-            assert_eq!(value, Some(101));
-            assert_eq!((calls, completed), if rewritten { (1000, 1000) } else { (1, 1) });
-            assert_eq!(peak, if rewritten { 16 } else { 1 });
+                assert_eq!((calls, completed), (expected, expected));
+                assert_eq!(peak, if rewritten { 16 } else { 1 });
+            }
         }
     }
 }

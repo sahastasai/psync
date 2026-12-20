@@ -59,3 +59,13 @@ analysis and an instrumented execution test, comparing the sequential result and
 one request with the rewritten result and 1000 completed requests at bound 16.
 The observer counters are deliberate test instrumentation, not a service model
 or a new Prusti/Lean proof. Record actual replay results in the audit README.
+
+**Tested/reviewed follow-through (2026-12-20):** candidate398d3b8 passed82+107
+analyzer tests and39 graph runtime tests, two compiled negative controls and
+full book gate in TRS j261220160703827-1065797-0. A governed source review correctly
+separated mock observations from service receipts and highlighted the useful
+missing later-hit/no-hit cases. The original question explicitly asked for an
+early hit, so its high-severity objection is not a demonstrated defect; the next
+candidate nevertheless tests distinct sizes and staggered completion as well.
+Browser input failed before page review; retain that limit separately from the
+passing automated book gate. No new formal proof is claimed.
