@@ -1,0 +1,9 @@
+OK control expect=pass rc=0 first_error=none
+OK m1_push_after_err expect=fail rc=1 first_error=Neg_m1_push_after_err.lean:427:51: error: unsolved goals
+OK m2_swallow_err expect=fail rc=1 first_error=Neg_m2_swallow_err.lean:492:40: error: unsolved goals
+OK m3_seq_skip_err expect=fail rc=1 first_error=Neg_m3_seq_skip_err.lean:554:44: error: unsolved goals
+OK m4_wrong_spec expect=fail rc=1 first_error=Neg_m4_wrong_spec.lean:455:65: error: Application type mismatch: The argument
+OK m5_sorry_proof expect=fail rc=3 first_error=none
+OK m6_inhabited_payload expect=fail rc=1 first_error=Neg_m6_inhabited_payload.lean:617:2: error: Missing cases:
+OK m7_changed_ok expect=fail rc=1 first_error=Neg_m7_changed_ok.lean:631:12: error: Tactic `rfl` failed: The left-hand side
+NEG_RESULT=PASS

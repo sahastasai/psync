@@ -1,0 +1,12 @@
+[package]
+name = "replay_vec_contract1737"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+prusti-contracts = { path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts" }
+
+[features]
+vacuity = []

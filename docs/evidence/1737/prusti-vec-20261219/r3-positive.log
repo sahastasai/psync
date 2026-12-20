@@ -1,0 +1,44 @@
+### trs panini-1737-prusti-vec-r3 j261219234948071-2168597-0 start 2026-12-19T23:49:49.541969616+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+    Updating crates.io index
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `negative_impls` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:6:41
+  |
+6 | #![cfg_attr(feature = "prusti", feature(negative_impls))]
+  |                                         ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `cfg_version` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:8:41
+  |
+8 | #![cfg_attr(feature = "prusti", feature(cfg_version))]
+  |                                         ^^^^^^^^^^^
+
+warning: feature `try_trait_v2` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:7:41
+  |
+7 | #![cfg_attr(feature = "prusti", feature(try_trait_v2))]
+  |                                         ^^^^^^^^^^^^
+
+warning: `prusti-contracts` (lib) generated 4 warnings (run `cargo fix --lib -p prusti-contracts` to apply 1 suggestion)
+    Checking replay_vec_contract1737 v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted/prusti)
+warning: variable does not need to be mutable
+  --> src/lib.rs:44:23
+   |
+44 | pub fn push_into_iter(mut out: Vec<u32>, value: u32) -> IntoIter<u32> {
+   |                       ----^^^
+   |                       |
+   |                       help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `replay_vec_contract1737` (lib) generated 1 warning (run `cargo fix --lib -p replay_vec_contract1737` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.26s

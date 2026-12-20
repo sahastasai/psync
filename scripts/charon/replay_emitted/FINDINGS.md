@@ -168,3 +168,23 @@ so whether `IteratorIntoIter.next` and the other names resolve to definitions or
 V1 is a source edit, not the emitted text. Using it needs a stated equivalence
 (`rt::resume` is `match payload {}` in this variant) or an emitter change, and the emitter change is not
 authorized by this research step. No refinement theorem against `sequential` exists yet.
+
+## Current follow-through (2026-12-20 UTC, #1737)
+
+The isolation-time "not established" paragraph above is historical. V1 has now
+elaborated (be5f131), and replay/refold equivalence has been proved within its
+Aeneas model (566620f). The original V0 translator failure remains current.
+
+**Tested/proved within the model:** `never-20261219/README.md` under
+`docs/evidence/1737/` records the exact one-arm source delta, 1,024 finite
+original/V1/sequential carried-state comparisons, four Never/congruence lemmas,
+25 strict axiom reports and seven rejected mutants. Zero-axiom output is now
+recognized by the axiom gate; sorry remains rejected. These do not prove the
+Rust compiler, extraction or translation correct, nor admit std panic payloads.
+
+**Prusti: pass for two diagnostic std-boundary clients**, with explicit trusted
+Vec push/into_iter sequence contracts and both negations rejected; see
+`docs/evidence/1737/prusti-vec-20261219/README.md` and the probe's VERIFICATION.md.
+**Lean: missing for that probe's exact source.** The unchanged emitted replay's
+Prusti permission invariant and semantic contract remain open, as do iterator
+next contracts, runtime provenance, independent whole-source review and gen_ok.

@@ -83,3 +83,25 @@ in the existing Rust research crate; included in `state-gate.sh`. Evidence:
 lemmas and inhabited/reachable-branch controls, then the Prusti semantic
 contract/negation probe. These tests do not close Rust semantics, extraction or
 whole-emitter `gen_ok`; the production emitter remains unchanged.
+
+### Checked follow-through, 2026-12-20 UTC
+
+**Proved within the model/tested:** four Never/congruence lemmas plus the prior
+21 replay lemmas pass the strict axiom gate; all seven mutants fail as intended
+(trs j261219235848491-2234976-0, exit0). **Missed:** the gate recognized only
+nonempty axiom reports, so a theorem needing no axioms failed its count. The
+reflection question was: what does Lean actually print for zero dependencies?
+The parser now admits that explicit form; the sorry mutant still fails.
+
+**Prusti tested:** two append/value/length clients pass under declared trusted
+std push/into_iter sequence specs, with overflowON; both negated last-value
+assertions fail verification. The first two attempts failed before verification:
+external specs cannot specialize library generics, and old generic elements
+must be borrowed rather than moved from slices. Exact source/logs and remaining
+trust boundaries are in `docs/evidence/1737/prusti-vec-20261219/README.md`.
+
+Completed: these model and library-boundary probes. Still open on #1737: apply
+ownership/iterator-next contracts to the unchanged replay, prove its semantic
+postcondition with a failing negation, and obtain full source refinement review.
+The diagnostic crate lacks an exact-source Lean proof; neither it nor the
+unchanged replay is claimed dual-gate verified. No emitter change or exemption.

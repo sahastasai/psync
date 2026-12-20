@@ -1,0 +1,5 @@
+panini-1737-prusti-vec-r3 (interactive) done: finished
+  submitted 2026-12-19 23:49:48.071771755 UTC  started Some(2026-12-19T23:49:49.557298709Z)  ended Some(2026-12-19T23:50:24.474362379Z)  exit Some(0)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.48 GiB, 22 CPU-seconds, 85.2 MB IO   log /home/sahasta/.local/state/trs/logs/panini-1737-prusti-vec-r3-j261219234948071-2168597-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

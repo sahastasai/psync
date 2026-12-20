@@ -1,0 +1,5 @@
+panini-1737-prusti-vec-neg (interactive) failed: exited with 101
+  submitted 2026-12-19 23:58:48.494367933 UTC  started Some(2026-12-20T00:01:59.980886714Z)  ended Some(2026-12-20T00:02:18.846131732Z)  exit Some(101)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.43 GiB, 20 CPU-seconds, 18.2 MB IO   log /home/sahasta/.local/state/trs/logs/panini-1737-prusti-vec-neg-j261219235848494-2234961-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

@@ -23,9 +23,25 @@ its response is retained in `consult.txt`. It supplies review observations,
 not proof acceptance. Model-level empty-type equality does not certify the
 Rust compiler, Charon extraction or Aeneas translation.
 
-**Open:** check `NeverRefine1737.lean` and its inhabited-payload/reachable-branch
-controls through the strict axiom gate. The original V0 translation still fails;
+**Proved within the model/tested:** `NeverRefine1737.lean` adds four lemmas:
+`resume_unreachable`, `resume_arm_eq_inline`, `empty_arm_congr` and
+`resume_context_congr`. All 25 theorems (including the prior 21) pass the strict
+axiom gate: only propext, Classical.choice, Quot.sound; `resume_unreachable`
+needs no axioms. The original parser miscounted that zero-axiom report and
+returned3; its failed log is retained. The parser now accepts Lean's explicit
+zero-axiom form as well, without admitting new axioms.
+
+**Tested:** `aeneas-refine-neg.sh` via trs `j261219235848491-2234976-0`, exit0,
+accepts the control and rejects all seven mutants (see `lean-neg-summary.txt`
+and per-case logs). The five prior controls still fail at their intended
+proofs/axiom gate; the new inhabited-payload control fails empty elimination,
+and a changed reachable Ok branch fails match congruence. The full command is
+`bash scripts/charon/replay_emitted/aeneas-refine-neg.sh
+/mnt/ssd/targets/panini-1737/aeneas-lean-r1/proj
+/mnt/ssd/targets/panini-1737/never-neg-r1`, under trs interactive,10G,2CPU. The original V0 translation still fails;
 no V0 Aeneas proof is claimed. The prior V1 replay/sequential theorem and its
 21 axiom reports are recorded in `../aeneas-refine-20261219/README.md`.
-Prusti semantic postconditions and their failing negation probe remain open.
+Prusti clients for the library boundary now pass with two failing negation
+probes (`../prusti-vec-20261219/README.md`); a semantic Prusti contract for the
+unchanged whole replay remains open.
 No production emitter change or `gen_ok` acceptance follows.

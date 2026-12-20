@@ -1,0 +1,5 @@
+panini-1737-never-neg (interactive) done: finished
+  submitted 2026-12-19 23:58:48.491272402 UTC  started Some(2026-12-20T00:00:31.706376595Z)  ended Some(2026-12-20T00:01:48.401484777Z)  exit Some(0)
+  hints: 10.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 10.0 GiB, heavy=true
+  used: peak 1.35 GiB, 57 CPU-seconds, 1070.3 MB IO   log /home/sahasta/.local/state/trs/logs/panini-1737-never-neg-j261219235848491-2234976-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 25% of periods (last minute)
