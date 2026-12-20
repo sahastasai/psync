@@ -530,6 +530,15 @@ the function.
 
 </details>
 
+The source fixtures in `docs/research/exercise-audit-1668/loops/` are inputs to
+`remaining_loop_exercise_reports_match_the_answers` and
+`loop_exercise_return_keeps_the_read_prefix` in `psync-graph/src/tests.rs`.
+`loop_exercise::all_thousand_prefixes_finish_before_the_first_return` in
+`tests/graph.rs` also runs exercise 5 against simulated reads: it checks the
+returned size, requests started and completed, and peak requests in flight for
+both the sequential and rewritten loops. The counters are test observations;
+they are not a claim that a real service's reads have no side effects.
+
 ## What you can now decide yourself
 
 - Whether a loop will be prefetched: its prefix may touch only the item and what the body binds.

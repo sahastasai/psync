@@ -51,3 +51,11 @@ negative control on the old page exits1 (TRS `j261220135854908-106774-0`).
 The same pass corrected guide/loops answer1: `tags` must be declared a read
 before the claimed two-call prefix appears. Two compiled mutants reject the new
 regression.
+
+**Construal (remaining loop answers):** an expander report can check which
+statements move but cannot count executed requests. Answers 2–4 now have Rust
+report regressions from retained fixtures. Exercise 5 uses one fixture for both
+analysis and an instrumented execution test, comparing the sequential result and
+one request with the rewritten result and 1000 completed requests at bound 16.
+The observer counters are deliberate test instrumentation, not a service model
+or a new Prusti/Lean proof. Record actual replay results in the audit README.
