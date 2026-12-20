@@ -40,3 +40,10 @@ source with those std contracts imported in a separate module. Original mode is
 retained. The replay include and runtime definitions are unchanged; imports and
 a compiler feature are added only to the diagnostic harness. Full replay
 permission/semantic verification remains pending; no function is marked trusted.
+
+**Updated application result:** unchanged sync+Vec job
+j261220020501847-3153280-0 exits101: carried-Vec permission internal diagnostic
+and two capacity-precondition failures remain. Final client control+two negations
+pass their check (j261220020910150-3183864-0); no replay contract acceptance.
+The optional materializer/checker Rust sources also lack exact-source Lean proofs;
+they are tested research tools, not dual-gate verified deliverables.

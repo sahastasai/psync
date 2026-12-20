@@ -1,0 +1,5 @@
+panini1737-next-positive-r3 (interactive) failed: exited with 101
+  submitted 2026-12-20 01:22:06.260811193 UTC  started Some(2026-12-20T01:22:07.586428327Z)  ended Some(2026-12-20T01:22:33.766514644Z)  exit Some(101)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.49 GiB, 26 CPU-seconds, 60.3 MB IO   log /home/sahasta/.local/state/trs/logs/panini1737-next-positive-r3-j261220012206260-2859708-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

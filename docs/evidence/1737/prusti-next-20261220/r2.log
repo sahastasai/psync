@@ -1,0 +1,116 @@
+### trs panini1737-next-positive-r2 j261220011325533-2778981-0 start 2026-12-20T01:13:27.786012395+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+    Updating crates.io index
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `negative_impls` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:6:41
+  |
+6 | #![cfg_attr(feature = "prusti", feature(negative_impls))]
+  |                                         ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `cfg_version` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:8:41
+  |
+8 | #![cfg_attr(feature = "prusti", feature(cfg_version))]
+  |                                         ^^^^^^^^^^^
+
+warning: feature `try_trait_v2` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:7:41
+  |
+7 | #![cfg_attr(feature = "prusti", feature(try_trait_v2))]
+  |                                         ^^^^^^^^^^^^
+
+warning: `prusti-contracts` (lib) generated 4 warnings (run `cargo fix --lib -p prusti-contracts` to apply 1 suggestion)
+    Checking replay_vec_contract1737 v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted/prusti)
+error[E0382]: borrow of moved value: `_self`
+  --> src/lib.rs:28:52
+   |
+28 |         None => old(self).as_slice().len() == 0 && self.as_slice().len() == 0,
+   |                     ---- value moved here          ^^^^ value borrowed here after move
+...
+35 |     fn next(&mut self) -> Option<T>;
+   |             --------- move occurs because `_self` has type `&mut std::vec::IntoIter<T, A>`, which does not implement the `Copy` trait
+
+error[E0382]: borrow of moved value: `_self`
+  --> src/lib.rs:30:16
+   |
+29 |         Some(ref value) => old(self).as_slice().len() > 0
+   |                                ---- value moved here
+30 |             && self.as_slice().len() == old(self).as_slice().len() - 1
+   |                ^^^^ value borrowed here after move
+...
+35 |     fn next(&mut self) -> Option<T>;
+   |             --------- move occurs because `_self` has type `&mut std::vec::IntoIter<T, A>`, which does not implement the `Copy` trait
+
+error[E0382]: use of moved value: `_self`
+  --> src/lib.rs:31:32
+   |
+30 |             && self.as_slice().len() == old(self).as_slice().len() - 1
+   |                                             ---- value moved here
+31 |             && (value === &old(self).as_slice()[0])
+   |                                ^^^^ value used here after move
+...
+35 |     fn next(&mut self) -> Option<T>;
+   |             --------- move occurs because `_self` has type `&mut std::vec::IntoIter<T, A>`, which does not implement the `Copy` trait
+
+error[E0382]: use of moved value: `_self`
+  --> src/lib.rs:32:16
+   |
+31 |               && (value === &old(self).as_slice()[0])
+   |                                  ---- value moved here
+32 |               && forall(|i: usize| (i < self.as_slice().len()) ==>
+   |  ________________^
+33 | |                 (&self.as_slice()[i] === &old(self).as_slice()[i + 1])),
+   | |_______________________________________________----___________________^ value used here after move
+   |                                                 |
+   |                                                 use occurs due to use in closure
+34 |       })]
+35 |       fn next(&mut self) -> Option<T>;
+   |               --------- move occurs because `_self` has type `&mut std::vec::IntoIter<T, A>`, which does not implement the `Copy` trait
+
+error[E0507]: cannot move out of `_self`, a captured variable in an `Fn` closure
+  --> src/lib.rs:33:47
+   |
+25 |    impl<T, A: Allocator> Iterator for IntoIter<T, A> {
+   |  __________________________________________________-
+26 | |      #[trusted]
+27 | |      #[ensures(match result {
+28 | |          None => old(self).as_slice().len() == 0 && self.as_slice().len() == 0,
+...  |
+32 | |              && forall(|i: usize| (i < self.as_slice().len()) ==>
+   | | ________________-
+33 | ||                 (&self.as_slice()[i] === &old(self).as_slice()[i + 1])),
+   | ||_______________________________________________^^^^___________________- captured by this `Fn` closure
+   | |                                                |
+   | |                                                `_self` is moved here
+34 | |      })]
+35 | |      fn next(&mut self) -> Option<T>;
+   | |              ---------
+   | |              |
+   | |______________captured outer variable
+   |                move occurs because `_self` has type `&mut std::vec::IntoIter<T, A>`, which does not implement the `Copy` trait
+   |
+   = help: `Fn` and `FnMut` closures require captured values to be able to be consumed multiple times, but `FnOnce` closures may consume them only once
+
+warning: variable does not need to be mutable
+  --> src/lib.rs:58:23
+   |
+58 | pub fn push_into_iter(mut out: Vec<u32>, value: u32) -> IntoIter<u32> {
+   |                       ----^^^
+   |                       |
+   |                       help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+Some errors have detailed explanations: E0382, E0507.
+For more information about an error, try `rustc --explain E0382`.
+warning: `replay_vec_contract1737` (lib) generated 1 warning
+error: could not compile `replay_vec_contract1737` (lib) due to 5 previous errors; 1 warning emitted

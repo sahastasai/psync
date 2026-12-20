@@ -1,0 +1,86 @@
+### trs panini1737-next-positive-r6 j261220015141306-3071373-0 start 2026-12-20T01:51:45.074843937+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+    Updating crates.io index
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `negative_impls` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:6:41
+  |
+6 | #![cfg_attr(feature = "prusti", feature(negative_impls))]
+  |                                         ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `cfg_version` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:8:41
+  |
+8 | #![cfg_attr(feature = "prusti", feature(cfg_version))]
+  |                                         ^^^^^^^^^^^
+
+warning: feature `try_trait_v2` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:7:41
+  |
+7 | #![cfg_attr(feature = "prusti", feature(try_trait_v2))]
+  |                                         ^^^^^^^^^^^^
+
+warning: `prusti-contracts` (lib) generated 4 warnings (run `cargo fix --lib -p prusti-contracts` to apply 1 suggestion)
+    Checking replay_vec_contract1737 v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted/prusti)
+warning: variable does not need to be mutable
+  --> src/lib.rs:58:23
+   |
+58 | pub fn push_into_iter(mut out: Vec<u32>, value: u32) -> IntoIter<u32> {
+   |                       ----^^^
+   |                       |
+   |                       help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+error: [Prusti: unsupported feature] cannot encode postcondition: dereference of the mutable reference `&mut std::vec::IntoIter<T, A>` in pure code
+  --> src/lib.rs:28:21
+   |
+28 |         None => old(self.as_slice().len()) == 0 && self.as_slice().len() == 0,
+   |                     ^^^^
+   |
+   = note: all preconditions, postconditions and pledges of the function are skipped where this spec cannot be encoded
+
+error: [Prusti: unsupported feature] cannot encode postcondition: dereference of the mutable reference `&mut std::vec::IntoIter<T, A>` in pure code
+  --> src/lib.rs:33:15
+   |
+33 |       #[ensures(forall(|i: usize| (i < self.as_slice().len()) ==>
+   |  _______________^
+34 | |         (&self.as_slice()[i] === old(&self.as_slice()[i + 1]))))]
+   | |______________________________________________________________^
+   |
+   = note: all preconditions, postconditions and pledges of the function are skipped where this spec cannot be encoded
+
+error: [Prusti: verification error] precondition of `core::panicking::panic` (called by this macro expansion) might not hold
+  --> src/lib.rs:76:17
+   |
+76 |         None => unreachable!(),
+   |                 ^^^^^^^^^^^^^^
+   |
+note: the failing precondition is here
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:5:12
+   |
+ 5 | #[requires(false)]
+   |            ^^^^^
+
+error: [Prusti: verification error] precondition of `core::panicking::panic` (called by this macro expansion) might not hold
+  --> src/lib.rs:88:20
+   |
+88 |         Some(_) => unreachable!(),
+   |                    ^^^^^^^^^^^^^^
+   |
+note: the failing precondition is here
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:5:12
+   |
+ 5 | #[requires(false)]
+   |            ^^^^^
+
+warning: `replay_vec_contract1737` (lib) generated 1 warning
+error: could not compile `replay_vec_contract1737` (lib) due to 4 previous errors; 1 warning emitted

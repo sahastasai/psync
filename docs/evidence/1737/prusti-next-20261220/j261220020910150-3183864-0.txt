@@ -1,0 +1,5 @@
+panini1737-final-vec-gates (interactive) done: finished
+  submitted 2026-12-20 02:09:10.150287469 UTC  started Some(2026-12-20T02:09:10.581625410Z)  ended Some(2026-12-20T02:09:35.168991761Z)  exit Some(0)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.43 GiB, 19 CPU-seconds, 33.3 MB IO   log /home/sahasta/.local/state/trs/logs/panini1737-final-vec-gates-j261220020910150-3183864-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

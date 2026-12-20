@@ -1,0 +1,5 @@
+panini1737-vec-regression (interactive) done: finished
+  submitted 2026-12-20 01:56:13.581045841 UTC  started Some(2026-12-20T01:56:15.916217661Z)  ended Some(2026-12-20T01:56:29.837198854Z)  exit Some(0)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.43 GiB, 20 CPU-seconds, 0.4 MB IO   log /home/sahasta/.local/state/trs/logs/panini1737-vec-regression-j261220015613581-3106570-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

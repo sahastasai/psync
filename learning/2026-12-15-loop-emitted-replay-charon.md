@@ -130,3 +130,11 @@ Open on #1737: unchanged replay application result, a supported next contract,
 carried-Vec loop invariant and first-error return/state proof with negation.
 No production emitter, trust-gate or permission change. Exact-source Lean remains
 missing for this diagnostic crate; prior model proofs are separate evidence.
+
+**Tested follow-through:** unchanged sync+Vec j261220020501847-3153280-0
+still reports the permission internal diagnostic plus two capacity-precondition
+failures. Final existing client baseline+two failing negations pass their check
+(j261220020910150-3183864-0, overflowON). A Rust regression checker compares all
+four old-mode files against the pinned previous generator and erases the three
+new harness-only imports/feature lines exactly. Next work must isolate a supported
+mutable-receiver trait spec before claiming a head/tail or first-error proof.

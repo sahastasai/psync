@@ -1,0 +1,34 @@
+## Finding
+
+The replay rejects this subexpression:
+
+```rust
+old(self.as_slice().len())
+```
+
+The diagnostic says Prusti cannot encode dereferencing the mutable `self` reference in pure postcondition code. `old(...)` is not a general-purpose way to snapshot the result of an arbitrary method call through `&mut self`.
+
+The `Vec::push` specifications use `old(self.len())`, which the replay accepts. The paired contracts define `Vec::len` as a trusted pure method with a postcondition tying it to `as_slice().len()`. That is evidence that this `self.len()` form is supported in this setup; it does not establish that every method call under `old` is encodable. The `IntoIter::as_slice` extern spec is also pure, but calling it through mutable `self` inside `old` is the rejected operation.
+
+## Two small rewrites to try
+
+1. **Use `IntoIter::as_slice`’s length through a pure helper with an immutable receiver.** Add a trusted pure `len(&self) -> usize` extern spec for `IntoIter`, then express the old length as `old(self.len())`, as the Vec specs do. This is the closest match to the accepted pattern. The helper must represent the iterator’s remaining length, and its intended relation to `as_slice().len()` should be stated or otherwise established.
+
+2. **Snapshot the old slice length before the call.** At the caller level, bind `let old_len = iter.as_slice().len();`, then call `next()` and state the postconditions against `old_len`. This avoids applying `old(...)` to an expression that dereferences mutable `self`. It is a caller-level pattern; it does not, by itself, provide a way for an `IntoIter::next` extern spec to refer to a local snapshot.
+
+The contracts source has `Ghost<T>` and `ghost!` machinery documented for carrying snapshots in specs and ghost code. That may offer another route if the method contract must own the snapshot, but the inspected source does not document a specific mutable-receiver snapshot pattern that would justify claiming it works here. The two rewrites above should be treated as candidates until checked in Prusti.
+
+## Satisfiability and preservation controls
+
+The desired `Some` case is plausible for an iterator that yields the first remaining element and advances the remaining slice by one. But the current replay does not establish that: the `next` contract is rejected, so its clauses are skipped, and the log also reports that the caller-side `unreachable!()` preconditions fail. Those failures mean the current evidence does not prove either branch is excluded by its precondition.
+
+For a meaningful check, retain explicit branch controls:
+
+- **Head:** the returned value equals the pre-call first element (`===` if identity is intended; `==` if value equality is intended).
+- **Tail:** remaining length decreases by one, and each new element equals the corresponding old element at index `i + 1`.
+- **Empty case:** old and new remaining lengths are both zero.
+- **Vacuity controls:** keep the existing assertions that deliberately negate expected head/tail and empty-state facts, and confirm Prusti rejects those assertions when the contract is actually encoded. An assertion inside a contract that Prusti skipped is not evidence against vacuity.
+
+## Evidence boundary
+
+The log is an **exact-source replay** showing a Prusti encoding failure and subsequent verification errors. It is not evidence that Rust’s standard-library `IntoIter::next` violates the desired behavior. The `#[trusted]` extern specs are assumptions at the standard-library boundary; even if Prusti accepts them, that would show consistency with the replayed callers under those assumptions, not verify the implementation of `std` or independently establish the model’s truth.
