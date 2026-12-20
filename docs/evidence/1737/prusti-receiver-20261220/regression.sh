@@ -37,6 +37,18 @@ PYCODE
 cargo test --offline --locked --manifest-path scripts/charon/replay_emitted/Cargo.toml --test state --test never > "$evidence/replay-regression.log" 2>&1
 rustc --edition 2024 scripts/charon/replay_emitted/sync_probe_check.rs -o "$scratch/sync-check"
 "$scratch/sync-check" "$repo" "$scratch/compat" > "$evidence/source-compatibility.log" 2>&1
+python3 - "$evidence" <<'PYCODE'
+from pathlib import Path
+import sys,json,hashlib
+root=Path(sys.argv[1]); rows={}
+for name in ['no-increment.log','replay-regression.log','source-compatibility.log']:
+    p=root/name; raw=p.read_bytes(); archived=raw.rstrip(b'\n')+b'\n'
+    rows[name]={'raw_sha256':hashlib.sha256(raw).hexdigest(),
+                'archive_sha256':hashlib.sha256(archived).hexdigest(),
+                'removed_terminal_newlines':len(raw)-len(archived)}
+    p.write_bytes(archived)
+(root/'regression-normalization.json').write_text(json.dumps(rows,indent=2)+'\n')
+PYCODE
 rustfmt --edition 2021 --check scripts/charon/replay_emitted/prusti-receiver/src/lib.rs
 git diff --check
 printf 'RECEIVER_RUNTIME_REGRESSION_PASS; formal gates unavailable/missing\n'

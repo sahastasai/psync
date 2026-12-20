@@ -1,0 +1,12 @@
+{
+  "runtime.log": {
+    "raw_sha256": "d40bf2ef9455208eb798fed5c7083e647e2d506176b7e8fc81cd7d87315a1fed",
+    "archive_sha256": "6792e2acc1296bf9e109286a02fa65df9aa957952045a19327c41ee8c9d1548c",
+    "removed_terminal_newlines": 1
+  },
+  "replay-regression.log": {
+    "raw_sha256": "7c75eac435b4d1cd7f6403f4a898be5df0884fe718521596671e71d19b210d99",
+    "archive_sha256": "11e101e15f8bad8d269ab754638c169841ba1354c0dd7e53398a59d30f72821c",
+    "removed_terminal_newlines": 1
+  }
+}

@@ -79,3 +79,10 @@ current pass does not claim independent model review or full refinement review.
 **Remaining blocker:** only the new Prusti executions need the current tool
 path. The activity as a whole remains doing; semantic source/Lean correspondence
 and independent refinement acceptance remain unfinished work, not owner decisions.
+
+Archive hygiene: full-range whitespace review found terminal blank lines in two
+copied cargo logs. `normalization.json` retains their raw and archived identities;
+only final newline bytes were removed. The regression command now performs the
+same normalization while retaining raw hashes in `regression-normalization.json`.
+No diagnostic/source tokens are removed. This correction is a packaging check,
+not new semantic evidence.
