@@ -1,0 +1,8 @@
+== mdbook build (book/)
+ INFO Book building has started
+ INFO Running the html backend
+ WARN unclosed HTML tag `<string>` found in `contributing/tests.md` while exiting Paragraph
+HTML tags must be closed before exiting a markdown element.
+ WARN unclosed HTML tag `<details>` found in `contributing/tests.md`
+ INFO HTML book written to `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-vyasa/psync-1668/book/book`
+check-book: mdbook reported an unclosed HTML tag (see above)

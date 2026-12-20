@@ -41,3 +41,13 @@ exit0:79 no-feature and104 CLI library tests,3 separately rejected compiled
 mutants,restored positive,and the complete book gate. CI50450983993 passed all
 six jobs at the same head. The replay and logs live beside the audit README.
 No production or analyzer proof claim follows from these finite tests.
+
+**Missed, then tested (2026-12-20):** the include added for this answer sat
+inside a list item, and the rendered page lost its structure from there on. Every
+book check passed. Only an mdbook warning showed it. The question “did I look at
+the rendered page, not only the gates?” would have caught it. The block now sits
+outside the list, and `check-book.sh` fails on mdbook's unclosed-tag warning. A
+negative control on the old page exits1 (TRS `j261220135854908-106774-0`).
+The same pass corrected guide/loops answer1: `tags` must be declared a read
+before the claimed two-call prefix appears. Two compiled mutants reject the new
+regression.

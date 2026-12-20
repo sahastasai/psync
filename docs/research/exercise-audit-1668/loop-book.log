@@ -1,0 +1,15 @@
+== mdbook build (book/)
+ INFO Book building has started
+ INFO Running the html backend
+ INFO HTML book written to `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-vyasa/psync-1668/book/book`
+== links (scripts/check-book-links.py)
+65 page(s), 0 broken link(s)
+== examples (scripts/check-book-examples.py)
+27 of 27 example reports match psync
+== example outputs (scripts/check-book-outputs.py)
+check-book-outputs: 3 blocks checked, 0 stale
+== learning entries (scripts/check-learning-headings.sh)
+checked 31 entries, rc=0
+== testing chapter quotes (scripts/check-test-docs.py)
+check-test-docs: 3 quotes match
+check-book: all checks passed

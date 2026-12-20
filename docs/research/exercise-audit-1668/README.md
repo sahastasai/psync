@@ -118,7 +118,7 @@ failure remains retained for the corrected premise.
 CPU-seconds according to TRS. Waiting for host I/O admission was not productivity
 or a completed test. No deployment occurred, and #151 stays held.
 
-## Open: guide/loops answer1 needs a corrected premise
+## guide/loops answer1: reproduced defect (now corrected below)
 
 **Tested:** running the freshly built expander on `loop-tags.rs` returned0:
 
@@ -137,3 +137,41 @@ the API really is read-only, then expand both fixtures and retain a regression
 for the undeclared refusal and declared two-call prefix. Do not silently add
 `tags` to the global verb tables. Activity1668 remains open for that correction;
 this PR's tested rename correction does not constitute full exercise acceptance.
+
+## guide/loops answer1 corrected, and a rendering defect found
+
+**Measured:** `loop-tags-declared.rs` is `loop-tags.rs` with
+`effects(read(tags))` added. The prebuilt expander (exit0) printed exactly
+``prefetch [meta = head()?, tags = tags()?], 8 at a time``. The exercise now asks
+both questions; answer1 gives the undeclared refusal string and the declared prefix.
+`tags` was not added to the global verb tables.
+
+**Measured, defect in this branch:** the rename answer's `{{#include}}` sat inside a
+list item, but included lines are not indented. The built `contributing/tests.html`
+closed the code block after `#[test]` and rendered the rest of the page, including
+its next heading, as paragraph text and a code block. The complete book gate had
+passed. mdbook warned only about an unclosed HTML tag. The block now
+sits outside the list, and `scripts/check-book.sh` fails on that warning.
+
+**Tested:** candidate `9f6319a521cdd37b90626cd1082e16e008edd088`, local TRS
+`j261220135854908-106774-0`, 6 GiB, 2 CPUs, exited0 with
+`LOOP_EXERCISE_REPLAY_PASS`:
+
+```text
+CARGO_BUILD_JOBS=2 bash docs/research/exercise-audit-1668/loop-replay.sh
+```
+
+- 80 no-feature and 105 CLI library tests passed (`loop-nofeat.log`, `loop-cli.log`).
+- `a_second_lookup_is_prefetched_only_when_declared_a_read` failed (exit101) under
+  each mutant. Adding `tags` to `READ_VERBS` failed the refusal assertion, line1538.
+  Ignoring declared reads failed the declared assertion, line1542.
+- The restored source byte-compared equal, and the focused test passed.
+- With the page as committed at `f79aeef`, `check-book.sh` exited1 with the new
+  message (`book-old-layout.log`). The restored page passed the full gate:65 pages,
+  0 broken links,27/27 reports,3 output blocks,31 learning entries and3 quotes.
+- The rebuilt HTML keeps the whole rename test in one code block and renders the
+  next heading.
+
+TRS reported a peak of 0.82 GiB and 35 CPU-seconds. These finite tests do not prove the
+effect analysis. Answers 2–5 of guide/loops still rest on the historical source
+audit; they are not freshly expanded here.

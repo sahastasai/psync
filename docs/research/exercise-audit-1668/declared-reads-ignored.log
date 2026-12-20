@@ -1,0 +1,22 @@
+   Compiling psync-graph v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-vyasa/psync-1668/psync-graph)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.32s
+     Running unittests src/lib.rs (target/debug/deps/psync_graph-ddb5f3ca833cccdc)
+
+running 1 test
+test tests::a_second_lookup_is_prefetched_only_when_declared_a_read ... FAILED
+
+failures:
+
+---- tests::a_second_lookup_is_prefetched_only_when_declared_a_read stdout ----
+
+thread 'tests::a_second_lookup_is_prefetched_only_when_declared_a_read' (111558) panicked at psync-graph/src/tests.rs:1542:5:
+write unknown (tags) vs read `store` `key` (head), which every iteration performs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::a_second_lookup_is_prefetched_only_when_declared_a_read
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p psync-graph --lib`

@@ -1,0 +1,22 @@
+   Compiling psync-graph v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-vyasa/psync-1668/psync-graph)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.24s
+     Running unittests src/lib.rs (target/debug/deps/psync_graph-ddb5f3ca833cccdc)
+
+running 1 test
+test tests::a_second_lookup_is_prefetched_only_when_declared_a_read ... FAILED
+
+failures:
+
+---- tests::a_second_lookup_is_prefetched_only_when_declared_a_read stdout ----
+
+thread 'tests::a_second_lookup_is_prefetched_only_when_declared_a_read' (110251) panicked at psync-graph/src/tests.rs:1538:5:
+LoopReport { label: "for key in keys", prefetched: ["meta = head()?", "tags = tags()?"], prefetched_lines: [(0, 0), (0, 0)], prefetched_cols: [], flattened: false, bound: 8, changed: true, reason: "", check: "", line: 0, end_line: 0, relies: ["`store`"], plan: "loop prefix 2 rest 1 exits 0,1", guessed: [(0, "head"), (0, "tags")], cert: Some(LoopCertNodes { pre: CertNode { reads: [["n", "key", "$item"], ["n", "store"], ["p", "key", "$item"], ["p", "store"], ["w", "svc", "$hole:named", "store", "$item"]], writes: [["n", "meta", "$item"], ["x", "$item"], ["n", "tags", "$item"]], observed: [] }, rest: CertNode { reads: [["n", "meta", "$item"], ["n", "tags", "$item"], ["n", "total"], ["n", "u64"], ["p", "meta", "$item", "size"], ["p", "tags", "$item"], ["p", "total"], ["p", "u64"], ["x", "$item"]], writes: [["p", "total"], ["e"]], observed: [] }, carried: CertNode { reads: [], writes: [], observed: [] }, exits: true, speculate: false, independent: false, own: [["n", "meta", "$item"], ["n", "tags", "$item"], ["x", "$item"]], carried_exits: false, dead: [], item_targets: true, fission: false }), stream: "" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::a_second_lookup_is_prefetched_only_when_declared_a_read
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p psync-graph --lib`
