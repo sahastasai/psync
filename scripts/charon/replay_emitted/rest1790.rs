@@ -101,12 +101,48 @@ fn run(dest: &Path, targets: &Path) {
     println!("REST1790_PROBE_COMPLETE (inspect diagnostics; this is not a semantic gate)");
 }
 
+fn isolate(root: &Path, dest: &Path) {
+    let captured = root.join("docs/evidence/1737/state-20261217/sync-source/src");
+    let source = fs::read_to_string(captured.join("lib.rs")).unwrap();
+    let source = &source[..source.find("/// The emitted replay, from carried state").unwrap()];
+    let source = source.replacen("#![no_std]", "#![no_std]\nuse prusti_contracts::*;", 1)
+        .replacen("pub fn replay_state(", "#[ensures(out.len() >= old(out.len()))]\npub fn replay_state(", 1);
+    fs::create_dir_all(dest.join("src")).unwrap();
+    let tests = r#"
+#[cfg(test)] mod tests {
+    use super::*;
+    use alloc::vec;
+    #[test] fn distinct() {
+        let mut out = vec![44];
+        assert_eq!(replay_state([Ok(1), Ok(2), Ok(3)].map(enc).into(), &mut out), Ok(()));
+        assert_eq!(out, [44, 1, 2, 3]);
+    }
+    #[test] fn repeated() {
+        let mut out = vec![44];
+        assert_eq!(replay_state([Ok(5), Ok(5), Ok(5)].map(enc).into(), &mut out), Ok(()));
+        assert_eq!(out, [44, 5, 5, 5]);
+    }
+    #[test] fn two_errors() {
+        let mut out = vec![44];
+        assert_eq!(replay_state([Ok(1), Err(91), Err(92)].map(enc).into(), &mut out), Err(91));
+        assert_eq!(out, [44, 1]);
+    }
+}
+"#;
+    fs::write(dest.join("src/lib.rs"), source + tests).unwrap();
+    fs::copy(captured.join("replay_block.rs"), dest.join("src/replay_block.rs")).unwrap();
+    let manifest = fs::read_to_string(root.join("docs/evidence/1790/r1/positive/Cargo.toml")).unwrap();
+    fs::write(dest.join("Cargo.toml"), manifest.replace("rest_contract1790", "rest_isolation1790")).unwrap();
+    println!("REST1790_ISOLATED supplied_vecs=true indexing_in_spec=false loop=unchanged");
+}
+
 fn main() {
     let args: Vec<_> = env::args_os().collect();
     assert_eq!(args.len(), 4, "rest1790 prepare ROOT OUTPUT | run OUTPUT TARGETS");
     match args[1].to_str().unwrap() {
         "prepare" => prepare(Path::new(&args[2]), Path::new(&args[3])),
         "run" => run(Path::new(&args[2]), Path::new(&args[3])),
+        "isolate" => isolate(Path::new(&args[2]), Path::new(&args[3])),
         _ => panic!("unknown action"),
     }
 }
