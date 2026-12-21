@@ -28,7 +28,13 @@ all fixtures before semantic verification: impure Vec indexing in specifications
 and unsupported MaybeUninit union in the Vec constructor. **Missed:** native
 validity was taken as a reason to try an unsupported pure observation. Ask about
 specification and setup encoding before ascribing their failure to the loop.
-Open under sarasvati #1790: isolate the same block with supplied Vec arguments
-and a length-only postcondition, then record exact phase-specific diagnostics.
-The probe never establishes whole-loop source refinement or production emitter
-correctness.
+Completed isolation: supplied Vec arguments and length-only postcondition remove
+both fixture errors; native3/3 pass, Prusti101 with
+invariant.not.established:insufficient.permission on the mutable Vec loop.
+The full diagnostic and ledger are recorded with #1790. Its permitted unsupported
+investigation is complete; no formal value proof or whole-loop refinement follows.
+**Construal, next:** minimize the ownership failure; compare borrowed/owned state
+in diagnostic fixtures, preserving source identity and native state checks.
+
+**Reflection:** setup encoding, observation encoding and loop ownership are three
+separate boundaries; sharing an exit code does not make them one cause.

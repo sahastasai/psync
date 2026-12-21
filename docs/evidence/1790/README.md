@@ -77,3 +77,29 @@ axioms, no general loop contract, no Rust-to-Lean refinement and no `gen_ok`
 closure. Existing #1737 decoder proofs and earlier finite tests are historical
 evidence, not rerun results here. The quota-governed consultation selector failed
 with `the rule has no [schedule]`; no child or independent review is claimed.
+
+## Isolation result and acceptance
+
+**Tested:** r2/source preserves captured replay_state and its included loop,
+adding only #[ensures(out.len() >= old(out.len()))]. Inputs are supplied Vec
+arguments, with no vector construction or element indexing in specifications.
+Native tests check the same full status/state cases and pass3/3.
+Job j261221224556954-3567234-0 is terminal101, actual Prusti101:
+
+```
+[Prusti: internal error] Prusti encountered an unexpected internal error
+full_id: "invariant.not.established:insufficient.permission"
+Loop invariant ... Vec_type(s_UInt_u32_type(), ... Global_type()) ...
+might not hold on entry. There might be insufficient permission ...
+```
+
+Unabridged: r2/prusti.log. It contains Checking rest_isolation1790, no invalid
+specification and no unsupported union diagnostic. **Measured:** peak0.65GiB,
+60 CPU-seconds. The scheduler increased initial1CPU to2 after throttling.
+This is an encoding failure, not a falsified length theorem or fold counterexample.
+
+**Tested acceptance:** the activity's explicit alternative, a recorded unsupported
+boundary with exact diagnostics, is satisfied. Formal value contracts, failing
+formal negation/body controls and source-derived Lean refinement remain missing.
+Native controls are killed; formal controls do not reach semantic verification.
+No dual-gate verified deliverable is claimed. See [ledger](VERIFICATION.md).
