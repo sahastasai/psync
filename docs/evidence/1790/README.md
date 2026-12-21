@@ -39,7 +39,30 @@ separately from native results and from the probe driver's exit status.
 
 **Tested:** the materializer compiles, creates all nine case/control functions,
 and `cmp` accepts both positive and negated blocks against the captured block.
-Prusti/native execution receipts are pending. No semantic proof is claimed.
+Job `j261221221636621-2482224-0` is terminal exit0 (probe completion only).
+All three native controls compile; positive has 3 passed/0 failed, negative and
+mutant each have 0 passed/3 failed (exit101). All three Prusti controls exit101
+after `Checking rest_contract1790`; none is a semantic rejection.
+
+**Measured:** the job used peak0.95GiB and 162 CPU-seconds. Exact Prusti errors
+in each `r1/*-prusti.log` are:
+
+- `[Prusti: invalid specification] use of impure function
+  std::ops::Index::index in pure code is not allowed` (the element observer and
+  initial-state precondition). Prusti explicitly says affected specifications
+  are skipped.
+- `[Prusti: unsupported feature] cannot encode function body distinct`
+  (also repeated/two_errors): Prusti does not look inside
+  `std::mem::MaybeUninit<[...; 3]>`, because it does not support unions. This
+  originates in the fixture's `vec![...]` constructor, before loop verification.
+
+**Missed:** I initially treated native-valid Vec indexing as a plausible pure
+specification operation. The question “does the installed verifier support the
+observation and setup, independently of the loop?” would have isolated this
+earlier. These diagnostics establish an unsupported fixture boundary, not yet a
+new conclusion about the loop body. Next isolate the same block with supplied
+Vec arguments and a length-only postcondition, so construction and indexing do
+not mask its encoding diagnostic. No semantic proof is claimed.
 
 Reproduction (inside the lane's admitted trs job):
 

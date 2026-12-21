@@ -1,0 +1,35 @@
+
+running 3 tests
+test tests::distinct_contract ... FAILED
+test tests::repeated_contract ... FAILED
+test tests::two_errors_contract ... FAILED
+
+failures:
+
+---- tests::distinct_contract stdout ----
+
+thread 'tests::distinct_contract' (2615014) panicked at src/lib.rs:79:86:
+assertion failed: !expected_distinct(&r, &out)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::repeated_contract stdout ----
+
+thread 'tests::repeated_contract' (2615015) panicked at src/lib.rs:80:86:
+assertion failed: !expected_repeated(&r, &out)
+
+---- tests::two_errors_contract stdout ----
+
+thread 'tests::two_errors_contract' (2615016) panicked at src/lib.rs:81:90:
+assertion failed: !expected_two_errors(&r, &out)
+
+
+failures:
+    tests::distinct_contract
+    tests::repeated_contract
+    tests::two_errors_contract
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (/tmp/panini-rest1790-targets-20261221-r1/native-negative/debug/deps/rest_contract1790-078502967d42c08e)
+error: test failed, to rerun pass `--lib`

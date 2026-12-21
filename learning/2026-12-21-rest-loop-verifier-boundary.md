@@ -22,7 +22,13 @@ closed input is an applicability probe, not an induction hypothesis.
 
 ## Make it how you see it
 
-Completed: source-bound fixture materialization and identity checks. Open under
-sarasvati #1790: consume native and Prusti diagnostics, record their exact phase,
-and report the proof boundary without weakening the unchanged body. The probe
-never establishes whole-loop source refinement or production emitter correctness.
+Completed: source-bound fixture materialization and identity checks; native
+positive3/3 pass and negation/mutant each3/3 fail after compiling. Prusti rejects
+all fixtures before semantic verification: impure Vec indexing in specifications
+and unsupported MaybeUninit union in the Vec constructor. **Missed:** native
+validity was taken as a reason to try an unsupported pure observation. Ask about
+specification and setup encoding before ascribing their failure to the loop.
+Open under sarasvati #1790: isolate the same block with supplied Vec arguments
+and a length-only postcondition, then record exact phase-specific diagnostics.
+The probe never establishes whole-loop source refinement or production emitter
+correctness.

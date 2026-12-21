@@ -1,0 +1,16 @@
+
+running 3 tests
+test tests::distinct_contract ... ok
+test tests::repeated_contract ... ok
+test tests::two_errors_contract ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (/tmp/panini-rest1790-targets-20261221-r1/native-positive/debug/deps/rest_contract1790-078502967d42c08e)
+   Doc-tests rest_contract1790
