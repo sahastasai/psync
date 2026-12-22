@@ -131,6 +131,7 @@ distinction instead of attributing the full replay failure to a loop.
 
 **Next research question (construal):** does the installed call model fail to
 retain this relation for an owned Vec too, or specifically at a mutable borrower?
-Compare identity and push with returned owned state/local snapshots in a new
-isolated activity. Inspect the actual call contract before attributing cause.
+Sarasvati **#1813** records the comparison of identity and push with returned
+owned state/local snapshots in a new isolated activity. Inspect the actual call
+contract before attributing cause.
 Keep all trust boundaries and original emitted source intact.

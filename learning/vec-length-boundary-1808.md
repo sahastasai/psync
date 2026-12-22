@@ -38,8 +38,8 @@ not the generated replay proof. Do not add a trusted Vec replacement or claim th
 generated replay verified. Lean remains missing. No time saving or verifier
 soundness claim follows.
 
-**Next:** register the owned-vs-borrowed single-push call-model comparison after
-#1808, with a new worktree and exact board claim. A value-returning Vec fixture
+**Next:** Sarasvati **#1813** records the owned-vs-borrowed single-push call-model
+comparison after #1808, requiring a new worktree and exact board claim. A value-returning Vec fixture
 and local snapshots can distinguish another call-model limit from a borrower-only
 failure; the actual installed call contract must be inspected before naming cause.
 The final lockfiles also omit formal-only dependencies: do not call them a fully
