@@ -261,10 +261,26 @@ sequential with `#[psync::seq]`.
 <details>
 <summary>Answers</summary>
 
-1. ``barrier: line 5: `# [psync :: seq] let b = conn . query (2) . await ;`: marked #[psync::seq]``,
-   and `changed` is `false`. The marked statement is a barrier that splits the block. The region
-   before it holds one await, and the region after it none, so there is nothing to overlap. The output is the
-   function as written, which compiles.
+1. Save just this function in a file, with the graph attribute on line 1:
+
+   ```rust,ignore
+   #[psync::graph]
+   pub async fn two_queries(pool: &mut Pool) -> u32 {
+       let conn = pool.conn();
+       let a = conn.query(1).await;
+       #[psync::seq]
+       let b = conn.query(2).await;
+       a + b
+   }
+   ```
+
+   `psync-expand FILE 2` reports
+   ``barrier: line 5: `# [psync :: seq] let b = conn . query (2) . await ;`: marked #[psync::seq]``,
+   and `changed` is `false`. Line 5 is the statement's attribute in this standalone listing;
+   keeping the type definitions above it moves that file line number. The marked statement
+   splits the block. Before it there is one await, and after it none, so no region is listed
+   and there is nothing to overlap. The body stays as written and compiles with the types above;
+   the expansion still adds the `__PSYNC_GRAPH` stamp.
 2. 1 / (0.1 + 0.9 / 10) = 1 / 0.19 ≈ 5.3×. It is less when the work after the waits is CPU-bound:
    once all the responses arrive at once, parsing them runs on one core
    ([Overlap moves the bottleneck to the CPU](#overlap-moves-the-bottleneck-to-the-cpu)). New

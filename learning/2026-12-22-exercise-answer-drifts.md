@@ -16,6 +16,6 @@ the edges alone. Answers should quote the report, not paraphrase a prediction of
 
 ## Make it how you see it
 - Done here: the three chapters now quote the report.
-- Open (no activity yet): a test that runs each exercise through `psync-expand` and compares the
+- Follow-up #1805: a test that runs each exercise through `psync-expand` and compares the
   quoted lines, so the book cannot drift silently. Evidence of the drifts:
   `/mnt/ssrhdd/handoff/vyasa-1668-evidence/review-ledger.md` (f4c41e3).

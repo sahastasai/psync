@@ -257,6 +257,22 @@ fn patterns_answer_one() {
 }
 
 #[test]
+fn proofs_answer_five_allows_ordered_conflicts_in_one_chain() {
+    let source = listing(&chapter("guide/explain.md"), "report");
+    let result = expand(&source, "report");
+    check(
+        &chapter("foundations/proofs.md"),
+        &result,
+        &["level 0: n0->n1 || n2"],
+    );
+    let region = &result["report"]["regions"][0];
+    assert_eq!(region["chains"], serde_json::json!([[0, 1], [2]]));
+    assert_eq!(region["levels"], serde_json::json!([[0, 1]]));
+    assert_eq!(region["edges"][0][0], 0);
+    assert_eq!(region["edges"][0][1], 1);
+}
+
+#[test]
 fn stale_quotes_and_missing_sources_are_rejected() {
     let book = "level 0: n0 || n1\nlevel 1: n2";
     assert!(agrees(book, book, "level 0: n0 || n1"));

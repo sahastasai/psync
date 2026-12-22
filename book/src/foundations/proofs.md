@@ -248,8 +248,10 @@ Each has a solution at the end of `verify/Tutorial.lean`.
    `(∀ f ∈ fs, ∀ s, f s = s) → applyAll fs s = s`. Which theorem of `Schedule.lean` is this?
 4. In `Independent`, why is the condition not symmetric as written? Find the theorem in
    `Schedule.lean` that shows it is symmetric anyway.
-5. Suppose psync had a bug that put a read and a write of the same file into one level. Which
-   hypothesis of `levels_correct` fails? What does the theorem then say about that program?
+5. Suppose psync had a bug that put a read and a write of the same file into **distinct chains
+   of one level**, so they could overlap. Which hypothesis of `levels_correct` fails? What does
+   the theorem then say about that program? Would putting them in one ordered chain cause the
+   same problem?
 
 <details>
 <summary>Answers</summary>
@@ -263,9 +265,15 @@ Each has a solution at the end of `verify/Tutorial.lean`.
 4. The first conjunct covers `a`'s writes against `b`'s reads and writes, and the second covers
    `b`'s writes against `a`'s reads. `b`'s writes against `a`'s writes are covered by the first,
    so the condition is symmetric in meaning. `Independent.symm` proves it.
-5. Pairwise independence fails for that level, so the `Runs` hypothesis cannot be proved. The
-   theorem then says *nothing* about that program. A theorem never covers a case whose hypotheses
-   fail. That is why the analyses that establish the hypotheses matter as much as the proof.
+5. Pairwise independence fails **between the two chains**, so the `Runs` hypothesis cannot be
+   proved for that schedule. The theorem then says *nothing* about that program. A theorem
+   never covers a case whose hypotheses fail. That is why the analyses that establish the
+   hypotheses matter as much as the proof.
+
+   Within one chain the read and write stay ordered, so their dependence is allowed. For
+   example, the [false-edge example](../guide/explain.md#worked-example-a-false-edge) prints
+   `level 0: n0->n1 || n2`: the write `create_view` and read `get_totals` share one chain.
+   `PairwiseIndependent` compares operations in different chains, not within the same chain.
 
 </details>
 

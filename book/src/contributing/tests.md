@@ -192,6 +192,17 @@ macro changes a report, run the script, and paste what it prints into the chapte
 belongs to a function the book does not show, show the function. A reader must be able to
 reproduce every report.
 
+Exercise variants and inline answer quotations need their own check: the adjacent-block rule
+does not select them. Run `cargo test -p psync-graph --features cli --test book_answers`.
+`psync-graph/tests/book_answers.rs` reads the Markdown listings, applies the exercise's requested
+edits, invokes `psync-expand`, and requires each selected quotation in both the book and its
+fresh output. It also checks structural facts such as the JSON chains and levels. Missing
+source, elided function bodies and removed quotations fail. Add a case when an exercise starts
+quoting a report; this is an explicit inventory, not an automatic audit of every prose answer.
+The suite currently covers access, classification, reading the report, scheduling, patterns
+answer 1 and the ordered-chain example in proofs answer 5. It checks analyzer output, not
+runtime behavior or the truth of a theorem. Both CI and `scripts/check-book.sh` run it.
+
 A chapter may also quote what an example prints, as `foundations/dataflow.md` quotes
 `cargo run -p psync-graph --example dataflow`. `scripts/check-book-outputs.py` runs each example
 listed in its `OUTPUTS` table and checks every `text` block whose first line the example prints:
