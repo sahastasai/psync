@@ -167,3 +167,12 @@ changed. **Not checked:** the timings (2T, 4T, 6T) in concepts 1–2 are arithme
 levels, not CLI output; `guide/hints` 3 is a judgement question, and its claim that psync
 refuses to prefetch a card charge behind `?` is covered only by the loops tests' speculative
 prefix control, not by this exercise's code.
+
+## Missed (concepts and hoisting)
+
+CI run `51004066314` failed `concepts_edit_answers` and `hoisting_answers`: `check` requires each
+quote in both the book and the report, but these answers state levels in prose (“two levels:
+`n0 || n3`, then `n1 || n2`”, “three nodes in level 0”), not as the report line `level 0: …`.
+The error was in the harness, not the book. Question that would have caught it: is this
+string literally in the book, or only my paraphrase of it? Book-quoted fragments now go through
+`check`; the full level lines are asserted on the report alone (`levels`).

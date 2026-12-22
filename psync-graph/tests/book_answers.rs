@@ -541,27 +541,30 @@ fn concepts_clock_barrier_answer() {
     assert!(book.contains("a || b") && book.contains("c || d"));
 }
 
+// Levels the book states in prose ("two levels", "level 0") rather than quoting.
+fn levels(result: &Value, lines: &[&str]) {
+    let output = result["explain"].as_str().unwrap();
+    for line in lines {
+        assert!(output.contains(line), "{line} missing:\n{output}");
+    }
+}
+
 #[test]
 fn concepts_edit_answers() {
     let book = chapter("guide/concepts.md");
     let page = listing(&book, "profile_page");
     let posts = edit(&page, "posts(user_id)", "posts(user.id)");
+    let result = expand(&posts, "profile_page");
     check(
         &book,
-        &expand(&posts, "profile_page"),
-        &[
-            "n0 -> n1",
-            "n0 -> n2",
-            "level 0: n0 || n3",
-            "level 1: n1 || n2",
-        ],
+        &result,
+        &["n0 -> n1", "n0 -> n2", "n0 || n3", "n1 || n2"],
     );
+    levels(&result, &["level 0: n0 || n3", "level 1: n1 || n2"]);
     let crossed = edit(&listing(&book, "chains"), "a1 + 10", "a1 + a2");
-    check(
-        &book,
-        &expand(&crossed, "chains"),
-        &["level 0: n0 || n1", "level 1: n2 || n3"],
-    );
+    let result = expand(&crossed, "chains");
+    check(&book, &result, &["n0 || n1", "n2 || n3"]);
+    levels(&result, &["level 0: n0 || n1", "level 1: n2 || n3"]);
     let send = edit(&listing(&book, "send_both"), "tx.send(b)", "rx.send(b)");
     let send = edit(&send, "api: &Api", "rx: &Sender<u32>, api: &Api");
     let result = expand(&send, "send_both");
@@ -646,10 +649,9 @@ fn hoisting_answers() {
         &[
             "__psync_h2 = log . pop () . unwrap (",
             "__psync_h3 = size()",
-            "level 0: n0 || n1 || n2",
         ],
     );
-    assert!(pop["explain"].as_str().unwrap().contains("level 1: n3"));
+    levels(&pop, &["level 0: n0 || n1 || n2", "level 1: n3"]);
     let pair = fence("api.extra()");
     check(
         &book,
@@ -664,11 +666,7 @@ fn hoisting_answers() {
     assert!(
         book.contains("let s = api.size().await; let e = api.extra().await; let total = s + e;")
     );
-    let output = expand(&split, "f");
-    assert!(output["explain"]
-        .as_str()
-        .unwrap()
-        .contains("level 0: n0 || n1 || n2"));
+    levels(&expand(&split, "f"), &["level 0: n0 || n1 || n2"]);
     let tail = expand(&fence("fn h("), "h");
     check(&book, &tail, &["level 0: n0 || n1"]);
     expanded_agrees(&book, &tail, "let __psync_t1 = api.two().await;");
