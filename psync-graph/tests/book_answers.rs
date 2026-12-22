@@ -571,7 +571,7 @@ fn concepts_edit_answers() {
     check(
         &book,
         &result,
-        &["level 0: n0->n2 || n1->n3", "{write `rx` `b` (send)}"],
+        &["n0->n2 || n1->n3", "{write `rx` `b` (send)}"],
     );
     assert!(!result["explain"].as_str().unwrap().contains("n2 -> n3"));
 }

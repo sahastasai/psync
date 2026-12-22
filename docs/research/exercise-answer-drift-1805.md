@@ -176,3 +176,6 @@ quote in both the book and the report, but these answers state levels in prose (
 The error was in the harness, not the book. Question that would have caught it: is this
 string literally in the book, or only my paraphrase of it? Book-quoted fragments now go through
 `check`; the full level lines are asserted on the report alone (`levels`).
+The first fix missed one case: `concepts` 4 says “the level becomes `n0->n2 || n1->n3`”, again without
+`level 0:` (CI run `51004984477`). Its pre-push simulation covered only the cases already edited;
+the second simulation ran every `check` quote in the new tests against both the book and the CLI.
