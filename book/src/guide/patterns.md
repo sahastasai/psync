@@ -276,7 +276,7 @@ sequential with `#[psync::seq]`.
 
    `psync-expand FILE 2` reports
    ``barrier: line 5: `# [psync :: seq] let b = conn . query (2) . await ;`: marked #[psync::seq]``,
-   and `changed` is `false`. Line 5 is the statement's attribute in this standalone listing;
+   with `"changed": false` in the JSON. Line 5 is the statement's attribute in this standalone listing;
    keeping the type definitions above it moves that file line number. The marked statement
    splits the block. Before it there is one await, and after it none, so no region is listed
    and there is nothing to overlap. The body stays as written and compiles with the types above;

@@ -35,3 +35,59 @@ an explicitly typed iterator predicate accidentally inferred `Vec<str>` instead
 of `Vec<&str>`. It did not execute any test and is not a red drift result.
 Question that would have caught it: does the harness compile before its failure
 is interpreted as evidence about the manuscript? Fixed the collection type.
+
+## Tested scope
+
+At `af11417`, trs `j261222045844021-3429128-0` exited 0: seven new tests,
+80 no-feature analyzer tests, 105 CLI analyzer tests, and `scripts/check-book.sh`
+(65 pages, zero broken links; 27 adjacent reports; three quoted-output blocks).
+Peak memory: 0.94 GiB; CPU: 78 seconds. These are test results, not formal proofs.
+
+The earlier executable baseline `j261222045258548-3376401-0` passed five tests
+and rejected the missing standalone pattern-answer listing. It did not show
+that the old barrier text was wrong; that text needed an explicit file layout.
+
+| Chapter / exercise | Added CLI check |
+|---|---|
+| `internals/access` 1–4 | three quoted edges, five structural levels and their prose listing |
+| `internals/classification` 1–3 | two regions, effect indices, nested lock line, concurrent level |
+| `guide/explain` 1–4 | digest levels/JSON, changed target, unknown refresh, declared refresh, removed read declarations |
+| `internals/schedule` 1–2 | original crossing levels and requested fused-chain variant |
+| `guide/patterns` 1 | standalone line 5 barrier, unchanged JSON, no listed region |
+| `foundations/proofs` 5 | actual same-level write/read chain from the false-edge example |
+
+Additional controls reject a shifted pattern listing, removal of its sequential
+hint, stale access/classification levels, and omission of effect provenance.
+The positive provenance check covers all four profile nodes in `guide/explain`.
+Parser controls reject missing/elided source and empty quotes.
+
+## Remaining scope — #1805 stays open
+
+A source scan for report-like phrases after `Exercises` is an inventory aid,
+not proof that every exercise or every claim has been found. Extend the cases
+in this order, checking the actual source and exercise transformation:
+
+1. `guide/loops` and `internals/loops`: wrap each displayed body with its stated
+   signature/options; check default, speculate, carried state and target variants.
+2. `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
+   `foundations/effects`, `guide/specs`, `safety/effects` and
+   `contributing/effect-rule`: inline claims and requested edits.
+3. Reconcile `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
+   with the adjacent-fence gate; do not duplicate already checked reports.
+4. Treat `safety/check`, `safety/facts`, `phase2/audit` and `guide/predicting`
+   separately: they may require compiler facts, synchronous options or timing
+   traces. Plain async `psync-expand` is insufficient for some of these claims.
+
+`reference/names` also contains exercise barrier classifications; inspect these
+as statements rather than assuming a full quoted report is available. No global
+exercise count or acceptance is inferred from the source scan.
+
+## Independent review and formal limits
+
+The governed automatic consult chooser refused with “the rule has no [schedule]”.
+No model was manually selected and no raw child was started. Independent model
+review remains unavailable in this pass; negative controls and analyzer/book
+regressions are executable checks, not a substitute claim of external review.
+Prusti: not run on this test harness. Lean: no theorem changed; the chain wording
+is checked against `PairwiseIndependent` and `Runs` in `verify/Schedule.lean`.
+No Prusti/Lean verification of the harness is claimed.

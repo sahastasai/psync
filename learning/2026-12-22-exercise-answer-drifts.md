@@ -19,3 +19,29 @@ the edges alone. Answers should quote the report, not paraphrase a prediction of
 - Follow-up #1805: a test that runs each exercise through `psync-expand` and compares the
   quoted lines, so the book cannot drift silently. Evidence of the drifts:
   `/mnt/ssrhdd/handoff/vyasa-1668-evidence/review-ledger.md` (f4c41e3).
+
+### #1805 bounded follow-through
+
+**Tested:** the first green candidate (`af11417`, trs
+`j261222045844021-3429128-0`) passes seven Rust CLI/Markdown tests, the 80-test
+no-feature analyzer and 105-test CLI analyzer, and the full book check (65 pages,
+27 adjacent reports, three quoted-output blocks). The added controls and final
+receipt are recorded in `docs/research/exercise-answer-drift-1805.md`.
+`psync-graph/tests/book_answers.rs` reads actual listings and checks selected
+facts for access, classification, report reading, schedule variants, patterns
+answer 1 and the ordered-chain example in proofs answer 5. It runs in CI and
+`scripts/check-book.sh`. The pattern answer now fixes its standalone source
+layout, and the proof question distinguishes distinct chains from ordered
+operations within one chain. The theorem itself is unchanged.
+
+**See it better (construal):** a test that fails to compile is not a rejected
+manuscript. The first harness build failed E0277 and was corrected before the
+five-pass/one-missing-source baseline was interpreted. Source presence and
+line layout are part of reproducibility, not evidence of a wrong runtime result.
+
+**Open:** #1805 still owns the broader exercise inventory. Many answers require
+compiler facts, runtime execution or proofs rather than `psync-expand` alone.
+The new explicit test cases do not establish whole-book exercise coverage.
+Continue with the unselected report claims listed in the acceptance record;
+publication remains separately blocked on #151. No new formal property or
+deployment is claimed.

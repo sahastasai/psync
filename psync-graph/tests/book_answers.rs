@@ -4,6 +4,7 @@
 use serde_json::Value;
 use std::{
     fs,
+    io::Write,
     path::PathBuf,
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
@@ -77,7 +78,13 @@ fn expand(source: &str, name: &str) -> Value {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed),
     )));
-    fs::write(&file.0, source).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file.0)
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
     let line = source
         .lines()
         .position(|l| l.contains(&format!("fn {name}(")))
@@ -254,6 +261,7 @@ fn patterns_answer_one() {
     );
     assert_eq!(result["changed"], false);
     assert_eq!(result["report"]["regions"], serde_json::json!([]));
+    assert!(answer.contains("\"changed\": false"));
 }
 
 #[test]
