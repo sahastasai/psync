@@ -142,8 +142,8 @@ async fn f(&mut self, api: &Api) -> usize {
    Reordering them would change `n`.
 3. Yes, ``n3 -> n6 (reads `n`)``. Names inside `format!` strings count as reads.
 4. ``n2 -> n5 (effect order)``: both are ordinary statements, and ordinary statements never change
-   order relative to each other, whatever they touch. The level is
-   `n0->n3 || n1->n2 || n4`, then `n5 || n6`.
+   order relative to each other, whatever they touch. The report lists five levels:
+   `n0`, then `n1->n2 || n4`, then `n3`, `n5` and `n6`, one per level.
 
 </details>
 

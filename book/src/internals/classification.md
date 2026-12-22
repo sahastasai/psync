@@ -120,20 +120,22 @@ async fn f(api: &Api, m: &Mutex<Vec<u32>>, id: u64, name: &str) -> u64 {
 
 1. Which statements are barriers, and how many regions are there?
 2. Which nodes are effects? Why is there an edge `n2 -> n4 (effect order)`?
-3. The report also lists ``barrier: line 6: `let g = m . lock () . await ;` `` (line 6 of the
-   function as printed). Is the lock a barrier of `f`?
+3. The report also lists ``barrier: line 7: `let g = m . lock () . await ;` `` (`psync-expand`
+   counts file lines, and the attribute above is line 1). Is the lock a barrier of `f`?
 
 <details>
 <summary>Answers</summary>
 
 1. `let t0 = Instant::now();` (a clock read) and the last line (the block's value). So there are
    two regions: everything before the clock, and `c`, `d` after it, where `c || d` run together.
+   The report's `barrier:` lines show only the clock here: the block's value is not a statement.
 2. `up = name . to_uppercase ()` and `println!`. `k = id * 10` is a pure binding. `to_uppercase`
    is not on the list of read-only methods, so psync treats it as an ordinary statement, and two
    ordinary statements keep their order: hence the edge to `println!`. Every awaiting `let` is a
    node, not an effect.
 3. No. The guard is dropped inside the block, so `n = lock()` is an ordinary node of `f`, and
-   runs beside `one`, `two` and `to_uppercase`. The barrier is in the nested block's own
+   runs in level 1 beside `one` and `k->two` (``level 1: n0 || n1->n5 || n3``), after
+   `to_uppercase`, which has level 0 to itself. The barrier is in the nested block's own
    statements, where the lock comes before `g.len()`, and psync reports it while scheduling that
    block.
 
