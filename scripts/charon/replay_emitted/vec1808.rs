@@ -8,13 +8,14 @@ const TESTS: &str = r#"
     use super::*;
     use alloc::vec;
     #[test] fn observable_state() {
-        for initial in [vec![], vec![44], vec![44, 45, 46]] {
+        for initial in [vec![44], vec![], vec![44, 45, 46]] {
             for value in [0, 1, u32::MAX] {
                 let mut out = Vec::with_capacity(initial.len() + 4);
                 out.extend_from_slice(&initial);
                 let mut expected = initial.clone();
                 expected.push(value);
                 f(&mut out, value);
+                assert!(out.len() >= initial.len(), "length decreased");
                 assert_eq!(out, expected);
             }
         }
@@ -69,10 +70,13 @@ fn run(root: &Path, name: &str, formal: bool) -> (i32, String) {
 
 fn main() {
     let args: Vec<_> = env::args().collect();
-    assert_eq!(args.len(), 3, "usage: vec1808 plain RUN_NAME");
+    assert_eq!(args.len(), 3, "usage: vec1808 plain|boundary RUN_NAME");
     let stage = &args[1];
     let tag = &args[2];
-    assert_eq!(stage, "plain", "unknown stage");
+    assert!(
+        matches!(stage.as_str(), "plain" | "boundary"),
+        "unknown stage"
+    );
     assert!(
         !tag.is_empty()
             && tag
@@ -84,33 +88,74 @@ fn main() {
     let positive = format!(
         "{PRELUDE}#[requires(out.len() < out.capacity())]\n#[ensures(out.len() >= old(out.len()))]\npub fn f(out: &mut Vec<u32>, value: u32) {{\n    out.push(value);\n}}\n{TESTS}"
     );
-    let cases = vec![
-        (
-            "push_unconstrained",
-            replace(&positive, "#[requires(out.len() < out.capacity())]\n", ""),
-        ),
-        ("push_room", positive.clone()),
-        (
-            "push_exact",
-            replace(
-                &positive,
-                "out.len() >= old(out.len())",
-                "out.len() == old(out.len()) + 1",
+    let cases = if stage == "plain" {
+        vec![
+            (
+                "push_unconstrained",
+                replace(&positive, "#[requires(out.len() < out.capacity())]\n", ""),
             ),
-        ),
-        (
-            "push_negation",
-            replace(
-                &positive,
-                "    out.push(value);",
-                "    let entry = out.len();\n    out.push(value);\n    prusti_assert!(out.len() < entry);",
+            ("push_room", positive.clone()),
+            (
+                "push_exact",
+                replace(
+                    &positive,
+                    "out.len() >= old(out.len())",
+                    "out.len() == old(out.len()) + 1",
+                ),
             ),
-        ),
-        (
-            "push_reset",
-            replace(&positive, "    out.push(value);", "    *out = Vec::new();"),
-        ),
-    ];
+            (
+                "push_negation",
+                replace(
+                    &positive,
+                    "    out.push(value);",
+                    "    let entry = out.len();\n    out.push(value);\n    prusti_assert!(out.len() < entry);",
+                ),
+            ),
+            (
+                "push_reset",
+                replace(&positive, "    out.push(value);", "    *out = Vec::new();"),
+            ),
+        ]
+    } else {
+        let push = replace(&positive, "#[requires(out.len() < out.capacity())]\n", "");
+        let identity = replace(
+            &replace(&push, "    out.push(value);", "    let _ = value;"),
+            "                expected.push(value);",
+            "                let _ = value;",
+        );
+        vec![
+            ("identity", identity.clone()),
+            (
+                "identity_negation",
+                replace(
+                    &identity,
+                    "    let _ = value;",
+                    "    let entry = out.len();\n    let _ = value;\n    prusti_assert!(out.len() < entry);",
+                ),
+            ),
+            ("push_unconstrained", push.clone()),
+            (
+                "push_scalar_bound",
+                replace(
+                    &push,
+                    "#[ensures",
+                    "#[requires(out.len() < usize::MAX)]\n#[ensures",
+                ),
+            ),
+            (
+                "push_snapshot",
+                replace(
+                    &push,
+                    "    out.push(value);",
+                    "    let entry = out.len();\n    out.push(value);\n    prusti_assert!(out.len() >= entry);",
+                ),
+            ),
+            (
+                "push_reset",
+                replace(&push, "    out.push(value);", "    *out = Vec::new();"),
+            ),
+        ]
+    };
     for (name, source) in &cases {
         let dir = root.join("fixtures").join(name);
         fs::create_dir_all(dir.join("src")).unwrap();
@@ -137,7 +182,9 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
         fs::write(root.join("summary.tsv"), &summary).unwrap();
         ok &= log.contains(&format!("Checking vec1808_{name}"));
         ok &= if name == "push_reset" {
-            native == 101 && nlog.contains("tests::observable_state ... FAILED")
+            native == 101
+                && nlog.contains("tests::observable_state ... FAILED")
+                && nlog.contains("length decreased")
         } else {
             native == 0 && nlog.contains("test result: ok. 1 passed")
         };
