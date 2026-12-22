@@ -38,3 +38,21 @@ in diagnostic fixtures, preserving source identity and native state checks.
 
 **Reflection:** setup encoding, observation encoding and loop ownership are three
 separate boundaries; sharing an exit code does not make them one cause.
+
+## #1796 follow-up: the cause was a missing invariant, not Vec
+
+**See it how it is (tested):** a 12-fixture ladder changed one factor per crate. The
+`insufficient.permission` error appears whenever a `&mut` parameter is written
+inside a loop, even `&mut u32` in a counter `while` loop. Owned state and an
+untouched `&mut` pass, and `ensures(false)` controls show those passes are real checks.
+`body_invariant!(true)` removes the error, so the failing step is Prusti's
+inferred loop invariant. Evidence: `docs/evidence/1796/README.md`.
+
+**See it better than it is:** the error text named `Vec`, and I nearly took that
+name for the cause. Start from a few-line fixture and add features until the
+error appears, instead of cutting the real program down.
+
+**Make it how you see it:** for any Prusti internal error, run a one-factor ladder
+with a separate target per fixture and an `ensures(false)` control for every pass.
+Open: an explicit invariant needs an edited copy of the emitted block. That copy
+is diagnostic only, so a separate board activity has to decide whether to try it.
