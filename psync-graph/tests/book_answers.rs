@@ -257,6 +257,55 @@ fn patterns_answer_one() {
 }
 
 #[test]
+fn pattern_controls_detect_layout_and_annotation_changes() {
+    let book = chapter("guide/patterns.md");
+    let answer = book.split_once("<summary>Answers</summary>").unwrap().1;
+    let source = listing(answer, "two_queries");
+    let quote = "barrier: line 5: `# [psync :: seq] let b = conn . query (2) . await ;`: marked #[psync::seq]";
+    let shifted = expand(&format!("\n{source}"), "two_queries");
+    assert!(!agrees(answer, shifted["explain"].as_str().unwrap(), quote));
+    let unmarked = source.replace("#[psync::seq]", "");
+    let result = expand(&unmarked, "two_queries");
+    assert_eq!(result["changed"], true);
+    assert!(!agrees(answer, result["explain"].as_str().unwrap(), quote));
+}
+
+#[test]
+fn historical_level_and_provenance_drifts_are_rejected() {
+    let book = chapter("internals/access.md");
+    let result = expand(
+        &listing(book.split_once("## Exercises").unwrap().1, "f"),
+        "f",
+    );
+    let stale = "level 0: n0->n3 || n1->n2 || n4";
+    assert!(!agrees(stale, result["explain"].as_str().unwrap(), stale));
+
+    let book = chapter("internals/classification.md");
+    let result = expand(
+        &listing(book.split_once("## Exercises").unwrap().1, "f"),
+        "f",
+    );
+    let stale = "level 1: n0 || n1->n5 || n2->n3";
+    assert!(!agrees(stale, result["explain"].as_str().unwrap(), stale));
+
+    let source = listing(&chapter("guide/concepts.md"), "profile_page");
+    let result = expand(&source, "profile_page");
+    let book = chapter("guide/explain.md");
+    check(
+        &book,
+        &result,
+        &[
+            "n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}",
+            "n1: posts = posts()? [await] {read `api` `user_id` (posts; spec: `effects(..)` in the attribute)}",
+            "n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar; spec: `effects(..)` in the attribute)}",
+            "n3: friends = friends()? [await] {read `api` `user_id` (friends; spec: `effects(..)` in the attribute)}",
+        ],
+    );
+    let stale = "n0: user = user()? [await] {read `api` `user_id` (user)}";
+    assert!(!agrees(stale, result["explain"].as_str().unwrap(), stale));
+}
+
+#[test]
 fn proofs_answer_five_allows_ordered_conflicts_in_one_chain() {
     let source = listing(&chapter("guide/explain.md"), "report");
     let result = expand(&source, "report");
@@ -279,6 +328,7 @@ fn stale_quotes_and_missing_sources_are_rejected() {
     assert!(!agrees("level 0: n0->n1", book, "level 0: n0->n1"));
     assert!(!agrees(book, "level 0: n0->n1", "level 0: n0 || n1"));
     assert!(!agrees(book, book, ""));
+    assert!(!agrees(book, book, " \n "));
     assert!(
         std::panic::catch_unwind(|| listing("```rust\nfn f() { /* ... */ }\n```", "f")).is_err()
     );
