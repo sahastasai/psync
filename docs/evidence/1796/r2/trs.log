@@ -1,0 +1,10 @@
+### trs panini1796-controls-r2 j261222002013053-961818-0 start 2026-12-22T00:28:26.439800890+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+for_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+while_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+while_owned_inv_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+for_borrowed_untouched_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+full_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+trs: cpu quota 2 -> 4 cores (throttled 50%)
+trs: needed more than its 2 booked core(s) (grew to 4): ask for --cpus 4
+while_borrowed_u32_inv	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+VEC1796_CONTROLS tag=r2 controls_killed_and_harness_ok=1

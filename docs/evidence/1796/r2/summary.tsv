@@ -1,0 +1,6 @@
+for_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+while_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+while_owned_inv_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+for_borrowed_untouched_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+full_owned_false	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
+while_borrowed_u32_inv	native=0	prusti=101	checked=1	verification_errors=1	kinds= 1 [Prusti: verification error];	ids=
