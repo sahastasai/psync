@@ -3,7 +3,7 @@ use std::{
     env, fs,
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 
 const WRAPPER: &str = "/mnt/ssrhdd/tools/prusti/bin/cargo-prusti";
