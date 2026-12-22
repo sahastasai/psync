@@ -1,0 +1,12 @@
+### trs panini1833-build-check-r3 j261222134500593-3997049-0 start 2026-12-22T13:45:04.513181068+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+
+running 4 tests
+test tests::archive_paths_do_not_escape_and_config_quotes_paths ... ok
+test tests::existing_empty_and_dangling_outputs_refuse ... ok
+test tests::compiler_one_is_only_the_negation_not_cargo_101 ... ok
+test tests::manifest_requires_actual_identity_and_unique_absolute_paths ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+PASS existing/dangling/wrong-archive/relative-output controls; sentinel preserved, no fresh output created
+trs: j261222134500593-3997049-0 finished
