@@ -106,6 +106,21 @@ without `set -e`, so a failing test does not stop the others from being run and 
 `scripts/check-test-docs.py` checks, in CI, that this chapter still names both `psync-graph`
 commands exactly as CI runs them and the `.gitignore` rule as the repository writes it.
 
+## Formatting
+
+A file is **formatted** when `rustfmt` would leave it unchanged. Formatting is not a test of
+behaviour: it keeps diffs about what changed, not about where a line wrapped. CI checks it first,
+for both the workspace and `psync-check`, which is a separate crate with its own lockfile:
+
+```bash
+cargo fmt --all --check && cargo fmt --check --manifest-path psync-check/Cargo.toml
+```
+
+`--check` prints the diff and exits 1 instead of rewriting. Run the same commands without
+`--check` before you commit. The second command runs from the repository root on purpose: there
+the stable toolchain's `rustfmt` applies, while `psync-check`'s pinned nightly is installed
+without it.
+
 ## Behaviour: `tests/graph.rs`
 
 These tests compile real annotated functions and run them on psync's `Executor`. Time is counted

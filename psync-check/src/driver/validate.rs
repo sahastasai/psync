@@ -1068,7 +1068,17 @@ fn parse_loop_plan(text: &str) -> Option<(usize, usize, Vec<usize>)> {
     match words[..] {
         ["loop", "prefix", p, "rest", r, "exits", e]
         | ["loop", "prefix", p, "rest", r, "exits", e, "streamed"]
-        | ["loop", "prefix", p, "rest", r, "exits", e, "streamed", "par"] => {
+        | [
+            "loop",
+            "prefix",
+            p,
+            "rest",
+            r,
+            "exits",
+            e,
+            "streamed",
+            "par",
+        ] => {
             let exits = match e {
                 "none" => Vec::new(),
                 e => e

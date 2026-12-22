@@ -1536,7 +1536,11 @@ fn a_second_lookup_is_prefetched_only_when_declared_a_read() {
     };
     let undeclared = sizes(Options::parse(quote!(bound = 8)).unwrap());
     assert!(!undeclared.changed, "{undeclared:?}");
-    assert!(undeclared.reason.contains("write unknown (tags)"), "{}", undeclared.reason);
+    assert!(
+        undeclared.reason.contains("write unknown (tags)"),
+        "{}",
+        undeclared.reason
+    );
 
     let declared = sizes(Options::parse(quote!(bound = 8, effects(read(tags)))).unwrap());
     assert!(declared.changed, "{}", declared.reason);
