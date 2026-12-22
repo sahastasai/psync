@@ -22,3 +22,19 @@ original emitter/runtime/captured replay change, or full Rust/Lean claim is allo
 is tracked. Board #1813 doing, no new steering; issue #116 assigned and records
 exact slot identity. Installed `alloc_spec/vec.rs` supplies len/as_slice, no push;
 this source observation is incomplete until the actual generated call is checked.
+
+## Results (owned-r2)
+
+**Tested:** identity and identity snapshot Prusti0; identity negation assertion101;
+owned push return and overflow-bounded return postcondition101; owned push local
+snapshot assertion101; reset postcondition101 and native length-decrease witness.
+Six nonmutant native fixtures each pass nine concrete states (lengths1/0/3 crossed
+with values0/1/u32::MAX). Job j261222080332995-1037115-0 exit0 means expected
+diagnostic receipts, not a blanket Prusti pass. **Measured:** peak1.14GiB,287CPU-s.
+
+**Tested (generated source inspection):** push_return's retained Viper program
+contains the actual push call and method contract. Its postconditions restore
+unit/Vec permissions and inhabitedness, with no length relation. **Construal:**
+this explains why a modular caller cannot derive monotonic length from that
+contract alone. This is evidence about this installed encoding, not a library
+soundness theorem or a claim to have excluded every additional encoding issue.

@@ -1,0 +1,5 @@
+panini1813-owned-r2 (interactive) done: finished
+  submitted 2026-12-22 08:03:32.995357829 UTC  started Some(2026-12-22T08:03:34.811303003Z)  ended Some(2026-12-22T08:11:07.278444984Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 1.14 GiB, 287 CPU-seconds, 855.6 MB IO   log /home/sahasta/.local/state/trs/logs/panini1813-owned-r2-j261222080332995-1037115-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 30% of periods (last minute)
