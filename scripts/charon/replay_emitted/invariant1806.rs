@@ -88,6 +88,31 @@ fn main() {
     let fixtures = root.join("fixtures");
     fs::create_dir(&fixtures).unwrap();
     let cases: Vec<(&str, String, Option<i32>)> = match stage.as_str() {
+        "explore" => {
+            let combined = replace_once(
+                SCALAR,
+                "        body_invariant!(i <= n);\n        body_invariant!(i == 0 || *acc == 1);",
+                "        body_invariant!(i <= n && (i == 0 || *acc == 1));",
+            );
+            let strict = replace_once(&combined, "i <= n &&", "i < n &&");
+            let max_bound = replace_once(&combined, "i <= n &&", "i < usize::MAX && i <= n &&");
+            let tail = replace_once(
+                &combined,
+                "        body_invariant!(i <= n && (i == 0 || *acc == 1));\n",
+                "",
+            );
+            let tail = replace_once(
+                &tail,
+                "        i += 1;",
+                "        i += 1;\n        body_invariant!(i <= n && (i == 0 || *acc == 1));",
+            );
+            vec![
+                ("combined", combined, None),
+                ("strict", strict, None),
+                ("max_bound", max_bound, None),
+                ("tail", tail, None),
+            ]
+        }
         "scalar" => vec![
             ("positive", SCALAR.into(), Some(0)),
             (
@@ -158,7 +183,7 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
     let mut ok = true;
     for (name, _, expected) in &cases {
         // Mutants and negation probes must compile; only real implementations run tests.
-        let mode = if *name == "positive" || stage == "full" {
+        let mode = if *name == "positive" || stage == "full" || stage == "explore" {
             "test"
         } else {
             "build"
