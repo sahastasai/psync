@@ -172,3 +172,19 @@ prusti-rustc; prusti-driver is a further child process, not hashed by this
 boundary); a pinned full-graph lock or vendor set; offline fresh-target
 identity 0 + negation 101. All need the canonical binary. Lean: missing.
 Nothing in installed tools, trust, quota or startup was changed.
+
+## Formal compiler boundary, 2026-12-22 ~11:49Z
+
+**Tested:** canonical launcher became available again without this lane repairing
+or replacing it. `capture-r2/summary.tsv`: identity0, no assertion/postcondition,
+internal or invalid-spec diagnostic; overflow ON. `compiler-boundary/formal-r2`
+contains32 compiler-process records. Independent `compare.sh formal-r2` passes:
+15 recorded package versions = Cargo lines = original formal capture-r1 set.
+Spawn-time hashes now identify actual prusti-rustc inputs, not only source HEAD;
+launcher and prusti-rustc hashes taken before capture are in launcher.sha256.
+The driver child remains outside this wrapper boundary. This does not retroactively
+identify the loaded binary of capture-r1.
+
+**Measured:** trs j261222114830192-3009222-0 terminal0, peak0.54GiB,30CPU-s.
+**Open:** pinned offline identity and intended negation; Lean missing. Governed
+review chooser again refused because rule has no [schedule]; no agent verdict.

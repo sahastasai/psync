@@ -48,3 +48,14 @@ first formal run, and hash binaries at the process boundary when they run.
 Independent checks also need their own small fixture before they meet real data.
 **Open:** a Prusti run through this wrapper and the offline identity/negation
 replay, both held by the missing canonical binary.
+
+## Follow-up, 2026-12-22 ~11:49Z
+
+**Tested:** after the canonical launcher became available, the same compiler
+wrapper captured32 invocations in an identity0 formal run. Its15 package versions
+match both Cargo's lines and capture-r1 exactly. The current missing-binary
+blocker is resolved; old missing-binary observations remain historical.
+**Better (construal):** recheck availability at the start of the next bounded
+pass, then act on the new result rather than repeat recovery triage.
+**Open:** exact-graph source pin and offline identity/negation. Compiler wrapper
+hashes prusti-rustc, not its driver child. No prior loaded identity is inferred.
