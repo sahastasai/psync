@@ -102,8 +102,8 @@ fn main() {
             "identity_negation",
             replace(
                 &identity,
-                "    let _ = value;",
-                "    let entry = out.len();\n    let _ = value;\n    prusti_assert!(out.len() < entry);",
+                "\n    let _ = value;",
+                "\n    let entry = out.len();\n    let _ = value;\n    prusti_assert!(out.len() < entry);",
             ),
         ),
         ("push_return", push.clone()),
@@ -131,8 +131,8 @@ fn main() {
                     "#[ensures(result.len() >= old(out.len()))]\n",
                     "",
                 ),
-                "    let _ = value;",
-                "    let entry = out.len();\n    let _ = value;\n    prusti_assert!(out.len() >= entry);",
+                "\n    let _ = value;",
+                "\n    let entry = out.len();\n    let _ = value;\n    prusti_assert!(out.len() >= entry);",
             ),
         ),
         (
