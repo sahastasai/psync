@@ -25,10 +25,10 @@ annotated crate is rebuilt:
 ```text
 psync::graph `profile_page`:
   region 0:
-    n0: user = user()? [await] {read `api` `user_id` (user)}
-    n1: posts = posts()? [await] {read `api` `user_id` (posts)}
-    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar)}
-    n3: friends = friends()? [await] {read `api` `user_id` (friends)}
+    n0: user = user()? [await] {read `api` `user_id` (user; spec: `effects(..)` in the attribute)}
+    n1: posts = posts()? [await] {read `api` `user_id` (posts; spec: `effects(..)` in the attribute)}
+    n2: avatar = avatar()? [await] {read `api` `user . avatar_url` (avatar; spec: `effects(..)` in the attribute)}
+    n3: friends = friends()? [await] {read `api` `user_id` (friends; spec: `effects(..)` in the attribute)}
     n0 -> n2 (reads `user`)
     level 0: n0->n2 || n1 || n3
     relies on P11a for `api`: no other client may depend on the order of these calls (`snapshot(..)` checks it, `consistency = strict` keeps it)
@@ -44,6 +44,8 @@ Line by line:
   `{read service "user" (fetch)}` is a read, by the call `fetch`, of the service named by the
   string `"user"`. `{write file "cfg.toml" (fs::write)}` writes that file. The rules that produce
   these are in [Side effects](../safety/effects.md).
+  After the callee name comes where the claim came from, when it was not inferred from the call
+  itself: ``spec: `effects(..)` in the attribute`` here, or a [resource spec](./specs.md).
 - **`nA -> nB (reason)`**: `nB` waits for `nA`. The reasons are listed in
   [Basic concepts](./concepts.md#nodes-and-edges).
 - **`unclassified (..): names`** lists the awaited calls that nothing describes: no spec, no
