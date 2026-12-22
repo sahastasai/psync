@@ -31,14 +31,14 @@ fn agrees(book: &str, output: &str, quote: &str) -> bool {
 // Fences in numbered exercises are indented. Keep source lines relative to the
 // listing, as the book states; never parse a report as Rust or accept an elision.
 fn listing(book: &str, name: &str) -> String {
-    let mut code = Vec::new();
+    let mut code: Vec<&str> = Vec::new();
     let mut in_rust = false;
     for line in book.lines() {
         if let Some((_, fence)) = line.split_once("```") {
             if in_rust {
                 let indent = code
                     .iter()
-                    .filter(|s: &&str| !s.trim().is_empty())
+                    .filter(|s| !s.trim().is_empty())
                     .map(|s| s.len() - s.trim_start().len())
                     .min()
                     .unwrap_or(0);

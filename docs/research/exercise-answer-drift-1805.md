@@ -27,3 +27,11 @@ in distinct concurrent chains violates pairwise independence.
 Issue: https://github.com/sahastasai/psync/issues/113. Worker claim:
 `edf-vyasa-slot2-2234-1797911945`. No sibling worktree used.
 Publication remains under Sarasvati #151. No new Prusti/Lean property is claimed.
+
+## Missed
+
+The first test build (trs `j261222045020821-3356808-0`) failed with E0277:
+an explicitly typed iterator predicate accidentally inferred `Vec<str>` instead
+of `Vec<&str>`. It did not execute any test and is not a red drift result.
+Question that would have caught it: does the harness compile before its failure
+is interpreted as evidence about the manuscript? Fixed the collection type.
