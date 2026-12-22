@@ -23,6 +23,7 @@ const NEGATION: &str =
     include_str!("../../../docs/evidence/1813/owned-r2/fixtures/identity_negation/src/lib.rs");
 const SUMMARY: &str = "fixture\tformal_exit\tassertion\tpostcondition\tinternal\tinvalid\nidentity\t0\tfalse\tfalse\tfalse\tfalse\nidentity_negation\t101\ttrue\tfalse\tfalse\tfalse\n";
 const TOOLCHAIN: &str = "nightly-2026-08-15";
+const RUSTUP: &str = "/nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup";
 
 fn require(ok: bool, reason: &str) -> Result<()> {
     if ok { Ok(()) } else { Err(reason.into()) }
