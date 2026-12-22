@@ -1,0 +1,8 @@
+### trs panini1808-boundary-r2 j261222065433169-364886-0 start 2026-12-22T06:54:36.287856853+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+identity	0	0	false	false
+identity_negation	0	101	true	false
+push_unconstrained	0	101	true	false
+push_scalar_bound	0	101	true	false
+push_snapshot	0	101	true	false
+push_reset	101	101	true	false
+VEC1808 stage=boundary diagnostic receipts pass (not a blanket Prusti pass)

@@ -1,0 +1,5 @@
+panini1808-boundary-r2 (interactive) done: finished
+  submitted 2026-12-22 06:54:33.169176264 UTC  started Some(2026-12-22T06:54:36.303464498Z)  ended Some(2026-12-22T06:59:01.733175781Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.96 GiB, 273 CPU-seconds, 698.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini1808-boundary-r2-j261222065433169-364886-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 39% of periods (last minute)
