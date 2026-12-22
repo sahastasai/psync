@@ -25,6 +25,7 @@ pub fn f(n: usize, acc: &mut u32) {
     }
 }
 "##;
+const SNAPSHOT: &str = "    let __entry_len = out.len(); // diagnostic snapshot #1806\n";
 const ANNOTATION: &str = "    body_invariant!(true); // diagnostic annotation #1806\n";
 
 fn replace_once(s: &str, from: &str, to: &str) -> String {
@@ -73,7 +74,7 @@ fn run(root: &Path, name: &str, mode: &str, prusti: bool) -> (i32, String) {
 
 fn main() {
     let args: Vec<_> = env::args().collect();
-    assert_eq!(args.len(), 3, "usage: runner scalar|full RUN_NAME");
+    assert_eq!(args.len(), 3, "usage: runner scalar|full|length RUN_NAME");
     let stage = &args[1];
     let tag = &args[2];
     assert!(
@@ -109,6 +110,20 @@ fn main() {
                 Some(101),
             ),
         ],
+        "length" => {
+            let base = fs::read_to_string("docs/evidence/1790/r2/source/src/lib.rs").unwrap();
+            let snapshot = replace_once(
+                &base,
+                "    static __PSYNC_LOOP_SITE_2:",
+                &format!("{SNAPSHOT}    static __PSYNC_LOOP_SITE_2:"),
+            );
+            assert_eq!(snapshot.replace(SNAPSHOT, ""), base);
+            vec![
+                ("length_old_head", base, None),
+                ("length_snapshot_head", snapshot.clone(), None),
+                ("length_snapshot_tail", snapshot, None),
+            ]
+        }
         "full" => {
             let base = fs::read_to_string("docs/evidence/1790/r2/source/src/lib.rs").unwrap();
             vec![
@@ -131,21 +146,34 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
 [workspace]
 "#)).unwrap();
         fs::write(dir.join("src/lib.rs"), source).unwrap();
-        if stage == "full" {
-            let annotated = if *name == "full_annotated" {
+        if stage == "full" || stage == "length" {
+            let annotation = match *name {
+                "full_annotated" => ANNOTATION.to_owned(),
+                "length_old_head" => "    body_invariant!(out.len() >= old(out.len())); // diagnostic annotation #1806\n".into(),
+                "length_snapshot_head" | "length_snapshot_tail" => "    body_invariant!(out.len() >= __entry_len); // diagnostic annotation #1806\n".into(),
+                _ => String::new(),
+            };
+            let annotated = if *name == "length_snapshot_tail" {
+                replace_once(
+                    &block,
+                    "    out.push(value);\n",
+                    &format!("    out.push(value);\n{annotation}"),
+                )
+            } else if !annotation.is_empty() {
                 replace_once(
                     &block,
                     "for __psync_item in __psync_items {\n",
-                    &format!("for __psync_item in __psync_items {{\n{ANNOTATION}"),
+                    &format!("for __psync_item in __psync_items {{\n{annotation}"),
                 )
             } else {
                 block.clone()
             };
-            assert_eq!(
-                annotated.replace(ANNOTATION, ""),
-                block,
-                "annotation erasure changed source"
-            );
+            let erased = if annotation.is_empty() {
+                annotated.clone()
+            } else {
+                replace_once(&annotated, &annotation, "")
+            };
+            assert_eq!(erased, block, "annotation erasure changed source");
             fs::write(dir.join("src/replay_block.rs"), annotated).unwrap();
         }
     }
@@ -153,7 +181,11 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
     let mut ok = true;
     for (name, _, expected) in &cases {
         // Mutants and negation probes must compile; only real implementations run tests.
-        let mode = if *name == "positive" || *name == "assignment_mutant" || stage == "full" {
+        let mode = if *name == "positive"
+            || *name == "assignment_mutant"
+            || stage == "full"
+            || stage == "length"
+        {
             "test"
         } else {
             "build"
