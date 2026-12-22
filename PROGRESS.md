@@ -23,3 +23,13 @@ Final native/formal lock snapshots omit formal-only dependencies visible in buil
 logs. Source/result reproduction is distinct from a frozen dependency replay.
 The follow-up should capture the actual verifier dependency graph without changing
 emitter/captured source, tool installation, trust or quota controls.
+
+## Blockers
+
+Sarasvati1816 bounded pass: canonical Prusti wrapper --version127 (missing
+installed target/release/cargo-prusti) after successful capture-r1. Offline formal
+identity+negation replay remains unrun; no alternate installed tool or trust was
+introduced. Actual process snapshots and28-package offline-equal metadata are in
+docs/evidence/1816; both final locks remain3packages, so no pinned replay claim.
+Other in-scope continuation: compiler process-boundary capture and exact input
+identity audit. This is a diagnostic partial result, not an owner-only approval.
