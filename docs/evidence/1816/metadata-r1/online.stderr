@@ -1,0 +1,17 @@
+     Locking 2 packages to highest Rust 1.99.0-nightly compatible versions
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded futures-task v0.3.34
+  Downloaded futures-core v0.3.34
+  Downloaded rustversion v1.0.23
+  Downloaded slab v0.4.12
+  Downloaded js-sys v0.3.107
+  Downloaded pin-project-lite v0.2.19
+  Downloaded r-efi v7.2.0
+  Downloaded bumpalo v3.20.4
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded futures-util v0.3.34
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded libc v0.2.192
