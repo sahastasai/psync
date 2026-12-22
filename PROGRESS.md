@@ -1,21 +1,25 @@
-# Panini slot2: sarasvati #1790
+# Panini slot2: Sarasvati #1813
 
-**Tested:** investigation complete by its explicit unsupported-boundary alternative.
-Three native semantic cases pass; negated contracts and append-zero mutants
-compile and each fail3/3. Prusti value contracts fail before semantics (impure
-Vec indexing; constructor union). Supplied Vec arguments and length-only contract
-remove those fixture errors: native3/3 pass, Prusti101 with
-invariant.not.established:insufficient.permission on mutable Vec ownership.
+**Tested:** owned identity and local identity snapshot pass Prusti; intended
+identity-negation assertion fails. Owned push returned-length/bounded-length
+postconditions fail101; local push snapshot fails assertion101. Reset fails
+postcondition101 and exhibits native length decrease. Six nonmutant fixtures each
+pass9 native states. Actual generated push contract has permission/inhabitedness
+postconditions without a length relation. Independent audit passes7 fixtures and
+26 corrupt-receipt controls. No pending jobs.
 
-[Receipts and scope](docs/evidence/1790/README.md),
-[verification ledger](docs/evidence/1790/VERIFICATION.md).
-No pending jobs. Production emitter/runtime unchanged. No formal rest-loop proof,
-dual-gate verification, source refinement or gen_ok closure is claimed.
+[Evidence and reproduction](docs/evidence/1813/README.md),
+[verification ledger](docs/evidence/1813/VERIFICATION.md),
+[learning](learning/vec-owned-framing-1813.md).
 
 ## Blockers
 
-General rest-loop proof remains unsupported at the documented Vec ownership
-boundary. This is not waiting for owner approval. Next useful research: minimize
-the permission diagnostic, compare borrowed/owned carried state in diagnostic
-fixtures, retain source provenance and full native cases. Earlier #1737 extraction
-jobs are terminal historical evidence, not pending work.
+**Prusti push length: fail. Lean: missing.** Original replay/value/termination,
+Rust-to-Lean refinement and gen_ok remain open. The observed boundary also occurs
+for owned state; no borrowing-specific cause or soundness theorem is claimed.
+No new library trust is authorized by this investigation.
+
+Final native/formal lock snapshots omit formal-only dependencies visible in build
+logs. Source/result reproduction is distinct from a frozen dependency replay.
+The follow-up should capture the actual verifier dependency graph without changing
+emitter/captured source, tool installation, trust or quota controls.

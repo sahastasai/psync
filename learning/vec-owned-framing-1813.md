@@ -2,17 +2,27 @@
 
 ## See it how it is
 
-**Construal:** a failure on borrowed state need not be specific to borrowing.
-Activity #1813 compares owned return values and scalar snapshots before naming a
-cause. Initial source inspection finds only len/as_slice in the Vec extern specs;
-that file alone does not establish the complete installed push contract.
+**Tested:** #1813's owned identity and local identity snapshot pass; its negation
+fails at the intended assertion. Owned push return/bounded return fail postconditions;
+a local push snapshot fails its assertion. Native positive cases pass and reset
+shows length decrease. The retained generated push method restores permissions
+and inhabitedness but states no length relation. [Evidence](../docs/evidence/1813/README.md).
+**Construal:** ownership at the caller does not supply a missing callee relation.
 
 ## See it better than it is
 
-Inspect the actual generated call contract and require exact diagnostics, rather
-than interpreting any nonzero compiler exit as a semantic counterexample.
+Inspect the actual generated call contract before naming a borrowing defect. Match
+exact diagnostic obligations, not a generic compiler footer. Anchor fixture edits
+to whole lines; the unique-edit guard caught a mistaken indentation premise.
+Separate source/result reproduction from dependency pinning: even separate final
+native/formal lock snapshots omit dependencies seen during the formal invocation.
 
 ## Make it how you see it
 
-Work is in progress; acceptance evidence and limits belong in
-`docs/evidence/1813/README.md`. Original emitter and captured replay stay unchanged.
+**Tested:** retained seven fixtures, native/formal receipts, actual Viper programs,
+independent Rust audit with26 corruption controls, write-refusal checks and existing
+source preservation. The governed model consult timed out; no verdict is claimed.
+**Accepted limit:** this investigation characterizes an unsupported push-length
+boundary. It does not prove the original replay, Lean refinement or gen_ok. A
+future approach must account for actual library semantics without quietly adding
+trusted postconditions. No production or library trust change was made here.
