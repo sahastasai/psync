@@ -51,8 +51,17 @@ diagnostic guard, not a sandbox).
 A full replay into `/tmp` was attempted after the change: the guard admitted
 it and the build reached Prusti compilation, then failed with `ENOSPC`
 (`/` 100% full, about 230 MB free; `positive-tmp-enospc.*`). This is an
-environment failure, not evidence about the guard. See the section below for
-the rerun on another filesystem.
+environment failure, not evidence about the guard.
+
+Rerun on `/mnt/ssrhdd/tmp/panini1837-replay-r1` (no ancestor config) with the
+committed guard, `positive-r1/` (tested):
+- replay exit 0: identity 0, intended negation 101, 15 versions, 60 compiler
+  records, 55 prerequisite readbacks; `packages.tsv` byte-equal to #1833 r2;
+  100.0 s elapsed (r2: 88.1 s; different filesystem, not a regression claim);
+- `audit1833 audit` on that output: PASS (60 receipts, 15 versions, 2 exact
+  diagnostics, 4 offline overflow contexts, 55 hash readbacks);
+- `audit1833 refusals` with the patched binary: PASS (existing, dangling,
+  wrong-archive and relative outputs refuse; no fresh output created).
 
 ## Other reviewed points (no defect found, reviewed not proved)
 
