@@ -552,10 +552,14 @@ Predict the edges, then check with `psync-expand FILE LINE`.
    reaches an unknown service (``write service `id` (delete_user)``), which may be behind any
    receiver. Its target `id` is computed, and so are `id` and `id + 1`, which tokens cannot tell
    apart, so it conflicts with every read and write around it. The
-   `cache.put` waits for `user` (data), and `get_user(id)` and `get_user(id + 1)` run together.
-   The levels are `n0 || n2`, then `n1`, then `n3->n4`.
+   `cache.put` waits for `user` (data). Nothing else runs together either: every call takes `id`
+   by value, and tokens cannot tell that a `u64` is `Copy`, so each use of `id` waits for the one
+   before it (``n0 -> n2 (moves `id`)``). No level holds two chains, so the function comes out as
+   written: `region 0 (unchanged)`, one statement per level.
 4. A process conflicts with every domain: it could read or write anything. So
-   `n0 -> n1`, `n1 -> n2` and `n1 -> n3`. The levels are `n0->n1`, then `n2 || n3`. The two
+   `n0 -> n1`, `n1 -> n2` and `n1 -> n3`. The levels are `n0->n1`, then `n2`, then `n3`:
+   `env::var` never waits, so it runs as written in a level of its own
+   ([Concepts](../guide/concepts.md)), and no level holds two chains: `region 0 (unchanged)`. The two
    `get_config` reads would have run together without the command. (`cargo psync check` knows
    more, and lets the environment read through.)
 5. The three `GET`s run together (`level 0: n0 || n1 || n3`): safe methods only read. The
