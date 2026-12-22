@@ -1,0 +1,4 @@
+clean: 0 (expected 0)
+inherited: 0 (expected 0)
+explicit: 101 (expected 101)
+PASS current trs transport: inherited flag has no observed effect; explicit flag reaches Cargo

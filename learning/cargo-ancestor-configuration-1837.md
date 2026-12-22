@@ -27,8 +27,16 @@ Check executable paths before job submission.
 
 **Completed/tested:** ancestor refusal correction, five unit tests, separate
 audit, ten corrupted-receipt rejections and four fresh-output refusal controls.
-**Open in #1837 at this checkpoint:** finish the independent real-Cargo
-inherited/explicit flag controls, then record a bounded verdict on the same
-review branch. Host-tool Prusti and Lean proofs remain missing; check-then-run
+**Completed/tested:** real-Cargo controls return clean0, inherited-flag0 and
+explicit-flag101 at the planted error. The current scheduler transport does
+not reproduce the proposed inherited-flag problem. No environment-policy edit
+is justified by that hypothesis. The [bounded verdict](../docs/evidence/1837/VERDICT.md)
+records the correction and acceptance limits. Draft integration and exact-head
+CI remain open on psync PR132/private tracking issue116.
+Host-tool Prusti and Lean proofs remain missing; check-then-run
 races and sampled rather than loaded-process identities remain accepted limits
 of diagnostic infrastructure. No permission or proof standard changes follow.
+
+**After reflection (construal):** inspecting an inherited variable in source
+does not show what the scheduled child receives. Test the actual transport
+before promoting a plausible concern into a defect.

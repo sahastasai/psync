@@ -29,8 +29,8 @@ and sets `[env] RUST_MIN_STACK`. Any replay output under `/home/sahasta` would
 have merged it silently; the compiler recorder (`rustc1816`) captures only a
 fixed env subset and argv, and `audit()` checks neither for foreign flags. The
 accepted #1833 run r2 used `/tmp/panini1833 replay-r2`; `/tmp/.cargo` and
-`/.cargo` do not exist, so **r2 is not affected** (checked at review time,
-not historically attested).
+`/.cargo` did not exist at review time. **Measured:** no ancestor configuration
+was found for that path now; this does not attest to its historical absence.
 
 **Correction.** `no_ancestor_cargo_config` refuses when any ancestor of the
 output (in `fresh_path`, before reservation) or of `work` (again, before the
@@ -70,7 +70,8 @@ committed guard, `positive-r1/` (tested):
 - Archive guard: digest, listing confined to `vendor/`, no links/specials.
 - Environment: `PRUSTI_*`, `GRAPH_*`, `CARGO_*`, `RUSTC*` removed in `main`.
   `RUST_MIN_STACK`/`RUSTFLAGS` are not `CARGO_*`; `RUSTFLAGS` is not removed.
-  Not tested as an exploit; recorded as an open question for the next pass.
+  The paired Cargo controls below resolve the inherited-`RUSTFLAGS` question
+  for the current transport, without a general environment-isolation claim.
 
 ## Current continuation checks (tested)
 
@@ -84,7 +85,41 @@ this is a bounded review check, not another full verifier replay.
 **Missed:** the shell path was assumed rather than checked. The corrected run
 uses `/run/current-system/sw/bin/bash`; no tool installation was changed.
 
-The new independent `env1837.rs` control compiles. Its real-Cargo runs are still
-pending at this checkpoint. A separate preliminary transport probe observed an
-inherited `RUSTFLAGS` value replaced with an empty value. Neither observation
-establishes a general environment-isolation theorem.
+The independent `env1837.rs` control compiles and runs real offline Cargo with
+separate fresh targets. `env-controls.log` and `env-controls/` retain its source,
+three exact commands, stdout/stderr and exit codes:
+
+| control | caller's RUSTFLAGS | explicit trs environment | expected / actual |
+| --- | --- | --- | --- |
+| clean | absent | none | 0 / 0 |
+| inherited | `--cfg=panini1837_foreign` | none | 0 / 0 |
+| explicit | same flag | same flag | 101 / 101 |
+
+The explicit control reaches the planted `compile_error!`, demonstrating that
+the flag and fixture work. The inherited case does not. A separate preliminary
+transport probe observed an inherited `RUSTFLAGS` value replaced with an empty
+value. **Tested:** no inherited-flag defect reproduced through the current trs
+path. These observations do not prove future scheduler behavior, every ambient
+variable or full verifier isolation. No replay environment policy was changed.
+
+Jobs `j261222164228067-1176532-0`, `j261222164451271-1200835-0` and
+`j261222164629307-1218514-0` are terminal with the expected 0/0/101 statuses.
+The controller returns 0 only after checking all three and the planted error.
+
+## Reproduce and interpret
+
+From this repository, compile the standalone control through trs with the
+recorded nightly compiler:
+
+```sh
+trs run --name panini1837-env-build --class interactive --mem 2G --cpus 2 \
+  --timeout 5 --dir "$PWD" -- \
+  /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup \
+  run nightly-2026-08-15 rustc --edition=2024 -Dwarnings \
+  scripts/charon/replay_emitted/env1837.rs -o /absolute/FRESH-BINARY
+/absolute/FRESH-BINARY /absolute/existing-parent/FRESH-CONTROLS
+```
+
+The controller submits its Cargo jobs sequentially through trs at 512 MiB and
+one CPU; it does not compile directly or alter installed tools. Use a path with
+no Cargo ancestor configuration. The complete scoped decision is [VERDICT.md](VERDICT.md).

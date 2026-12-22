@@ -1,0 +1,9 @@
+### trs panini1837-env-cargo j261222164629307-1218514-0 start 2026-12-22T16:46:51.054921083+00:00 cpus=1 mem_high=0.2G heavy=false aged=false
+    Checking env1837 v0.1.0 (/mnt/ssrhdd/tmp/panini1837-review-r2/env-controls)
+error: foreign flags reached Cargo
+ --> src/lib.rs:3:1
+  |
+3 | compile_error!("foreign flags reached Cargo");
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `env1837` (lib) due to 1 previous error
