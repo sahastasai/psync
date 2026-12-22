@@ -1,0 +1,31 @@
+trs: waiting: memory cap: 46.0 GiB committed + 2.0 GiB > 40.0 GiB
+trs: waiting: needs 2.0 GiB, 1.2 GiB free after reserve
+### trs panini1837-review-build-r3 j261222163856311-1141062-0 start 2026-12-22T16:40:16.593218475+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
++ r=/nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup
++ b=/mnt/ssrhdd/tmp/panini1837-review-r2
++ /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup run nightly-2026-08-15 rustfmt --edition 2024 scripts/charon/replay_emitted/env1837.rs
++ for name in env1837 audit1833 replay1833
++ /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup run nightly-2026-08-15 rustc --edition=2024 -Dwarnings scripts/charon/replay_emitted/env1837.rs -o /mnt/ssrhdd/tmp/panini1837-review-r2/env1837
++ for name in env1837 audit1833 replay1833
++ /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup run nightly-2026-08-15 rustc --edition=2024 -Dwarnings scripts/charon/replay_emitted/audit1833.rs -o /mnt/ssrhdd/tmp/panini1837-review-r2/audit1833
++ for name in env1837 audit1833 replay1833
++ /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup run nightly-2026-08-15 rustc --edition=2024 -Dwarnings scripts/charon/replay_emitted/replay1833.rs -o /mnt/ssrhdd/tmp/panini1837-review-r2/replay1833
++ /nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup run nightly-2026-08-15 rustc --edition=2024 -Dwarnings --test scripts/charon/replay_emitted/replay1833.rs -o /mnt/ssrhdd/tmp/panini1837-review-r2/unit
++ /mnt/ssrhdd/tmp/panini1837-review-r2/unit
+
+running 5 tests
+test tests::archive_paths_do_not_escape_and_config_quotes_paths ... ok
+test tests::ancestor_cargo_config_refuses ... ok
+test tests::existing_empty_and_dangling_outputs_refuse ... ok
+test tests::compiler_one_is_only_the_negation_not_cargo_101 ... ok
+test tests::manifest_requires_actual_identity_and_unique_absolute_paths ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
++ /mnt/ssrhdd/tmp/panini1837-review-r2/audit1833 audit /mnt/ssrhdd/tmp/panini1837-replay-r1
+PASS independent audit: 60compiler receipts,15versions,2exact diagnostics,4offline overflow contexts,55hash readbacks
++ /mnt/ssrhdd/tmp/panini1837-review-r2/audit1833 mutants /mnt/ssrhdd/tmp/panini1837-replay-r1 /mnt/ssrhdd/tmp/panini1837-review-r2/receipt-mutants
+PASS independent audit positive and10corrupt-receipt controls
++ /mnt/ssrhdd/tmp/panini1837-review-r2/audit1833 refusals /mnt/ssrhdd/tmp/panini1837-review-r2/replay1833 /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/review-1837/docs/evidence/1816/pin-r1/vendor.tar.zst /mnt/ssrhdd/tmp/panini1837-review-r2/refusals
+PASS existing/dangling/wrong-archive/relative-output controls; sentinel preserved, no fresh output created
+trs: j261222163856311-1141062-0 finished

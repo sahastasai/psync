@@ -71,3 +71,20 @@ committed guard, `positive-r1/` (tested):
 - Environment: `PRUSTI_*`, `GRAPH_*`, `CARGO_*`, `RUSTC*` removed in `main`.
   `RUST_MIN_STACK`/`RUSTFLAGS` are not `CARGO_*`; `RUSTFLAGS` is not removed.
   Not tested as an exploit; recorded as an open question for the next pass.
+
+## Current continuation checks (tested)
+
+`checks-r3.log`: all three Rust commands compile with `-Dwarnings`; the five
+admission unit tests, separate audit of the saved positive output, ten corrupt
+receipt controls and four output refusal controls pass. Job
+`j261222163856311-1141062-0` ended 0. **Measured:** 0.11 GiB peak and 3 CPU-seconds;
+this is a bounded review check, not another full verifier replay.
+
+`checks-r2.log` retains the failed first launch (127: `/bin/bash` absent).
+**Missed:** the shell path was assumed rather than checked. The corrected run
+uses `/run/current-system/sw/bin/bash`; no tool installation was changed.
+
+The new independent `env1837.rs` control compiles. Its real-Cargo runs are still
+pending at this checkpoint. A separate preliminary transport probe observed an
+inherited `RUSTFLAGS` value replaced with an empty value. Neither observation
+establishes a general environment-isolation theorem.

@@ -1,10 +1,13 @@
-6bfe1a606c3ae22a37c271d502a4ac1af2b16a802745a8c99c61dbf2ec5de0c2  ./cargo-ancestor-cex/ancestor-config.toml
+af72ed95b7a8ae0b98b9e556efb5fb131a497dab32cc9cb0f6150366ecfaad23  ./README.md
 6f656e3041cf5de0d1476de8c64de08a05ca2a78c9a74312938a0f6cb666da35  ./cargo-ancestor-cex/Cargo.toml
+6bfe1a606c3ae22a37c271d502a4ac1af2b16a802745a8c99c61dbf2ec5de0c2  ./cargo-ancestor-cex/ancestor-config.toml
 e4b59daa7964f534c95da263d1394a10799a28e5040e7dc551024997e659a049  ./cargo-ancestor-cex/control-no-ancestor.exit
 07d2dee78db00bfe1cb0c7f841e2a8fda37dc8abf83e1c471930d30b9c4d6ed0  ./cargo-ancestor-cex/control-no-ancestor.log
 29faaef599e141d9d3aa149e884f7b33bd7aa7dd9b01bebfdae274ab3921a3b7  ./cargo-ancestor-cex/lib.rs
 ff78afe4c8916bf620ec61ccfe269119e73539603e5d7636a5f540239306327b  ./cargo-ancestor-cex/with-ancestor.exit
 a06a4d1585c1636cbc2fc1a6c564ad68c5541aea2b84ec0924895c129273308c  ./cargo-ancestor-cex/with-ancestor.log
+a348de884f163b544f985be8b21e93f728a7391011bd68a9e75001a4cd987e3a  ./checks-r2.log
+7c9c60fad222c556de4c036d3aa1a80917ecc1eb7dc58a9eab7698950a47080f  ./checks-r3.log
 41ae59808d161b42ade02972317bc049fcb28a84d26f591fc274b3c065e49d3b  ./positive-r1/ACCEPTED.txt
 05e254c5d98c7d03d467c2b7acaef930bcce0032ca93368730360d5eee7778ee  ./positive-r1/audit.log
 96ba5f7ce0330634985f0c9e9124fb20c41b76755fa44a0fbcc1b080d31098af  ./positive-r1/build-graph1816.command
@@ -19,4 +22,3 @@ e655849112de374beaccfe403d270323585d0fa9b2850eec4de9e67e2a18ca4f  ./positive-r1/
 fea88bf4057fe99f9f07cff3e0c6eee171cd2ad4325c822cb205a6d8432c9d10  ./positive-r1/replay.log
 9e86a8b662955e4b4645f145ffcecfc2dcf5cfd99bbb660aa7756d939d9ee3bc  ./positive-tmp-enospc.capture.stdout
 ede8c8bea8c43a2d25d7dd47119136c6a0e685a815ef4c747e9cfd50e8898b27  ./positive-tmp-enospc.formal.stderr
-040647954088c9943289555b69e45879e03daf5a0c4c6ed8e24e397ca51aa053  ./README.md
