@@ -30,8 +30,9 @@ fn agrees(book: &str, output: &str, quote: &str) -> bool {
 }
 
 // Fences in numbered exercises are indented. Keep source lines relative to the
-// listing, as the book states; never parse a report as Rust or accept an elision.
-fn listing(book: &str, name: &str) -> String {
+// listing, as the book states; never parse a report as Rust.
+fn fences(book: &str) -> Vec<String> {
+    let mut found = Vec::new();
     let mut code: Vec<&str> = Vec::new();
     let mut in_rust = false;
     for line in book.lines() {
@@ -43,15 +44,13 @@ fn listing(book: &str, name: &str) -> String {
                     .map(|s| s.len() - s.trim_start().len())
                     .min()
                     .unwrap_or(0);
-                let source = code
-                    .iter()
-                    .map(|s| s.get(indent..).unwrap_or(""))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-                    + "\n";
-                if source.contains(&format!("fn {name}(")) && !source.contains("/* ... */") {
-                    return source;
-                }
+                found.push(
+                    code.iter()
+                        .map(|s| s.get(indent..).unwrap_or(""))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                        + "\n",
+                );
                 code.clear();
                 in_rust = false;
             } else {
@@ -61,7 +60,15 @@ fn listing(book: &str, name: &str) -> String {
             code.push(line);
         }
     }
-    panic!("missing complete listing for {name}");
+    found
+}
+
+// The first complete listing of `name`; an elided one is never accepted.
+fn listing(book: &str, name: &str) -> String {
+    fences(book)
+        .into_iter()
+        .find(|s| s.contains(&format!("fn {name}(")) && !s.contains("/* ... */"))
+        .unwrap_or_else(|| panic!("missing complete listing for {name}"))
 }
 
 struct Input(PathBuf);
@@ -343,4 +350,163 @@ fn stale_quotes_and_missing_sources_are_rejected() {
     assert!(std::panic::catch_unwind(|| listing("no source", "f")).is_err());
     let indented = "1. ```rust,ignore\n   #[psync::graph]\n   async fn f() {}\n   ```";
     assert_eq!(listing(indented, "f"), "#[psync::graph]\nasync fn f() {}\n");
+}
+
+fn edit(source: &str, from: &str, to: &str) -> String {
+    assert!(source.contains(from), "edit target missing: {from}");
+    source.replacen(from, to, 1)
+}
+
+fn speculate(source: &str, head: &str) -> String {
+    edit(source, head, &format!("#[psync::speculate]\n    {head}"))
+}
+
+fn expanded_agrees(book: &str, result: &Value, quote: &str) {
+    let code = result["expanded"].as_str().unwrap();
+    assert!(agrees(book, code, quote), "{quote}\n{code}");
+}
+
+#[test]
+fn guide_loops_answers() {
+    let book = chapter("guide/loops.md");
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
+    let base = listing(&book, "sizes");
+    let tags = edit(
+        &edit(
+            &base,
+            "let meta = store.head(key).await?;\n",
+            "let meta = store.head(key).await?;\n        let tags = store.tags(key).await?;\n",
+        ),
+        "total += meta.size;",
+        "total += meta.size + tags.len() as u64;",
+    );
+    check(
+        &book,
+        &expand(&tags, "sizes"),
+        &["write unknown (tags) vs read `store` `key` (head), which every iteration performs"],
+    );
+    let declared = edit(
+        &tags,
+        "graph(bound = 8)",
+        "graph(bound = 8, effects(read(tags)))",
+    );
+    check(
+        &book,
+        &expand(&declared, "sizes"),
+        &["prefetch [meta = head()?, tags = tags()?], 8 at a time"],
+    );
+    let touch = edit(
+        &base,
+        "let meta = store.head(key).await?;\n",
+        "let meta = store.head(key).await?;\n        store.touch(key).await?;\n",
+    );
+    check(
+        &book,
+        &expand(&touch, "sizes"),
+        &["prefetch [meta = head()?], 8 at a time"],
+    );
+    check(
+        &book,
+        &expand(&speculate(&touch, "for key in keys"), "sizes"),
+        &["prefetch [meta = head()?, touch()?]"],
+    );
+    // Exercises 3-5 show bare functions; the reader adds the attribute.
+    let graph = |name| format!("#[psync::graph]\n{}", listing(exercises, name));
+    let same = graph("save_all");
+    let same_file = "would write file \"out.json\" (fs::write) in every iteration at once";
+    check(&book, &expand(&same, "save_all"), &[same_file]);
+    check(
+        &book,
+        &expand(&speculate(&same, "for item in items"), "save_all"),
+        &[same_file],
+    );
+    check(
+        &book,
+        &expand(&edit(&same, "\"out.json\"", "format!(\"{}.json\", item.id)"), "save_all"),
+        &["prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item targets checked at run time"],
+    );
+    let carried = graph("sizes");
+    assert!(carried.contains("head(key, last)"));
+    check(
+        &book,
+        &expand(&carried, "sizes"),
+        &["reads `last`, which the loop body writes"],
+    );
+    check(
+        &book,
+        &expand(&graph("first_big"), "first_big"),
+        &["prefetch [meta = head()], 16 at a time"],
+    );
+}
+
+#[test]
+fn internals_loops_answers() {
+    let book = chapter("internals/loops.md");
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
+    let (questions, _) = exercises.split_once("<summary>Answers</summary>").unwrap();
+    let bodies = fences(questions);
+    assert_eq!(bodies.len(), 5);
+    // The stated wrapper: the attribute, `api`, `names` (and `groups` for 5), a `Result`.
+    let wrap = |body: &str| {
+        let body: String = body.lines().map(|l| format!("    {l}\n")).collect();
+        format!(
+            "#[psync::graph(effects(read(get), write(delete)))]\n\
+             async fn f(api: &Api, names: Vec<u64>, groups: Vec<u64>) -> Result<(), E> {{\n    \
+             let mut out = Vec::new();\n{body}    Ok(())\n}}\n"
+        )
+    };
+    let prefix = "prefetch [v = get()?], 16 at a time";
+    let first = wrap(&bodies[0]);
+    check(&book, &expand(&first, "f"), &[prefix]);
+    check(
+        &book,
+        &expand(&speculate(&first, "for name in names"), "f"),
+        &["prefetch [v = get()?, delete()?], 16 at a time"],
+    );
+    let sum = wrap(&bodies[1]);
+    check(&book, &expand(&sum, "f"), &[prefix]);
+    check(
+        &book,
+        &expand(&edit(&sum, "api.get(name)", "api.get(total)"), "f"),
+        &["reads `total`, which the loop body writes"],
+    );
+    let guarded = expand(&wrap(&bodies[2]), "f");
+    check(
+        &book,
+        &guarded,
+        &["prefetch [__psync_g2 = get()], 16 at a time"],
+    );
+    expanded_agrees(&book, &guarded, "__psync_g2 = if name % 2 == 0 {");
+    let fission = expand(&wrap(&bodies[3]), "f");
+    check(&book, &fission, &[prefix]);
+    expanded_agrees(&book, &fission, "__psync_first");
+    let nested = expand(&wrap(&bodies[4]), "f");
+    check(&book, &nested, &[prefix]);
+    expanded_agrees(&book, &nested, "flat_map");
+}
+
+#[test]
+fn loop_controls_reject_unchanged_variants() {
+    let book = chapter("guide/loops.md");
+    let base = listing(&book, "sizes");
+    let result = expand(&base, "sizes");
+    let output = result["explain"].as_str().unwrap();
+    // The undeclared second lookup's refusal must not already hold for the base.
+    assert!(!agrees(&book, output, "write unknown (tags)"));
+    assert!(!agrees(
+        &book,
+        output,
+        "prefetch [meta = head()?, touch()?]"
+    ));
+    let book = chapter("internals/loops.md");
+    let carried = expand(
+        "#[psync::graph(effects(read(get)))]\nasync fn f(api: &Api, names: Vec<u64>) -> Result<(), E> {\n    \
+         let mut next = 0;\n    for name in names {\n        let v = api.get(next).await?;\n        next += v;\n    }\n    Ok(())\n}\n",
+        "f",
+    );
+    assert!(!agrees(
+        &book,
+        carried["explain"].as_str().unwrap(),
+        "prefetch [v = get()?], 16 at a time"
+    ));
 }
