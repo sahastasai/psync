@@ -80,6 +80,7 @@ audit. No trusted replacement/library annotation is introduced to force a pass.
 | plain-r1 | j261222061100459-4143318-0 | 101 | 0.18 | 10 |
 | plain-r2 | j261222062658139-92173-0 | 101 | 0.96 | 188 |
 | boundary-r1 | j261222064515973-269549-0 | 0 | 1.10 | 204 |
+| boundary-r2, exact diagnostic gate | j261222065433169-364886-0 | 0 | 0.96 | 273 |
 
 **Measured:** trs counters above are rounded per-job measurements. A job exit0
 means its diagnostic expectations held, not that every Prusti check passed.
@@ -99,6 +100,10 @@ trs run --name panini1808-replay --class interactive --mem 2G --cpus 2 --timeout
 Formal Cargo resolution allows the network with a 30-second HTTP timeout and
 one retry; native checks remain offline. No credentials, provider model transport,
 quota settings, or compiler/library installations are changed by this experiment.
+The retained final lockfiles omit formal-only dependencies visible in the compile
+logs; they are not a complete frozen dependency graph. An offline replay is not
+guaranteed. Exact source/result reproduction is distinguished from fully pinned
+dependency reproduction.
 The exact-diagnostic gate requires identity0, the intended assertion/postcondition
 diagnostics, no internal/invalid-specification errors, and the native reset length
 witness. Existing evidence directories and unsafe run names are refused.
@@ -112,7 +117,20 @@ claim, or verified Rust+Lean deliverable. Original emitter/runtime/captured sour
 are unchanged from the recorded parent. A governed independent review timed out
 after150s (exit124); no reviewer verdict is claimed.
 
-**Open:** the diagnostic acceptance rerun, independent source/receipt audit, and
-final continuation decision. The borrowed-loop/runtime-call/early-Result ladder
-has not been checked: its standalone positive push prerequisite failed. Preserve
-that distinction instead of attributing the full replay failure to a loop.
+**Tested acceptance:** boundary-r2 repeats all six sources byte for byte and
+passes the stronger exact-diagnostic gate. The independently written shell audit
+in `source-receipt-audit.log` compares five intended source edits, both replay
+summaries, native receipts, exact formal outcomes, original-source preservation,
+and formatting. `refusal-audit.log` records rejection of an existing run, path
+traversal, and an unknown stage before evidence writes; the saved summary is
+unchanged. Audit output is not an independent model review.
+
+**Retained limit:** the borrowed-loop/runtime-call/early-Result ladder has not
+been checked: its standalone positive push prerequisite failed. Preserve that
+distinction instead of attributing the full replay failure to a loop.
+
+**Next research question (construal):** does the installed call model fail to
+retain this relation for an owned Vec too, or specifically at a mutable borrower?
+Compare identity and push with returned owned state/local snapshots in a new
+isolated activity. Inspect the actual call contract before attributing cause.
+Keep all trust boundaries and original emitted source intact.

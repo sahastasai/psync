@@ -31,10 +31,19 @@ materializer with separate targets, overflow ON, exact-obligation acceptance
 checks, immutable run names, identity negation, and native state witnesses.
 Evidence and precise statuses: `docs/evidence/1808/README.md` and `VERIFICATION.md`.
 
-**Open:** Sarasvati #1808 acceptance replay/audit and its source-linked
-continuation. The loop/runtime/Result ladder has no supported standalone push
-premise yet. Do not add a trusted Vec replacement or claim the generated replay
-verified. Lean remains missing. No time saving or verifier soundness claim follows.
+**Completed/tested:** Sarasvati #1808 exact-diagnostic replay and independent
+source/receipt/refusal audits. The loop/runtime/Result ladder has no supported
+standalone push premise yet. This smallest retained failure closes a diagnostic,
+not the generated replay proof. Do not add a trusted Vec replacement or claim the
+generated replay verified. Lean remains missing. No time saving or verifier
+soundness claim follows.
+
+**Next:** register the owned-vs-borrowed single-push call-model comparison after
+#1808, with a new worktree and exact board claim. A value-returning Vec fixture
+and local snapshots can distinguish another call-model limit from a borrower-only
+failure; the actual installed call contract must be inspected before naming cause.
+The final lockfiles also omit formal-only dependencies: do not call them a fully
+pinned replay environment merely because the sources and receipts are retained.
 
 **Reflection (construal):** an annotation's familiar name is not evidence that
 its callee is pure; a downstream failure is not its own causal explanation.
