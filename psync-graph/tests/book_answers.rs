@@ -2,7 +2,12 @@
 #![cfg(feature = "cli")]
 
 use serde_json::Value;
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 fn chapter(path: &str) -> String {
     fs::read_to_string(
@@ -18,7 +23,7 @@ fn normalize(text: &str) -> String {
 }
 
 fn agrees(book: &str, output: &str, quote: &str) -> bool {
-    !quote.is_empty()
+    !quote.trim().is_empty()
         && normalize(book).contains(&normalize(quote))
         && normalize(output).contains(&normalize(quote))
 }
@@ -66,9 +71,11 @@ impl Drop for Input {
 }
 
 fn expand(source: &str, name: &str) -> Value {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let file = Input(std::env::temp_dir().join(format!(
-        "psync-book-answer-{}-{name}.rs",
+        "psync-book-answer-{}-{}-{name}.rs",
         std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed),
     )));
     fs::write(&file.0, source).unwrap();
     let line = source
