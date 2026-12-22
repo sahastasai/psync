@@ -188,11 +188,16 @@ wrong:
 warning: psync runs this concurrently with other work that has a conflicting effect: this does
          `read file "cache.json"` (via load -> std::fs::read_to_string), the other does
          `write file "cache.json"` (via refresh -> std::fs::write)
-psync check: 1 concurrent level(s) and 0 prefetched loop(s) checked in 1 crate(s): 1 warning(s), 0 note(s)
+warning: psync runs this concurrently with other work that has a conflicting effect: this does
+         `read file "motd.txt"` (via motd -> std::fs::read_to_string), the other does
+         `write file "cache.json"` (via refresh -> std::fs::write); the paths differ, but may
+         name one file (a link, `..`): order them, or declare `files = "distinct"` in psync.toml
+psync check: 1 concurrent level(s) and 0 prefetched loop(s) checked in 1 crate(s): 2 warning(s), 0 note(s)
 ```
 
-(On a first run the warning can appear twice: the driver checks, links the summaries, and checks
-again. The summary line counts each finding once.)
+The second warning is [two spellings, one file](#two-spellings-one-file): `motd.txt` could be a
+link to `cache.json`. (On a first run a warning can appear twice: the driver checks, links the
+summaries, and checks again. The summary line counts each finding once.)
 
 **2a. `cargo psync fix`** inserts one `#[psync::seq]` per warning:
 
@@ -200,11 +205,12 @@ again. The summary line counts each finding once.)
      refresh().await?;
 +    #[psync::seq]
      let cache = load().await?;
++    #[psync::seq]
+     let banner = motd().await?;
 ```
 
-Run `check` again and it reports nothing concurrent at all: a `seq` statement is a barrier, so
-`motd` can no longer overlap `refresh` either. `fix` is the smallest edit that is certainly safe,
-not the fastest one.
+Run `check` again and it reports nothing concurrent at all: each `seq` statement is a barrier.
+`fix` is the smallest edit that is certainly safe, not the fastest one.
 
 **2b. `cargo psync build`**, on the original code, does better. It hands the macro the compiler's
 facts, and the macro schedules with them. With `#[graph(explain)]`:
@@ -212,15 +218,17 @@ facts, and the macro schedules with them. With `#[graph(explain)]`:
 ```text
 psync::graph `start`:
   region 0:
-    n0: refresh()? [await] {write file "cache.json" (refresh, per the compiler)}
-    n1: cache = load()? [await] {read file "cache.json" (load, per the compiler)}
-    n2: banner = motd()? [await] {read file "motd.txt" (motd, per the compiler)}
-    n0 -> n1 (write file "cache.json" (refresh, per the compiler) vs read file "cache.json" (load, per the compiler))
-    level 0: n0->n1 || n2
+    n0: refresh()? [await] {write file `"cache.json"` (refresh, per the compiler)}
+    n1: cache = load()? [await] {read file `"cache.json"` (load, per the compiler)}
+    n2: banner = motd()? [await] {read file `"motd.txt"` (motd, per the compiler)}
+    n0 -> n1 (write file `"cache.json"` (refresh, per the compiler) vs read file `"cache.json"` (load, per the compiler))
+    n0 -> n2 (write file `"cache.json"` (refresh, per the compiler) vs read file `"motd.txt"` (motd, per the compiler))
+    level 0: n0
+    level 1: n1 || n2
 psync build (with compiler facts): 1 concurrent level(s) and 0 prefetched loop(s) checked in 1 crate(s): 0 warning(s), 0 note(s)
 ```
 
-`load` waits for `refresh`, and `motd` still overlaps both. No hint in the source, and the check of
+`load` and `motd` wait for `refresh`, then run together. No hint in the source, and the check of
 the new schedule finds nothing. Use `build` (and `check --facts` in CI) when you can, and `fix`
 when the code must also be right under a plain `cargo build`.
 
@@ -398,32 +406,34 @@ variant (delete `target/psync` between runs, or cargo replays the last findings)
 <summary>Answers</summary>
 
 1. Two warnings, both `conflict`: `load` and `motd` each read the file that `refresh` writes.
-   `build` orders both after `refresh`, and they still run together:
+   Now the second one is certain, not "may name one file". `build` orders both after `refresh`,
+   and they still run together, as in the walkthrough:
 
    ```text
-       n0 -> n1 (write file "cache.json" (refresh, per the compiler) vs read file "cache.json" (load, per the compiler))
-       n0 -> n2 (write file "cache.json" (refresh, per the compiler) vs read file "cache.json" (motd, per the compiler))
+       n0 -> n1 (write file `"cache.json"` (refresh, per the compiler) vs read file `"cache.json"` (load, per the compiler))
+       n0 -> n2 (write file `"cache.json"` (refresh, per the compiler) vs read file `"cache.json"` (motd, per the compiler))
        level 0: n0
        level 1: n1 || n2
    ```
 
    Then the check of the new schedule reports 0 warnings.
-2. Two warnings. The `conflict` between `refresh` and `load`, as before. And a
+2. Three warnings. The `conflict` between `refresh` and `load`, as before; a `conflict` between
+   `refresh` and `banner_or_panic`, whose `motd.txt` may name `cache.json`; and a
    `speculative-write`: ``psync starts this before knowing whether an earlier statement may
    panic, and it does `write file "cache.json"` (via refresh -> std::fs::write)``. Sequential code
    never writes the cache if `banner_or_panic` panics. From tokens, `banner_or_panic().await` has
    no `?`, so the macro takes it for a statement that cannot exit. The `unwrap` is in its body.
-3. It inserts two `#[psync::seq]`, one before `refresh` (the speculative write) and one before
-   `load` (the conflict). Nothing overlaps any more. Here `cargo psync build` ends in the same
-   place, because the compiler's facts include the panic:
+3. It inserts two `#[psync::seq]`, one before `refresh` (the speculative write and the
+   `motd.txt` conflict) and one before `load` (the `cache.json` conflict). Nothing overlaps any
+   more. Here `cargo psync build` ends in the same place:
 
    ```text
      region 0 (unchanged):
-       n0: banner = banner_or_panic() [await] {read file "motd.txt" (banner_or_panic, per the compiler)}
-       n1: refresh()? [await] {write file "cache.json" (refresh, per the compiler)}
-       n2: cache = load()? [await] {read file "cache.json" (load, per the compiler)}
-       n0 -> n1 (may exit before `refresh` runs)
-       n1 -> n2 (write file "cache.json" (refresh, per the compiler) vs read file "cache.json" (load, per the compiler))
+       n0: banner = banner_or_panic() [await] {read file `"motd.txt"` (banner_or_panic, per the compiler)}
+       n1: refresh()? [await] {write file `"cache.json"` (refresh, per the compiler)}
+       n2: cache = load()? [await] {read file `"cache.json"` (load, per the compiler)}
+       n0 -> n1 (write file `"cache.json"` (refresh, per the compiler) vs read file `"motd.txt"` (banner_or_panic, per the compiler))
+       n1 -> n2 (write file `"cache.json"` (refresh, per the compiler) vs read file `"cache.json"` (load, per the compiler))
        level 0: n0->n1->n2
    ```
 

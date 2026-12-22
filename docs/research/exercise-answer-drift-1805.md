@@ -269,3 +269,33 @@ declared `locate`. Undeclared, it counts as a write to anything, so exercise 2's
 not prefetched with distinct targets assumed. The book now marks the function
 `#[psync::graph(effects(read(locate)))]` and answer 2 states what happens without it. The other
 three answers agreed with the CLI unchanged.
+
+## safety/check step: walkthrough and exercises 1-3 (compiler facts)
+
+New fixture `psync-check/tests/fixtures/walkthrough` is the chapter's crate (with `explain`).
+`check_chapter_exercises` runs `cargo psync check`, `build` and `fix` on it and on the exercise
+edits, compares finding kinds from `target/psync/findings`, and requires each quoted schedule
+line to be in both the output and the book.
+
+**Drift fixed (measured, then tested).** The walkthrough and answers 1-3 were written before
+[two spellings, one file](../../book/src/safety/check.md#two-spellings-one-file):
+- `motd` reads `motd.txt` and `refresh` writes `cache.json`; by default these may name one file,
+  so the walkthrough's `check` reports 2 warnings, not 1; `fix` inserts 2 `seq`; `build` orders
+  `motd` after `refresh` too (`level 0: n0`, `level 1: n1 || n2`), not `n0->n1 || n2`.
+- Exercise 2 has 3 warnings (the `banner_or_panic` read of `motd.txt` conflicts as well), and
+  in answer 3's schedule the `n0 -> n1` edge is that file pair, not "may exit before `refresh`
+  runs".
+- `explain` quotes paths in backticks: ``write file `"cache.json"` ``.
+
+**Observed, not changed (open).** With `files = "distinct"` in `app/psync.toml`, `check` honours
+the premise (walkthrough: 1 warning), but `build`'s schedule still has `n0 -> n2` and
+`level 1: n1 || n2`. Whether the macro should take the premise when scheduling is a design
+question, not a book drift; the book now describes the default only.
+
+**Missed.** The first harness run failed to compile (`read_all` needs its element type); the
+second failed on the old book claim (1 warning), which is the drift above and also shows the
+test can fail. Probes: trs `j261222104459975-2451365-0` (default; its `distinct` half put
+`psync.toml` in the workspace root, where it is not read) and `j261222105135466-2522919-0`
+(`app/psync.toml`). Test pass: trs `j261222105833608-2584733-0`.
+
+`safety/facts` and `phase2/audit` remain open.

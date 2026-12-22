@@ -1453,8 +1453,8 @@ fn the_facts_name_the_arguments_a_callee_writes() {
     assert_eq!(writes("pair").as_deref(), Some("1"), "{facts}");
 }
 
-/// `book/src/safety/check.md`'s exercises 1-3, applied to its walkthrough crate: the answers quote
-/// these findings and schedules. Each step clears `target/psync`, as the exercises say.
+/// `book/src/safety/check.md`'s walkthrough and its exercises 1-3: the chapter quotes these
+/// findings, edits and schedules. Each step clears `target/psync`, as the exercises say.
 #[test]
 fn check_chapter_exercises() {
     let book = std::fs::read_to_string(
@@ -1475,7 +1475,7 @@ fn check_chapter_exercises() {
         stderr
     };
     let kinds = || -> Vec<String> {
-        let crates = psync_check::read_all(&work.join("target/psync/findings"));
+        let crates: Vec<CrateFindings> = psync_check::read_all(&work.join("target/psync/findings"));
         let app = crates.iter().find(|c| c.crate_name == "app").expect("app");
         let mut kinds: Vec<String> = app
             .findings
@@ -1492,9 +1492,27 @@ fn check_chapter_exercises() {
             assert!(book.contains(line.trim()), "book: {line}");
         }
     };
-    // The walkthrough itself.
+    // The walkthrough itself: `motd.txt` may name `cache.json`, so both reads conflict.
+    let original = std::fs::read_to_string(&lib).expect("source");
     let base = psync("check");
-    assert!(base.contains("1 warning(s), 0 note(s)"), "{base}");
+    assert!(base.contains("2 warning(s), 0 note(s)"), "{base}");
+    assert_eq!(kinds(), ["conflict", "conflict"]);
+    quoted(&base, &["the paths differ, but may"]);
+    let built = psync("build");
+    quoted(
+        &built,
+        &[
+            "n0 -> n2 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"motd.txt\"` (motd, per the compiler))",
+            "level 0: n0\n",
+            "level 1: n1 || n2",
+        ],
+    );
+    assert!(built.contains(": 0 warning(s)"), "{built}");
+    psync("fix");
+    let fixed = std::fs::read_to_string(&lib).expect("source");
+    assert!(fixed.contains("#[psync::seq]\n    let cache"), "{fixed}");
+    assert!(fixed.contains("#[psync::seq]\n    let banner"), "{fixed}");
+    std::fs::write(&lib, &original).expect("source");
     // 1: `motd` reads the cache too.
     edit(
         "async fn motd() -> io::Result<String> { std::fs::read_to_string(\"motd.txt\") }",
@@ -1507,8 +1525,8 @@ fn check_chapter_exercises() {
     quoted(
         &built,
         &[
-            "n0 -> n1 (write file \"cache.json\" (refresh, per the compiler) vs read file \"cache.json\" (load, per the compiler))",
-            "n0 -> n2 (write file \"cache.json\" (refresh, per the compiler) vs read file \"cache.json\" (motd, per the compiler))",
+            "n0 -> n1 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"cache.json\"` (load, per the compiler))",
+            "n0 -> n2 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"cache.json\"` (motd, per the compiler))",
             "level 0: n0\n",
             "level 1: n1 || n2",
         ],
@@ -1529,8 +1547,8 @@ fn check_chapter_exercises() {
         "    let banner = banner_or_panic().await;\n    refresh().await?;\n    let cache = load().await?;",
     );
     let two = psync("check");
-    assert!(two.contains("2 warning(s)"), "{two}");
-    assert_eq!(kinds(), ["conflict", "speculative-write"]);
+    assert!(two.contains("3 warning(s)"), "{two}");
+    assert_eq!(kinds(), ["conflict", "conflict", "speculative-write"]);
     assert!(
         two.contains("`write file \"cache.json\"` (via refresh -> std::fs::write)"),
         "{two}"
@@ -1540,8 +1558,8 @@ fn check_chapter_exercises() {
     quoted(
         &rebuilt,
         &[
-            "n0: banner = banner_or_panic() [await] {read file \"motd.txt\" (banner_or_panic, per the compiler)}",
-            "n0 -> n1 (may exit before `refresh` runs)",
+            "n0: banner = banner_or_panic() [await] {read file `\"motd.txt\"` (banner_or_panic, per the compiler)}",
+            "n0 -> n1 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"motd.txt\"` (banner_or_panic, per the compiler))",
             "level 0: n0->n1->n2",
         ],
     );
