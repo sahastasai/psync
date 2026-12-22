@@ -510,3 +510,164 @@ fn loop_controls_reject_unchanged_variants() {
         "prefetch [v = get()?], 16 at a time"
     ));
 }
+
+#[test]
+fn concepts_clock_barrier_answer() {
+    let book = chapter("guide/concepts.md");
+    let source = "#[psync::graph(effects(read(one, two, three, four)))]\n\
+        async fn with_clock(api: &Api) -> u32 {\n\
+            let a = api.one().await;\n\
+            let b = api.two().await;\n\
+            let t = std::time::Instant::now();\n\
+            let c = api.three().await;\n\
+            let d = api.four().await;\n\
+            a + b + c + d + t.elapsed().as_nanos() as u32\n\
+        }\n";
+    let result = expand(source, "with_clock");
+    let output = result["explain"].as_str().unwrap();
+    assert!(
+        output.contains("barrier"),
+        "clock barrier missing:\n{output}"
+    );
+    assert!(
+        output.contains("level 0: n0 || n1"),
+        "first pair missing:\n{output}"
+    );
+    assert!(
+        output.matches("level 0: n0 || n1").count() == 2,
+        "both pairs missing:\n{output}"
+    );
+    assert!(book.contains("Two regions, because reading the clock is a barrier"));
+    assert!(book.contains("a || b") && book.contains("c || d"));
+}
+
+// Levels the book states in prose ("two levels", "level 0") rather than quoting.
+fn levels(result: &Value, lines: &[&str]) {
+    let output = result["explain"].as_str().unwrap();
+    for line in lines {
+        assert!(output.contains(line), "{line} missing:\n{output}");
+    }
+}
+
+#[test]
+fn concepts_edit_answers() {
+    let book = chapter("guide/concepts.md");
+    let page = listing(&book, "profile_page");
+    let posts = edit(&page, "posts(user_id)", "posts(user.id)");
+    let result = expand(&posts, "profile_page");
+    check(
+        &book,
+        &result,
+        &["n0 -> n1", "n0 -> n2", "n0 || n3", "n1 || n2"],
+    );
+    levels(&result, &["level 0: n0 || n3", "level 1: n1 || n2"]);
+    let crossed = edit(&listing(&book, "chains"), "a1 + 10", "a1 + a2");
+    let result = expand(&crossed, "chains");
+    check(&book, &result, &["n0 || n1", "n2 || n3"]);
+    levels(&result, &["level 0: n0 || n1", "level 1: n2 || n3"]);
+    let send = edit(&listing(&book, "send_both"), "tx.send(b)", "rx.send(b)");
+    let send = edit(&send, "api: &Api", "rx: &Sender<u32>, api: &Api");
+    let result = expand(&send, "send_both");
+    check(
+        &book,
+        &result,
+        &["n0->n2 || n1->n3", "{write `rx` `b` (send)}"],
+    );
+    assert!(!result["explain"].as_str().unwrap().contains("n2 -> n3"));
+}
+
+// `independent` and `speculate` each lift one of the two edges in `app-19`.
+fn account_data(book: &str, hints: &str) -> String {
+    let body = fences(book)
+        .into_iter()
+        .find(|s| s.contains("set_account_data(KeyBackupContent"))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with("#[psync::"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (first, second) = body.split_once('\n').unwrap();
+    format!(
+        "#[psync::graph]\nasync fn backup(&self) -> Result<(), Error> {{\n{first}\n{hints}\n{second}\nOk(())\n}}\n"
+    )
+}
+
+#[test]
+fn hints_answers() {
+    let book = chapter("guide/hints.md");
+    let pool = edit(&listing(&book, "fresh_pool"), "#[psync::fresh]", "");
+    check(
+        &book,
+        &expand(&pool, "fresh_pool"),
+        &[
+            "n0 -> n1",
+            "n0 -> n2",
+            "n1 -> n2 (writes `pool`)",
+            "n0->n1->n2",
+            "(unchanged)",
+        ],
+    );
+    let conflict = "write `self.client` `KeyBackupContent { enabled : t…` (set_account_data) vs write `self.client` `BackupDisabledContent { disabl…` (set_account_data)";
+    let exit = "n0 -> n1 (may exit before `set_account_data` runs)";
+    let report = |hints| expand(&account_data(&book, hints), "backup");
+    let explain = |r: &Value| r["explain"].as_str().unwrap().to_owned();
+    for (hints, edge) in [
+        ("", conflict),
+        ("#[psync::speculate]", conflict),
+        ("#[psync::independent]", exit),
+    ] {
+        let result = report(hints);
+        check(&book, &result, &[edge, "level 0: n0->n1"]);
+        let other = if edge == conflict { exit } else { conflict };
+        assert!(
+            !explain(&result).contains(other),
+            "{hints}\n{}",
+            explain(&result)
+        );
+    }
+    check(
+        &book,
+        &report("#[psync::independent]\n#[psync::speculate]"),
+        &["level 0: n0 || n1"],
+    );
+}
+
+#[test]
+fn hoisting_answers() {
+    let book = chapter("internals/hoisting.md");
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
+    let fence = |text: &str| {
+        fences(exercises)
+            .into_iter()
+            .find(|s| s.contains(text))
+            .unwrap()
+    };
+    let pop = expand(&fence("log.pop()"), "f");
+    check(
+        &book,
+        &pop,
+        &[
+            "__psync_h2 = log . pop () . unwrap (",
+            "__psync_h3 = size()",
+        ],
+    );
+    levels(&pop, &["level 0: n0 || n1 || n2", "level 1: n3"]);
+    let pair = fence("api.extra()");
+    check(
+        &book,
+        &expand(&pair, "f"),
+        &["total = size()", "level 0: n0 || n1"],
+    );
+    let split = edit(
+        &pair,
+        "let total = api.size().await + api.extra().await;",
+        "let s = api.size().await; let e = api.extra().await; let total = s + e;",
+    );
+    assert!(
+        book.contains("let s = api.size().await; let e = api.extra().await; let total = s + e;")
+    );
+    levels(&expand(&split, "f"), &["level 0: n0 || n1 || n2"]);
+    let tail = expand(&fence("fn h("), "h");
+    check(&book, &tail, &["level 0: n0 || n1"]);
+    expanded_agrees(&book, &tail, "let __psync_t1 = api.two().await;");
+}

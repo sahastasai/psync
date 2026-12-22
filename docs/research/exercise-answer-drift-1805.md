@@ -146,3 +146,36 @@ The first run failed `assert_eq!(bodies.len(), 5)` with 2: `split_once("## Exerc
 also matches the earlier `### Exercises` subsection. The failure was in the harness, not
 the book. Question that would have caught it: is the marker unique in the chapter?
 The split now anchors on the line start (`"\n## Exercises"`).
+
+## Concepts, hints and hoisting step (third PR)
+
+Branch `vyasa/1805-loops-slot2`, after main `1df3514`. Each variant is derived from the book's
+own listing by a textual edit, so a changed listing breaks the test rather than going stale.
+
+| Chapter / exercise | Added CLI check |
+|---|---|
+| `guide/concepts` 1 | `posts(user.id)`: edges `n0 -> n1`, `n0 -> n2`; levels `n0 \|\| n3`, `n1 \|\| n2` |
+| `guide/concepts` 2 | `b1` reads `a1 + a2`: levels `n0 \|\| n1`, `n2 \|\| n3` |
+| `guide/concepts` 3 | clock barrier: two regions, each `n0 \|\| n1` |
+| `guide/concepts` 4 | `rx.send(b)`: no `n2 -> n3`, level `n0->n2 \|\| n1->n3`, ``{write `rx` `b` (send)}`` |
+| `guide/hints` 1 | without `fresh`: three edges incl. ``writes `pool` ``, chain `n0->n1->n2`, `(unchanged)` |
+| `guide/hints` 2 | `app-19` with no hint, `speculate`, `independent`, both: conflict / conflict / exit edge / `n0 \|\| n1`; each single hint also checked for the absence of the other edge |
+| `internals/hoisting` 1–3 | hoisted `pop` (prefix; the report truncates the node) and `size` in level 0, `combine` in level 1; the operand pair stays one node; the book's split gives three in level 0; the tail split `let __psync_t1` |
+
+**Measured:** every claim agreed with the prebuilt CLI before the test was written; no book text
+changed. **Not checked:** the timings (2T, 4T, 6T) in concepts 1–2 are arithmetic on the
+levels, not CLI output; `guide/hints` 3 is a judgement question, and its claim that psync
+refuses to prefetch a card charge behind `?` is covered only by the loops tests' speculative
+prefix control, not by this exercise's code.
+
+## Missed (concepts and hoisting)
+
+CI run `51004066314` failed `concepts_edit_answers` and `hoisting_answers`: `check` requires each
+quote in both the book and the report, but these answers state levels in prose (“two levels:
+`n0 || n3`, then `n1 || n2`”, “three nodes in level 0”), not as the report line `level 0: …`.
+The error was in the harness, not the book. Question that would have caught it: is this
+string literally in the book, or only my paraphrase of it? Book-quoted fragments now go through
+`check`; the full level lines are asserted on the report alone (`levels`).
+The first fix missed one case: `concepts` 4 says “the level becomes `n0->n2 || n1->n3`”, again without
+`level 0:` (CI run `51004984477`). Its pre-push simulation covered only the cases already edited;
+the second simulation ran every `check` quote in the new tests against both the book and the CLI.
