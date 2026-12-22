@@ -11,3 +11,18 @@ launcher explicitly prepends its Nix-store rustup path and selects nightly.
 **Question that would catch it:** what executable does this transport resolve?
 Use that exact existing launcher path for compilation; do not install, repair or
 replace tools. The command still selects nightly2026-08-15. Retest under trs.
+
+# Missed: compiler status is not Cargo status
+
+**Measured:** the first full capture j261222132502247-3842286-0 returned the
+intended identity0 and false-assertion101. The new orchestrator then1 at its
+compiler-record audit. Current and baseline1816 restored captures each contain
+59compiler exit0 and1compiler exit1; the latter is the negation fixture.
+The first new audit accepted compiler101 instead, conflating it with Cargo.
+The separately authored audit shared that assumption and was not an agent review.
+
+**Question that would catch it:** whose status is this, at which boundary?
+Require exactly one compiler1 at the exact negation fixture, no failed dependency
+compiler, and the unchanged Cargo101 diagnostic at src/lib.rs:9:20. All other
+compiler statuses fail. Retain r1 as failed orchestrator acceptance even though
+formal expectations passed; rerun final candidate in a fresh output.

@@ -81,9 +81,14 @@ fn check(root: &Path) {
             recorded.insert(format!("{}\t{}", name, get("CARGO_PKG_VERSION").unwrap()));
         }
         let code = read(d.join("exit.txt"));
-        assert!(["0\n", "101\n"].contains(&code.as_str()));
-        if code == "101\n" {
+        assert!(["0\n", "1\n"].contains(&code.as_str()));
+        if code == "1\n" {
             assert_eq!(get("CARGO_PKG_NAME"), Some("vec1813_identity"));
+            // Cwd must end in the exact negation fixture; receipts may be copied for mutation checks.
+            assert!(
+                read(d.join("cwd.txt"))
+                    .ends_with("/work/docs/evidence/1816/replay/identity_negation")
+            );
             failed += 1;
         }
         let argv = fs::read(d.join("argv.bin")).unwrap();

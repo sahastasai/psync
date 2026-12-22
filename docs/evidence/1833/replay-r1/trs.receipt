@@ -1,0 +1,5 @@
+panini1833-offline (interactive) done: finished
+  submitted 2026-12-22 13:25:02.247134275 UTC  started Some(2026-12-22T13:25:17.081587591Z)  ended Some(2026-12-22T13:28:26.200534685Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.73 GiB, 75 CPU-seconds, 408.2 MB IO   log /home/sahasta/.local/state/trs/logs/panini1833-offline-j261222132502247-3842286-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 6% of periods (last minute)

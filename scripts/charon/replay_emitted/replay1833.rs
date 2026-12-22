@@ -165,13 +165,22 @@ fn packages(text: &str) -> BTreeSet<String> {
         .map(String::from)
         .collect()
 }
-fn captured_packages(capture: &Path) -> Result<(BTreeSet<String>, usize)> {
+fn captured_packages(capture: &Path, negation: &Path) -> Result<(BTreeSet<String>, usize)> {
     let mut packages = BTreeSet::new();
     let mut count = 0;
+    let mut failures = 0;
     for row in fs::read_dir(capture)? {
         let dir = row?.path();
         let code = fs::read_to_string(dir.join("exit.txt"))?;
-        require(code == "0\n" || code == "101\n", "unexpected compiler exit")?;
+        require(code == "0\n" || code == "1\n", "unexpected compiler exit")?;
+        if code == "1\n" {
+            require(
+                fs::read_to_string(dir.join("cwd.txt"))?
+                    == negation.to_str().ok_or("UTF-8 negation path")?,
+                "compiler failed outside negation fixture",
+            )?;
+            failures += 1;
+        }
         let context = fs::read_to_string(dir.join("env.txt"))?;
         let value = |key: &str| {
             context.lines().find_map(|l| {
@@ -180,6 +189,10 @@ fn captured_packages(capture: &Path) -> Result<(BTreeSet<String>, usize)> {
             })
         };
         if let (Some(name), Some(version)) = (value("CARGO_PKG_NAME"), value("CARGO_PKG_VERSION")) {
+            require(
+                code == "0\n" || name == "vec1813_identity",
+                "dependency compiler failed",
+            )?;
             packages.insert(format!("{name}\t{version}"));
         }
         // Missing byte argv or hash receipts are never accepted as a completed capture.
@@ -190,7 +203,10 @@ fn captured_packages(capture: &Path) -> Result<(BTreeSet<String>, usize)> {
         )?;
         count += 1;
     }
-    require(count > 0, "no compiler records")?;
+    require(
+        count > 0 && failures == 1,
+        "expected exactly one failed negation compiler record",
+    )?;
     Ok((packages, count))
 }
 fn audit(out: &Path) -> Result<()> {
@@ -244,7 +260,8 @@ fn audit(out: &Path) -> Result<()> {
             }
         }
     }
-    let (recorded, count) = captured_packages(&out.join("compiler"))?;
+    let (recorded, count) =
+        captured_packages(&out.join("compiler"), &replay.join("identity_negation"))?;
     require(
         recorded == packages(PACKAGES) && cargo_packages == recorded && recorded.len() == 15,
         "compiled package set differs from baseline",
