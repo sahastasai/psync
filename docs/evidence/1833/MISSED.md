@@ -26,3 +26,17 @@ Require exactly one compiler1 at the exact negation fixture, no failed dependenc
 compiler, and the unchanged Cargo101 diagnostic at src/lib.rs:9:20. All other
 compiler statuses fail. Retain r1 as failed orchestrator acceptance even though
 formal expectations passed; rerun final candidate in a fresh output.
+
+# Missed: Cargo tree and check arguments differ
+
+**Measured:** r2 orchestrator accepted the exact final diagnostic. The first
+independent audit failed its flag check: installed cargo-prusti forwards
+--offline/--locked to `check`, while its `tree` query inherits
+CARGO_NET_OFFLINE=true instead. Both contexts have overflow=true and offline=true.
+No verifier failure or online access is inferred from tree's absent CLI flags.
+
+**Assumed:** tree/check receive identical arguments. **Question:** which policy
+is represented by arguments and which by environment at each invocation?
+Corrected independent audit requires exactly one tree and check, offline/overflow
+in both contexts, plus --offline/--locked on check. Retain failed audit log;
+recompile and rerun the audit. No production checker/policy is changed.

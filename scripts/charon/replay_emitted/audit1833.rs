@@ -54,18 +54,26 @@ fn check(root: &Path) {
                 ));
             }
         }
-        let mut calls = 0;
+        let mut calls = BTreeSet::new();
         for entry in fs::read_dir(d.join("capture")).unwrap() {
             let call = entry.unwrap().path();
             let context = read(call.join("context.txt"));
             assert!(context.contains("PRUSTI_CHECK_OVERFLOWS=Some(\"true\")"));
             assert!(context.contains("CARGO_NET_OFFLINE=Some(\"true\")"));
-            assert!(read(call.join("args.txt")).contains("--offline\n--locked\n"));
+            let arguments = read(call.join("args.txt"));
+            let mode = arguments.lines().next().unwrap();
+            assert!(["tree", "check"].contains(&mode));
+            assert!(calls.insert(mode.to_owned()));
+            if mode == "check" {
+                assert!(arguments.contains("--offline\n--locked\n"));
+            }
             assert_eq!(read(call.join("before.toml")), read(d.join("Cargo.toml")));
             assert_eq!(read(call.join("after.toml")), read(d.join("Cargo.toml")));
-            calls += 1;
         }
-        assert_eq!(calls, 2);
+        assert_eq!(
+            calls,
+            BTreeSet::from(["tree".to_owned(), "check".to_owned()])
+        );
     }
     let mut recorded = BTreeSet::new();
     let mut n = 0;
