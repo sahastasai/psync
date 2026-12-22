@@ -369,7 +369,7 @@ fn expanded_agrees(book: &str, result: &Value, quote: &str) {
 #[test]
 fn guide_loops_answers() {
     let book = chapter("guide/loops.md");
-    let (_, exercises) = book.split_once("## Exercises").unwrap();
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
     let base = listing(&book, "sizes");
     let tags = edit(
         &edit(
@@ -442,7 +442,7 @@ fn guide_loops_answers() {
 #[test]
 fn internals_loops_answers() {
     let book = chapter("internals/loops.md");
-    let (_, exercises) = book.split_once("## Exercises").unwrap();
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
     let (questions, _) = exercises.split_once("<summary>Answers</summary>").unwrap();
     let bodies = fences(questions);
     assert_eq!(bodies.len(), 5);

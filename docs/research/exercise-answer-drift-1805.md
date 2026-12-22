@@ -67,8 +67,8 @@ A source scan for report-like phrases after `Exercises` is an inventory aid,
 not proof that every exercise or every claim has been found. Extend the cases
 in this order, checking the actual source and exercise transformation:
 
-1. `guide/loops` and `internals/loops`: wrap each displayed body with its stated
-   signature/options; check default, speculate, carried state and target variants.
+1. Done in the loops step below; still open there: the `### Exercises` inside
+   `internals/loops` (per-item file targets, line 164).
 2. `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
    `foundations/effects`, `guide/specs`, `safety/effects` and
    `contributing/effect-rule`: inline claims and requested edits.
@@ -122,3 +122,27 @@ trs temporarily admitted up to 4 CPUs. No child model was started. Exact local
 log: `/home/sahasta/.local/state/trs/logs/vyasa-1805-final-j261222051142200-3574864-0.log`.
 All six hosted checks at `cab96ce` were `SUCCESS` in run `50979393489`.
 This receipt-only follow-up changes neither the tested Rust nor the book source.
+
+## Loops step (second PR)
+
+**Tested:** branch `vyasa/1805-loops-slot2` from main `0d99e48`, trs
+`j261222060625058-4102589-0`, exit 0: `cargo test -p psync-graph --features cli
+--test book_answers` ran 12 tests, all passing. The three new tests:
+
+| Chapter / exercise | Added CLI check |
+|---|---|
+| `guide/loops` 1–5 | undeclared `tags` refusal, declared read prefix, `touch` prefix with and without `speculate`, `out.json` with and without `speculate`, per-item targets, carried `last`, `first_big` |
+| `internals/loops` 1–5 | each body in the stated wrapper; `speculate`, `get(total)`, guard inversion, fission (`__psync_first`), flattening (`flat_map`) |
+| controls | base `sizes` lacks the refusal and the speculative prefix; a prefix reading carried state is not prefetched |
+
+Every claim agreed with the CLI on the first run, so no book text changed. Exercises 3–5 of
+`guide/loops` show bare functions; the test adds `#[psync::graph]`, as the exercise asks.
+Not checked: `Vec<String>` making the flattened expansion fail to compile (a compiler
+claim), and the request counts in `guide/loops` 5 (a runtime claim).
+
+## Missed (loops step)
+
+The first run failed `assert_eq!(bodies.len(), 5)` with 2: `split_once("## Exercises")`
+also matches the earlier `### Exercises` subsection. The failure was in the harness, not
+the book. Question that would have caught it: is the marker unique in the chapter?
+The split now anchors on the line start (`"\n## Exercises"`).
