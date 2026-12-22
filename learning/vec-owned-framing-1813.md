@@ -26,3 +26,7 @@ source preservation. The governed model consult timed out; no verdict is claimed
 boundary. It does not prove the original replay, Lean refinement or gen_ok. A
 future approach must account for actual library semantics without quietly adding
 trusted postconditions. No production or library trust change was made here.
+
+**Open follow-through:** Sarasvati #1816 owns actual formal dependency capture and
+fresh-target offline identity/negation replay. It has no authorization to change
+the installed verifier or add library trust. Draft evidence review: PR119.

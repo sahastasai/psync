@@ -23,3 +23,7 @@ Final native/formal lock snapshots omit formal-only dependencies visible in buil
 logs. Source/result reproduction is distinct from a frozen dependency replay.
 The follow-up should capture the actual verifier dependency graph without changing
 emitter/captured source, tool installation, trust or quota controls.
+
+Exact follow-up: Sarasvati **#1816**, capture actual Prusti formal dependencies
+and check offline fresh-target identity/negation replay in a new worktree.
+Draft review: https://github.com/sahastasai/psync/pull/119; no merge/deploy.

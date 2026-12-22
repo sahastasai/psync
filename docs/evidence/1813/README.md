@@ -86,3 +86,8 @@ semantic relation in its callee contract. The generated call contract is a bette
 defined object of inquiry than the initial label “borrowed length failure”. A new
 proof approach must explicitly account for the actual library semantics; adding
 a trusted push postcondition would be new trust and is not authorized by this task.
+
+**Continuation:** Sarasvati #1816 captures the actual formal dependency graph and
+checks offline identity/negation replay in a new isolated worktree. This is a
+reproduction task, not another completed owned/borrowed diagnosis. Draft review:
+https://github.com/sahastasai/psync/pull/119 (base: recorded #1808 branch).
