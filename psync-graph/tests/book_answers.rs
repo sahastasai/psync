@@ -1011,3 +1011,74 @@ fn phase2_using_answers() {
         ],
     );
 }
+
+fn predict(source: &str, name: &str, trace: &str) -> String {
+    let dir =
+        std::env::temp_dir().join(format!("psync-book-predict-{}-{name}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let (code, runs) = (dir.join("f.rs"), dir.join("run.trace"));
+    fs::write(&code, source).unwrap();
+    fs::write(&runs, trace).unwrap();
+    let line = source
+        .lines()
+        .position(|l| l.contains(&format!("fn {name}(")))
+        .unwrap()
+        + 1;
+    let run = Command::new(env!("CARGO_BIN_EXE_psync-predict"))
+        .args([
+            code.as_os_str(),
+            line.to_string().as_ref(),
+            runs.as_os_str(),
+        ])
+        .output()
+        .unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    String::from_utf8(run.stdout).unwrap()
+}
+
+#[test]
+fn predicting_answers() {
+    let book = chapter("guide/predicting.md");
+    let fences = fences(&book);
+    let page = |part: &str| fences.iter().find(|s| s.contains(part)).unwrap().clone();
+    let slow_avatar = predict(
+        &page("api.avatar(&user.avatar_url).await?;\n    let friends"),
+        "profile_page",
+        "3 40\n4 120\n5 90\n6 80\n",
+    );
+    check_lines(
+        &book,
+        &slow_avatar,
+        &["level 0: 130, set by n0 (line 3) -> n2 (line 5)"],
+    );
+    assert!(
+        slow_avatar.contains("330 as measured, 130 predicted"),
+        "{slow_avatar}"
+    );
+    assert!(book.contains("130 predicted against 330 measured"));
+    let miss = "3 40\n4 120\n5 2\n7 60\n10 80\n---\n";
+    let mostly_misses = predict(
+        &page("cache.get_avatar"),
+        "profile_page",
+        &format!("{}3 40\n4 120\n5 2\n10 80\n", miss.repeat(9)),
+    );
+    assert!(
+        mostly_misses.contains("mean 296.0 as measured, 176.0 predicted"),
+        "{mostly_misses}"
+    );
+    assert!(book.contains("= 176 ms, against") && book.contains("= 296 ms measured"));
+    check_lines(&book, &mostly_misses, &["level 2: 60, set by n3 (line 6)"]);
+    // The chapter body quotes the same line; the answer must name it too.
+    assert!(book.contains("(`level 2: 60, set by n3 (line 6)`: the `if` holding"));
+}
+
+fn check_lines(book: &str, output: &str, quotes: &[&str]) {
+    for quote in quotes {
+        assert!(agrees(book, output, quote), "{quote}\n{output}");
+    }
+}

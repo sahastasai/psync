@@ -262,7 +262,8 @@ the statements it took.
    its statement before `profile` reported it, so even that request's time is missing. Trace a
    run that takes the path you want predicted.
 4. 0.9 × 182 + 0.1 × 122 = 176 ms, against 0.9 × 302 + 0.1 × 242 = 296 ms measured. On the
-   common path now, the miss's level (60 ms, line 7) comes after the 120 ms level, so both add
+   common path now, the miss's level (`level 2: 60, set by n3 (line 6)`: the `if` holding the
+   request on line 7) comes after the 120 ms level, so both add
    up: `posts` (line 4) and the avatar request (line 7) are both on the critical path, and
    shortening either one helps. Removing the extra level (overlapping the miss with `posts`)
    would save the 60 ms outright.
