@@ -683,10 +683,18 @@ fn copy_dir(dir: &Path, to: &Path) {
 /// A copy of the fixture in `name`, pointed at psync and the pinned toolchain, and a way to run
 /// `cargo psync COMMAND` in it: `(succeeded, stderr)`.
 fn fixture_copy(name: &str) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, String)) {
+    fixture_copy_of("hidden", name)
+}
+
+/// A copy of `tests/fixtures/{fixture}` in `name`, to edit, and a runner of `cargo psync` in it.
+fn fixture_copy_of(
+    fixture: &str,
+    name: &str,
+) -> (std::path::PathBuf, impl Fn(&[&str]) -> (bool, String)) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&work);
-    copy_dir(&root.join("tests/fixtures/hidden"), &work);
+    copy_dir(&root.join("tests/fixtures").join(fixture), &work);
     let manifest = work.join("app/Cargo.toml");
     let text = std::fs::read_to_string(&manifest).expect("manifest");
     let psync = root.parent().expect("repository").display().to_string();
@@ -1443,4 +1451,124 @@ fn the_facts_name_the_arguments_a_callee_writes() {
     assert_eq!(writes("peek").as_deref(), Some(""), "{facts}");
     assert_eq!(writes("bump").as_deref(), Some("0"), "{facts}");
     assert_eq!(writes("pair").as_deref(), Some("1"), "{facts}");
+}
+
+/// `book/src/safety/check.md`'s walkthrough and its exercises 1-3: the chapter quotes these
+/// findings, edits and schedules. Each step clears `target/psync`, as the exercises say.
+#[test]
+fn check_chapter_exercises() {
+    let book = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../book/src/safety/check.md"),
+    )
+    .expect("book/src/safety/check.md");
+    let (work, run) = fixture_copy_of("walkthrough", "fixture-walkthrough");
+    let lib = work.join("app/src/lib.rs");
+    let edit = |from: &str, to: &str| {
+        let text = std::fs::read_to_string(&lib).expect("source");
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        std::fs::write(&lib, text.replace(from, to)).expect("source");
+    };
+    let psync = |command: &str| {
+        let _ = std::fs::remove_dir_all(work.join("target/psync"));
+        let (ok, stderr) = run(&[command]);
+        assert!(ok, "{stderr}");
+        stderr
+    };
+    let kinds = || -> Vec<String> {
+        let crates: Vec<CrateFindings> = psync_check::read_all(&work.join("target/psync/findings"));
+        let app = crates.iter().find(|c| c.crate_name == "app").expect("app");
+        let mut kinds: Vec<String> = app
+            .findings
+            .iter()
+            .filter(|f| f.severity == Severity::Warning)
+            .map(|f| f.kind.clone())
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    let quoted = |output: &str, lines: &[&str]| {
+        for line in lines {
+            assert!(output.contains(line), "{line}\n{output}");
+            assert!(book.contains(line.trim()), "book: {line}");
+        }
+    };
+    // The walkthrough itself: `motd.txt` may name `cache.json`, so both reads conflict.
+    let original = std::fs::read_to_string(&lib).expect("source");
+    let base = psync("check");
+    assert!(base.contains("2 warning(s), 0 note(s)"), "{base}");
+    assert_eq!(kinds(), ["conflict", "conflict"]);
+    quoted(&base, &["the paths differ, but may"]);
+    let built = psync("build");
+    quoted(
+        &built,
+        &[
+            "n0 -> n2 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"motd.txt\"` (motd, per the compiler))",
+            "level 0: n0\n",
+            "level 1: n1 || n2",
+        ],
+    );
+    assert!(built.contains(": 0 warning(s)"), "{built}");
+    psync("fix");
+    let fixed = std::fs::read_to_string(&lib).expect("source");
+    assert!(fixed.contains("#[psync::seq]\n    let cache"), "{fixed}");
+    assert!(fixed.contains("#[psync::seq]\n    let banner"), "{fixed}");
+    std::fs::write(&lib, &original).expect("source");
+    // 1: `motd` reads the cache too.
+    edit(
+        "async fn motd() -> io::Result<String> { std::fs::read_to_string(\"motd.txt\") }",
+        "async fn motd() -> io::Result<String> { std::fs::read_to_string(\"cache.json\") }",
+    );
+    let one = psync("check");
+    assert!(one.contains("2 warning(s)"), "{one}");
+    assert_eq!(kinds(), ["conflict", "conflict"]);
+    let built = psync("build");
+    quoted(
+        &built,
+        &[
+            "n0 -> n1 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"cache.json\"` (load, per the compiler))",
+            "n0 -> n2 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"cache.json\"` (motd, per the compiler))",
+            "level 0: n0\n",
+            "level 1: n1 || n2",
+        ],
+    );
+    assert!(built.contains(": 0 warning(s)"), "{built}");
+    // 2: back to `motd.txt`, and a helper that may panic first.
+    edit(
+        "read_to_string(\"cache.json\") }\n\n#",
+        "read_to_string(\"motd.txt\") }\n\n#",
+    );
+    edit(
+        "#[graph(calls = read, explain)]",
+        "async fn banner_or_panic() -> String { std::fs::read_to_string(\"motd.txt\").unwrap() }\n\n\
+         #[graph(calls = read, explain)]",
+    );
+    edit(
+        "    refresh().await?;\n    let cache = load().await?;\n    let banner = motd().await?;",
+        "    let banner = banner_or_panic().await;\n    refresh().await?;\n    let cache = load().await?;",
+    );
+    let two = psync("check");
+    assert!(two.contains("3 warning(s)"), "{two}");
+    assert_eq!(kinds(), ["conflict", "conflict", "speculative-write"]);
+    assert!(
+        two.contains("`write file \"cache.json\"` (via refresh -> std::fs::write)"),
+        "{two}"
+    );
+    // 3: `fix` orders all three; `build`, on the unfixed code, reaches the same schedule.
+    let rebuilt = psync("build");
+    quoted(
+        &rebuilt,
+        &[
+            "n0: banner = banner_or_panic() [await] {read file `\"motd.txt\"` (banner_or_panic, per the compiler)}",
+            "n0 -> n1 (write file `\"cache.json\"` (refresh, per the compiler) vs read file `\"motd.txt\"` (banner_or_panic, per the compiler))",
+            "level 0: n0->n1->n2",
+        ],
+    );
+    let fixed = psync("fix");
+    assert!(
+        fixed.contains("inserted 2 `#[psync::seq]` hint(s)"),
+        "{fixed}"
+    );
+    let source = std::fs::read_to_string(&lib).expect("source");
+    assert!(source.contains("#[psync::seq]\n    refresh()"), "{source}");
+    assert!(source.contains("#[psync::seq]\n    let cache"), "{source}");
 }
