@@ -30,3 +30,14 @@ A fresh full `scripts/build-site.sh`, generated-site API/link preflight, and the
 ## Remaining local gates
 
 The built-site `scripts/check-api-links.sh` and `scripts/deploy-book.sh --skip-build` Wrangler dry run have not yet been run. No upload or publication has occurred; #151 remains blocked on owner go-ahead.
+
+## Generated-site link gate and Wrangler dry run (2026-12-22)
+
+- `scripts/check-api-links.sh "$PWD/book/book"` passed: 14 unique API hrefs, 0 unresolved; 141969 relative links in API pages (709 JS template placeholders skipped), 0 unallowed unresolved.
+- `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID scripts/deploy-book.sh --skip-build` passed through trs job `j261222192613794-2582826-0` (exit 0; 2 GiB cap, peak 0.34 GiB, 32 CPU-seconds, 688.0 MB I/O). The wrapper repeated the link gate, Wrangler 4.168.0 read 3359 asset files, reported Total Upload 0.40 KiB / gzip 0.27 KiB, then stated `--dry-run: exiting now` and `nothing uploaded`.
+- The command removed both Cloudflare credential variables from its environment. No `--deploy` flag was passed; there was no publication. Wrangler printed its anonymous telemetry notice; no telemetry setting was changed.
+- Reproducible terminal output: `/home/sahasta/.local/state/trs/logs/bash-j261222192613794-2582826-0.log`.
+
+## Status and limits
+
+Fresh local preparation evidence is complete for candidate `819480a1de75bef708037624e7c99a20fa7a3abe`. This does not publish or validate the live site. Sarasvati #151 remains blocked on owner go-ahead and production credentials; no credentials were supplied or changed. No screenshot is included in this evidence pass.
