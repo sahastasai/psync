@@ -73,18 +73,18 @@ impl Drop for Input {
 
 fn expand(source: &str, name: &str) -> Value {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let file = Input(std::env::temp_dir().join(format!(
+    let path = std::env::temp_dir().join(format!(
         "psync-book-answer-{}-{}-{name}.rs",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed),
-    )));
-    fs::OpenOptions::new()
+    ));
+    let mut input = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&file.0)
-        .unwrap()
-        .write_all(source.as_bytes())
+        .open(&path)
         .unwrap();
+    let file = Input(path);
+    input.write_all(source.as_bytes()).unwrap();
     let line = source
         .lines()
         .position(|l| l.contains(&format!("fn {name}(")))
