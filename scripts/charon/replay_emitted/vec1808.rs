@@ -34,12 +34,14 @@ fn run(root: &Path, name: &str, formal: bool) -> (i32, String) {
         "cargo"
     });
     if !formal {
-        cmd.arg("test");
+        cmd.args(["test", "--offline"]);
     }
     let output = cmd
-        .args(["--offline", "--manifest-path"])
+        .arg("--manifest-path")
         .arg(root.join("fixtures").join(name).join("Cargo.toml"))
         .env("PRUSTI_CHECK_OVERFLOWS", "true")
+        .env("CARGO_HTTP_TIMEOUT", "30")
+        .env("CARGO_NET_RETRY", "1")
         .env(
             "CARGO_TARGET_DIR",
             Path::new(&env::var("SCRATCH_ROOT").expect("SCRATCH_ROOT")).join(format!(

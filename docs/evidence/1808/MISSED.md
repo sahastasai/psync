@@ -1,0 +1,12 @@
+# Missed: offline dependency resolution before verification
+
+**Tested:** plain-r1 job `j261222061100459-4143318-0` exited101. All positive
+native state tests passed; the reset mutant failed the same test. Every formal
+invocation failed before checking the fixture: the local offline index selected
+`pin-project-lite 0.2.18`, marked yanked, via uuid's target-specific dependencies.
+No Prusti verification or internal error occurred. This is no result on Vec.
+
+**Construal:** I took an earlier successful offline run for evidence that the
+same resolver inputs remained usable. The question “did the verifier reach the
+fixture?” caught this through the missing Checking/diagnostic receipts. A bounded
+online index refresh is the next experiment; it changes no contract or gate.

@@ -1,0 +1,6 @@
+fixture	native	prusti	verification_error	internal_error
+push_unconstrained	0	101	false	false
+push_room	0	101	false	false
+push_exact	0	101	false	false
+push_negation	0	101	false	false
+push_reset	101	101	false	false
