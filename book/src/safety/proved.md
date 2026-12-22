@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 519 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 521 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -714,6 +714,7 @@ three results into one accumulator; `CharonReplayOwEq.lean` writes each result t
 | `replay_ow_exit_not_next` | Counterexample: when slot 0 fails, the replay differs from committing slot 0 as well, so the failing slot's copy must be dropped. |
 | `replay_ow_seqX` | The compiled replay agrees with sequential code with exits on its three output slots. |
 | `allOnS0_dependent` | Mutant: slots that all write `s_0` are not independent. |
+| `enc_ok`, `enc_err` (`CharonDecoder1737.lean`) | The emitted replay's prefix decoder `enc`, translated from its compiled code and run in a small value semantics (`Decoder1737.lean`): every `Ok v` decodes to "continue with `v`", and every `Err e` to "exit with `e`". Each is checked by evaluation (`rfl`) for every `v` and `e`. |
 
 **What it means:** these concrete footprint checks can feed `LoopRegion.ofStmtsK`, together
 with each loop's certificate check and the program's summary-validity proof, for any model item

@@ -25,7 +25,8 @@ scratch copy `/mnt/ssrhdd/panini1737-slot2-decoder-yv0brx50`.
 ## Lean gate registration (r3)
 
 `Decoder1737` is a `PsyncVerify` root and `CharonDecoder1737` (byte-identical to the
-copy here) a `GeneratedCerts` root; both are imported by `All.lean`.
+copy here) a `GeneratedCerts` root.
+Both are imported by `All.lean`.
 `scripts/lean-gate.sh` built both: `enc_ok` and `enc_err` depend on no axioms
 (`lean-gate-r3.log`). **Tested.**
 
