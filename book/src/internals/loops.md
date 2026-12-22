@@ -164,8 +164,8 @@ variable, is still assumed to differ between items.
 ### Exercises
 
 Each loop is `for name in names { .. }` in an async function with `dir: &Path`,
-`dirs: &[PathBuf]` and `api: &Api`. Predict the `loop` line of the report, then check with
-`psync-expand`.
+`dirs: &[PathBuf]` and `api: &Api`, marked `#[psync::graph(effects(read(locate)))]`. Predict the
+`loop` line of the report, then check with `psync-expand`.
 
 1. ```rust,ignore
    let path = dir.join(name);
@@ -187,7 +187,8 @@ Each loop is `for name in names { .. }` in an async function with `dir: &Path`,
    the loop as written if two are the same file.
 2. ``per-item targets assumed distinct: the path `& path` depends on `path`, computed in the body``.
    An awaited value cannot be computed ahead for every item, so psync falls back to assuming
-   that different items name different files.
+   that different items name different files. Without `effects(read(locate))`, the undeclared call counts as
+   a write to anything, and the loop is not prefetched: ``would write unknown (locate) in every iteration at once``.
 3. The same message. `dirs[0]` is indexing, which may panic, so the `let` is not total, and `path`
    is not substituted. Evaluating it for an item the loop never reaches must not panic.
 4. Not prefetched: ``write file `dir . join ("total")` (fs::write) vs read file `dir . join (name)` (fs::read_to_string), which every iteration performs``.

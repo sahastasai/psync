@@ -671,3 +671,42 @@ fn hoisting_answers() {
     check(&book, &tail, &["level 0: n0 || n1"]);
     expanded_agrees(&book, &tail, "let __psync_t1 = api.two().await;");
 }
+
+#[test]
+fn per_item_target_answers() {
+    let book = chapter("internals/loops.md");
+    let (_, section) = book.split_once("\n### Exercises").unwrap();
+    let (section, _) = section.split_once("\n## Fission").unwrap();
+    let (questions, _) = section.split_once("<summary>Answers</summary>").unwrap();
+    let bodies = fences(questions);
+    assert_eq!(bodies.len(), 2);
+    let attr = "#[psync::graph(effects(read(locate)))]";
+    assert!(normalize(questions).contains(attr));
+    let wrap = |attr: &str, body: &str| {
+        let body: String = body.lines().map(|l| format!("        {l}\n")).collect();
+        format!(
+            "{attr}\nasync fn f(dir: &Path, dirs: &[PathBuf], api: &Api, names: Vec<String>) {{\n    \
+             for name in names {{\n{body}    }}\n}}\n"
+        )
+    };
+    let total = wrap(attr, &bodies[0]);
+    let checked = expand(&total, "f");
+    check(&book, &checked, &["16 at a time; per-item targets checked at run time"]);
+    let assumed = "per-item targets assumed distinct: the path `& path` depends on `path`, computed in the body";
+    assert!(!agrees(&book, checked["explain"].as_str().unwrap(), assumed));
+    let located = edit(&total, "dir.join(name)", "api.locate(name).await");
+    check(&book, &expand(&located, "f"), &[assumed]);
+    // The exercise's declaration is what lets `locate` be prefetched at all.
+    check(
+        &book,
+        &expand(&located.replacen(attr, "#[psync::graph]", 1), "f"),
+        &["would write unknown (locate) in every iteration at once"],
+    );
+    let indexed = expand(&edit(&total, "dir.join(name)", "dirs[0].join(name)"), "f");
+    check(&book, &indexed, &[assumed]);
+    check(
+        &book,
+        &expand(&wrap(attr, &bodies[1]), "f"),
+        &["write file `dir . join (\"total\")` (fs::write) vs read file `dir . join (name)` (fs::read_to_string), which every iteration performs"],
+    );
+}
