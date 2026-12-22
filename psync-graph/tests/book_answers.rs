@@ -691,9 +691,17 @@ fn per_item_target_answers() {
     };
     let total = wrap(attr, &bodies[0]);
     let checked = expand(&total, "f");
-    check(&book, &checked, &["16 at a time; per-item targets checked at run time"]);
+    check(
+        &book,
+        &checked,
+        &["16 at a time; per-item targets checked at run time"],
+    );
     let assumed = "per-item targets assumed distinct: the path `& path` depends on `path`, computed in the body";
-    assert!(!agrees(&book, checked["explain"].as_str().unwrap(), assumed));
+    assert!(!agrees(
+        &book,
+        checked["explain"].as_str().unwrap(),
+        assumed
+    ));
     let located = edit(&total, "dir.join(name)", "api.locate(name).await");
     check(&book, &expand(&located, "f"), &[assumed]);
     // The exercise's declaration is what lets `locate` be prefetched at all.
@@ -708,5 +716,176 @@ fn per_item_target_answers() {
         &book,
         &expand(&wrap(attr, &bodies[1]), "f"),
         &["write file `dir . join (\"total\")` (fs::write) vs read file `dir . join (name)` (fs::read_to_string), which every iteration performs"],
+    );
+}
+
+// The overview names modules; its two behavioural claims are checked here.
+#[test]
+fn overview_answers() {
+    let book = chapter("internals/overview.md");
+    let cache = |alias: &str, var: &str| {
+        format!(
+            "#[psync::graph(effects(read(one, two)))]\nasync fn f(api: &Api) {{\n    \
+             let mut cache = Cache::new();\n{alias}    let a = {var}.peek(1);\n    \
+             let x = api.one().await;\n    let b = {var}.peek(2);\n    let y = api.two().await;\n}}\n"
+        )
+    };
+    let written = expand(&cache("", "cache"), "f");
+    check(&book, &written, &["n1 -> n3 (writes `cache`)"]);
+    assert!(book.contains("let c = &cache;"));
+    let shared = expand(&cache("    let c = &cache;\n", "c"), "f");
+    let report = shared["explain"].as_str().unwrap();
+    assert!(!report.contains("writes `cache`"), "{report}");
+    levels(&shared, &["n2 -> n4 (effect order)"]);
+    let len = "let n = api.count().await.len();";
+    let one = expand(
+        &format!(
+            "#[psync::graph(effects(read(count, other)))]\nasync fn f(api: &Api) {{\n    \
+             {len}\n    let m = api.other().await;\n}}\n"
+        ),
+        "f",
+    );
+    expanded_agrees(&book, &one, len);
+    levels(&one, &["n0: n = count() [await]", "level 0: n0 || n1"]);
+}
+
+#[test]
+fn foundations_effects_answer_three() {
+    let book = chapter("foundations/effects.md");
+    assert!(book.contains("`fs::write(&a, ..)` and `fs::read(&b)`"));
+    let result = expand(
+        "#[psync::graph]\nasync fn f(a: PathBuf, b: PathBuf, data: Vec<u8>) {\n    \
+         let w = fs::write(&a, data).await;\n    let r = fs::read(&b).await;\n}\n",
+        "f",
+    );
+    check(
+        &book,
+        &result,
+        &[
+            "level 0: n0 || n1",
+            "targets compared at run time: 1 pair(s) of chains wait for each other if their files, URLs or keys overlap",
+        ],
+    );
+}
+
+#[test]
+fn specs_answers() {
+    let book = chapter("guide/specs.md");
+    let search = listing(&book, "search");
+    let spec = "    #[psync::spec(read)]\n";
+    let first =
+        edit(&search, spec, "").replacen("    let early", &format!("{spec}    let early"), 1);
+    let result = expand(&first, "search");
+    check(&book, &result, &["n0 || n1 || n2"]);
+    levels(
+        &result,
+        &[
+            "n0: early = post_search()? [await] {read `es` (post_search; spec: first use, line 3)}",
+            "n1: x = post_search()? [await] {read `es` (post_search; spec: remembered from first use, line 3)}",
+            "n2: y = post_search()? [await] {read `es` (post_search; spec: remembered from first use, line 3)}",
+        ],
+    );
+    // Answer 2: a `psync.toml` beside a `Cargo.toml` disagrees with the first use.
+    let dir = std::env::temp_dir().join(format!("psync-book-specs-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    fs::write(
+        dir.join("psync.toml"),
+        "[spec]\n\"Search::post_search\" = \"write\"\n",
+    )
+    .unwrap();
+    fs::write(dir.join("s.rs"), &search).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_psync-expand"))
+        .arg(dir.join("s.rs"))
+        .arg("2")
+        .output()
+        .unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+    let error = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{error}");
+    assert!(book.contains("`psync.toml:N` and `first use, line M`"));
+    assert!(
+        error.contains("(psync.toml:2)") && error.contains("(first use, line 4)"),
+        "{error}"
+    );
+}
+
+#[test]
+fn safety_effects_answers() {
+    let book = chapter("safety/effects.md");
+    let run = |name: &str| expand(&listing(&book, name), name);
+    check(
+        &book,
+        &run("f1"),
+        &[
+            "n0 -> n1 (write file \"out\" (fs::remove_dir_all) vs read file \"out/a.txt\" (fs::read))",
+            "n0->n1 || n2",
+        ],
+    );
+    check(&book, &run("f2"), &["n0 || n1->n2"]);
+    levels(&run("f2"), &["n1 -> n2 ("]);
+    let f3 = run("f3");
+    check(
+        &book,
+        &f3,
+        &[
+            "write service `id` (delete_user)",
+            "n0 -> n2 (moves `id`)",
+            "region 0 (unchanged)",
+        ],
+    );
+    levels(
+        &f3,
+        &[
+            "n0 -> n3 (",
+            "n1 -> n3 (",
+            "n2 -> n3 (",
+            "n3 -> n4 (",
+            "level 4: n4",
+        ],
+    );
+    let f4 = run("f4");
+    check(&book, &f4, &["region 0 (unchanged)"]);
+    levels(
+        &f4,
+        &[
+            "n0 -> n1 (",
+            "n1 -> n2 (",
+            "n1 -> n3 (",
+            "level 0: n0->n1",
+            "level 1: n2",
+            "level 2: n3",
+        ],
+    );
+    let f5 = run("f5");
+    check(&book, &f5, &["level 0: n0 || n1 || n3"]);
+    levels(&f5, &["level 1: n2", "level 2: n4", "n3 -> n4 ("]);
+}
+
+#[test]
+fn effect_rule_answer_one() {
+    let book = chapter("contributing/effect-rule.md");
+    check(
+        &book,
+        &expand(&listing(&book, "publish"), "publish"),
+        &[
+            // The book drops the `(fs::rename)` provenance between the two writes.
+            "write file \"draft.html\"",
+            "write file \"site.html\"",
+            "may exit before `fs::remove_dir_all` runs",
+            "targets compared at run time: 1 pair(s)",
+        ],
+    );
+    levels(
+        &expand(&listing(&book, "publish"), "publish"),
+        &[
+            "n0 -> n1 (",
+            "n0 -> n2 (",
+            "n3 -> n4 (may exit",
+            "n4 -> n5 (",
+            "level 0: n0 || n3",
+            "level 1: n1 || n2",
+            "level 2: n4->n5",
+        ],
     );
 }

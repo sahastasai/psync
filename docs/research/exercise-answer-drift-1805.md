@@ -61,6 +61,31 @@ hint, stale access/classification levels, and omission of effect provenance.
 The positive provenance check covers all four profile nodes in `guide/explain`.
 Parser controls reject missing/elided source and empty quotes.
 
+## Inline-claims step
+
+**Tested** against the CLI built from main `ac126fd` (the analyzer is unchanged
+by this branch): `overview_answers`, `foundations_effects_answer_three`,
+`specs_answers`, `safety_effects_answers` and `effect_rule_answer_one`.
+`specs_answers` runs the CLI in a temporary crate with a `psync.toml` whose
+`write` spec disagrees with a first-use `read`; the expected failure must name
+both `psync.toml:2` and `first use, line 4`.
+
+**Drift fixed** in `safety/effects`:
+
+- Answer 3 said `get_user(id)` and `get_user(id + 1)` run together, with levels
+  `n0 || n2`, `n1`, `n3->n4`. Tokens cannot tell that `id: u64` is `Copy`, so
+  each by-value use waits for the one before (``n0 -> n2 (moves `id`)``); no
+  level holds two chains and the region comes out unchanged.
+- Answer 4 said the levels are `n0->n1`, then `n2 || n3`. `env::var` never
+  waits, so (as `guide/concepts` states) it runs in a level of its own: `n2`,
+  then `n3`.
+
+**Missed:** #1668's whole-book check covered `safety/effects` "report text
+only, not their exercise prose" (its review ledger), so these predicted levels
+were never run. A prediction the exercise tells the reader to check with
+`psync-expand` needs that run; a passing report check elsewhere in the chapter
+says nothing about it.
+
 ## Remaining scope — #1805 stays open
 
 A source scan for report-like phrases after `Exercises` is an inventory aid,
@@ -69,9 +94,13 @@ in this order, checking the actual source and exercise transformation:
 
 1. Done: `guide/loops`, `internals/loops` and its `### Exercises` on per-item
    file targets (see the per-item targets step).
-2. `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
+2. Done: `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
    `foundations/effects`, `guide/specs`, `safety/effects` and
-   `contributing/effect-rule`: inline claims and requested edits.
+   `contributing/effect-rule`: inline claims and requested edits (see the
+   inline-claims step). Answers that name modules or source lines
+   (`overview` 3-5, `foundations/effects` 1, 2, 4, 5, `specs` 3,
+   `effect-rule` 2-3) are prose about the design, not CLI output, and are
+   not checked here.
 3. Reconcile `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
    with the adjacent-fence gate; do not duplicate already checked reports.
 4. Treat `safety/check`, `safety/facts`, `phase2/audit` and `guide/predicting`
