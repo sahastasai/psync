@@ -186,10 +186,11 @@ fn reserve(out: &Path) -> Result<(), String> {
 
 /// Run one stage with stdout/stderr to files; the status is `exit N`, `signal`, `timeout`
 /// or `spawn-error: ...`.
-fn run(s: &Stage, dir: &Path) -> std::io::Result<(String, u128)> {
+fn run(s: &Stage, dir: &Path, cwd: &Path) -> std::io::Result<(String, u128)> {
     fs::create_dir(dir)?;
     let mut cmd = Command::new(&s.program);
     cmd.args(&s.args)
+        .current_dir(cwd)
         .stdin(File::open("/dev/null")?)
         .stdout(File::create(dir.join("stdout"))?)
         .stderr(File::create(dir.join("stderr"))?);
@@ -215,15 +216,16 @@ fn run(s: &Stage, dir: &Path) -> std::io::Result<(String, u128)> {
     Ok((status, ms))
 }
 
-/// Run stages in order into the reserved `out`; stop at the first status other than `exit 0`.
+/// Run stages in order into the reserved `out`, each with working directory `cwd` (the
+/// controls read repository-relative evidence); stop at the first status other than `exit 0`.
 /// `RESULT.tsv` lists each run stage and ends with `PASS` or `FAIL <stage>`.
-fn run_all(stages: &[Stage], out: &Path) -> std::io::Result<Option<String>> {
+fn run_all(stages: &[Stage], out: &Path, cwd: &Path) -> std::io::Result<Option<String>> {
     fs::create_dir(out.join("bin"))?;
     let mut table = String::from("stage\tstatus\telapsed_ms\n");
     let mut failed = None;
     let total = Instant::now();
     for (i, s) in stages.iter().enumerate() {
-        let (status, ms) = run(s, &out.join(format!("{:02}-{}", i + 1, s.name)))?;
+        let (status, ms) = run(s, &out.join(format!("{:02}-{}", i + 1, s.name)), cwd)?;
         println!("{}: {status} ({ms} ms)", s.name);
         table += &format!("{}\t{status}\t{ms}\n", s.name);
         if status != "exit 0" {
@@ -258,7 +260,7 @@ fn main() -> ExitCode {
         eprintln!("refused: {e}");
         return ExitCode::from(2);
     }
-    match run_all(&stages, out) {
+    match run_all(&stages, out, repo) {
         Ok(None) => {
             println!(
                 "PASS {} stages; receipts in {}",
@@ -319,7 +321,10 @@ mod tests {
             this("bad", "--no-such-flag"),
             this("never", "--list"),
         ];
-        assert_eq!(run_all(&stages, &out).unwrap().as_deref(), Some("bad"));
+        assert_eq!(
+            run_all(&stages, &out, &out).unwrap().as_deref(),
+            Some("bad")
+        );
         let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
         assert_eq!(read("01-first/exit"), "exit 0\n");
         assert!(
@@ -343,10 +348,33 @@ mod tests {
             MINUTE,
         )];
         assert!(preflight(&stages, &out).is_ok());
-        assert_eq!(run_all(&stages, &out).unwrap().as_deref(), Some("built"));
+        assert_eq!(
+            run_all(&stages, &out, &out).unwrap().as_deref(),
+            Some("built")
+        );
         let exit = fs::read_to_string(out.join("01-built/exit")).unwrap();
         assert!(exit.starts_with("spawn-error"), "{exit}");
         fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn stages_run_in_the_given_working_directory() {
+        let out = fresh("cwd");
+        reserve(&out).unwrap();
+        fs::write(out.join("marker"), "").unwrap();
+        let ls = which("ls").expect("ls on PATH");
+        let stages = [stage("ls", ls, ["marker"], MINUTE)];
+        assert_eq!(run_all(&stages, &out, &out).unwrap(), None);
+        let elsewhere = fresh("cwd-elsewhere");
+        reserve(&elsewhere).unwrap();
+        assert_eq!(
+            run_all(&stages, &elsewhere, Path::new("/"))
+                .unwrap()
+                .as_deref(),
+            Some("ls")
+        );
+        fs::remove_dir_all(&out).unwrap();
+        fs::remove_dir_all(&elsewhere).unwrap();
     }
 
     #[test]
