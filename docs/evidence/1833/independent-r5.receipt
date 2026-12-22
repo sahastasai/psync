@@ -1,0 +1,5 @@
+panini1833-independent-r5 (interactive) done: finished
+  submitted 2026-12-22 14:13:32.459186659 UTC  started Some(2026-12-22T14:14:36.443823893Z)  ended Some(2026-12-22T14:14:46.175131107Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.11 GiB, 2 CPU-seconds, 80.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini1833-independent-r5-j261222141332459-14400-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

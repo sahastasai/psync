@@ -1,0 +1,8 @@
+trs: waiting: memory cap: 46.0 GiB committed + 2.0 GiB > 40.0 GiB
+trs: waiting: memory cap: 42.0 GiB committed + 2.0 GiB > 40.0 GiB
+### trs panini1833-independent-r5 j261222141332459-14400-0 start 2026-12-22T14:14:36.416239969+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+PASS independent audit: 60compiler receipts,15versions,2exact diagnostics,4offline overflow contexts,55hash readbacks
+PASS independent audit positive and10corrupt-receipt controls
+check-test-docs: 3 quotes match
+59 source file(s), 0 unnamed
+trs: j261222141332459-14400-0 finished
