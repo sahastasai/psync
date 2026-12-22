@@ -1,0 +1,18 @@
+### trs panini1796-ladder-r1 j261222000647363-820637-0 start 2026-12-22T00:08:52.850669202+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+full	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+full_noensures	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+trs: cpu quota 2 -> 4 cores (throttled 52%)
+trs: needed more than its 2 booked core(s) (grew to 4): ask for --cpus 4
+full_owned	native=0	prusti=0	checked=1	kinds=	ids=
+for_borrowed	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+for_owned	native=0	prusti=0	checked=1	kinds=	ids=
+trs: cpu quota 4 -> 3 cores (using 2.0)
+for_borrowed_untouched	native=0	prusti=0	checked=1	kinds=	ids=
+for_borrowed_u32	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+for_none	native=0	prusti=0	checked=1	kinds=	ids=
+while_borrowed	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+while_borrowed_untouched	native=0	prusti=0	checked=1	kinds=	ids=
+while_owned	native=0	prusti=0	checked=1	kinds=	ids=
+trs: cpu quota 3 -> 2 cores (using 1.3)
+while_borrowed_u32	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+VEC1796_LADDER tag=r1 harness_ok=1
