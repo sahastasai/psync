@@ -1,0 +1,6 @@
+     Locking 2 packages to latest Rust 1.95.0 compatible versions
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling rest_contract1790 v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/rest-1790/docs/evidence/1790/r1/positive)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.35s
+  Executable unittests src/lib.rs (/tmp/panini-rest1790-targets-20261221-r1/native-positive/debug/deps/rest_contract1790-078502967d42c08e)

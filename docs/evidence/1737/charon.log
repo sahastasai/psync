@@ -1,0 +1,31 @@
+warning: `cargo miri setup` failed for target `x86_64-unknown-linux-gnu`; falling back to rustc's default sysroot: Preparing a sysroot for Miri (target: x86_64-unknown-linux-gnu)... fatal error: failed to build sysroot: sysroot build failed
+command: CARGO_BUILD_BUILD_DIR="/tmp/rustc-build-sysroot-9F67CU/target" CARGO_ENCODED_RUSTFLAGS="-Zforce-unstable-if-unmarked\u{1f}-Aunexpected_cfgs\u{1f}-Cdebug-assertions=off\u{1f}-Coverflow-checks=on" CARGO_TARGET_DIR="/tmp/rustc-build-sysroot-9F67CU/target" MIRI_CALLED_FROM_SETUP="1" MIRI_SYSROOT="/home/sahasta/.cache/charon/miri-sysroot/nightly-2026-11-25" RUSTC="/nix/store/0vgyh2na3dczlpbqfv26r1cw98nma5l5-rust-default-1.102.0-nightly-2026-11-25/bin/.cargo-miri-wrapped" RUSTC_WRAPPER="" __CARGO_DEFAULT_LIB_METADATA="rustc-build-sysroot" "/nix/store/j1q7j93y9g03hh6n1ipfjcm9z5j1pa95-cargo-1.102.0-nightly-2026-11-25-x86_64-unknown-linux-gnu/bin/cargo" "-Zjson-target-spec" "build" "--profile" "custom_sysroot" "--manifest-path" "/tmp/rustc-build-sysroot-9F67CU/Cargo.toml" "--target" "x86_64-unknown-linux-gnu"
+stderr:
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded rustc-literal-escaper v0.0.8
+   Compiling compiler_builtins v0.1.160 (/nix/store/0vgyh2na3dczlpbqfv26r1cw98nma5l5-rust-default-1.102.0-nightly-2026-11-25/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/nix/store/0vgyh2na3dczlpbqfv26r1cw98nma5l5-rust-default-1.102.0-nightly-2026-11-25/lib/rustlib/src/rust/library/core)
+error: linker `cc` not found
+ |
+ = note: No such file or directory (os error 2)
+
+error: could not compile `compiler_builtins` (build script) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+   Compiling replay_emitted v0.1.0 (/mnt/ssrhdd/psync/panini-1737/scripts/charon/replay_emitted)
+warning: unreachable call
+ --> src/replay_block.rs:7:43
+  |
+7 |         ::core::result::Result::Err(p) => rt::resume(p),
+  |                                           ^^^^^^^^^^ - any code following this expression is unreachable
+  |                                           |
+  |                                           unreachable call
+  |
+  = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `replay_emitted` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.57s
+CHARON_RC=0
+-rw-r--r-- 1 sahasta users 672850 Dec 15 14:33 replay_emitted.llbc
+bash: line 1: python3: command not found
+LLBC2LEAN_RC=127

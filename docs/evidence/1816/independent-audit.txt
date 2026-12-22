@@ -1,0 +1,31 @@
+set -eu
+r=docs/evidence/1816
+cmp "$r/metadata-r1/online.json" "$r/metadata-r1/offline.json"
+cmp "$r/metadata-r1/online.lock" "$r/metadata-r1/Cargo.lock"
+jq -e '(.packages|length)==28 and (.resolve.nodes|length)==28' "$r/metadata-r1/online.json"
+jq -e '(.packages|map(select(.name=="prusti-contracts"))|.[0].id) as $id | any(.resolve.nodes[]; .id==$id and (.features|index("prusti")!=null))' "$r/metadata-r1/online.json"
+jq -r '.packages[]|[.name,.version]|@tsv' "$r/metadata-r1/online.json" > /home/sahasta/.local/state/autonomous-lanes/edf-panini/1816-package-versions.tsv
+sed -nE 's/^ *(Compiling|Checking) ([^ ]+) v([^ ]+).*/\2\t\3/p' "$r/capture-r1/identity/formal.stderr" > "$r/compiled-packages.tsv"
+while IFS= read -r row; do rg -Fx "$row" /home/sahasta/.local/state/autonomous-lanes/edf-panini/1816-package-versions.tsv; done < "$r/compiled-packages.tsv"
+for d in "$r/capture-r1/identity/capture/"*; do cmp "$d/before.toml" "$d/after.toml"; cmp "$d/after.toml" "$r/capture-r1/identity/Cargo.toml"; done
+cmp "$r/capture-r1/identity/src/lib.rs" docs/evidence/1813/owned-r2/fixtures/identity/src/lib.rs
+cmp "$r/metadata-r1/src/lib.rs" docs/evidence/1813/owned-r2/fixtures/identity/src/lib.rs
+rg -Fx 'prusti-contracts/prusti' "$r/capture-r1/identity/capture/check-2129055/args.txt"
+rg -Fx 'PRUSTI_CHECK_OVERFLOWS=Some("true")' "$r/capture-r1/identity/capture/check-2129055/context.txt"
+test "$(cat "$r/tool-boundary/version.exit")" = 127
+rustfmt --edition 2024 --check scripts/charon/replay_emitted/graph1816.rs
+rustc --edition 2024 -D warnings scripts/charon/replay_emitted/graph1816.rs -o /home/sahasta/.local/state/autonomous-lanes/edf-panini/graph1816
+sha256sum "$r/capture-r1/summary.tsv" > /home/sahasta/.local/state/autonomous-lanes/edf-panini/1816-summary-before.sha
+set +e
+SCRATCH_ROOT=/tmp/panini1816-refuse /home/sahasta/.local/state/autonomous-lanes/edf-panini/graph1816 capture ../unsafe > "$r/refuse-unsafe.log" 2>&1
+unsafe=$?
+SCRATCH_ROOT=/tmp/panini1816-refuse /home/sahasta/.local/state/autonomous-lanes/edf-panini/graph1816 capture capture-r1 > "$r/refuse-existing.log" 2>&1
+existing=$?
+set -e
+test "$unsafe" = 101
+test "$existing" = 101
+test ! -e /tmp/panini1816-refuse
+sha256sum -c /home/sahasta/.local/state/autonomous-lanes/edf-panini/1816-summary-before.sha
+test -z "$(git diff 04f56b6719b836796cca8f91bf55d13cd5c14bb6 -- src tests verify scripts/charon/replay_emitted/runtime.rs)"
+git diff --check
+printf '%s\n' 'AUDIT PASS: compiled package versions, metadata, source/process snapshots, refusal controls, unchanged production paths. No pinned verifier replay claim.'

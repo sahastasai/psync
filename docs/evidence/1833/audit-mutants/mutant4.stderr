@@ -1,0 +1,4 @@
+
+thread 'main' (30548) panicked at scripts/charon/replay_emitted/audit1833.rs:61:13:
+assertion failed: context.contains("PRUSTI_CHECK_OVERFLOWS=Some(\"true\")")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

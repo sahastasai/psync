@@ -1,0 +1,9 @@
+cargo 1.99.0-nightly (eb98b54bc 2026-08-11)
+release: 1.99.0-nightly
+commit-hash: eb98b54bc9f3c74519f43d066cb3fd02ebc88df0
+commit-date: 2026-08-11
+host: x86_64-unknown-linux-gnu
+libgit2: 1.9.6 (sys:0.21.0 vendored)
+libcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:OpenSSL/3.6.3)
+ssl: OpenSSL 3.6.3 9 Jun 2026
+os: NixOS 26.5.0 (yarara) [64-bit]

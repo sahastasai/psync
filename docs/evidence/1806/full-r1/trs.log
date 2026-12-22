@@ -1,0 +1,4 @@
+### trs panini1806-full-r1 j261222045312412-3378038-0 start 2026-12-22T04:53:24.413135801+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+full_baseline	0	101	false	true
+full_annotated	0	101	true	false
+INVARIANT1806 stage=full expectations=pass

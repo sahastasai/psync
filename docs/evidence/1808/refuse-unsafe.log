@@ -1,0 +1,5 @@
+
+thread 'main' (468954) panicked at scripts/charon/replay_emitted/vec1808.rs:80:5:
+assertion failed: !tag.is_empty() &&
+    tag.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

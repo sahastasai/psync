@@ -1,0 +1,39 @@
+
+running 4 tests
+test return_equality_does_not_imply_state_equality ... ok
+test exhaustive_state_contract ... FAILED
+test state_survives_first_error_and_rest_stops ... FAILED
+test source_decoder_covers_distinct_repeated_and_two_errors ... FAILED
+
+failures:
+
+---- exhaustive_state_contract stdout ----
+
+thread 'exhaustive_state_contract' (4015076) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:37:5:
+assertion `left == right` failed: [Ok(0)]
+  left: (Ok(()), [])
+ right: (Ok(()), [0])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- state_survives_first_error_and_rest_stops stdout ----
+
+thread 'state_survives_first_error_and_rest_stops' (4015079) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:54:5:
+assertion `left == right` failed
+  left: [44]
+ right: [44, 1, 2]
+
+---- source_decoder_covers_distinct_repeated_and_two_errors stdout ----
+
+thread 'source_decoder_covers_distinct_repeated_and_two_errors' (4015078) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:37:5:
+assertion `left == right` failed: [Ok(1), Ok(2), Ok(3)]
+  left: (Ok(()), [9, 9])
+ right: (Ok(()), [9, 9, 1, 2, 3])
+
+
+failures:
+    exhaustive_state_contract
+    source_decoder_covers_distinct_repeated_and_two_errors
+    state_survives_first_error_and_rest_stops
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

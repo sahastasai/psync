@@ -1,0 +1,14 @@
+### trs panini-slot2-1790-contract-r1 j261221221636621-2482224-0 start 2026-12-21T22:19:48.473766836+00:00 cpus=1 mem_high=3.0G heavy=false aged=false
+REST1790_NATIVE positive=0
+REST1790_NATIVE negative=101
+REST1790_NATIVE mutant=101
+REST1790_PRUSTI positive=101
+trs: cpu quota 1 -> 2 cores (throttled 50%)
+trs: needed more than its 1 booked core(s) (grew to 2): ask for --cpus 2
+trs: cpu quota 2 -> 1 cores (cores needed elsewhere)
+trs: throttled 61% at 1 core(s): ask for --cpus 3
+REST1790_PRUSTI negative=101
+trs: cpu quota 1 -> 2 cores (throttled 57%)
+trs: cpu quota 2 -> 1 cores (cores needed elsewhere)
+REST1790_PRUSTI mutant=101
+REST1790_PROBE_COMPLETE (inspect diagnostics; this is not a semantic gate)

@@ -1,0 +1,195 @@
+### trs panini-1332-checkall j261213034334740-1912183-0 start 2026-12-13T03:43:38.456689775+00:00 cpus=4 mem_high=6.0G heavy=true aged=false
+ℹ [6/16] Replayed Family
+info: Family.lean:84:0: 'family' does not depend on any axioms
+info: Family.lean:85:0: 'family_inv' does not depend on any axioms
+ℹ [7/16] Replayed Lane
+info: Lane.lean:154:0: 'PsyncLane.psync_family' depends on axioms: [propext, Quot.sound]
+ℹ [8/16] Replayed LoopRegion
+info: LoopRegion.lean:324:0: 'PsyncLoop.LoopRegion.agree' depends on axioms: [propext]
+ℹ [17/20] Replayed CharonReplayEq
+info: CharonReplayEq.lean:48:0: 'PsyncCharon.Replay.replay_all_ok' depends on axioms: [propext, Quot.sound]
+info: CharonReplayEq.lean:49:0: 'PsyncCharon.Replay.replay_err1' depends on axioms: [propext, Quot.sound]
+info: CharonReplayEq.lean:50:0: 'PsyncCharon.Replay.mutant_breaks_fold' does not depend on any axioms
+⚠ [19/20] Replayed CharonReplayOwEq
+warning: CharonReplayOwEq.lean:39:34: This simp argument is unused:
+  Program.body
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, P̵r̵o̵g̵r̵a̵m̵.̵b̵o̵d̵y̵,̵ ̵Stmt.subst, Op.subst, subst, Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:48: This simp argument is unused:
+  Stmt.subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, S̵t̵m̵t̵.̵s̵u̵b̵s̵t̵,̵ ̵Op.subst, subst, Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:60: This simp argument is unused:
+  Op.subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, O̵p̵.̵subst, s̵u̵b̵s̵t̵,̵ ̵Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:70: This simp argument is unused:
+  subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, Op.subst, s̵u̵b̵s̵t̵,̵ ̵Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+info: CharonReplayOwEq.lean:67:0: 'PsyncCharon.Replay_ow.prog_valid' does not depend on any axioms
+info: CharonReplayOwEq.lean:68:0: 'PsyncCharon.Replay_ow.replay_all_ok' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwEq.lean:69:0: 'PsyncCharon.Replay_ow.replay_err1' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwEq.lean:70:0: 'PsyncCharon.Replay_ow.mutant_loses_slot0' does not depend on any axioms
+ℹ [21/30] Replayed LoopPoll
+info: LoopPoll.lean:132:0: 'LoopPoll.pollSteps_sim' depends on axioms: [propext, Quot.sound]
+info: LoopPoll.lean:133:0: 'LoopPoll.poll_final' depends on axioms: [propext, Quot.sound]
+ℹ [23/30] Replayed Exits
+info: Exits.lean:438:0: 'Psync.cut_correct' depends on axioms: [propext, Quot.sound]
+info: Exits.lean:439:0: 'Psync.cut_needs_exit_first' depends on axioms: [propext]
+info: Exits.lean:440:0: 'Psync.exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Exits.lean:441:0: 'Psync.exits_commit_needs_none' depends on axioms: [propext]
+info: Exits.lean:442:0: 'Psync.exits_commit_needs_none_slots' depends on axioms: [propext, Quot.sound]
+ℹ [24/30] Replayed Loops
+info: Loops.lean:548:0: 'Psync.prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:549:0: 'Psync.prefetch_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:550:0: 'Psync.prefetch_exits' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:551:0: 'Psync.prefetch_needs_dead' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:552:0: 'Psync.fission_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:553:0: 'Psync.fission_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:554:0: 'Psync.prefetch_needs_distinct' depends on axioms: [propext, Quot.sound]
+ℹ [25/30] Replayed LoopLane
+info: LoopLane.lean:118:0: 'PsyncLoop.loop_prefetch_correct' does not depend on any axioms
+info: LoopLane.lean:119:0: 'PsyncLoop.lane_needs_indep' depends on axioms: [propext]
+info: LoopLane.lean:234:0: 'PsyncLoop.op_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopLane.lean:235:0: 'PsyncLoop.prefetched_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [26/30] Replayed LoopReplay
+info: LoopReplay.lean:124:0: 'PsyncLoop.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopReplay.lean:125:0: 'PsyncLoop.poll_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopReplay.lean:126:0: 'PsyncLoop.replay_needs_indep' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [29/33] Replayed CharonReplayOwLoop
+info: CharonReplayOwLoop.lean:223:0: 'PsyncCharon.Replay_ow.replay_ow_runAll' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:224:0: 'PsyncCharon.Replay_ow.allOnS0_dependent' does not depend on any axioms
+info: CharonReplayOwLoop.lean:225:0: 'PsyncCharon.Replay_ow.replay_ow_exit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:226:0: 'PsyncCharon.Replay_ow.replay_ow_exit_not_next' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:228:0: 'PsyncCharon.Replay_ow.guardedSlot_zero' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:229:0: 'PsyncCharon.Replay_ow.guardedSlot_nonzero' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:230:0: 'PsyncCharon.Replay_ow.guardedReplay_prefix' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:231:0: 'PsyncCharon.Replay_ow.guardedUpTo_prefix' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:232:0: 'PsyncCharon.Replay_ow.unguarded_not_prefix' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwLoop.lean:233:0: 'PsyncCharon.Replay_ow.replay_ow_seqX' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [31/33] Replayed LoopPerm
+info: LoopPerm.lean:113:0: 'Psync.interleaveAll_of_perm' depends on axioms: [propext]
+info: LoopPerm.lean:114:0: 'Psync.prefetch_correct_perm' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopPerm.lean:115:0: 'Psync.witness_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [32/33] Replayed LoopBridge
+info: LoopBridge.lean:107:0: 'LoopSlots.trace_perm_range' depends on axioms: [propext]
+info: LoopBridge.lean:108:0: 'Psync.join_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBridge.lean:141:0: 'LoopSlots.join_run_exists' depends on axioms: [propext, Quot.sound]
+info: LoopBridge.lean:192:0: 'Psync.join_needs_independence' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [33/40] Replayed LoopGuard
+info: LoopGuard.lean:158:0: 'PsyncLoop.guarded_prefetch_correct' does not depend on any axioms
+info: LoopGuard.lean:159:0: 'PsyncLoop.guard_agrees' does not depend on any axioms
+info: LoopGuard.lean:160:0: 'PsyncLoop.guard_fires_on_mutant' depends on axioms: [propext]
+info: LoopGuard.lean:161:0: 'PsyncLoop.guard_silent_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:162:0: 'PsyncLoop.mutant_fires' depends on axioms: [propext]
+info: LoopGuard.lean:163:0: 'PsyncLoop.indep_silent' does not depend on any axioms
+info: LoopGuard.lean:164:0: 'PsyncLoop.indep_via_guard' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:303:0: 'PsyncLoop.guardX_silent_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:304:0: 'PsyncLoop.fresh_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:305:0: 'PsyncLoop.guard_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:381:0: 'PsyncLoop.guard_prefetch_end_to_end' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:382:0: 'PsyncLoop.wCfg_two_example' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:412:0: 'PsyncLoop.input_write_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:413:0: 'PsyncLoop.unrelated_write_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:492:0: 'PsyncLoop.wCfg_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [35/40] Replayed LoopRecover
+info: LoopRecover.lean:102:0: 'PsyncLoop.recover_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:103:0: 'PsyncLoop.recover_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:104:0: 'PsyncLoop.keep_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:105:0: 'PsyncLoop.recover_needs_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [36/40] Replayed LoopBuffer
+info: LoopBuffer.lean:543:0: 'PsyncLoop.buffered_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:544:0: 'PsyncLoop.buffered_eq_recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:545:0: 'PsyncLoop.through_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:546:0: 'PsyncLoop.bufRun_support' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:547:0: 'PsyncLoop.underbuffer_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:548:0: 'PsyncLoop.bufLane_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:549:0: 'PsyncLoop.throughLane_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:550:0: 'PsyncLoop.view_bufChain' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:551:0: 'PsyncLoop.bufChain_support' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:552:0: 'PsyncLoop.stale_chain_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:553:0: 'PsyncLoop.pipe_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:554:0: 'PsyncLoop.pipe_needs_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:555:0: 'PsyncLoop.pipe_eq_recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:556:0: 'PsyncLoop.keep_layers_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:557:0: 'PsyncLoop.recover_add' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:558:0: 'PsyncLoop.pipeW_eq_recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:559:0: 'PsyncLoop.pipeW_needs_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:560:0: 'PsyncLoop.pipeW_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:561:0: 'PsyncLoop.stale_window_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:562:0: 'PsyncLoop.specLayers_snoc' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:563:0: 'PsyncLoop.slide_eq_recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:564:0: 'PsyncLoop.slide_needs_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:565:0: 'PsyncLoop.slide_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopBuffer.lean:566:0: 'PsyncLoop.slide_stale_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [37/40] Replayed LoopVersion
+info: LoopVersion.lean:113:0: 'PsyncLoop.stamp_prefetch_correct' does not depend on any axioms
+info: LoopVersion.lean:114:0: 'PsyncLoop.blind_stamp_breaks' does not depend on any axioms
+info: LoopVersion.lean:115:0: 'PsyncLoop.covering_stamp_ok' does not depend on any axioms
+ℹ [38/40] Replayed LoopCounter
+info: LoopCounter.lean:262:0: 'PsyncLoop.counter_prefetch_correct' depends on axioms: [propext]
+info: LoopCounter.lean:263:0: 'PsyncLoop.never_bump_breaks' does not depend on any axioms
+info: LoopCounter.lean:264:0: 'PsyncLoop.always_bump_ok' depends on axioms: [propext]
+info: LoopCounter.lean:265:0: 'PsyncLoop.exactDirty_least' depends on axioms: [propext]
+info: LoopCounter.lean:266:0: 'PsyncLoop.exact_prefetch_correct' depends on axioms: [propext]
+info: LoopCounter.lean:268:0: 'PsyncLoop.reread_mono' depends on axioms: [propext, Quot.sound]
+info: LoopCounter.lean:269:0: 'PsyncLoop.cstep_counter_mono' depends on axioms: [propext]
+info: LoopCounter.lean:270:0: 'PsyncLoop.run_counter_mono' depends on axioms: [propext]
+info: LoopCounter.lean:271:0: 'PsyncLoop.rereads_mono' depends on axioms: [propext, Quot.sound]
+info: LoopCounter.lean:272:0: 'PsyncLoop.exactDirty_rereads_least' depends on axioms: [propext, Quot.sound]
+ℹ [39/40] Replayed LoopImpure
+info: LoopImpure.lean:59:0: 'LoopImpure.run_in_order' does not depend on any axioms
+info: LoopImpure.lean:60:0: 'LoopImpure.run_reversed' does not depend on any axioms
+info: LoopImpure.lean:61:0: 'LoopImpure.no_pure_f' depends on axioms: [propext, Quot.sound]
+ℹ [41/55] Replayed LoopPanic
+info: LoopPanic.lean:187:0: 'LoopPanic.psteps_sim' depends on axioms: [propext, Quot.sound]
+info: LoopPanic.lean:188:0: 'LoopPanic.poll_panic_final' depends on axioms: [propext, Quot.sound]
+ℹ [45/55] Replayed MicroSteps
+info: MicroSteps.lean:166:0: 'Psync.refines_independent' does not depend on any axioms
+info: MicroSteps.lean:167:0: 'Psync.micro_level_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MicroSteps.lean:168:0: 'Psync.micro_needs_footprint' depends on axioms: [propext, Quot.sound]
+ℹ [46/55] Replayed StreamRegion
+info: StreamRegion.lean:202:0: 'PsyncLoop.sexec_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: StreamRegion.lean:203:0: 'PsyncLoop.LoopRegion.agree_streamed' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [47/55] Replayed ParRests
+info: ParRests.lean:178:0: 'PsyncLoop.pexec_sexec' depends on axioms: [propext, Quot.sound]
+info: ParRests.lean:179:0: 'PsyncLoop.ParLoopRegion.agree_par' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: ParRests.lean:180:0: 'PsyncLoop.par_needs_rr' depends on axioms: [propext, Quot.sound]
+ℹ [51/55] Replayed Streamed
+info: Streamed.lean:189:0: 'Psync.streamed_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Streamed.lean:190:0: 'Psync.prefixes_first_streamed' depends on axioms: [propext, Quot.sound]
+info: Streamed.lean:191:0: 'Psync.streamed_needs_own_prefix' depends on axioms: [propext, Quot.sound]
+⚠ [52/55] Replayed StreamLane
+warning: StreamLane.lean:84:37: This simp argument is unused:
+  h
+
+Hint: Omit it from the simp argument list.
+  simp [h,̵ ̵h̵i]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: StreamLane.lean:85:33: This simp argument is unused:
+  h
+
+Hint: Omit it from the simp argument list.
+  simp ̵[̵h̵]̵
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+info: StreamLane.lean:176:0: 'PsyncLoop.stream_correct' depends on axioms: [propext, Quot.sound]
+info: StreamLane.lean:177:0: 'PsyncLoop.stream_state_correct' depends on axioms: [propext, Quot.sound]
+info: StreamLane.lean:178:0: 'PsyncLoop.stream_needs_indep' depends on axioms: [propext, Quot.sound]
+✔ [54/55] Built All
+Build completed successfully.
+trs: j261213034334740-1912183-0 finished

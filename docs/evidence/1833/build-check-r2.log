@@ -1,0 +1,14 @@
+trs: waiting: memory cap: 43.0 GiB committed + 2.0 GiB > 40.0 GiB
+trs: waiting: needs 2.0 GiB, 1.5 GiB free after reserve
+trs: waiting: memory cap: 42.0 GiB committed + 2.0 GiB > 40.0 GiB
+### trs panini1833-build-check-r2 j261222131718991-3773856-0 start 2026-12-22T13:18:56.008677705+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+
+running 3 tests
+test tests::archive_paths_do_not_escape_and_config_quotes_paths ... ok
+test tests::existing_empty_and_dangling_outputs_refuse ... ok
+test tests::manifest_requires_actual_identity_and_unique_absolute_paths ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+PASS existing/dangling/wrong-archive/relative-output controls; sentinel preserved, no fresh output created
+trs: j261222131718991-3773856-0 finished

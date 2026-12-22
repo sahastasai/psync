@@ -1,0 +1,5 @@
+panini-s2-1737-state-prusti-r4 (interactive) failed: exited with 101
+  submitted 2026-12-18 04:41:20.122664982 UTC  started Some(2026-12-18T04:41:48.633379315Z)  ended Some(2026-12-18T04:42:37.950177946Z)  exit Some(101)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.67 GiB, 47 CPU-seconds, 141.1 MB IO   log /home/sahasta/.local/state/trs/logs/panini-s2-1737-state-prusti-r4-j261218044120122-4009968-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 46% of periods (last minute)

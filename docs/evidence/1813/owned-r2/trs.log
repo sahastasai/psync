@@ -1,0 +1,9 @@
+### trs panini1813-owned-r2 j261222080332995-1037115-0 start 2026-12-22T08:03:34.794673625+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+identity	0	0	false	false	false	false
+identity_negation	0	101	true	false	false	false
+push_return	0	101	false	true	false	false
+push_bound	0	101	false	true	false	false
+push_snapshot	0	101	true	false	false	false
+identity_snapshot	0	0	false	false	false	false
+reset	101	101	false	true	false	false
+VEC1813 diagnostic receipts pass; push results require interpretation and controls

@@ -18,8 +18,8 @@ The translation follows the borrow checker's naming of places:
   the argument borrows, the callee's `_0` to the call's destination, and its other locals to fresh
   places of the caller;
 - `if` with an early `return` in one branch takes the rest of the block into the other branch.
-Values are integers: the footprint theorems do not depend on them. Unsupported (an error): by-value
-parameters of the crate's functions, loops, `dyn` and function pointers, calls of body-less
+Values are integers: the footprint theorems do not depend on them. Scalar by-value parameters get their
+value in the callee's frame place before the call. Unsupported (an error): by-value aggregates, nested loops, `dyn` and function pointers, calls of body-less
 functions other than arithmetic, and unwinding, which the fragment does not model.
 """
 import json, sys
@@ -36,13 +36,30 @@ BINOPS = {"Add": "(· + ·)", "Sub": "(· - ·)", "Mul": "(· * ·)",
 # and the callee's frame region at FRAME.k. Summaries widen every frame place to FRAME, which
 # covers them all (covering is by prefix), so summaries of recursive functions stay finite.
 FRAME = 999
+INDEX_MUTANT = False
+BYVALUE_MUTANT = False  # replay_check's mutant: drop the by-value copies
 
 
 class Unsupported(Exception):
     pass
 
 
+class NeedIndex(Exception):
+    """A place derefs `core::array::Index::index(&a, i)` with `i` not yet chosen."""
+
+
 DEDUP = {}
+TYPES = {}  # deduplicated types: id -> type (a separate id space from constants)
+TYPE_KINDS = {"Scalar", "Literal", "Adt", "Ref", "Array", "Slice", "RawPtr", "Never", "TypeVar"}
+
+
+def const_kind(c):
+    """A constant's kind: `[kind, ty]` up to Charon 0.1.330, `{"kind", "ty"}` in 0.1.341."""
+    if isinstance(c, list) and c and isinstance(c[0], dict):
+        return c[0]
+    if isinstance(c, dict) and set(c) == {"kind", "ty"} and isinstance(c["kind"], dict):
+        return c["kind"]
+    return None
 
 
 def collect_dedup(x):
@@ -51,15 +68,46 @@ def collect_dedup(x):
     if isinstance(x, dict):
         v = x.get("Value")
         # Ids are per kind of value; only constants are needed here.
-        if (len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int)
-                and isinstance(v[1], list) and v[1] and isinstance(v[1][0], dict)
-                and set(v[1][0]) & {"Integer", "Bool"}):
+        if len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int) \
+                and set(const_kind(v[1]) or ()) & {"Integer", "Bool"}:
             DEDUP.setdefault(v[0], v[1])
+        if (len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[0], int)
+                and isinstance(v[1], dict) and len(v[1]) == 1 and set(v[1]) <= TYPE_KINDS):
+            TYPES.setdefault(v[0], v[1])
         for y in x.values():
             collect_dedup(y)
     elif isinstance(x, list):
         for y in x:
             collect_dedup(y)
+
+
+def flatten_names(d):
+    """Charon 0.1.341 hash-conses names as linked paths, `{"Value": [id, {"parent", "elem"}]}` then
+    `{"Deduplicated": id}`; rewrite them to the flat lists of path elements older versions emit."""
+    nodes = {}
+
+    def collect(x):
+        if isinstance(x, dict):
+            v = x.get("Value")
+            if len(x) == 1 and isinstance(v, list) and len(v) == 2 and isinstance(v[1], dict) \
+                    and set(v[1]) == {"parent", "elem"}:
+                nodes.setdefault(v[0], v[1])
+            for y in x.values():
+                collect(y)
+        elif isinstance(x, list):
+            for y in x:
+                collect(y)
+
+    def path(n):
+        if n is None:
+            return []
+        n = nodes[n["Deduplicated"]] if "Deduplicated" in n else n["Value"][1]
+        return path(n["parent"]) + [n["elem"]]
+
+    collect(d)
+    for f in d["fun_decls"]:
+        if f and isinstance(f["item_meta"]["name"], dict):
+            f["item_meta"]["name"] = path(f["item_meta"]["name"])
 
 
 def name_of(f):
@@ -76,7 +124,7 @@ def name_of(f):
 def const_value(c):
     if "Deduplicated" in c:
         c = {"Value": [c["Deduplicated"], DEDUP[c["Deduplicated"]]]}
-    v = c["Value"][1][0] if "Value" in c else None
+    v = const_kind(c["Value"][1]) if "Value" in c else None
     if v and "Integer" in v:
         return int(list(v["Integer"].values())[0][1])
     if v and "Bool" in v:
@@ -91,12 +139,22 @@ class Fn:
         self.arg_count = body["locals"]["arg_count"]
         self.locals = body["locals"]["locals"]
         self.refs = {}  # reference local -> place it borrows
+        self.idx = {}  # `&a[i]` local -> (place of a, operand i, length of a)
+        self.pick = {}  # `&a[i]` local -> the element chosen while unrolling
         self.sites = 0
         self.block = body["body"]
 
     def is_ref(self, k):
         ty = json.dumps(self.locals[k]["ty"])
         return '"Ref"' in ty
+
+    def is_scalar(self, k):
+        ty = self.locals[k]["ty"]
+        if "Deduplicated" in ty:
+            ty = TYPES.get(ty["Deduplicated"], {})
+        elif "Value" in ty:
+            ty = ty["Value"][1]
+        return bool(set(ty) & {"Scalar", "Literal"})
 
     def place(self, p):
         k = p["kind"]
@@ -107,6 +165,11 @@ class Fn:
             b = base["kind"]
             if "Local" in b:
                 l = b["Local"]
+                if l in self.idx:
+                    if l not in self.pick:
+                        raise NeedIndex(l)
+                    n, path = self.idx[l][0]
+                    return (n, path + [self.pick[l]])
                 if l in self.refs:
                     return self.refs[l]
                 if 1 <= l <= self.arg_count:
@@ -127,16 +190,43 @@ class Fn:
     def block_stmts(self, block):
         return block["statements"]
 
-    def translate(self, stmts):
-        """A list of LLBC statements -> a Stmt (as a tree); handles early returns."""
+    def fresh(self):
+        """A local the source does not have (a loop's flags)."""
+        self.extra = getattr(self, "extra", 0) + 1
+        return (len(self.locals) + self.extra - 1, [])
+
+    def translate(self, stmts, flags=None):
+        """A list of LLBC statements -> a Stmt (as a tree); handles early returns. Inside a loop,
+        `flags = (go, ret)`: `break` clears `go`, `return` clears `go` and sets `ret`, and the
+        rest after the loop runs only if `ret` is clear. The second result says the list left
+        its block (return, break, continue), so nothing after it runs."""
         out = []
         for i, s in enumerate(stmts):
             kind = s["kind"]
             if kind == "Return":
+                if flags:
+                    out += [setc(flags[0], 0), setc(flags[1], 1)]
+                return seq(out), True
+            if isinstance(kind, dict) and ("Break" in kind or "Continue" in kind):
+                if flags is None or kind.get("Break", kind.get("Continue")) != 0:
+                    raise Unsupported(f"{list(kind)[0]} out of an enclosing loop")
+                if "Break" in kind:
+                    out.append(setc(flags[0], 0))
+                return seq(out), True
+            if isinstance(kind, dict) and "Loop" in kind:
+                if flags:
+                    raise Unsupported("nested loop")
+                go, ret = self.fresh(), self.fresh()
+                body, _ = self.translate(self.block_stmts(kind["Loop"]), (go, ret))
+                rest, _ = self.translate(stmts[i + 1:])
+                out += [setc(go, 1), setc(ret, 0), ("while", go, body), ("ite", ret, ("nop",), rest)]
                 return seq(out), True
             if isinstance(kind, dict) and "Switch" in kind:
                 sw = kind["Switch"]
-                c = self.operand(sw["data"]["scrutinee"]["Value"])
+                scrutinee = sw["data"]["scrutinee"]
+                if "Value" not in scrutinee:
+                    raise Unsupported(f"switch on {next(iter(scrutinee))} (enum match)")
+                c = self.operand(scrutinee["Value"])
                 if c[0] != "place":
                     raise Unsupported("constant condition")
                 branches = sw["branches"]
@@ -144,10 +234,8 @@ class Fn:
                 rest = stmts[i + 1:]
                 arms = []
                 for b in branches:
-                    t, returned = self.translate(self.block_stmts(b))
-                    if not returned:
-                        t, returned = self.translate(self.block_stmts(b) + rest)
-                    arms.append(t)
+                    # The arm runs on into `rest` unless it leaves the block first.
+                    arms.append(self.translate(self.block_stmts(b) + rest, flags)[0])
                 out.append(("ite", c[1], arms[0], arms[1]))
                 return seq(out), True
             st = self.statement(kind)
@@ -156,7 +244,35 @@ class Fn:
         return seq(out), False
 
     def statement(self, kind):
+        """A statement; one that uses `a[i]` for a dynamic `i` is unrolled over the elements:
+        `if i = 0 then s[a.0] else if i = 1 … else nop`. Rust panics on `i ≥ len`; the model
+        does nothing there (panics are not modelled, as for overflow)."""
+        try:
+            return self.statement1(kind)
+        except NeedIndex as e:
+            l = e.args[0]
+        base, i, n = self.idx[l]
+        if i[0] == "const":
+            self.pick[l] = i[1]
+            try:
+                return self.statement(kind)
+            finally:
+                del self.pick[l]
+        t = ("nop",)
+        for k in reversed(range(n)):
+            self.pick[l] = k
+            try:
+                sk = self.statement(kind)
+            finally:
+                del self.pick[l]
+            c = self.fresh()
+            t = seq([("assign", c, BINOPS["Eq"], i, ("const", k)), ("ite", c, sk or ("nop",), t)])
+        return t
+
+    def statement1(self, kind):
         if isinstance(kind, str) or "StorageLive" in kind or "StorageDead" in kind:
+            return None
+        if "FakeRead" in kind.get("Borrowck", {}):  # a borrow-checker marker, no runtime effect
             return None
         if "Assign" in kind:
             dst, rv = kind["Assign"]
@@ -199,17 +315,42 @@ class Fn:
             target = self.ids["by_id"][callee]
             if callee not in self.ids["local"]:
                 n = name_of(target)
+                if n == "index" and len(args) == 2 and args[0][0] == "place" \
+                        and args[0][1][0] in self.refs and "Local" in call["dest"]["kind"]:
+                    # `&a[i]` on `[T; N]`: N is the call's const generic.
+                    cg = call["call"]["func"]["Regular"]["generics"]["const_generics"]
+                    if len(cg) != 1:
+                        raise Unsupported("index of a non-array")
+                    if INDEX_MUTANT:  # the check's mutant: always element 0
+                        args[1] = ("const", 0)
+                    self.idx[call["dest"]["kind"]["Local"]] = \
+                        (self.refs[args[0][1][0]], args[1], const_value(cg[0]))
+                    return None
                 if n in PURE_INTRINSICS and len(args) == 2:
                     return ("assign", dest, PURE_INTRINSICS[n], args[0], args[1])
                 raise Unsupported(f"call of body-less {n}")
-            sigma = {0: dest}
+            sigma, copies = {0: dest}, []
+            site = self.sites + 1
             for j, a in enumerate(args, start=1):
-                if a[0] != "place" or a[1][1] or a[1][0] not in self.refs:
-                    raise Unsupported("by-value argument to the crate's function")
-                sigma[j] = self.refs[a[1][0]]  # a reference: pass the place it borrows
-            self.sites += 1
-            return ("call", self.ids["local"][callee], sigma, self.sites)
+                if a[0] == "place" and not a[1][1] and a[1][0] in self.refs:
+                    sigma[j] = self.refs[a[1][0]]  # a reference: pass the place it borrows
+                elif a[0] == "const" or (not a[1][1] and self.is_scalar(a[1][0])):
+                    # A scalar by value: the callee's parameter stays its frame place, which
+                    # gets the value just before the call.
+                    copies.append(setc(frame(site, j), a[1]) if a[0] == "const" else
+                                  ("assign", frame(site, j), "(fun a _ => a)", a, ("const", 0)))
+                else:
+                    raise Unsupported("by-value non-scalar argument to the crate's function")
+            self.sites = site
+            if BYVALUE_MUTANT:
+                copies = []
+            return seq(copies + [("call", self.ids["local"][callee], sigma, site)])
         raise Unsupported(f"statement {list(kind)}")
+
+
+def setc(p, v):
+    """`p := v`, a constant."""
+    return ("assign", p, "(fun a _ => a)", ("const", v), ("const", 0))
 
 
 def seq(xs):
@@ -333,6 +474,7 @@ def main():
     path, entry = sys.argv[1], sys.argv[2]
     d = json.load(open(path))["translated"]
     collect_dedup(d)
+    flatten_names(d)
     crate = d["crate_name"]
     by_id = {f["def_id"]: f for f in d["fun_decls"] if f}
     local = [f for f in d["fun_decls"]

@@ -1,0 +1,1 @@
+/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts

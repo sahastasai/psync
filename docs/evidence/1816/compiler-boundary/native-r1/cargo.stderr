@@ -1,0 +1,7 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+     Locking 2 packages to highest Rust 1.99.0-nightly compatible versions
+error: failed to download `cfg-if v1.0.5`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified

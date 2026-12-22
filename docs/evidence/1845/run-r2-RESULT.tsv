@@ -1,0 +1,14 @@
+stage	status	elapsed_ms
+fmt	exit 0	9727
+compile-env1837	exit 0	325529
+compile-audit1833	exit 0	150645
+compile-replay1833	exit 0	13116
+compile-unit	exit 0	22821
+unit	exit 0	100
+audit	exit 0	2502
+receipt-mutants	exit 0	5106
+refusals	exit 0	100
+prerequisite-mutants	exit 0	101006
+env-transport	exit 0	27728
+total	-	658409
+PASS

@@ -1,0 +1,31 @@
+    Updating crates.io index
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `negative_impls` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:6:41
+  |
+6 | #![cfg_attr(feature = "prusti", feature(negative_impls))]
+  |                                         ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `cfg_version` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:8:41
+  |
+8 | #![cfg_attr(feature = "prusti", feature(cfg_version))]
+  |                                         ^^^^^^^^^^^
+
+warning: feature `try_trait_v2` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:7:41
+  |
+7 | #![cfg_attr(feature = "prusti", feature(try_trait_v2))]
+  |                                         ^^^^^^^^^^^^
+
+warning: `prusti-contracts` (lib) generated 4 warnings (run `cargo fix --lib -p prusti-contracts` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s

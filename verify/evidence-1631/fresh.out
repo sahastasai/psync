@@ -1,0 +1,65 @@
+trs: waiting: memory cap: 42.3 GiB committed + 4.0 GiB > 40.0 GiB
+trs: waiting: memory cap: 38.9 GiB committed + 4.0 GiB > 40.0 GiB
+trs: waiting: memory cap: 44.9 GiB committed + 4.0 GiB > 40.0 GiB
+### trs panini-1631-fresh j261214031608946-3011280-0 start 2026-12-14T03:19:52.096496310+00:00 cpus=4 mem_high=4.0G heavy=true aged=false
+f99d291599dad8cd3f3fb4bf6fb8ad1d50c314ed
+Lake version 5.0.0-src+ba2cbbf (Lean version 4.22.0)
+Lean (version 4.22.0, x86_64-unknown-linux-gnu, commit ba2cbbf09d4978f416e0ebd1fceeebc2c4138c05, Release)
+✔ [2/10] Built LoopMutant
+ℹ [3/10] Built Family
+info: Family.lean:84:0: 'family' does not depend on any axioms
+info: Family.lean:85:0: 'family_inv' does not depend on any axioms
+✔ [4/10] Built Schedule
+ℹ [5/10] Built Exits
+info: Exits.lean:438:0: 'Psync.cut_correct' depends on axioms: [propext, Quot.sound]
+info: Exits.lean:439:0: 'Psync.cut_needs_exit_first' depends on axioms: [propext]
+info: Exits.lean:440:0: 'Psync.exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Exits.lean:441:0: 'Psync.exits_commit_needs_none' depends on axioms: [propext]
+info: Exits.lean:442:0: 'Psync.exits_commit_needs_none_slots' depends on axioms: [propext, Quot.sound]
+ℹ [6/10] Built Loops
+info: Loops.lean:548:0: 'Psync.prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:549:0: 'Psync.prefetch_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:550:0: 'Psync.prefetch_exits' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:551:0: 'Psync.prefetch_needs_dead' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:552:0: 'Psync.fission_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:553:0: 'Psync.fission_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:554:0: 'Psync.prefetch_needs_distinct' depends on axioms: [propext, Quot.sound]
+ℹ [7/10] Built LoopLane
+info: LoopLane.lean:118:0: 'PsyncLoop.loop_prefetch_correct' does not depend on any axioms
+info: LoopLane.lean:119:0: 'PsyncLoop.lane_needs_indep' depends on axioms: [propext]
+info: LoopLane.lean:234:0: 'PsyncLoop.op_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopLane.lean:235:0: 'PsyncLoop.prefetched_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [8/10] Built LoopPerm
+info: LoopPerm.lean:113:0: 'Psync.interleaveAll_of_perm' depends on axioms: [propext]
+info: LoopPerm.lean:114:0: 'Psync.prefetch_correct_perm' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopPerm.lean:115:0: 'Psync.witness_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [9/10] Built LoopGuard
+info: LoopGuard.lean:158:0: 'PsyncLoop.guarded_prefetch_correct' does not depend on any axioms
+info: LoopGuard.lean:159:0: 'PsyncLoop.guard_agrees' does not depend on any axioms
+info: LoopGuard.lean:160:0: 'PsyncLoop.guard_fires_on_mutant' depends on axioms: [propext]
+info: LoopGuard.lean:161:0: 'PsyncLoop.guard_silent_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:162:0: 'PsyncLoop.mutant_fires' depends on axioms: [propext]
+info: LoopGuard.lean:163:0: 'PsyncLoop.indep_silent' does not depend on any axioms
+info: LoopGuard.lean:164:0: 'PsyncLoop.indep_via_guard' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:303:0: 'PsyncLoop.guardX_silent_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:304:0: 'PsyncLoop.fresh_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:305:0: 'PsyncLoop.guard_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:381:0: 'PsyncLoop.guard_prefetch_end_to_end' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:382:0: 'PsyncLoop.wCfg_two_example' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:412:0: 'PsyncLoop.input_write_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:413:0: 'PsyncLoop.unrelated_write_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopGuard.lean:492:0: 'PsyncLoop.wCfg_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [10/10] Built LoopRecover
+info: LoopRecover.lean:102:0: 'PsyncLoop.recover_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:103:0: 'PsyncLoop.recover_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:104:0: 'PsyncLoop.keep_breaks' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopRecover.lean:105:0: 'PsyncLoop.recover_needs_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+Build completed successfully.
+BUILD_RC=0
+'PsyncLoop.guard_exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'PsyncLoop.recover_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+PROBE_RC=0
+.lake/build/lib/lean/LoopGuard.olean
+.lake/build/lib/lean/LoopRecover.olean
+trs: j261214031608946-3011280-0 finished
+TRS_RC=0

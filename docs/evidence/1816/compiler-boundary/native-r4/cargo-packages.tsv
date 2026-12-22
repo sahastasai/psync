@@ -1,0 +1,14 @@
+cfg-if	1.0.5
+either	1.19.0
+getrandom	0.4.4
+itertools	0.10.5
+libc	0.2.192
+proc-macro2	1.0.107
+prusti-contracts	0.3.7
+prusti-contracts-proc-macros	0.3.5
+prusti-specs	0.3.10
+quote	1.0.47
+rustc-hash	1.1.0
+syn	3.0.10
+unicode-ident	1.0.27
+uuid	1.29.3

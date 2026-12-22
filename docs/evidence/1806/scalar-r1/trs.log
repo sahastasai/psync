@@ -1,0 +1,9 @@
+### trs panini1806-scalar-r1 j261222044452294-3309965-0 start 2026-12-22T04:44:54.905060661+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+positive	0	101	true	false
+negation	0	101	true	false
+assignment_mutant	0	101	true	false
+bound_only	0	101	true	false
+
+thread 'main' (3310201) panicked at scripts/charon/replay_emitted/invariant1806.rs:187:5:
+experiment failed its expected controls; inspect retained logs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

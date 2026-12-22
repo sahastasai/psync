@@ -1,0 +1,5 @@
+panini1833-build-graph1816 (interactive) done: finished
+  submitted 2026-12-22 13:51:25.447265555 UTC  started Some(2026-12-22T13:51:29.058302239Z)  ended Some(2026-12-22T13:51:32.220962598Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 0.2 GiB, heavy=false
+  used: peak 0.00 GiB, 0 CPU-seconds, 0.0 MB IO   log /home/sahasta/.local/state/trs/logs/panini1833-build-graph1816-j261222135125447-4053242-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

@@ -1,0 +1,6 @@
+### trs panini1833-offline j261222152959869-559436-0 start 2026-12-22T15:30:04.182011408+00:00 cpus=2 mem_high=0.9G heavy=false aged=false
+identity: 101, assertion=false, internal=false
+
+thread 'main' (559581) panicked at /tmp/panini1837-cex-r1/out2/bin/graph1816.rs:143:9:
+checker not reached
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

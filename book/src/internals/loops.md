@@ -244,6 +244,146 @@ has no `break` (which would end only the inner loop), and the outer pattern is a
 `a` is copied into every pair, so it must be `Copy`. If it is not, the code fails to compile rather
 than changing meaning.
 
+## The proof map
+
+A bounded loop is a **fold**: starting at state `s₀`, iteration `i` computes a prefix value
+`vᵢ = f(i, sᵢ)` and applies the rest, `sᵢ₊₁ = g(i, vᵢ, sᵢ)`. Here the prefix is pure and total;
+its value is saved separately from the state. Prefetching computes that value earlier. The
+question is whether the saved value still equals `f(i, sᵢ)` when the rest uses it.
+
+### The value that must stay equal
+
+In `LoopLane.lean`, `Cfg` gives the prefix's read footprint `R` and the rest's write footprint
+`W`, together with proofs that these footprints describe the functions. Its independence rule is
+
+```text
+for every 0 ≤ i < j < n: W(i) ∩ R(j) = ∅.
+```
+
+This includes adjacent items, but adjacent disjointness alone does not justify running *all*
+prefixes ahead: rest 0 could write what prefix 2 reads without affecting prefix 1. The quantified
+rule covers every earlier rest crossed by a later prefix.
+
+The invariant before item `i` is: **every unused prefetched value equals the state's value at
+use**. More precisely, for every `i ≤ j < n`, the buffer entry for `j` equals `f(j, state)`.
+The induction has three parts:
+
+1. **Initialize.** `Prefetched` requires every saved value to agree with the initial state.
+2. **Use.** At `j = i`, substitute that equality: consuming the buffer performs exactly the
+   sequential step. This is the lane's `step_ok`.
+3. **Preserve.** The rest changes only `W(i)`. Later prefixes depend only on `R(j)`, which is
+   disjoint from those writes. Their saved values therefore remain equal for the next step.
+
+`loop_prefetch_correct` (LoopLane.lean:90) applies the family induction to obtain equal runs
+from that initial buffer. Iterations at or beyond `n` are identity steps in this model.
+
+For two items, suppose each prefix reads its item's immutable input (`10` and `20`), and each
+rest adds the saved value to a separate total. Reading both inputs before either rest gives the
+same total `30` as reading each just before use: updating the total changes neither input.
+Change prefix 1 to read the total instead, initially `0`, and let rest 0 increment it. Prefix 1
+now sees `1` sequentially but saves `0` if moved ahead. The concrete operation-model mutant
+`prefetch_needs_independence` (Loops.lean:181) proves precisely this `0` versus `1` difference at
+location 2. The value-buffer mutant is `lane_needs_indep` (LoopLane.lean:109).
+
+### From rewrite checks to model premises
+
+The operation model represents prefixes as operations that write their outputs into state.
+Its independence relation excludes write/read conflicts **in both directions** and shared
+writes. A single write/read test is therefore only part of its premise.
+
+| Rewrite decision | Model premise it is intended to support | Exact result |
+|---|---|---|
+| Refusal 4: prefix writes a non-local path | Moving a later prefix must not overwrite an earlier rest's inputs or outputs; per-item outputs must also avoid other prefixes' footprints. This check is only part of establishing independence. | `prefetch_correct` (Loops.lean:127) requires independent prefix pairs and independent earlier-rest/later-prefix pairs. |
+| Refusal 5: prefix reads carried state | An earlier rest must not write a later prefix's input; all earlier/later pairs matter. | `prefetch_seq` (Loops.lean:107) assumes independent earlier-rest/later-prefix pairs, for prefixes kept in order. |
+| Fission: the halves do not touch the same carried state | With carried part `c`, prefix `p`, rest `r`, require independent pairs `pᵢ/cⱼ`, `rᵢ/cⱼ`, `rᵢ/pⱼ` for `i < j`, and independent prefix pairs. | `fission_correct` (Loops.lean:475) permits an interleaving of prefixes after the carried parts. |
+
+For the same invariant expressed using operations, freshness means rerunning an unused prefix
+changes nothing. `op_prefetch_correct` (LoopLane.lean:180) assumes that initial freshness;
+`prefetched_init` (LoopLane.lean:196) establishes it after the prefix level, under pairwise prefix
+independence and disjoint read/write footprints within each prefix.
+
+These are conditional results about finite, total Lean models and declared footprints. The
+checks above explain the intended connection, not a proof that token analysis finds all Rust
+effects or that emitted Rust executes the model. Early exits require additional hypotheses;
+stale-value recovery is a separate model below. See [What we proved](../safety/proved.md#loops-loopslean-loopregionlean-looplanelean-loopcertlean-streamedlean-streamlanelean-streamregionlean-parrestslean)
+for the complete theorem map and [the guide](../guide/loops.md#why-the-overlap-preserves-the-loop)
+for the schedule without the proof notation.
+
+## Models of stale-prefetch recovery (not implemented)
+
+The rewrite above refuses a loop whose prefix could read state an earlier body writes. It never
+detects a stale prefetch at run time and re-runs the item. (`speculate` is different: it lets
+writes run ahead past a possible early exit and never undoes them.) Lean models in `verify/`
+study what recovery would need, as models only. `LoopRecover.lean` re-runs an item whose
+prefetch went stale (`recover_correct`). `LoopBuffer.lean` keeps each pipelined item's writes in
+its own layer, so a stale item drops its layer and every layer above it (`pipe_correct`). The
+mutant `keep_layers_breaks` keeps those layers and gets 4 instead of 6. No Rust code implements
+these models. Section 7b of `docs/research/2026-12-09-loops-chapter.md` in the repository traces
+the mutant and lists what is not proved.
+
+`LoopGuard.lean` uses *guard* in a different sense from `hoist_guard` and `invert_guard` above.
+Those rewrite an `if` in the source. In the value-buffer model in `LoopGuard.lean`, a guard
+recomputes the item's prefix value on the current state at use. It keeps the prefetched value
+if the two agree, and uses the recomputed value otherwise. `guard_eq_spec` proves equality of
+one guarded step and one specification step. `guarded_prefetch_correct` lifts that equality to
+whole runs, for any buffer and any number of steps, without `indep` or `Prefetched` hypotheses.
+
+`indep_silent` has different premises: the configuration `c : Cfg` includes the independence
+rule, and the initial world `w` must satisfy `Prefetched c.n c.f w`: for every item `j < c.n`,
+the buffered value equals its prefix's value in the initial state. Under those premises the
+guard never fires at an item `i < c.n` along the unguarded model's run. Independence alone says
+nothing about an initially incorrect buffer. `indep_via_guard` uses this result, with the guard
+as a bridge, to prove that the unguarded model's run equals the specification's run for
+`k ≤ c.n`.
+
+The separate operation model represents disagreement as an `Exits.lean` exit. Its `guardX`
+exits with `some i` exactly when rerunning the prefix would change the current state:
+`(c.p i).run s ≠ s`. `guardX_silent_correct` proves agreement with the loop as written when
+`k ≤ c.n` and sequential execution of the guarded items records no exit. It requires no
+initial `Fresh` premise; it does not prove recovery after an exit.
+
+So is a prefetch a speculation, committed only when its guard agrees? In this model, yes.
+`exits_commit` (`Exits.lean`) drops the `SpecSafe` premise that `exits_restrict` needs; a fired
+guard is never `SpecSafe`, because its rest still writes. Instead it checks the outcome. In the
+recorded program `recProg`, each item writes its exit to its own slot, a location that no item's
+op reads or writes; the theorem assumes this model, it does not check emitted code. Run the items in
+any order `L` whose effect equals the recorded program's (`hL`). If every slot decodes to `none`,
+then the state off the slots is the sequential run's, and that run records no exit.
+`guard_exits_commit` (`LoopGuard.lean`) applies this to the guarded rests, which gives
+`run (opSpec c) k s` for `k ≤ c.n`. If a slot holds `some i`, the run is discarded and
+recovered (`LoopRecover.lean`). The mutant `exits_commit_needs_none_slots` meets every other premise
+(`L` is the recorded program itself) but not silence: its replay fires, and location 0 differs. Limits: `hL` is an equality of runs, not a certificate
+on `L`, and the macro still emits no guard.
+
+The boundary is the code generator. The macro emits no guard. It relies
+on the static refusals at the top of this chapter, and the Lean theorems are about models of the
+rewrite, not about the Rust the macro prints. A guard that reruns the prefix also pays for the
+read the prefetch was meant to hide. Section 7a of the research note models a cheaper guard
+that compares a version stamp instead.
+
+## A generated loop's early exit
+
+The models above are hand-written. `verify/CharonReplayOwLoop.lean` checks the same guard idea
+on a loop body that Charon generated from Rust. The Rust function `replay_ow` walks three slots.
+At slot `i` it copies `val_i` into the output `s_i` while the flag `ok_i` is nonzero, and it
+returns `val_j` at the first slot `j` whose flag is zero.
+
+The model gives each slot a guard that is an `Exits.lean` exit. `guardedSlot k` exits with
+payload `val_k` when `ok_k = 0`, and copies `val_k` into `s_k` only when `ok_k ≠ 0`. The copy
+must be guarded because `seqX` runs a step's operation whether or not its exit fires.
+
+- `guardedUpTo_prefix` (CharonReplayOwLoop.lean:91): for any slot count `n`, if the first zero
+  flag is at `j < n`, the guarded run commits exactly the copies of the slots before `j` and
+  exits with `val_j`.
+- `replay_ow_seqX` (CharonReplayOwLoop.lean:205): Charon's generated body agrees with that run
+  on the three output slots, the exit value and the return code.
+- The mutant `unguarded_not_prefix` (CharonReplayOwLoop.lean:126) always copies. With
+  `ok_0 = 0` and `val_0 = 1` it commits `s_0 = 1`, so the exit no longer leaves only the prefix.
+
+Limits: the link to generated code covers the three slots Charon generated, not a symbolic slot
+count, and it compares the output slots, the exit value and the return code, not all of memory.
+Section 7e of `docs/research/2026-12-09-loops-chapter.md` gives the proofs.
+
 ## Exercises
 
 Every function below carries `#[psync::graph(effects(read(get), write(delete)))]`, takes

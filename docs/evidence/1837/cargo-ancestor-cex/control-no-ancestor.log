@@ -1,0 +1,15 @@
+warning: unexpected `cfg` condition name: `foreign`
+ --> src/lib.rs:1:7
+  |
+1 | #[cfg(foreign)]
+  |       ^^^^^^^
+  |
+  = help: expected names are: `docsrs`, `feature`, and `test` and 31 more
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(foreign)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(foreign)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+  = note: `#[warn(unexpected_cfgs)]` on by default
+

@@ -1,0 +1,7 @@
+check
+--features
+prusti-contracts/prusti
+--manifest-path
+/tmp/panini1833 replay-r2/work/docs/evidence/1816/replay/identity_negation/Cargo.toml
+--offline
+--locked

@@ -1,0 +1,6 @@
+panini-slot2-1790-isolation-r2 (interactive) failed: exited with 101
+  submitted 2026-12-21 22:45:56.954883441 UTC  started Some(2026-12-21T22:52:49.281790189Z)  ended Some(2026-12-21T22:55:04.980715652Z)  exit Some(101)
+  hints: 3.0 GiB, 1 cpus, heavy=false  |  given: 2 cores, 3.0 GiB, heavy=false
+  used: peak 0.65 GiB, 60 CPU-seconds, 327.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini-slot2-1790-isolation-r2-j261221224556954-3567234-0.log
+  cpu: booked 1, now 2, peak 2 cores; throttled 0% of periods (last minute)
+  note: needed more than its 1 booked core(s) (grew to 2): ask for --cpus 2

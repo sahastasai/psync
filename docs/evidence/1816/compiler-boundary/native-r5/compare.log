@@ -1,0 +1,2 @@
+records 32; packages 14 (= Cargo lines); formal 15; formal-vs-native diff lines 1; cargo exit 101
+COMPARE PASS

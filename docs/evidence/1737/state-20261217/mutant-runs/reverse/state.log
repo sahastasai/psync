@@ -1,0 +1,39 @@
+
+running 4 tests
+test exhaustive_state_contract ... FAILED
+test return_equality_does_not_imply_state_equality ... ok
+test source_decoder_covers_distinct_repeated_and_two_errors ... FAILED
+test state_survives_first_error_and_rest_stops ... FAILED
+
+failures:
+
+---- exhaustive_state_contract stdout ----
+
+thread 'exhaustive_state_contract' (4014830) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:37:5:
+assertion `left == right` failed: [Ok(1), Ok(0)]
+  left: (Ok(()), [0, 1])
+ right: (Ok(()), [1, 0])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- source_decoder_covers_distinct_repeated_and_two_errors stdout ----
+
+thread 'source_decoder_covers_distinct_repeated_and_two_errors' (4014832) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:37:5:
+assertion `left == right` failed: [Ok(1), Ok(2), Ok(3)]
+  left: (Ok(()), [9, 9, 3, 2, 1])
+ right: (Ok(()), [9, 9, 1, 2, 3])
+
+---- state_survives_first_error_and_rest_stops stdout ----
+
+thread 'state_survives_first_error_and_rest_stops' (4014833) panicked at /home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/tests/state.rs:53:5:
+assertion `left == right` failed
+  left: Err(92)
+ right: Err(91)
+
+
+failures:
+    exhaustive_state_contract
+    source_decoder_covers_distinct_repeated_and_two_errors
+    state_survives_first_error_and_rest_stops
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

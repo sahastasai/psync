@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 258 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 521 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -194,6 +194,9 @@ each service, and the four facts, match the real service. That comes from the se
 | `interleave_readonly` | Operations that write nothing, interleaved anywhere in a run, leave its state as it was. |
 | `cut_correct` | **Dropping work past an exit is sound.** If an exit fires among the first statements, running those, with any part of the later ones in any order, and replaying the first statements' outcomes, gives sequential code's state and exit. |
 | `cut_needs_exit_first` | Counterexample: dropping a statement before the exit, which might exit first, replays the wrong exit. |
+| `seqX_of_firstExit_none` | If no recorded outcome exits, sequential code with exits is the plain run; no `SpecSafe` premise is needed, since nothing ran past an exit. |
+| `exits_commit` | **Committing a silent replay.** If a run ends as the recording program does and its slots record no exit, its state off the slots is the plain sequential state. |
+| `exits_commit_needs_none`, `exits_commit_needs_none_slots` | Counterexamples for `exits_commit`: drop the premise that the replay is silent, and committing the run gives the wrong state, both for the whole state and with every other premise holding at the slot level. |
 
 **What it means:** `?`, `return`, `break` and `continue` inside concurrent chains behave as in the
 code as written. The first exit in program order wins, and the state is right everywhere except
@@ -255,6 +258,302 @@ psync's rules about loops ([Loop rewriting](../internals/loops.md)). **Premise:*
 different objects, checked at run time for files and assumed for services (assumption 4 in
 [What is checked, what is assumed](../internals/soundness.md)).
 
+### A prefetch as a speculation: `LoopGuard.lean`
+
+The loop rewrite uses item `i+1`'s prefetched value whether or not it is still current, so it is
+correct only under the macro's rule `indep` (`lane_needs_indep` is the mutant). Here the prefetch
+is a **speculation** instead. At use, a guard recomputes the prefix on the current state and
+compares. If they agree, the prefetched value is used. If not, it is discarded and the recomputed
+value is used. The disagreement is the guard's *exit* in the sense of `Exits.lean`: an outcome
+checked at use, not assumed.
+
+| Theorem | In plain words |
+|---|---|
+| `guard_eq_spec`, `guarded_prefetch_correct` | **The guard alone makes speculation safe:** the guarded step is the loop's own step for every loop and every buffer, so the guarded run equals the loop as written from any start. No `indep` is assumed. |
+| `guard_agrees`, `guard_silent_step`, `spec_inv` | Under `LoopLane`'s invariant the guard never disagrees, so the guarded step is psync's unguarded step: the guard costs a comparison, never a re-read. Along the loop as written, `indep` keeps that invariant. |
+| `guard_fires_on_mutant`, `mutant_fires` | **Not vacuous:** on `lane_needs_indep`'s mutant the guard fires at item 1. The guarded run still equals the loop as written, while the unguarded run does not. |
+| `guard_silent_model` | **Replay with a recorded exit:** run the unguarded rewrite and record at each item whether the guard would fire. If none fires, the unguarded run equals the loop as written. |
+| `indep_silent`, `indep_via_guard` | **The static rule implies the dynamic check:** on every loop the macro accepts, started from a prefetched buffer, the recorded guard never fires. The guard accepts every loop the macro accepts, and more. |
+| `fresh_dep`, `guardX_exit_none`, `guardList_silent`, `guardList_fresh`, `guardList_eq_map`, `firstExit_outcomes_none` | Lemmas: whether a prefetched value is fresh depends only on its reads and writes, and a list of guarded items records no exit when each is fresh. |
+| `guardX_silent_correct`, `fresh_silent` | **The guard as an `Exits.lean` exit:** run the rests one after another as statements with exits. If no exit fires, the state is the loop as written. From a prefetched state under the macro's rule, no exit fires. |
+| `guard_exits_commit` | The same under reordering: the guarded items, each recording its exit in its own slot, may run in any order `Exits.lean` allows. If no slot records an exit, the state off the slots is the loop as written. |
+| `run_opModel`, `guard_prefetch_end_to_end` | **Prefetch, then guard, end to end:** the prefixes complete in any order, the guarded rests then record no exit, and the state equals the loop as written. |
+| `wCfg_end_to_end`, `wCfg_two_example`, `wCfg_exits_commit` | The end-to-end hypotheses hold on a concrete family `wCfg n` for every `n`. For `n = 2` with prefixes completed out of order, inputs 5 and 7 reach the accumulator and no exit fires. |
+| `input_write_fires`, `unrelated_write_silent` | A write to item 1's input after its prefetch makes the saved value stale, and the exit fires. An unrelated write leaves it silent. |
+
+**What it means:** a prefetch need not be proved independent ahead of time if its use checks it.
+The check must hold on every item, and a fired check falls back to the read. **Premise:** a real
+guard must recompute the prefix, which costs the read the prefetch hid. It pays only when the
+comparison is cheaper, such as a version number (`LoopVersion.lean`). That the emitted Rust runs
+this guard is P5, not proved.
+
+### Buffering a speculation's writes: `LoopBuffer.lean`
+
+`LoopGuard.lean` lets a speculated item read stale state and checks it at use. Here the item's
+writes are also kept off the state: each speculated item writes into a **buffer**, and the buffer
+is committed only when the item's guard agrees. A window of such buffers is a pipeline.
+
+| Theorem | In plain words |
+|---|---|
+| `bufStep_eq`, `bstep_eq`, `view_bufRun`, `buffered_eq_recover`, `buffered_correct` | **Buffered speculation is correct from any state:** the buffered step is the loop's iteration at every state, and it equals the discard-and-recover run. |
+| `bufLane_correct` | The family theorem: the buffered step is a psync Lane whose run equals the loop as written. |
+| `bufRun_support`, `bufChain_support` | A location is buffered exactly when the item writes it, so a buffer of size $\lvert W\rvert$ suffices; a chain buffers the union of the write sets. |
+| `view_bufChain` | Committing a chain of buffers once is running the items in order. |
+| `through_breaks`, `throughLane_breaks`, `underbuffer_breaks`, `stale_chain_breaks` | **Mutants:** writing through instead of buffering gives 8 where the loop gives 5, and `step_ok` fails even with `Inv = True`; dropping a write-only location loses the write; reading the stale base of a chain gives 0, not 7. |
+| `pipe_eq_recover`, `pipe_correct`, `pipe_needs_bound`, `keep_layers_breaks`, `recover_add` | **Pipelined discard** is correct under a bound and the bound is needed; keeping a later item's layer after an earlier one is discarded is wrong (the loop gives 6, the kept layer does not). Recovery splits at any point. |
+| `pipeW_eq_recover`, `pipeW_correct`, `pipeW_needs_bound`, `stale_window_breaks` | The same for a bounded window of every size. |
+| `length_specLayers`, `specLayers_snoc`, `slide_eq_recover`, `slide_correct`, `slide_needs_bound`, `slide_stale_breaks` | **A sliding window** is correct for every window size, with invariant "the window is the speculated layers of the next `min (w+1) m` items over the committed state"; refilling the window from a stale state breaks it. |
+
+**What it means:** buffering turns a speculation into a transaction, so a failed guard needs no
+undo. **Premise:** the buffer must hold the whole write set; the emitted Rust doing so is P5.
+
+### A bound on items in flight: `LoopBound.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `bstep_step`, `bsteps_steps`, `bstep_bound`, `bsteps_bound` | Every bounded step is an unbounded step, and no step exceeds the bound on items in flight. |
+| `bounded_final`, `bsteps_seq` | A finished bounded run yields the outputs in input order; with bound $b \ge 1$, admitting then completing one item at a time reaches the first $k$ outputs. |
+| `bounded_run_exists` | **Not vacuous:** for $b \ge 1$ every input list has a finished bounded run. |
+| `bstep0_active`, `bound_zero_stuck`, `bound_zero_no_finish` | **Mutant:** with bound 0 nothing is admitted, so no run on a nonempty list finishes. |
+
+### A write counter as the stamp: `LoopCounter.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `prefetch_inv`, `cstep_inv` | A buffer prefetched at the start state satisfies the invariant "every stamp is at most the counter, and a stamp equal to the counter holds the prefix's current value"; one counter-guarded step keeps it and matches the loop as written. |
+| `counter_prefetch_correct` | If every step reported clean writes nothing (`Clean`), the counter-guarded run's state equals the loop as written. No read-set analysis is needed. |
+| `never_bump_breaks`, `always_bump_ok` | **Mutant:** a counter that is never bumped keeps a stale prefetch and gives the wrong answer; bumping on every step gives the spec's answer. |
+| `exactDirty_clean`, `exactDirty_least`, `exact_prefetch_correct` | The exact flag "this step changed the state" is clean, and it is the least clean flag; with it the theorem holds with no premise left. |
+| `reread_mono`, `cstep_counter_mono`, `run_buf`, `run_counter_mono`, `rereads_mono`, `exactDirty_rereads_least` | A clean flag that bumps less keeps the counter lower and never causes more re-reads; the exact flag re-reads least. |
+
+### Slot indices of `join_all_bounded`: `LoopSlots.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `inv_init`, `inv_step`, `inv_steps`, `lt_of_getElem?_eq_some`, `get_push` | The bookkeeping invariant (each active future owns a distinct empty slot; filled slots hold their item's output) holds at the start and after any admission or completion. |
+| `final_eq_map`, `run_final`, `filterMap_some_map` | **Final vector in input order:** when everything is admitted and nothing is in flight, the slots read in order are the outputs in input order, whatever order the futures completed in. |
+| `mapM_map_id`, `final_mapM` | **Earliest error:** replaying the final slots in order gives the same first error as running the loop sequentially. |
+
+**Scope:** a model written by hand from `src/graph_rt.rs`; the link to the Rust (P5) stays open.
+
+### Completion order meets the loop proof: `LoopBridge.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `TSteps.steps` | Forgetting the completion trace gives a run of the slot model. |
+| `trace_perm_inv`, `trace_perm_range` | Completed and active indices together are a permutation of the admitted indices; when all inputs are admitted and nothing is active, the completion trace contains every input index exactly once. |
+| `upTo_eq_map_range` | The list of the first $n$ operations is the map over indices $0, …, n-1$. |
+| `join_prefetch_correct` | Under pairwise prefix independence and independence of each earlier rest from each later prefix, prefixes in completion order followed by rests in input order give the sequential loop's state; the result slots contain the input-order outputs. |
+| `tsteps_seq`, `join_run_exists` | Admitting and completing one item at a time constructs a run through any input prefix, and hence a finished run. |
+| `runAll_skip_copy_zero` | Any list of skips and copies from location 0 to location 2 preserves the all-zero state. |
+| `join_needs_independence` | **Mutant:** prefix independence alone is insufficient. With two inputs, an earlier rest writes what the later prefix reads; every finished completion order gives 0 where the sequential loop gives 1. |
+
+**Premise:** this is the hand-written slot model, with pure item outputs. The connection to
+Rust's runtime remains P5; the existence theorem supplies a finished witness, not a fairness
+or termination guarantee for every scheduler.
+
+### Panics replay in input order: `LoopPanic.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pstep_poll` | Forgetting the stop flag turns a panic-model step into a poll-model step. |
+| `stopped_step`, `psteps_sim` | The stop flag keeps a witness: an admitted input that panics. From the initial state, a run retains this witness and simulates a poll-model run. |
+| `prefix_eq_map` | With no active items, the result slots are the outputs of the admitted input prefix. |
+| `mapM_take_of_error` | A prefix containing a failing input has the same sequential result as the whole input list. |
+| `poll_panic_final` | Once admission has stopped on panic or exhausted the inputs, and nothing remains active, replaying slots in input order equals the sequential loop, including its first panic. |
+
+**Premise:** each item's outcome is a pure, total function of its input. Tokens, wakers,
+and the mechanical connection to Rust are outside this hand model.
+
+### Why purity matters: `LoopImpure.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `run_in_order`, `run_reversed` | When an item adds the shared completion count to its input, two legal completion orders produce `[10, 21]` and `[11, 20]`. |
+| `no_pure_f` | No single pure function of the input describes both finished result vectors. This is a counterexample to dropping purity, not a claim that every impure body depends on order. |
+
+### Making mutant verdicts explicit: `LoopMutant.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pins_ne` | If two results equal distinct witness values, the results differ. |
+| `pins_ne'` | The same conclusion retains an additional premise, such as a guard firing. |
+
+### Version stamps instead of footprints: `LoopVersion.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `honest_of_prefetch` | If the stamp covers what each item reads, a buffer filled by prefetching is honest: a matching stamp means the prefetched value is the one the item would read now. |
+| `stamp_eq_spec` | With an honest buffer, one stamp-checked step equals one step of the plain loop. |
+| `stamp_prefetch_correct` | Every run of the stamp-checked loop equals the plain loop, as a psync Lane. |
+| `blind_stamp_breaks` | Mutant: a stamp that the writes do not change keeps a stale prefetch, and the result differs. |
+| `covering_stamp_ok` | The same example with a covering stamp sees item 0's write at item 1. |
+
+### Replaying the runtime's results: `LoopReplay.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `upTo_unwritten` | A location no earlier item writes still holds its snapshot value. |
+| `replay_eq` | For pairwise independent items, writing each snapshot result back in index order equals running the items in order. |
+| `upTo_fresh` | Running an item that has already run again changes nothing, when it reads nothing it writes. |
+| `poll_init` | The state after replaying the slots `poll` leaves satisfies the loop Lane's `Init`. |
+| `replay_needs_indep` | Mutant: without independence, no replay of snapshot results matches the in-order run. |
+
+### Any completion order: `LoopPerm.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `interleave_single` | Inserting one operation anywhere in a list is an interleaving of that operation with the list. |
+| `interleaveAll_of_perm` | Every permutation of a list interleaves the list's single-operation chains. |
+| `chains_eq_map` | The single-prefix chains are the prefixes `p 0, …, p (n-1)` split into singletons. |
+| `prefetch_correct_perm` | If the prefixes complete in any order and the rests then run in item order, the state is the sequential loop's state, under the same independence hypotheses. |
+| `witness_indep` | Both independence hypotheses hold for a small witness loop, for every `n`. |
+| `witness_nontrivial` | The witness is not trivial: its rest reads what its prefix wrote, and the prefix changes the state. |
+| `witness_prefetch_correct` | `prefetch_correct_perm` applied to the witness loop. |
+
+### The runtime's poll loop: `LoopPoll.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `steps_trans` | Two runs of slot steps compose into one run. |
+| `steps_head` | One slot step followed by a run is a run. |
+| `pass_steps` | One `retain_mut` pass that completes the ready futures is a run of `complete` steps. |
+| `pass_length` | A pass keeps the number of result slots. |
+| `pollStep_sim` | Each `poll` step keeps the ghost counter equal to the number of filled slots, and is a run of model steps. |
+| `pollSteps_sim` | The same holds for any run of `poll` steps. |
+| `poll_final` | From the start, once the input is exhausted and nothing is in flight, `poll`'s slots are `xs.map f` in input order. |
+
+### Recovery after a fired exit: `LoopRecover.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `recover_step` | One recovering step: if the exit is silent, run the guarded rest; otherwise discard the speculative output and re-run the item as written. |
+| `recover_run` | For items `a, …, a+m-1` within the bound, the recovering run from the loop's state at `a` reaches the loop's state at `a+m`. |
+| `recover_correct` | From any state, with no freshness or independence premise, the recovering run equals the loop as written. |
+| `recover_silent` | When no exit fires, the recovering run is the guarded `seqX` run. |
+| `keep_breaks` | Mutant: keeping the speculative output after a fired exit leaves the accumulator at 0, while recovery and the loop give 5. |
+| `recover_needs_bound` | Mutant: past `c.n` the recovering run and the loop differ, so `k ≤ c.n` is needed. |
+
+### A stamped window: `LoopStampWindow.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `stampCommit_eq` | One commit step is the loop's step: a stale window recovers, a fresh one commits its checked head. |
+| `stampWindow_init` | A newly built window is fresh at any starting epoch. |
+| `stampWindow_bump` | An epoch bump makes every layer of an older window stale, whatever it holds. |
+| `stampCommit_stale_breaks` | Mutant: accepting a stamp that missed a bump commits 1 instead of 5. |
+| `stampSlide_eq_recover` | The stamped sliding window equals the recovering run, from any window satisfying `SInv`. |
+| `stampSlide_correct` | The stamped sliding window equals the loop, from any `SInv` window, fresh or stale. |
+| `slide_ignores_stamp_breaks` | Mutant: a window that ignores stamps commits 1 on a bumped window, while the stamped window and the loop give 5. |
+
+### Foreign writes and epoch bumps: `LoopStampBump.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `AllBump.cleanW` | If every foreign write bumps the epoch, the schedule satisfies `CleanW`. |
+| `interfere_SInv` | A bumped write only makes the window stale, and an unbumped one leaves the state unchanged; either way `SInv` holds. |
+| `stampSlideEnv_eq_recoverEnv` | Under `CleanW`, the stamped window equals the loop under the same foreign writes. |
+| `recoverEnv_none` | With no foreign writes, the loop under interference is the loop as written. |
+| `stampSlideEnv_missed_bump_breaks` | Mutant: a write that moves the accumulator without a bump makes the window commit 1, while the loop gives 5. |
+| `cleanW_not_clean` | `CleanW` is strictly weaker than `AllBump`: an unbumped no-op write satisfies only the first. |
+| `cleanW_state_flag` | A bump flag read from the state is needed: clearing a location that bumps only when it changes something satisfies `CleanW`; never bumping does not, and neither does `AllBump`. |
+
+### Foreign writes from counter-guarded loops: `LoopStampCounter.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Clean.cleanW` | LoopCounter's `Clean` at every write site gives `CleanW` for any schedule of those sites. |
+| `interfere_counterEnv` | Under `CInv`, a slot's epoch and state are the counter-guarded loop's `cstep` at its site. |
+| `stampSlide_counter_eq` | Given `Clean`, the stamped window equals the loop under foreign LoopCounter writes. |
+| `counterEnv_no_bump_breaks` | Mutant: LoopVersion's write site scheduled with no bump is neither `Clean` nor `CleanW`. |
+
+### The adjacent premise is too weak for all-at-entry prefetch: `LoopAdjacent.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `af_dep`, `ag_frame` | The three-item example meets its footprints: a prefix depends only on the locations it declares read, and a rest leaves every location it does not declare written. |
+| `adjacent_not_enough` | **The adjacent premise is not enough.** Every item's writes miss the next item's reads, and every loop field holds except `indep`, yet psync's all-at-entry prefetch and the loop as written differ. So the all-at-entry schedule needs `∀ i < j`, not only adjacent items. |
+
+### The depth-one pipeline: `LoopPipe.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `upd_self`, `pipeSpec_fst` | Bookkeeping: the ghost buffer never reaches the state, so the spec's state is the plain loop's from any buffer. |
+| `pipe_correct` | **Depth one is correct.** If the buffer starts with the first item's read, and no item writes what the next item reads, the pipeline that issues `read (i+1)` before `body i` ends in the loop's state. |
+| `pipe_adjacent_ok` | On `adjacent_not_enough`'s input, where the all-at-entry run differs from the loop, the depth-one pipeline agrees with it. |
+| `pipe_needs_adj` | Mutant: item 0's rest writes the total that item 1's prefix reads, so the adjacent premise fails and the pipeline differs from the loop. |
+
+### Reads issued only inside the loop: `LoopPipeIssue.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `issue_step_agree`, `issue_run_agree` | The pipeline that issues `read (i+1)` only when `i + 1 < n` keeps the same state as `LoopPipe`'s, and the same buffer below `n`. |
+| `issue_correct` | So it ends in the loop's state, with no premise about a read past the loop. |
+
+### A depth-d window: `LoopPipeDepth.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `depth_one`, `slot_frame`, `depthSpec_fst` | Bookkeeping: depth one is `LoopPipe`'s step; a slot in the window keeps its value across a body that the window premise keeps away from it; the ghost buffer never reaches the state. |
+| `depth_correct` | **Depth d is correct.** If the prologue reads the first `d` items, and no body writes what a read in its window (`i < j ≤ i + d`) depends on, the pipeline ends in the loop's state. Depth one is the adjacent premise; depth `n` is psync's `Cfg.indep`. |
+| `depth_needs_win` | Mutant: `LoopAdjacent`'s items at depth two satisfy the adjacent premise but not the window premise, and the pipeline differs from the loop. |
+
+### A guard at depth one: `LoopPipeGuard.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gSpec_fst`, `ofPCfg_step`, `uStep_silent`, `silentU_silent` | Bookkeeping: the ghost buffer never reaches the state; a `LoopPipe` configuration gives a guarded one; a silent guard leaves the unguarded step unchanged. |
+| `gpipe_correct` | **Guarded depth one.** From the read issued before the loop, the pipeline that re-reads when its guard reports a clash ends in the loop's state, with no read or write sets. |
+| `gpipe_mutant_ok`, `gpipe_mutant_fires` | On `pipe_needs_adj`'s mutant the guarded pipeline agrees with the loop, and the guard is needed: after item 0's body the prefetch for item 1 is stale. |
+| `upipe_silent_correct` | If the guard never fires, the unguarded run equals the loop. |
+| `upipe_checked_correct` | **Self-checked speculation.** If the guard, evaluated on the unguarded run itself, never fires, that run equals the loop. |
+| `mutant_not_silent`, `mutant_not_silentU` | On `LoopLane`'s mutant the guard must fire at item 0, and the self-check fails there too. |
+
+### The guard is an exit: `LoopPipeExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `pipeX_runAll`, `firstExit_append_none`, `pipeX_silentU` | Each iteration is an `XOp` whose exit is the guard; a replay whose exits are silent is the self-check `SilentU`. |
+| `pipe_exits_commit` | **The guard as exit.** If the replayed exits of the first `k` iterations are silent, `Exits.lean`'s rule commits the speculation: sequential execution with exits is the loop. |
+| `mutant_exits` | On `LoopLane`'s mutant the replay records the exit at item 0. |
+
+### The depth-d guard is an exit: `LoopPipeDepthExit.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `gdSpec_fst`, `ofDCfg_step`, `dU_silent`, `dSilentU_silent`, `dpipeX_runAll`, `dpipeX_silentU` | Bookkeeping, as at depth one: a silent replay of the iterations' exits is `dSilentU`. |
+| `gd_correct` | **Guarded depth d.** From a prologue that reads the first `d` items, the pipeline that replays its window on a clash ends in the loop's state, with no window premise. |
+| `udepth_checked_correct` | **Self-checked depth d.** If the guard, evaluated on the unguarded run, never fires, that run equals the loop. |
+| `depth_exits_commit` | **The depth-d guard as exit.** If the replayed exits of the first `k` iterations are silent, sequential execution with exits is the loop. |
+| `tight_exits` | The tight guard's replay records the exit at item 0, so `depth_needs_win`'s stale speculation is not committed. |
+
+### Active storage order does not matter: `LoopSlotOrder.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `step_transport`, `steps_transport` | A step, and any finite run, of the completion model can be replayed from a permuted list of active entries, with the same result vector. No freshness premise is needed. |
+| `sweep_transport` | A sweep in physical order may start from any abstract order of the same entries; the endpoints agree up to `Rel`. |
+| `step_results` | What a step can do to the result vector. |
+| `unpaired_mutant` | Mutant: permuting the active indices and inputs separately, not as pairs, relates states that a step tells apart. |
+| `storage_index_mutant` | Mutant: storage indices cannot replace result indices; after a slot is reused they disagree. |
+
+### Rust's physical slot pool: `LoopSlotPool.lean`
+
+| Theorem | In plain words |
+|---|---|
+| `Rel.trans`, `PSteps.trans`, `step_len`, `init_freeOk`, `done_steps`, `sweep_steps` | Bookkeeping: relations and runs compose, a step adds or removes exactly one active entry, the empty pool satisfies `FreeOk`, and a completion or a sweep is a pool run. |
+| `fill_perm`, `clear_split` | Filling a cleared slot appends its entry, up to order; clearing a live slot removes exactly its entry. |
+| `pstep_sim`, `psteps_sim` | Under `FreeOk` (the free stack names only cleared slots), one pool step, and any pool run, is an abstract `LoopSlots` step up to `Rel`. |
+| `run_sim` | **The pool is the model.** Every pool run from the empty pool is an abstract run from `St.init` up to `Rel`. |
+| `sweep_sim` | A readiness sweep keeps `FreeOk` and is an abstract run, whatever the woken flags say. |
+| `live_reuse_mutant`, `push_live_mutant` | Mutants: a free stack naming a live slot lets reuse overwrite input 0's entry, which no abstract step relates; pushing a slot without clearing its future breaks `FreeOk`. |
+
+**What it means:** the BRIEF's adjacent premise is right for a pipeline that reads one item ahead,
+and a window premise is right for `d` ahead; a run-time guard replaces both premises, and it is
+`Exits.lean`'s exit. `LoopSlotPool` connects `join_all_bounded`'s reused storage slots
+(`src/graph_rt.rs`) to the completion model. **Limits:** wakes, tokens, panics and the iterator's
+own state are not modelled in the pool.
+
 ## The certificate checker: `Cert.lean`
 
 | Theorem | In plain words |
@@ -312,6 +611,8 @@ two places of the one compiled body as two different items' copies would.
 | `hind_of_loopHindB` | **The loop's premise, decided:** when `loopHindB` accepts the compiled body, every pair of different items' prefixes, rests and carried parts is independent, as `LoopRegion.hind` needs. |
 | `exPre_apart`, `exTemp_apart` | Examples: two items' prefixes that touch their own items, or each their own temporary, are apart. |
 | `exRest_shared`, `exPre_writes_collection`, `exTemp_shared` | Counterexamples the check refuses: two rests writing one total, a prefix writing the collection itself, and a temporary shared by all items. |
+| `exRest_pre_apart`, `exRest_preReadsTotal_refused`, `loopHindB_refuses_prefetch_conflict` | **The prefetch mutant:** the rewrite runs item `i+1`'s prefix before item `i`'s rest. A prefix that reads the total every rest writes would prefetch a stale total; with the rests-pass-prefixes pair (`rp`) on, `loopHindB` refuses it whatever the other pairs say. The control prefix, which reads only its own item, is accepted. |
+| `exStale_inOrder`, `exStale_prefetched`, `exStale_witness`, `exPre_schedules_agree` | **The refusal is not vacuous:** run on one store, the mutant's two schedules give item 1 different results, 15 in item order and 10 prefetched (the stale total). With the control prefix the two schedules agree. Scope: one store, one pair of items. |
 | `map_segK_of_not_mem`, `keyPl_subst`, `Op.reads_keyed`, `fp_keyed`, `lpreK_of`, `overlapPl_instK`, `apartB_instK`, `fp_instK`, `disjoint_instK` | **Keys inside a path:** an item's key may sit in the middle of a place (a service's object named by the item). A key mark in the template stands for it, and each item's copy puts its own key there, so different items' keys do not overlap. |
 | `hind_of_loopHindK`, `Program.noKey` | The loop's premise with keys, decided by `loopHindK`, for summaries that never use the key mark, which `noKeyB` checks. |
 | `exKeyed_apart` | Example: two items' writes at their own keys are apart. |
@@ -349,6 +650,11 @@ independence for every pair of different items without enumerating a fixed item 
 | `exPre_writes_collection` | A prefix writing the whole collection clashes with another item's prefix. |
 | `exTemp_apart` | A temporary private to each item preserves independence. |
 | `exTemp_shared` | Treating that temporary as shared fails the check. |
+| `exRest_pre_apart` | Control: the example rest's total is not read by the example prefix, so a rest and a later item's prefix are apart. |
+| `exRest_preReadsTotal_refused` | The prefetch mutant: a prefix reading the running total clashes with the rest that writes it. |
+| `loopHindB_refuses_prefetch_conflict` | Any certificate that lets rests pass prefixes (`rp`) rejects the mutant body, whatever its other pairs say. |
+| `exStale_witness` | Executed, the mutant's prefetch changes item 1's result (15 in order, 10 prefetched). |
+| `exPre_schedules_agree` | Control: with the prefix that reads only its own item, both schedules agree on that store. |
 | `map_segK_of_not_mem` | Replacing a key marker leaves a path without that marker unchanged. |
 | `keyPl_subst` | Key replacement commutes with argument substitution when the substituted path has no key marker. |
 | `Op.reads_keyed` | Replacing an operand's keys replaces its read places in the same way. |
@@ -385,6 +691,30 @@ listed observed places hidden; it does not establish independence for those omit
 | `l11_loopHindB`, `l12_loopHindB`, `l13_loopHindB` (`CharonChains.lean`) | The same check accepts the three chain example loops. |
 | `l14_loopHindB` (`CharonLate.lean`) | The same check accepts the extension-fetching loop. |
 | `l15_loopHindB`, `l16_loopHindB`, `l17_loopHindB`, `l18_loopHindB` (`CharonLoops.lean`) | The same check accepts the file-availability, schema-inference, commit and routing loops. |
+
+### Replaying a compiled loop: `CharonReplayEq.lean`, `CharonReplayOwEq.lean`, `CharonReplayOwLoop.lean`
+
+These files run the translated `replay` functions of `scripts/charon/replay` and `replay_ow` in the
+compiled-code semantics, and check them against the loop as written. `CharonReplayEq.lean` folds
+three results into one accumulator; `CharonReplayOwEq.lean` writes each result to its own slot.
+
+| Theorem | In plain words |
+|---|---|
+| `replay_all_ok` (`CharonReplayEq.lean`) | When every result is `Ok`, the compiled replay leaves the fold of the three values, keeps the error and returns 0. |
+| `replay_err1` (`CharonReplayEq.lean`) | When the second result is the first error, only the first value is added, the error is that payload and it returns 1. |
+| `mutant_breaks_fold` | Mutant: redirect the rest to write the slot the next iteration reads, and the result is no longer the fold. |
+| `replay_all_ok`, `replay_err0`, `replay_err1`, `replay_err2` (`CharonReplayOwEq.lean`) | Each slot gets its value up to the first error; later slots keep their old values, and the error payload and return code are the first error's. |
+| `mutant_loses_slot0` | Mutant: aim every slot at `s_0`, and slot 0's value is overwritten. |
+| `guardedSlot_zero`, `guardedSlot_nonzero` | One guarded slot: a failing guard exits with its payload and copies nothing; a passing one copies exactly its slot and continues. |
+| `upTo_frame` | Slots write only their own outputs, so every guard and payload stays the snapshot's. |
+| `guardedUpTo_pass`, `guardedUpTo_prefix`, `guardedReplay_prefix` | Guarded slots run one after another as statements with exits: passing guards commit the plain prefix, and the first failing guard stops there with its payload; the last is the three-slot instance. |
+| `unguarded_not_prefix` | Mutant: without the guard, the sequence does not stop at the failing slot. |
+| `slot_indep`, `slot_overlay` | Different slots are independent, and each slot's write is an overlay in the sense of the loop proofs. |
+| `replay_ow_runAll`, `replay_ow_exit` | **The compiled replay equals the guarded loop:** with all results `Ok` it is all three slot copies; with a first error at `j` it is the copies before `j`, plus the exit. |
+| `replay_ow_exit_not_next` | Counterexample: when slot 0 fails, the replay differs from committing slot 0 as well, so the failing slot's copy must be dropped. |
+| `replay_ow_seqX` | The compiled replay agrees with sequential code with exits on its three output slots. |
+| `allOnS0_dependent` | Mutant: slots that all write `s_0` are not independent. |
+| `enc_ok`, `enc_err` (`CharonDecoder1737.lean`) | The emitted replay's prefix decoder `enc`, translated from its compiled code and run in a small value semantics (`Decoder1737.lean`): every `Ok v` decodes to "continue with `v`", and every `Err e` to "exit with `e`". Each is checked by evaluation (`rfl`) for every `v` and `e`. |
 
 **What it means:** these concrete footprint checks can feed `LoopRegion.ofStmtsK`, together
 with each loop's certificate check and the program's summary-validity proof, for any model item

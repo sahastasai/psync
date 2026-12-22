@@ -1,0 +1,5 @@
+fixture	native	prusti	verification_error	internal_error
+positive	0	0	false	false
+negation	0	101	true	false
+assignment_mutant	101	101	true	false
+bound_only	0	101	true	false

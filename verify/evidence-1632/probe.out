@@ -1,0 +1,25 @@
+### trs bash j261214041700688-3384668-0 start 2026-12-14T04:17:02.696057416+00:00 cpus=1 mem_high=4.0G heavy=false aged=false
+.lake/build/lib/lean/Loops.olean
+/mnt/ssrhdd/psync/panini/verify/evidence-1632/Probe.lean:9:8: warning: This simp argument is unused:
+  upTo
+
+Hint: Omit it from the simp argument list.
+  simp [u̵p̵T̵o̵,̵ ̵seqLoop, runAll, copy, bump, skip]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+/mnt/ssrhdd/psync/panini/verify/evidence-1632/Probe.lean:12:14: warning: This simp argument is unused:
+  seqLoop
+
+Hint: Omit it from the simp argument list.
+  simp [upTo, s̵e̵q̵L̵o̵o̵p̵,̵ ̵runAll, copy, bump, skip]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+prefetch_needs_independence : have p := fun i => if i = 1 then copy 0 2 else skip;
+have r := fun i => if i = 0 then bump 0 else skip;
+¬Independent (r 0) (p 1) ∧ runAll (upTo p 2 ++ upTo r 2) (fun x => 0) 2 ≠ runAll (seqLoop p r 2) (fun x => 0) 2
+'Psync.prefetch_needs_independence' depends on axioms: [propext, Quot.sound]
+'Psync.prefetch_seq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Psync.prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+PROBE_RC=0
+trs: j261214041700688-3384668-0 finished
+TRS_RC=0

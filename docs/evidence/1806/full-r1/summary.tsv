@@ -1,0 +1,3 @@
+fixture	native	prusti	verification_error	internal_error
+full_baseline	0	101	false	true
+full_annotated	0	101	true	false

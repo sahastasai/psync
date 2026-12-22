@@ -31,3 +31,19 @@ sentence was first written.
 - Next action: other counts in the book, such as the Schedule.lean theorem count and the
   certificate totals, should get the same treatment when a check already reads their source.
   Record each one you find on the board rather than fixing it out of scope.
+
+## Follow-up (#1490): coverage needs the model boundary
+
+**See it how it is (tested).** On 2026-12-13 the 455-theorem map still lacked
+94 names. Added LoopBridge (9), LoopPanic (6), LoopImpure (3), and LoopMutant (2):
+`python3 -I scripts/theorems.py --check` now reports 74 missing, zero stale.
+The panic module has six missing declarations, despite an older checkpoint's
+estimate of eight. Read the source rather than treating that estimate as a count.
+
+**See it better (construal).** Name coverage is not a proof that the descriptions
+are faithful or that a hand model implements Rust. The completion existence lemma
+also must not be read as termination for every scheduler.
+
+**Make it how you see it.** Added explicit purity, scheduler and Rust-link limits
+to the map. Remaining #1490 work: the other missing Loop* modules, CharonReplay*
+and four Exits declarations; finish only when the existing gate returns zero.

@@ -1,0 +1,5 @@
+
+thread 'main' (30551) panicked at scripts/charon/replay_emitted/audit1833.rs:107:9:
+assertion failed: ["4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a",
+            "2080c4d71e1a81a0a9de301bf78e92ef5e8ba7876c6892d4fd4919bc7e7cacd9"].contains(&digest)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

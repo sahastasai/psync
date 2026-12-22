@@ -1,0 +1,5 @@
+panini-s2-1737-state-r2 (interactive) done: finished
+  submitted 2026-12-18 04:25:21.870856675 UTC  started Some(2026-12-18T04:25:24.901281752Z)  ended Some(2026-12-18T04:25:32.417066020Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.24 GiB, 2 CPU-seconds, 2.9 MB IO   log /home/sahasta/.local/state/trs/logs/panini-s2-1737-state-r2-j261218042521870-3897712-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

@@ -111,7 +111,7 @@ def main():
             print(f"{f}\t{name}\t{doc[:120]}")
         return 0
     chapter = CHAPTER.read_text()
-    named = set(re.findall(r"`([A-Za-z_][\w.']*)`", chapter))
+    named = set(re.findall(r"`([A-Za-z_][\w.'?!]*)`", chapter))
     missing = [(f, n) for f, n, short, _ in found if n not in named and short not in named]
     for f, n in missing:
         print(f"missing from {CHAPTER.relative_to(root)}: {f} `{n}`")

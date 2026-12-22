@@ -10,5 +10,10 @@ scripts/charon/*/target/
 scripts/audit/*/work/
 scripts/audit/*/bin/
 
+# Verification build transcripts (untracked evidence, not sources)
+verify/build-*.log
+verify/build-*.out
 # Cargo.lock files that psync-check fixtures generate when their tests run
 psync-check/tests/fixtures/**/Cargo.lock
+scripts/charon/*/*/target/
+__pycache__/

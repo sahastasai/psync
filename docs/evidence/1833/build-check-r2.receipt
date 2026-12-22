@@ -1,0 +1,5 @@
+panini1833-build-check-r2 (interactive) done: finished
+  submitted 2026-12-22 13:17:18.991768685 UTC  started Some(2026-12-22T13:18:56.022287431Z)  ended Some(2026-12-22T13:20:17.783712755Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.13 GiB, 1 CPU-seconds, 80.1 MB IO   log /home/sahasta/.local/state/trs/logs/panini1833-build-check-r2-j261222131718991-3773856-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

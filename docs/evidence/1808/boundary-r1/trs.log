@@ -1,0 +1,8 @@
+### trs panini1808-boundary-r1 j261222064515973-269549-0 start 2026-12-22T06:45:19.648000623+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+identity	0	0	false	false
+identity_negation	0	101	true	false
+push_unconstrained	0	101	true	false
+push_scalar_bound	0	101	true	false
+push_snapshot	0	101	true	false
+push_reset	101	101	true	false
+VEC1808 exploration receipts pass (not a blanket Prusti pass)

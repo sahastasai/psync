@@ -1,0 +1,11 @@
+EXACT_ERASURE full_annotated PASS
+EXACT_ERASURE length_old_head PASS
+EXACT_ERASURE length_snapshot_head PASS
+EXACT_ERASURE length_snapshot_tail PASS
+NATIVE_THREE_CASES docs/evidence/1806/full-r1/full_annotated.native.log PASS
+NATIVE_THREE_CASES docs/evidence/1806/full-r1/full_baseline.native.log PASS
+NATIVE_THREE_CASES docs/evidence/1806/length-r1/length_old_head.native.log PASS
+NATIVE_THREE_CASES docs/evidence/1806/length-r1/length_snapshot_head.native.log PASS
+NATIVE_THREE_CASES docs/evidence/1806/length-r1/length_snapshot_tail.native.log PASS
+PRODUCTION_PROOFS_TESTS_CAPTURED_SOURCE_UNCHANGED PASS
+FORMAT_WHITESPACE PASS

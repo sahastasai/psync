@@ -1,0 +1,20 @@
+
+running 3 tests
+test tests::repeated ... ok
+test tests::distinct ... ok
+test tests::two_errors ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Locking 2 packages to latest Rust 1.95.0 compatible versions
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling inv1806_length_snapshot_head v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/invariant-1806/docs/evidence/1806/length-r1/fixtures/length_snapshot_head)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.94s
+     Running unittests src/lib.rs (/mnt/ssd/tmp/panini-1806/length-r1/length_snapshot_head-native/debug/deps/inv1806_length_snapshot_head-81cebe7d351aa36e)
+   Doc-tests inv1806_length_snapshot_head

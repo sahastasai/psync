@@ -1,0 +1,6 @@
+trs: waiting: memory cap: 42.3 GiB committed + 4.0 GiB > 40.0 GiB
+### trs bash j261214041823829-3389392-0 start 2026-12-14T04:19:23.911845520+00:00 cpus=1 mem_high=4.0G heavy=false aged=false
+/mnt/ssrhdd/psync/panini/verify/evidence-1632/Control.lean:5:76: error: unsolved goals
+⊢ False
+CONTROL_RC=1
+trs: j261214041823829-3389392-0 finished

@@ -1,0 +1,3 @@
+identity: 0, assertion=false, internal=false
+identity_negation: 101, assertion=true, internal=false
+GRAPH1816 expected diagnostic results; dependency audit still required

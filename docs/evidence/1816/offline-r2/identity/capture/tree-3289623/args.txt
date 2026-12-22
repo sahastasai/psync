@@ -1,0 +1,7 @@
+tree
+--prefix
+depth
+-f
+ [{f}] {p}
+--manifest-path
+/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/graph-1816/docs/evidence/1816/offline-r2/identity/Cargo.toml

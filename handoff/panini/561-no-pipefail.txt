@@ -1,0 +1,20 @@
+
+running 1 test
+test lean_wrapper_contract ... FAILED
+
+failures:
+
+failures:
+    lean_wrapper_contract
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.21s
+
+
+thread 'lean_wrapper_contract' (2356449) panicked at tests/lean_gates.rs:148:9:
+assertion `left == right` failed: build=23, log_fails=false: 'fixture' depends on axioms: [propext]
+fake-stderr
+check-axioms: OK, 1 '#print axioms' results use only propext/Classical.choice/Quot.sound
+
+  left: Some(0)
+ right: Some(23)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

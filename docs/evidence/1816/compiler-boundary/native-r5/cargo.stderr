@@ -1,0 +1,1662 @@
+   Compiling libc v0.2.192
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling either v1.19.0
+   Compiling itertools v0.10.5
+   Compiling syn v3.0.10
+   Compiling uuid v1.29.3
+   Compiling rustc-hash v1.1.0
+   Compiling prusti-specs v0.3.10 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-specs)
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+    Checking prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:11:5
+   |
+11 |     fn default() -> Self;
+   |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:17:9
+   |
+17 | /         impl Default for $t {
+18 | |             #[trusted]
+19 | |             #[pure]
+20 | |             #[ensures(result == $v)]
+21 | |             fn default() -> $t;
+22 | |         }
+   | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+26 | / default_spec!(
+27 | |     i8 => 0, i16 => 0, i32 => 0, i64 => 0, i128 => 0, isize => 0,
+28 | |     u8 => 0, u16 => 0, u32 => 0, u64 => 0, u128 => 0, usize => 0,
+29 | |     f32 => 0.0, f64 => 0.0,
+30 | |     bool => false, char => '\0', () => (),
+31 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `default_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:20:23
+   |
+20 |               #[ensures(result == $v)]
+   |                         ^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+26 | / default_spec!(
+27 | |     i8 => 0, i16 => 0, i32 => 0, i64 => 0, i128 => 0, isize => 0,
+28 | |     u8 => 0, u16 => 0, u32 => 0, u64 => 0, u128 => 0, usize => 0,
+29 | |     f32 => 0.0, f64 => 0.0,
+30 | |     bool => false, char => '\0', () => (),
+31 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `default_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:21:13
+   |
+21 |               fn default() -> $t;
+   |               ^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+26 | / default_spec!(
+27 | |     i8 => 0, i16 => 0, i32 => 0, i64 => 0, i128 => 0, isize => 0,
+28 | |     u8 => 0, u16 => 0, u32 => 0, u64 => 0, u128 => 0, usize => 0,
+29 | |     f32 => 0.0, f64 => 0.0,
+30 | |     bool => false, char => '\0', () => (),
+31 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `default_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:34:1
+   |
+34 | / impl<T> Default for Option<T> {
+35 | |     #[trusted]
+36 | |     #[pure]
+37 | |     #[ensures(matches!(result, None))]
+38 | |     fn default() -> Option<T>;
+39 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:37:15
+   |
+37 |     #[ensures(matches!(result, None))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:38:5
+   |
+38 |     fn default() -> Option<T>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:59:9
+   |
+59 | /         impl<$($T: Default),+> Default for ($($T,)+) {
+60 | |             #[trusted]
+61 | |             #[pure]
+62 | |             #[ensures($( Ghost::new_ref(&result.${index()}) == Ghost::new_ref(&$T::default()) )&&+)]
+63 | |             fn default() -> ($($T,)+);
+64 | |         }
+   | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+68 |   impl_default_tuple!(E D C B A Z Y X W V U T);
+   |   -------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_default_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:62:26
+   |
+62 |             #[ensures($( Ghost::new_ref(&result.${index()}) == Ghost::new_ref(&$T::default()) )&&+)]
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+68 | impl_default_tuple!(E D C B A Z Y X W V U T);
+   | -------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_default_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/default.rs:63:13
+   |
+63 |             fn default() -> ($($T,)+);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+68 | impl_default_tuple!(E D C B A Z Y X W V U T);
+   | -------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_default_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:11:5
+   |
+11 |     fn eq(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:17:5
+   |
+17 |     fn ne(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:16:15
+   |
+16 |     #[ensures(result == !self.eq(other))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:21:1
+   |
+21 | / impl PartialEq for () {
+22 | |     #[trusted]
+23 | |     #[pure]
+24 | |     #[ensures(result)]
+25 | |     fn eq(&self, _other: &()) -> bool;
+26 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:24:15
+   |
+24 |     #[ensures(result)]
+   |               ^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:25:5
+   |
+25 |     fn eq(&self, _other: &()) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:40:9
+   |
+40 | /         impl PartialEq for $ty {
+41 | |             #[trusted]
+42 | |             #[pure]
+43 | |             #[ensures(result == (*self == *other))]
+44 | |             fn eq(&self, other: &$ty) -> bool;
+45 | |         }
+   | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+49 | / impl_partial_eq_primitive!(
+50 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+51 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:43:23
+   |
+43 |               #[ensures(result == (*self == *other))]
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+49 | / impl_partial_eq_primitive!(
+50 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+51 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:44:13
+   |
+44 |               fn eq(&self, other: &$ty) -> bool;
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+49 | / impl_partial_eq_primitive!(
+50 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+51 | | );
+   | |_- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:70:9
+   |
+70 | /         impl<$($T: PartialEq),+> PartialEq for ($($T,)+) {
+71 | |             #[trusted]
+72 | |             #[pure]
+73 | |             #[ensures(result == ($( ${ignore($T)} self.${index()} == other.${index()} )&&+))]
+74 | |             fn eq(&self, other: &($($T,)+)) -> bool;
+75 | |         }
+   | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+79 |   impl_partial_eq_tuple!(E D C B A Z Y X W V U T);
+   |   ----------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:73:23
+   |
+73 |             #[ensures(result == ($( ${ignore($T)} self.${index()} == other.${index()} )&&+))]
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+79 | impl_partial_eq_tuple!(E D C B A Z Y X W V U T);
+   | ----------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:74:13
+   |
+74 |             fn eq(&self, other: &($($T,)+)) -> bool;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+79 | impl_partial_eq_tuple!(E D C B A Z Y X W V U T);
+   | ----------------------------------------------- in this macro invocation
+   |
+   = note: this error originates in the macro `impl_partial_eq_tuple` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:82:1
+   |
+82 | / impl<T: PartialEq> PartialEq for Option<T> {
+83 | |     #[trusted]
+84 | |     #[pure]
+85 | |     #[ensures(result == match (self, other) {
+...  |
+90 | |     fn eq(&self, other: &Option<T>) -> bool;
+91 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:85:15
+   |
+85 |       #[ensures(result == match (self, other) {
+   |  _______________^
+86 | |         (Some(l), Some(r)) => *l == *r,
+87 | |         (None, None) => true,
+88 | |         _ => false,
+89 | |     })]
+   | |_____^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:90:5
+   |
+90 |     fn eq(&self, other: &Option<T>) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:96:9
+    |
+ 96 | /         impl<A: PointeeSized, B: PointeeSized> PartialEq<$rhs> for $lhs
+ 97 | |         where
+ 98 | |             A: PartialEq<B>,
+...   |
+108 | |             fn ne(&self, other: &$rhs) -> bool;
+109 | |         }
+    | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+113 |   impl_partial_eq_ref!(&A, &B);
+    |   ---------------------------- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_eq_ref` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:102:23
+    |
+102 |             #[ensures(result == PartialEq::eq(*self, *other))]
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+113 | impl_partial_eq_ref!(&A, &B);
+    | ---------------------------- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_eq_ref` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:103:13
+    |
+103 |             fn eq(&self, other: &$rhs) -> bool;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+113 | impl_partial_eq_ref!(&A, &B);
+    | ---------------------------- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_eq_ref` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:107:23
+    |
+107 |             #[ensures(result == PartialEq::ne(*self, *other))]
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+113 | impl_partial_eq_ref!(&A, &B);
+    | ---------------------------- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_eq_ref` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/eq.rs:108:13
+    |
+108 |             fn ne(&self, other: &$rhs) -> bool;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+113 | impl_partial_eq_ref!(&A, &B);
+    | ---------------------------- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_eq_ref` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:4:1
+   |
+ 4 | / impl f16 {
+ 5 | |     #[trusted]
+ 6 | |     #[pure]
+ 7 | |     #[ensures(result == f16_is_nan(self))]
+...  |
+18 | |     fn abs(self) -> Self;
+19 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:7:15
+  |
+7 |     #[ensures(result == f16_is_nan(self))]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:8:5
+  |
+8 |     fn is_nan(self) -> bool;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:12:15
+   |
+12 |     #[ensures(result == f16_is_infinite(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:13:5
+   |
+13 |     fn is_infinite(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:17:15
+   |
+17 |     #[ensures(result == f16_abs(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:18:5
+   |
+18 |     fn abs(self) -> Self;
+   |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:22:1
+   |
+22 | / impl f32 {
+23 | |     #[trusted]
+24 | |     #[pure]
+25 | |     #[ensures(result == f32_is_nan(self))]
+...  |
+36 | |     fn abs(self) -> Self;
+37 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:25:15
+   |
+25 |     #[ensures(result == f32_is_nan(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:26:5
+   |
+26 |     fn is_nan(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:30:15
+   |
+30 |     #[ensures(result == f32_is_infinite(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:31:5
+   |
+31 |     fn is_infinite(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:35:15
+   |
+35 |     #[ensures(result == f32_abs(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:36:5
+   |
+36 |     fn abs(self) -> Self;
+   |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:40:1
+   |
+40 | / impl f64 {
+41 | |     #[trusted]
+42 | |     #[pure]
+43 | |     #[ensures(result == f64_is_nan(self))]
+...  |
+54 | |     fn abs(self) -> Self;
+55 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:43:15
+   |
+43 |     #[ensures(result == f64_is_nan(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:44:5
+   |
+44 |     fn is_nan(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:48:15
+   |
+48 |     #[ensures(result == f64_is_infinite(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:49:5
+   |
+49 |     fn is_infinite(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:53:15
+   |
+53 |     #[ensures(result == f64_abs(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:54:5
+   |
+54 |     fn abs(self) -> Self;
+   |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:58:1
+   |
+58 | / impl f128 {
+59 | |     #[trusted]
+60 | |     #[pure]
+61 | |     #[ensures(result == f128_is_nan(self))]
+...  |
+72 | |     fn abs(self) -> Self;
+73 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:61:15
+   |
+61 |     #[ensures(result == f128_is_nan(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:62:5
+   |
+62 |     fn is_nan(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:66:15
+   |
+66 |     #[ensures(result == f128_is_infinite(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:67:5
+   |
+67 |     fn is_infinite(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:71:15
+   |
+71 |     #[ensures(result == f128_abs(self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/float.rs:72:5
+   |
+72 |     fn abs(self) -> Self;
+   |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:8:1
+   |
+ 8 | / impl Ordering {
+ 9 | |     #[trusted]
+10 | |     #[pure]
+11 | |     #[ensures(result == matches!(self, Ordering::Equal))]
+...  |
+54 | |     fn then(self, other: Ordering) -> Ordering;
+55 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:11:15
+   |
+11 |     #[ensures(result == matches!(self, Ordering::Equal))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:12:5
+   |
+12 |     fn is_eq(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:16:15
+   |
+16 |     #[ensures(result == !matches!(self, Ordering::Equal))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:17:5
+   |
+17 |     fn is_ne(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:21:15
+   |
+21 |     #[ensures(result == matches!(self, Ordering::Less))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:22:5
+   |
+22 |     fn is_lt(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:26:15
+   |
+26 |     #[ensures(result == matches!(self, Ordering::Greater))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:27:5
+   |
+27 |     fn is_gt(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:31:15
+   |
+31 |     #[ensures(result == !matches!(self, Ordering::Greater))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:32:5
+   |
+32 |     fn is_le(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:36:15
+   |
+36 |     #[ensures(result == !matches!(self, Ordering::Less))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:37:5
+   |
+37 |     fn is_ge(self) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:41:15
+   |
+41 |       #[ensures(result === (match self {
+   |  _______________^
+42 | |         Ordering::Less => Ordering::Greater,
+43 | |         Ordering::Equal => Ordering::Equal,
+44 | |         Ordering::Greater => Ordering::Less,
+45 | |     }))]
+   | |______^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:46:5
+   |
+46 |     fn reverse(self) -> Ordering;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:50:15
+   |
+50 |       #[ensures(result === (match self {
+   |  _______________^
+51 | |         Ordering::Equal => other,
+52 | |         _ => self,
+53 | |     }))]
+   | |______^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:54:5
+   |
+54 |     fn then(self, other: Ordering) -> Ordering;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:65:5
+   |
+65 |     fn partial_cmp(&self, other: &Rhs) -> Option<Ordering>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:64:15
+   |
+64 |     #[ensures(matches!(result, Some(Ordering::Equal)) == self.eq(other))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:70:5
+   |
+70 |     fn lt(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:69:15
+   |
+69 |     #[ensures(result == match self.partial_cmp(other) { None => false, Some(x) => x.is_lt() })]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:75:5
+   |
+75 |     fn le(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:74:15
+   |
+74 |     #[ensures(result == match self.partial_cmp(other) { None => false, Some(x) => x.is_le() })]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:80:5
+   |
+80 |     fn gt(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:79:15
+   |
+79 |     #[ensures(result == match self.partial_cmp(other) { None => false, Some(x) => x.is_gt() })]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:85:5
+   |
+85 |     fn ge(&self, other: &Rhs) -> bool;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:84:15
+   |
+84 |     #[ensures(result == match self.partial_cmp(other) { None => false, Some(x) => x.is_ge() })]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:98:5
+   |
+98 |     fn cmp(&self, other: &Self) -> Ordering;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:96:15
+   |
+96 |     #[ensures(self.partial_cmp(other) === Some(result))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:97:15
+   |
+97 |     #[ensures(other.cmp(self) === result.reverse())]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:103:5
+    |
+103 | /     fn max(self, other: Self) -> Self
+104 | |     where
+105 | |         Self: Sized;
+    | |___________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:102:15
+    |
+102 |     #[ensures(result === (if other < self { self } else { other }))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:110:5
+    |
+110 | /     fn min(self, other: Self) -> Self
+111 | |     where
+112 | |         Self: Sized;
+    | |___________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:109:15
+    |
+109 |     #[ensures(result === (if other < self { other } else { self }))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:118:5
+    |
+118 | /     fn clamp(self, min: Self, max: Self) -> Self
+119 | |     where
+120 | |         Self: Sized;
+    | |___________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:116:16
+    |
+116 |     #[requires(min <= max)]
+    |                ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:117:15
+    |
+117 |     #[ensures(result === (if self < min { min } else if self > max { max } else { self }))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:130:9
+    |
+130 | /         impl PartialOrd for $ty {
+131 | |             #[trusted]
+132 | |             #[pure]
+133 | |             #[ensures(match (*self <= *other, *self >= *other) {
+...   |
+159 | |             fn ge(&self, other: &$ty) -> bool;
+160 | |         }
+    | |_________^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:133:23
+    |
+133 |               #[ensures(match (*self <= *other, *self >= *other) {
+    |  _______________________^
+134 | |                 (false, false) => matches!(result, None),
+135 | |                 (false, true) => matches!(result, Some(Ordering::Greater)),
+136 | |                 (true, false) => matches!(result, Some(Ordering::Less)),
+137 | |                 (true, true) => matches!(result, Some(Ordering::Equal)),
+138 | |             })]
+    | |_____________^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:139:13
+    |
+139 |               fn partial_cmp(&self, other: &$ty) -> Option<Ordering>;
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:143:23
+    |
+143 |               #[ensures(result == (*self < *other))]
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:144:13
+    |
+144 |               fn lt(&self, other: &$ty) -> bool;
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:148:23
+    |
+148 |               #[ensures(result == (*self <= *other))]
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:149:13
+    |
+149 |               fn le(&self, other: &$ty) -> bool;
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:153:23
+    |
+153 |               #[ensures(result == (*self > *other))]
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:154:13
+    |
+154 |               fn gt(&self, other: &$ty) -> bool;
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:158:23
+    |
+158 |               #[ensures(result == (*self >= *other))]
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/ord.rs:159:13
+    |
+159 |               fn ge(&self, other: &$ty) -> bool;
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+...
+164 | / impl_partial_ord_primitive!(
+165 | |     bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
+166 | | );
+    | |_- in this macro invocation
+    |
+    = note: this error originates in the macro `impl_partial_ord_primitive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:3:1
+  |
+3 | #[extern_spec(core::panicking)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:5:12
+  |
+5 | #[requires(false)]
+  |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:4:1
+  |
+4 | #[trusted]
+  | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:5:3
+  |
+5 | #[requires(false)]
+  |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:6:3
+  |
+6 | #[pure]
+  |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:9:1
+  |
+9 | #[extern_spec(core::panicking)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:11:12
+   |
+11 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:10:1
+   |
+10 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:11:3
+   |
+11 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:12:3
+   |
+12 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:15:1
+   |
+15 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:17:12
+   |
+17 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:16:1
+   |
+16 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:17:3
+   |
+17 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:18:3
+   |
+18 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:21:1
+   |
+21 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:23:12
+   |
+23 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:22:1
+   |
+22 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:23:3
+   |
+23 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:24:3
+   |
+24 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:27:1
+   |
+27 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:29:12
+   |
+29 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:28:1
+   |
+28 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:29:3
+   |
+29 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:30:3
+   |
+30 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:33:1
+   |
+33 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:35:12
+   |
+35 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:34:1
+   |
+34 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:35:3
+   |
+35 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:36:3
+   |
+36 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:39:1
+   |
+39 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:41:12
+   |
+41 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:40:1
+   |
+40 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:41:3
+   |
+41 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:42:3
+   |
+42 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:53:1
+   |
+53 | #[extern_spec(core::panicking)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:55:12
+   |
+55 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:54:1
+   |
+54 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:55:3
+   |
+55 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/panicking.rs:56:3
+   |
+56 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:15:1
+   |
+15 | / impl<T> SliceIndex<[T]> for Range<usize> {
+16 | |     #[trusted]
+17 | |     #[pure]
+18 | |     #[ensures(self.start <= self.end && self.end <= slice.len() ==> result.len() == self.end - self.start)]
+19 | |     fn index(self, slice: &[T]) -> &[T];
+20 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:18:15
+   |
+18 |     #[ensures(self.start <= self.end && self.end <= slice.len() ==> result.len() == self.end - self.start)]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:19:5
+   |
+19 |     fn index(self, slice: &[T]) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:23:1
+   |
+23 | / impl<T> SliceIndex<[T]> for RangeFrom<usize> {
+24 | |     #[trusted]
+25 | |     #[pure]
+26 | |     #[ensures(self.start <= slice.len() ==> result.len() == slice.len() - self.start)]
+27 | |     fn index(self, slice: &[T]) -> &[T];
+28 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:26:15
+   |
+26 |     #[ensures(self.start <= slice.len() ==> result.len() == slice.len() - self.start)]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:27:5
+   |
+27 |     fn index(self, slice: &[T]) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:31:1
+   |
+31 | / impl<T> SliceIndex<[T]> for RangeTo<usize> {
+32 | |     #[trusted]
+33 | |     #[pure]
+34 | |     #[ensures(self.end <= slice.len() ==> result.len() == self.end)]
+35 | |     fn index(self, slice: &[T]) -> &[T];
+36 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:34:15
+   |
+34 |     #[ensures(self.end <= slice.len() ==> result.len() == self.end)]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:35:5
+   |
+35 |     fn index(self, slice: &[T]) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:39:1
+   |
+39 | / impl<T> SliceIndex<[T]> for RangeFull {
+40 | |     #[trusted]
+41 | |     #[pure]
+42 | |     #[ensures(result.len() == slice.len())]
+43 | |     fn index(self, slice: &[T]) -> &[T];
+44 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:42:15
+   |
+42 |     #[ensures(result.len() == slice.len())]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:43:5
+   |
+43 |     fn index(self, slice: &[T]) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:47:1
+   |
+47 | / impl<T> SliceIndex<[T]> for RangeToInclusive<usize> {
+48 | |     #[trusted]
+49 | |     #[pure]
+50 | |     #[ensures(self.end < slice.len() ==> result.len() == self.end + 1)]
+51 | |     fn index(self, slice: &[T]) -> &[T];
+52 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:50:15
+   |
+50 |     #[ensures(self.end < slice.len() ==> result.len() == self.end + 1)]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:51:5
+   |
+51 |     fn index(self, slice: &[T]) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:58:5
+   |
+58 |     fn start_bound(&self) -> Bound<&T>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:62:5
+   |
+62 |     fn end_bound(&self) -> Bound<&T>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:69:1
+   |
+69 | / impl<Idx> RangeInclusive<Idx> {
+70 | |     #[trusted]
+71 | |     #[pure]
+72 | |     #[ensures(*result.start() === start)]
+...  |
+90 | |         Idx: PartialOrd;
+91 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:72:15
+   |
+72 |     #[ensures(*result.start() === start)]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:73:15
+   |
+73 |     #[ensures(*result.end() === end)]
+   |               ^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:74:15
+   |
+74 |     #[ensures(matches!(result.end_bound(), Bound::Included(_)))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:75:5
+   |
+75 |     fn new(start: Idx, end: Idx) -> RangeInclusive<Idx>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:79:5
+   |
+79 |     fn start(&self) -> &Idx;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:83:5
+   |
+83 |     fn end(&self) -> &Idx;
+   |     ^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:87:15
+   |
+87 |     #[ensures(result == (matches!(self.end_bound(), Bound::Excluded(_)) || !(*self.start() <= *self.end())))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:88:5
+   |
+88 | /     fn is_empty(&self) -> bool
+89 | |     where
+90 | |         Idx: PartialOrd;
+   | |_______________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:94:1
+    |
+ 94 | / impl<T> SliceIndex<[T]> for RangeInclusive<usize> {
+ 95 | |     // `std` slices with `start..end + 1`, or with `end + 1..end + 1` once the
+ 96 | |     // range is exhausted.
+ 97 | |     #[trusted]
+...   |
+102 | |     fn index(self, slice: &[T]) -> &[T];
+103 | | }
+    | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:99:15
+    |
+ 99 |       #[ensures(*self.end() < slice.len()
+    |  _______________^
+100 | |         && (matches!(self.end_bound(), Bound::Excluded(_)) || *self.start() <= *self.end() + 1)
+101 | |         ==> result.len() == if self.is_empty() { 0 } else { *self.end() + 1 - *self.start() })]
+    | |_____________________________________________________________________________________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/range.rs:102:5
+    |
+102 |     fn index(self, slice: &[T]) -> &[T];
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/result.rs:4:1
+   |
+ 4 | / impl<T, E> Result<T, E> {
+ 5 | |     #[trusted]
+ 6 | |     #[pure]
+ 7 | |     #[ensures(result == matches!(self, Ok(_)))]
+...  |
+13 | |     pub fn is_err(&self) -> bool;
+14 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/result.rs:7:15
+  |
+7 |     #[ensures(result == matches!(self, Ok(_)))]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/result.rs:8:9
+  |
+8 |     pub fn is_ok(&self) -> bool;
+  |         ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/result.rs:12:15
+   |
+12 |     #[ensures(result == matches!(self, Err(_)))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/result.rs:13:9
+   |
+13 |     pub fn is_err(&self) -> bool;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:6:1
+   |
+ 6 | / impl<T> [T] {
+ 7 | |     #[trusted]
+ 8 | |     #[pure]
+ 9 | |     #[ensures(result == core::intrinsics::ptr_metadata(self))]
+10 | |     fn len(&self) -> usize;
+11 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:9:15
+  |
+9 |     #[ensures(result == core::intrinsics::ptr_metadata(self))]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:10:5
+   |
+10 |     fn len(&self) -> usize;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:20:5
+   |
+20 | /     fn index(self, slice: &T) -> &Self::Output
+21 | |     where
+22 | |         Self: Sized;
+   | |___________________^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:26:1
+   |
+26 | / impl<T, I> core::ops::Index<I> for [T]
+27 | | where
+28 | |     I: SliceIndex<[T]>,
+...  |
+33 | |     fn index(&self, index: I) -> &I::Output;
+34 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:32:15
+   |
+32 |     #[ensures(result === SliceIndex::index(index, self))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/slice.rs:33:5
+   |
+33 |     fn index(&self, index: I) -> &I::Output;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/boxed.rs:6:1
+   |
+ 6 | / impl<T> Box<T> {
+ 7 | |     #[trusted]
+ 8 | |     #[ensures(*result === x)]
+ 9 | |     fn new(x: T) -> Self;
+10 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/boxed.rs:8:15
+  |
+8 |     #[ensures(*result === x)]
+  |               ^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/boxed.rs:9:5
+  |
+9 |     fn new(x: T) -> Self;
+  |     ^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/vec.rs:5:1
+   |
+ 5 | / impl<T, A: core::alloc::Allocator> Vec<T, A> {
+ 6 | |     #[trusted]
+ 7 | |     #[pure]
+ 8 | |     #[ensures(result == self.as_slice().len())]
+...  |
+13 | |     fn as_slice(&self) -> &[T];
+14 | | }
+   | |_^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/vec.rs:8:15
+  |
+8 |     #[ensures(result == self.as_slice().len())]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/vec.rs:9:5
+  |
+9 |     fn len(&self) -> usize;
+  |     ^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/alloc_spec/vec.rs:13:5
+   |
+13 |     fn as_slice(&self) -> &[T];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:3:1
+  |
+3 | #[extern_spec(std::rt)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:5:12
+  |
+5 | #[requires(false)]
+  |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:4:1
+  |
+4 | #[trusted]
+  | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:5:3
+  |
+5 | #[requires(false)]
+  |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:6:3
+  |
+6 | #[pure]
+  |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:9:1
+  |
+9 | #[extern_spec(std::panic)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+  |
+  = note: this error originates in the attribute macro `extern_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:11:12
+   |
+11 | #[requires(false)]
+   |            ^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:10:1
+   |
+10 | #[trusted]
+   | ^^^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+   |
+   = note: this error originates in the attribute macro `trusted` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:11:3
+   |
+11 | #[requires(false)]
+   |   ^^^^^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+  --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/std_spec/panicking.rs:12:3
+   |
+12 | #[pure]
+   |   ^^^^ use of unresolved module or unlinked crate `prusti`
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:488:5
+    |
+488 |     #[pure]
+    |     ^^^^^^^ use of unresolved module or unlinked crate `prusti`
+    |
+    = note: this error originates in the attribute macro `pure` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0433]: cannot find module or crate `prusti` in this scope
+   --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:489:5
+    |
+489 | /     #[doc(hidden)]
+490 | |     pub fn prusti_terminates_trusted() -> Int {
+491 | |         Int::from(1)
+492 | |     }
+    | |_____^ use of unresolved module or unlinked crate `prusti`
+
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0433`.
+warning: `prusti-contracts` (lib) generated 1 warning
+error: could not compile `prusti-contracts` (lib) due to 272 previous errors; 1 warning emitted

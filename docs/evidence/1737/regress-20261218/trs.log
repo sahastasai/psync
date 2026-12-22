@@ -1,0 +1,9 @@
+### trs panini-1737-regress-d j261218114117318-3065889-0 start 2026-12-18T11:41:40.899830661+00:00 cpus=2 mem_high=4.0G heavy=true aged=false
+drain new translate_rc=0 diff_rc=0
+drain old translate_rc=1 diff_rc=1
+replay new translate_rc=0 diff_rc=0
+replay old translate_rc=1 diff_rc=1
+replay_ow new translate_rc=0 diff_rc=0
+replay_ow old translate_rc=1 diff_rc=1
+control drain-new-vs-CharonReplay diff_rc=1
+REGRESS1737_PASS

@@ -1,0 +1,7 @@
+[package]
+name = "vec1808_identity"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+prusti-contracts = { path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts" }
+[workspace]

@@ -1,0 +1,5 @@
+panini-s2-1737-prusti-sync-r5 (interactive) failed: exited with 101
+  submitted 2026-12-18 04:53:43.272547666 UTC  started Some(2026-12-18T04:53:45.926753119Z)  ended Some(2026-12-18T04:54:11.399329987Z)  exit Some(101)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 0.53 GiB, 37 CPU-seconds, 1.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini-s2-1737-prusti-sync-r5-j261218045343272-4103075-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

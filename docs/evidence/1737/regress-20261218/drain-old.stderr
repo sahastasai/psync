@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/mnt/ssd/targets/panini-1737/regress-20261218d/llbc2lean-old.py", line 519, in <module>
+    main()
+    ~~~~^^
+  File "/mnt/ssd/targets/panini-1737/regress-20261218d/llbc2lean-old.py", line 440, in main
+    if f and f["item_meta"]["name"][0] == {"Ident": [crate, 0]} and "Structured" in (f.get("body") or {})]
+             ~~~~~~~~~~~~~~~~~~~~~~^^^
+KeyError: 0

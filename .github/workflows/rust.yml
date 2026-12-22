@@ -25,6 +25,14 @@ jobs:
       run: cargo build --verbose
     - name: Run tests
       run: cargo test --verbose
+    - name: Archived replay admission guards (no installed verifier required)
+      run: |
+        rustc --edition=2024 -Dwarnings --test scripts/charon/replay_emitted/replay1833.rs -o "$RUNNER_TEMP/replay1833-tests"
+        "$RUNNER_TEMP/replay1833-tests"
+    - name: Replay self-check driver refusals and stop-on-failure receipts
+      run: |
+        rustc --edition=2024 -Dwarnings --test scripts/charon/replay_emitted/selfcheck1845.rs -o "$RUNNER_TEMP/selfcheck1845-tests"
+        "$RUNNER_TEMP/selfcheck1845-tests"
     - name: Run every test with threads (MultiExecutor, Phase II, and the tests that need `std`)
       run: cargo test --verbose --no-default-features --features std --tests --lib
     - name: The by-hand project runs, and psync matches the hand-written join
@@ -124,7 +132,19 @@ jobs:
         echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
     - name: Check the proofs, the book's Lean tutorial and every certified schedule
       working-directory: verify
-      run: lake build PsyncVerify GeneratedCerts
+      run: |
+        set -o pipefail
+        lake build PsyncVerify GeneratedCerts 2>&1 | tee build.log
+    - name: No sorry, no axioms beyond propext/Classical.choice/Quot.sound
+      run: ./scripts/check-axioms.sh verify/build.log
+    - name: Every Lean root is documented in verify/README.md
+      run: ./scripts/check-verify-docs.sh
+    - name: Loop independence and replay alias mutations fail at their named theorems
+      run: bash verify/gates/loop-srcmut.sh
+    - name: Every `name` (File.lean:N) cite in docs points at its declaration; every `File.lean` exists
+      run: ./scripts/check-doc-lean-cites.sh
+    - name: The doc cite check itself rejects planted stale cites, missing files and undeclared names
+      run: bash scripts/test-check-doc-lean-cites.sh
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
 
