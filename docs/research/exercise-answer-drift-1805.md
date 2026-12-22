@@ -318,4 +318,24 @@ compiler)}`, `level 0: n0 || n1` (summary: 1 concurrent level). Exercise 2: the
 **Not checked.** Answer 3 (facts keyed by position after a line shift) and answer 4 (plugin
 outside the closed world) are prose; no run backs them here.
 
-`phase2/audit` remains open.
+## Step: `phase2/audit` exercises
+
+Branch `vyasa/1805-audit-slot5`. Answers 1-3 are arithmetic from the chapter's tables
+(867/668 ms, 1725 ms, 46 requests, 4537/2521 ms); recomputed: 199, 398, 469 ms, 1.30×;
+50/1725 = 2.9%; 4.20 s / 2.40 s = 1.75×, 4537/2521 = 1.80×. All agree.
+
+**Drift fixed (source inspection).** Answer 2 said the other 44 requests "come from streaming one
+tree against the other"; the chapter's own account says the remaining *18 data reads* do. The
+answer now says none of the 44 overlap, among them the 18 streamed reads. The server log is
+not in the repository, so what the other 26 requests are is not stated.
+
+**Measured, then tested.** Answer 4 with prebuilt `psync-expand` (`/mnt/ssd/tmp/vyasa-1805-audit`):
+no hints gives the `write process "git"` edge; `independent` on both leaves
+``n0 -> n1 (may exit before `Command::new` runs)``; adding `speculate` on the second gives
+`level 0: n0 || n1`. Test `phase2_audit_answer_four`; `book_answers` 28/28, trs
+`j261222112912446-2871808-0`.
+
+**Not checked.** Answer 5 (`speculate` stays with facts) restates the chapter's prose about the
+tauri build; the tauri crate is not in the repository, so no run backs it here.
+
+With this step every chapter in the inventory has been reconciled or has its limit recorded.

@@ -233,8 +233,8 @@ Work these from the tables above, with pencil and paper.
    below 469 + 199 = 668 ms, so 1.30× is already the ceiling. This is dilution: to go faster,
    the 469 ms would have to overlap too.
 2. One round trip: about 50 ms, under 3% of 1725 ms. That is less than the run-to-run noise on a
-   shared machine, so the medians cannot show it. The other 44 requests come from streaming
-   one tree against the other, which psync cannot split.
+   shared machine, so the medians cannot show it. None of the other 44 requests overlap: among
+   them are the 18 data reads that stream one tree against the other, which psync cannot split.
 3. Sequential: (0.018 + 12 + 9) MB at 5 MB/s, about 4.2 s. Parallel: bounded by the largest file,
    12 MB at 5 MB/s = 2.4 s. Ratio about 1.75×, close to the measured 1.80× (4537 ms against
    2521 ms). Latency, which the estimate ignores, adds about the same to each side, and the

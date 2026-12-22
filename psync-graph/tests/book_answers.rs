@@ -1106,3 +1106,35 @@ fn check_lines(book: &str, output: &str, quotes: &[&str]) {
         assert!(agrees(book, output, quote), "{quote}\n{output}");
     }
 }
+
+#[test]
+fn phase2_audit_answer_four() {
+    let book = chapter("phase2/audit.md");
+    let branch = r#"let branch = Command::new("git").args(["branch", "--show-current"]).output()?;"#;
+    let status = r#"let status = Command::new("git").args(["status", "--short"]).output()?;"#;
+    assert!(book.contains(branch) && book.contains(status));
+    let source = |a: &str, b: &str| {
+        format!(
+            "use std::process::Command;\n#[psync::graph(explain)]\n\
+             pub fn info() -> std::io::Result<(Vec<u8>, Vec<u8>)> {{\n    \
+             {a}{branch}\n    {b}{status}\n    Ok((branch.stdout, status.stdout))\n}}\n"
+        )
+    };
+    let i = "#[psync::independent] ";
+    check(
+        &book,
+        &expand(&source("", ""), "info"),
+        &[r#"n0 -> n1 (write process "git" (Command::new) vs write process "git" (Command::new))"#],
+    );
+    check(
+        &book,
+        &expand(&source(i, i), "info"),
+        &["n0 -> n1 (may exit before `Command::new` runs)"],
+    );
+    let both = format!("{i}#[psync::speculate] ");
+    check(
+        &book,
+        &expand(&source(i, &both), "info"),
+        &["level 0: n0 || n1"],
+    );
+}
