@@ -298,4 +298,24 @@ test can fail. Probes: trs `j261222104459975-2451365-0` (default; its `distinct`
 `psync.toml` in the workspace root, where it is not read) and `j261222105135466-2522919-0`
 (`app/psync.toml`). Test pass: trs `j261222105833608-2584733-0`.
 
-`safety/facts` and `phase2/audit` remain open.
+`phase2/audit` remains open.
+
+## Step: `safety/facts` exercises 1-2
+
+Branch `vyasa/1805-facts-slot5`, from main `ceae5db`. Fixture `psync-check/tests/fixtures/facts`
+is exercise 1's crate; test `facts_chapter_exercises` runs `cargo psync build` on a copy, splits
+its stderr at the `with compiler facts` summary into the plain explain and the explain with
+facts, and requires each quoted line in its half and in the book. Exercise 2 edits
+`create_view` to `std::fs::write(format!("{name}.sql"), ..)`.
+
+**Measured, no drift.** Plain build: ``n0 -> n1 (write `db` "sales" (create_view) vs read `db`
+"sales" (get_totals))``, `level 0: n0->n1`. With facts: both `{read file (.., per the
+compiler)}`, `level 0: n0 || n1` (summary: 1 concurrent level). Exercise 2: the
+`write file .. vs read file ..` edge is kept (0 concurrent levels). Probes: trs
+`j261222111728944-2751405-0` (`/mnt/ssd/tmp/vyasa-1805-facts`). Test pass: trs
+`j261222112215698-2802715-0`.
+
+**Not checked.** Answer 3 (facts keyed by position after a line shift) and answer 4 (plugin
+outside the closed world) are prose; no run backs them here.
+
+`phase2/audit` remains open.

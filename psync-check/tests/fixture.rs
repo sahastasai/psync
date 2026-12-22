@@ -1572,3 +1572,50 @@ fn check_chapter_exercises() {
     assert!(source.contains("#[psync::seq]\n    refresh()"), "{source}");
     assert!(source.contains("#[psync::seq]\n    let cache"), "{source}");
 }
+
+/// `book/src/safety/facts.md` exercises 1 and 2: the plain schedule, then the one facts give.
+#[test]
+fn facts_chapter_exercises() {
+    let book = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../book/src/safety/facts.md"),
+    )
+    .expect("book/src/safety/facts.md");
+    let (work, run) = fixture_copy_of("facts", "fixture-facts");
+    let lib = work.join("app/src/lib.rs");
+    let build = |lines: &[&str], summary: &str| {
+        let _ = std::fs::remove_dir_all(work.join("target"));
+        let (ok, stderr) = run(&["build"]);
+        assert!(ok, "{stderr}");
+        // The first explain is the plain build's, the last the one with facts.
+        let (plain, facts) = stderr.split_once("with compiler facts").expect(&stderr);
+        assert!(facts.contains(summary), "{stderr}");
+        for line in lines {
+            let (when, output) = line.split_at(1);
+            let output = output.trim_start();
+            assert!(
+                if when == "p" { plain } else { facts }.contains(output),
+                "{output}\n{stderr}"
+            );
+            assert!(book.contains(output), "book: {output}");
+        }
+    };
+    // 1: `create` sounds like a write; the bodies only read.
+    build(
+        &[
+            "p n0 -> n1 (write `db` \"sales\" (create_view) vs read `db` \"sales\" (get_totals))",
+            "f {read file (create_view, per the compiler)}",
+            "f n0 || n1",
+        ],
+        "1 concurrent level(s)",
+    );
+    // 2: `create_view` writes a computed path, which may be the one `get_totals` reads.
+    let text = std::fs::read_to_string(&lib).expect("source");
+    let read = "std::fs::read_to_string(format!(\"{name}.sql\"))";
+    assert_eq!(text.matches(read).count(), 1);
+    let write = "std::fs::write(format!(\"{name}.sql\"), b\"\")?;\n        Ok(String::new())";
+    std::fs::write(&lib, text.replace(read, write)).expect("source");
+    build(
+        &["f n0 -> n1 (write file (create_view, per the compiler) vs read file (get_totals, per the compiler))"],
+        "0 concurrent level(s)",
+    );
+}

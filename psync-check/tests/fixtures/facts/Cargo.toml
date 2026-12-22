@@ -1,0 +1,4 @@
+# The crate of book/src/safety/facts.md's exercises 1 and 2; exercise 2 edits a copy.
+[workspace]
+members = ["app"]
+resolver = "3"
