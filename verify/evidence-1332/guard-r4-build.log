@@ -1,0 +1,113 @@
+trs: waiting: io gate: sdd 86% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 96% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 90% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 84% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 74% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 66% busy (/mnt/ssrhdd)
+trs: waiting: io gate: sdd 60% busy (/mnt/ssrhdd)
+trs: waiting: needs 6.0 GiB, 5.1 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 5.0 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.8 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.6 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.7 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.8 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.6 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 4.7 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 5.0 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 5.3 GiB free after reserve
+trs: waiting: needs 6.0 GiB, 5.2 GiB free after reserve
+### trs panini-1332-guard-r4 j261213033828007-1875837-0 start 2026-12-13T03:40:16.772016865+00:00 cpus=2 mem_high=6.0G heavy=true aged=false
+⚠ [5/9] Replayed CharonReplayOwEq
+warning: CharonReplayOwEq.lean:39:34: This simp argument is unused:
+  Program.body
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, P̵r̵o̵g̵r̵a̵m̵.̵b̵o̵d̵y̵,̵ ̵Stmt.subst, Op.subst, subst, Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:48: This simp argument is unused:
+  Stmt.subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, S̵t̵m̵t̵.̵s̵u̵b̵s̵t̵,̵ ̵Op.subst, subst, Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:60: This simp argument is unused:
+  Op.subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, O̵p̵.̵subst, s̵u̵b̵s̵t̵,̵ ̵Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+warning: CharonReplayOwEq.lean:39:70: This simp argument is unused:
+  subst
+
+Hint: Omit it from the simp argument list.
+  simp [exec, body1, body0, prog, Program.body, Stmt.subst, Op.subst, s̵u̵b̵s̵t̵,̵ ̵Op.eval, h0]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+info: CharonReplayOwEq.lean:67:0: 'PsyncCharon.Replay_ow.prog_valid' does not depend on any axioms
+info: CharonReplayOwEq.lean:68:0: 'PsyncCharon.Replay_ow.replay_all_ok' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwEq.lean:69:0: 'PsyncCharon.Replay_ow.replay_err1' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwEq.lean:70:0: 'PsyncCharon.Replay_ow.mutant_loses_slot0' does not depend on any axioms
+ℹ [7/9] Replayed LoopPoll
+info: LoopPoll.lean:132:0: 'LoopPoll.pollSteps_sim' depends on axioms: [propext, Quot.sound]
+info: LoopPoll.lean:133:0: 'LoopPoll.poll_final' depends on axioms: [propext, Quot.sound]
+ℹ [8/9] Replayed Family
+info: Family.lean:84:0: 'family' does not depend on any axioms
+info: Family.lean:85:0: 'family_inv' does not depend on any axioms
+ℹ [11/15] Replayed Exits
+info: Exits.lean:438:0: 'Psync.cut_correct' depends on axioms: [propext, Quot.sound]
+info: Exits.lean:439:0: 'Psync.cut_needs_exit_first' depends on axioms: [propext]
+info: Exits.lean:440:0: 'Psync.exits_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Exits.lean:441:0: 'Psync.exits_commit_needs_none' depends on axioms: [propext]
+info: Exits.lean:442:0: 'Psync.exits_commit_needs_none_slots' depends on axioms: [propext, Quot.sound]
+ℹ [12/15] Replayed Loops
+info: Loops.lean:548:0: 'Psync.prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:549:0: 'Psync.prefetch_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:550:0: 'Psync.prefetch_exits' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:551:0: 'Psync.prefetch_needs_dead' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:552:0: 'Psync.fission_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Loops.lean:553:0: 'Psync.fission_needs_independence' depends on axioms: [propext, Quot.sound]
+info: Loops.lean:554:0: 'Psync.prefetch_needs_distinct' depends on axioms: [propext, Quot.sound]
+ℹ [13/15] Replayed LoopLane
+info: LoopLane.lean:118:0: 'PsyncLoop.loop_prefetch_correct' does not depend on any axioms
+info: LoopLane.lean:119:0: 'PsyncLoop.lane_needs_indep' depends on axioms: [propext]
+info: LoopLane.lean:234:0: 'PsyncLoop.op_prefetch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopLane.lean:235:0: 'PsyncLoop.prefetched_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [14/15] Replayed LoopReplay
+info: LoopReplay.lean:124:0: 'PsyncLoop.replay_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopReplay.lean:125:0: 'PsyncLoop.poll_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: LoopReplay.lean:126:0: 'PsyncLoop.replay_needs_indep' depends on axioms: [propext, Classical.choice, Quot.sound]
+✖ [15/15] Building CharonReplayOwLoop
+trace: .> LEAN_PATH=/mnt/ssrhdd/psync/panini/verify/.lake/build/lib/lean /home/sahasta/.elan/toolchains/leanprover--lean4---v4.22.0/bin/lean /mnt/ssrhdd/psync/panini/verify/CharonReplayOwLoop.lean -o /mnt/ssrhdd/psync/panini/verify/.lake/build/lib/lean/CharonReplayOwLoop.olean -i /mnt/ssrhdd/psync/panini/verify/.lake/build/lib/lean/CharonReplayOwLoop.ilean -c /mnt/ssrhdd/psync/panini/verify/.lake/build/ir/CharonReplayOwLoop.c --setup /mnt/ssrhdd/psync/panini/verify/.lake/build/ir/CharonReplayOwLoop.setup.json --json
+error: CharonReplayOwLoop.lean:73:24: unsolved goals
+m : Mem
+n : Nat
+hl : 3 + n < 3
+ih : Psync.runAll (Psync.upTo slot n) m (3 + n, []) = m (3 + n, [])
+⊢ False
+error: CharonReplayOwLoop.lean:83:59: expected type must not contain free variables
+  (1, [n]).fst < 3
+Use the '+revert' option to automatically cleanup and revert free variables.
+error: CharonReplayOwLoop.lean:101:37: expected type must not contain free variables
+  (1, [j]).fst < 3
+Use the '+revert' option to automatically cleanup and revert free variables.
+error: CharonReplayOwLoop.lean:101:79: expected type must not contain free variables
+  (2, [j]).fst < 3
+Use the '+revert' option to automatically cleanup and revert free variables.
+info: CharonReplayOwLoop.lean:223:0: 'PsyncCharon.Replay_ow.replay_ow_runAll' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:224:0: 'PsyncCharon.Replay_ow.allOnS0_dependent' does not depend on any axioms
+info: CharonReplayOwLoop.lean:225:0: 'PsyncCharon.Replay_ow.replay_ow_exit' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:226:0: 'PsyncCharon.Replay_ow.replay_ow_exit_not_next' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:228:0: 'PsyncCharon.Replay_ow.guardedSlot_zero' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:229:0: 'PsyncCharon.Replay_ow.guardedSlot_nonzero' depends on axioms: [propext]
+info: CharonReplayOwLoop.lean:230:0: 'PsyncCharon.Replay_ow.guardedReplay_prefix' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:231:0: 'PsyncCharon.Replay_ow.guardedUpTo_prefix' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+info: CharonReplayOwLoop.lean:232:0: 'PsyncCharon.Replay_ow.unguarded_not_prefix' depends on axioms: [propext, Quot.sound]
+info: CharonReplayOwLoop.lean:233:0: 'PsyncCharon.Replay_ow.replay_ow_seqX' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+error: Lean exited with code 1
+Some required builds logged failures:
+- CharonReplayOwLoop
+error: build failed
+trs: j261213033828007-1875837-0 exited with 1

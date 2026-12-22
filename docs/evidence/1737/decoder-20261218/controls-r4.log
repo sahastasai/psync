@@ -1,0 +1,7 @@
+### trs panini1737-decoder-controls-r4 j261220060912207-762603-0 start 2026-12-20T06:09:14.821054083+00:00 cpus=17 mem_high=8.0G heavy=true aged=false
+DECODER1737_MATERIALIZED enc=unchanged residual=unchanged alias=unchanged
+error: [Prusti: verification error] postcondition might not hold.
+  --> src/lib.rs:25:11
+   |
+25 | #[ensures(encodes(o, &result))]
+DECODER1737_CONTROLS tag=r4 positive=0 negative=101 mutant=101 ok=1

@@ -1,0 +1,10 @@
+stage	status	elapsed_ms
+fmt	exit 0	100
+compile-env1837	exit 0	60569
+compile-audit1833	exit 0	94500
+compile-replay1833	exit 0	228758
+compile-unit	exit 0	166482
+unit	exit 0	300
+audit	exit 101	206
+total	-	551208
+FAIL audit

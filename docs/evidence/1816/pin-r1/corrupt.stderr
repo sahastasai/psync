@@ -1,0 +1,5 @@
+error: the listed checksum of `/tmp/panini1816-restored-r2/bad-vendor/cfg-if-1.0.5/src/lib.rs` has changed:
+expected: 2fe40504f7a897ac6b742a85bdf8c4b5b2c6de87cdd72d0cf49fa50585ac9955
+actual:   bb8880e906215895edd0e2844314adee929fb8f2800d7304ccc94586c4253d5e
+
+directory sources are not intended to be edited, if modifications are required then it is recommended that `[patch]` is used with a forked copy of the source

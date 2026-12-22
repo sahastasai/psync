@@ -1,0 +1,28 @@
+bumpalo	3.20.4	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bumpalo-3.20.4/Cargo.toml
+cfg-if	1.0.5	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cfg-if-1.0.5/Cargo.toml
+either	1.19.0	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/either-1.19.0/Cargo.toml
+futures-core	0.3.34	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-core-0.3.34/Cargo.toml
+futures-task	0.3.34	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-task-0.3.34/Cargo.toml
+futures-util	0.3.34	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-util-0.3.34/Cargo.toml
+getrandom	0.4.4	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.4.4/Cargo.toml
+itertools	0.10.5	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/itertools-0.10.5/Cargo.toml
+js-sys	0.3.107	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.107/Cargo.toml
+libc	0.2.192	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libc-0.2.192/Cargo.toml
+pin-project-lite	0.2.19	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pin-project-lite-0.2.19/Cargo.toml
+proc-macro2	1.0.107	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/proc-macro2-1.0.107/Cargo.toml
+prusti-contracts	0.3.7		/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/Cargo.toml
+prusti-contracts-proc-macros	0.3.5		/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros/Cargo.toml
+prusti-specs	0.3.10		/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-specs/Cargo.toml
+quote	1.0.47	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/quote-1.0.47/Cargo.toml
+r-efi	7.2.0	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/r-efi-7.2.0/Cargo.toml
+rustc-hash	1.1.0	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustc-hash-1.1.0/Cargo.toml
+rustversion	1.0.23	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustversion-1.0.23/Cargo.toml
+slab	0.4.12	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/slab-0.4.12/Cargo.toml
+syn	3.0.10	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.10/Cargo.toml
+unicode-ident	1.0.27	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/unicode-ident-1.0.27/Cargo.toml
+uuid	1.29.3	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/Cargo.toml
+vec1813_identity	0.1.0		/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/graph-1816/docs/evidence/1816/metadata-r1/Cargo.toml
+wasm-bindgen	0.2.130	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.130/Cargo.toml
+wasm-bindgen-macro	0.2.130	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-0.2.130/Cargo.toml
+wasm-bindgen-macro-support	0.2.130	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-support-0.2.130/Cargo.toml
+wasm-bindgen-shared	0.2.130	registry+https://github.com/rust-lang/crates.io-index	/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-shared-0.2.130/Cargo.toml

@@ -1,0 +1,38 @@
+    Updating crates.io index
+warning: unused import: `crate::*`
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/core_spec/mod.rs:1:5
+  |
+1 | use crate::*;
+  |     ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `negative_impls` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:6:41
+  |
+6 | #![cfg_attr(feature = "prusti", feature(negative_impls))]
+  |                                         ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `cfg_version` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:8:41
+  |
+8 | #![cfg_attr(feature = "prusti", feature(cfg_version))]
+  |                                         ^^^^^^^^^^^
+
+warning: feature `try_trait_v2` is declared but not used
+ --> /mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts/src/lib.rs:7:41
+  |
+7 | #![cfg_attr(feature = "prusti", feature(try_trait_v2))]
+  |                                         ^^^^^^^^^^^^
+
+warning: `prusti-contracts` (lib) generated 4 warnings (run `cargo fix --lib -p prusti-contracts` to apply 1 suggestion)
+    Checking decoder_contract1737 v0.1.0 (/mnt/ssrhdd/panini1737-slot2-decoder-yv0brx50/docs/evidence/1737/decoder-20261218/source)
+error: [Prusti: verification error] the asserted expression might not hold
+  --> src/lib.rs:21:20
+   |
+21 |     prusti_assert!(!encodes(o, &encoded));
+   |                    ^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `decoder_contract1737` (lib) due to 1 previous error

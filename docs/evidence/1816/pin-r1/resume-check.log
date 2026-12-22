@@ -1,0 +1,3 @@
+records 60; packages 15 (= Cargo lines); formal 15; formal-vs-native diff lines 0; cargo exit identity0;negation101
+COMPARE PASS
+PASS restored offline identity0/negation101; driver executed; stable tool/source readbacks; missing/corrupt/existing controls rejected

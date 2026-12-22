@@ -1,0 +1,15 @@
+warning: unnecessary parentheses around `break` value
+  --> /tmp/tmp.f2JUL8xD9L/runs/baseline/src/prefix_closure.rs:12:39
+   |
+12 |                 break '__psync_chain2 (::core::option::Option::None);
+   |                                       ^                            ^
+   |
+   = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+   |
+12 -                 break '__psync_chain2 (::core::option::Option::None);
+12 +                 break '__psync_chain2 ::core::option::Option::None ;
+   |
+
+warning: 1 warning emitted
+

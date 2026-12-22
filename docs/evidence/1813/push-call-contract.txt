@@ -1,0 +1,12 @@
+method m_alloc$col$$col$vec$col$$col$Vec$col$$col$$lt$T$com$$sp$A$gt$$col$$col$push(_0p: Ref,
+  _1p: Ref, _2p: Ref, T$0: Type, A$1: Type)
+  requires inhabited(s_Ref_mutable_type(s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1))) &&
+    acc(p_Ref_mutable(_1p, s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)), write)
+  requires inhabited(T$0) && acc(p_Param(_2p, T$0), write)
+  requires inhabited(s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)) &&
+    acc(p_Param(p_Ref_mutable_snap(_1p, s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)).s_Ref_mutable_0,
+    s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)), write)
+  ensures inhabited(s_0_Tuple_type()) && acc(p_0_Tuple(_0p), write)
+  ensures inhabited(s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)) &&
+    acc(p_Param(old(p_Ref_mutable_snap(_1p, s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1))).s_Ref_mutable_0,
+    s_alloc$col$$col$vec$col$$col$Vec_type(T$0, A$1)), write)

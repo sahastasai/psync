@@ -1,0 +1,4 @@
+stage	status	elapsed_ms
+fmt	exit 1	100
+total	-	100
+FAIL fmt

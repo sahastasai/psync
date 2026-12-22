@@ -1,0 +1,4 @@
+
+thread 'main' (30550) panicked at scripts/charon/replay_emitted/audit1833.rs:92:9:
+assertion failed: ["0\n", "1\n"].contains(&code.as_str())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

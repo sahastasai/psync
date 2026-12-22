@@ -1,0 +1,5 @@
+✔ [2/3] Built Decoder1737
+ℹ [3/3] Built CharonDecoder1737
+info: CharonDecoder1737.lean:9:0: 'CharonDecoder1737.enc_ok' does not depend on any axioms
+info: CharonDecoder1737.lean:10:0: 'CharonDecoder1737.enc_err' does not depend on any axioms
+Build completed successfully.

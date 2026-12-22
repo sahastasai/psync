@@ -1,0 +1,4 @@
+### trs panini-slot2-1790-isolation-r2 j261221224556954-3567234-0 start 2026-12-21T22:52:49.266474898+00:00 cpus=1 mem_high=3.0G heavy=false aged=false
+trs: cpu quota 1 -> 2 cores (throttled 53%)
+trs: needed more than its 1 booked core(s) (grew to 2): ask for --cpus 2
+REST1790_ISOLATION_NATIVE=0 PRUSTI=101

@@ -1,0 +1,1 @@
+diagnostic only: identity0; intended semantic-negation101; 15versions; 60compiler records; 55prerequisite readbacks agree

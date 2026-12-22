@@ -1,0 +1,38 @@
+    Updating crates.io index
+     Locking 24 packages to latest Rust 1.95.0 compatible versions
+      Adding itertools v0.10.5 (available: v0.16.0)
+      Adding rustc-hash v1.1.0 (available: v2.1.5)
+ Downloading crates ...
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded r-efi v7.2.0
+  Downloaded pin-project-lite v0.2.19
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded js-sys v0.3.107
+   Vendoring bumpalo v3.20.4 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bumpalo-3.20.4) to /tmp/panini1816-pin-r1/vendor/bumpalo-3.20.4
+   Vendoring cfg-if v1.0.5 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cfg-if-1.0.5) to /tmp/panini1816-pin-r1/vendor/cfg-if-1.0.5
+   Vendoring either v1.19.0 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/either-1.19.0) to /tmp/panini1816-pin-r1/vendor/either-1.19.0
+   Vendoring futures-core v0.3.34 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-core-0.3.34) to /tmp/panini1816-pin-r1/vendor/futures-core-0.3.34
+   Vendoring futures-task v0.3.34 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-task-0.3.34) to /tmp/panini1816-pin-r1/vendor/futures-task-0.3.34
+   Vendoring futures-util v0.3.34 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-util-0.3.34) to /tmp/panini1816-pin-r1/vendor/futures-util-0.3.34
+   Vendoring getrandom v0.4.4 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.4.4) to /tmp/panini1816-pin-r1/vendor/getrandom-0.4.4
+   Vendoring itertools v0.10.5 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/itertools-0.10.5) to /tmp/panini1816-pin-r1/vendor/itertools-0.10.5
+   Vendoring js-sys v0.3.107 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.107) to /tmp/panini1816-pin-r1/vendor/js-sys-0.3.107
+   Vendoring libc v0.2.192 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libc-0.2.192) to /tmp/panini1816-pin-r1/vendor/libc-0.2.192
+   Vendoring pin-project-lite v0.2.19 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pin-project-lite-0.2.19) to /tmp/panini1816-pin-r1/vendor/pin-project-lite-0.2.19
+   Vendoring proc-macro2 v1.0.107 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/proc-macro2-1.0.107) to /tmp/panini1816-pin-r1/vendor/proc-macro2-1.0.107
+   Vendoring quote v1.0.47 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/quote-1.0.47) to /tmp/panini1816-pin-r1/vendor/quote-1.0.47
+   Vendoring r-efi v7.2.0 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/r-efi-7.2.0) to /tmp/panini1816-pin-r1/vendor/r-efi-7.2.0
+   Vendoring rustc-hash v1.1.0 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustc-hash-1.1.0) to /tmp/panini1816-pin-r1/vendor/rustc-hash-1.1.0
+   Vendoring rustversion v1.0.23 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustversion-1.0.23) to /tmp/panini1816-pin-r1/vendor/rustversion-1.0.23
+   Vendoring slab v0.4.12 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/slab-0.4.12) to /tmp/panini1816-pin-r1/vendor/slab-0.4.12
+   Vendoring syn v3.0.10 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-3.0.10) to /tmp/panini1816-pin-r1/vendor/syn-3.0.10
+   Vendoring unicode-ident v1.0.27 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/unicode-ident-1.0.27) to /tmp/panini1816-pin-r1/vendor/unicode-ident-1.0.27
+   Vendoring uuid v1.29.3 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3) to /tmp/panini1816-pin-r1/vendor/uuid-1.29.3
+   Vendoring wasm-bindgen v0.2.130 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.130) to /tmp/panini1816-pin-r1/vendor/wasm-bindgen-0.2.130
+   Vendoring wasm-bindgen-macro v0.2.130 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-0.2.130) to /tmp/panini1816-pin-r1/vendor/wasm-bindgen-macro-0.2.130
+   Vendoring wasm-bindgen-macro-support v0.2.130 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-support-0.2.130) to /tmp/panini1816-pin-r1/vendor/wasm-bindgen-macro-support-0.2.130
+   Vendoring wasm-bindgen-shared v0.2.130 (/home/sahasta/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-shared-0.2.130) to /tmp/panini1816-pin-r1/vendor/wasm-bindgen-shared-0.2.130
+To use vendored sources, add this to your .cargo/config.toml for this project:
+

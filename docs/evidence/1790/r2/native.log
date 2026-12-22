@@ -1,0 +1,20 @@
+     Locking 2 packages to latest Rust 1.95.0 compatible versions
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling rest_isolation1790 v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/rest-1790/docs/evidence/1790/r2/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.69s
+     Running unittests src/lib.rs (/tmp/panini-rest1790-r2-native/debug/deps/rest_isolation1790-ab4236e58baad55d)
+
+running 3 tests
+test tests::distinct ... ok
+test tests::repeated ... ok
+test tests::two_errors ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rest_isolation1790
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

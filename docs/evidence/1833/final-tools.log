@@ -1,0 +1,5 @@
+/mnt/ssrhdd/tools/prusti/bin/cargo-prusti: OK
+/mnt/ssrhdd/tools/prusti/prusti-dev/target/release/cargo-prusti: OK
+/mnt/ssrhdd/tools/prusti/prusti-dev/target/release/prusti-rustc: OK
+/mnt/ssrhdd/tools/prusti/prusti-dev/target/release/prusti-driver: OK
+/mnt/ssrhdd/tools/prusti/prusti-dev/viper_tools/z3/bin/z3: OK

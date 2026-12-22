@@ -1,0 +1,3 @@
+### trs panini1837-env-cargo j261222164451271-1200835-0 start 2026-12-22T16:46:25.316651025+00:00 cpus=1 mem_high=0.2G heavy=false aged=false
+    Checking env1837 v0.1.0 (/mnt/ssrhdd/tmp/panini1837-review-r2/env-controls)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.44s

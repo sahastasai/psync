@@ -1,0 +1,274 @@
+    Checking replay_emitted v0.1.0 (/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted)
+warning: unnecessary parentheses around `break` value
+  --> src/prefix_closure.rs:12:39
+   |
+12 |                 break '__psync_chain2 (::core::option::Option::None);
+   |                                       ^                            ^
+   |
+   = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+   |
+12 -                 break '__psync_chain2 (::core::option::Option::None);
+12 +                 break '__psync_chain2 ::core::option::Option::None;
+   |
+
+
+thread 'rustc' (4017088) panicked at prusti-encoder/src/encoders/ty/rust_ty.rs:490:22:
+not implemented: ty_name for Coroutine(DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}), [(), core::future::ResumeTy, (), core::result::Result<(core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), core::convert::Infallible>, (core::result::Result<u32, u32>,)])
+stack backtrace:
+   0:     0x7dad35e92846 - <<std[5a41d20a063701f0]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[cb6dd95fb6db39b2]::fmt::Display>::fmt
+   1:     0x7dad3640ad23 - core[cb6dd95fb6db39b2]::fmt::write
+   2:     0x7dad35ea7ccc - <std[5a41d20a063701f0]::sys::stdio::unix::Stderr as core[cb6dd95fb6db39b2]::io::write::Write>::write_fmt
+   3:     0x7dad35e65c9a - std[5a41d20a063701f0]::panicking::default_hook::{closure#0}
+   4:     0x7dad35e86af3 - std[5a41d20a063701f0]::panicking::default_hook
+   5:     0x7dad34e085da - std[5a41d20a063701f0]::panicking::update_hook::<alloc[7eac85f6001fa66c]::boxed::Box<rustc_driver_impl[be15a1de4f8adf7c]::install_ice_hook::{closure#1}>>::{closure#0}
+   6:     0x7dad35e86f92 - std[5a41d20a063701f0]::panicking::panic_with_hook
+   7:     0x7dad35e65d52 - std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}
+   8:     0x7dad35e5cc39 - std[5a41d20a063701f0]::sys::backtrace::__rust_end_short_backtrace::<std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}, !>
+   9:     0x7dad35e6775d - __rustc[d7d9a081177ff67c]::rust_begin_unwind
+  10:     0x7dad32b6f23c - core[cb6dd95fb6db39b2]::panicking::panic_fmt
+  11:     0x60807077395f - <prusti_encoder[a35f09c6314e1ac1]::encoders::ty::data::TyData<prusti_encoder[a35f09c6314e1ac1]::encoders::ty::rust_ty::RustTyDatas>>::from_ty
+  12:     0x60807066d262 - vir[2291714fecc1ff47]::context::with_vcx::<<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}, core[cb6dd95fb6db39b2]::result::Result<((), prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEncOutput), task_encoder[99c0ca8891a1694]::result::EncodeFullError<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc>>>::{closure#0}
+  13:     0x60807085f1ef - <prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  14:     0x6080706c2f91 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}
+  15:     0x60807086a003 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  16:     0x608070787d32 - prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::encode_all_in_crate
+  17:     0x6080706eaffd - prusti_encoder[a35f09c6314e1ac1]::test_entrypoint
+  18:     0x6080702aaf0b - prusti_driver[bb6854322e1840ec]::verifier::verify
+  19:     0x6080702af6da - <prusti_driver[bb6854322e1840ec]::callbacks::PrustiCompilerCalls as rustc_driver_impl[be15a1de4f8adf7c]::Callbacks>::after_analysis
+  20:     0x7dad3767f310 - rustc_interface[727e6560ae5ab0f8]::interface::run_compiler::<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}
+  21:     0x7dad376ae7a4 - std[5a41d20a063701f0]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  22:     0x7dad376ae56d - <std[5a41d20a063701f0]::thread::lifecycle::spawn_unchecked<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[cb6dd95fb6db39b2]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  23:     0x7dad376ab807 - <std[5a41d20a063701f0]::sys::thread::unix::Thread>::new::thread_start
+  24:     0x7dad2f49dd53 - start_thread
+  25:     0x7dad2f52563c - __clone3
+  26:                0x0 - <unknown>
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: we would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+
+note: please make sure that you have updated to the latest nightly
+
+note: please attach the file at `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/rustc-ice-2026-12-18T04_42_11-4017077.txt` to your bug report
+
+note: rustc 1.99.0-nightly (d453bdd8f 2026-08-14) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2 -C incremental=[REDACTED]
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+note: Prusti version: 0.3.0, commit 682edd0 2026-11-27 12:05:11 UTC, built on 2026-12-10 18:51:32 UTC
+
+
+thread 'rustc' (4017088) panicked at prusti-encoder/src/encoders/ty/rust_ty.rs:490:22:
+not implemented: ty_name for Coroutine(DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}), [(), core::future::ResumeTy, (), core::result::Result<(core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), core::convert::Infallible>, (core::result::Result<u32, u32>,)])
+stack backtrace:
+   0:     0x7dad35e92846 - <<std[5a41d20a063701f0]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[cb6dd95fb6db39b2]::fmt::Display>::fmt
+   1:     0x7dad3640ad23 - core[cb6dd95fb6db39b2]::fmt::write
+   2:     0x7dad35ea7ccc - <std[5a41d20a063701f0]::sys::stdio::unix::Stderr as core[cb6dd95fb6db39b2]::io::write::Write>::write_fmt
+   3:     0x7dad35e65c9a - std[5a41d20a063701f0]::panicking::default_hook::{closure#0}
+   4:     0x7dad35e86af3 - std[5a41d20a063701f0]::panicking::default_hook
+   5:     0x7dad34e085da - std[5a41d20a063701f0]::panicking::update_hook::<alloc[7eac85f6001fa66c]::boxed::Box<rustc_driver_impl[be15a1de4f8adf7c]::install_ice_hook::{closure#1}>>::{closure#0}
+   6:     0x7dad35e86f92 - std[5a41d20a063701f0]::panicking::panic_with_hook
+   7:     0x7dad35e65d52 - std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}
+   8:     0x7dad35e5cc39 - std[5a41d20a063701f0]::sys::backtrace::__rust_end_short_backtrace::<std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}, !>
+   9:     0x7dad35e6775d - __rustc[d7d9a081177ff67c]::rust_begin_unwind
+  10:     0x7dad32b6f23c - core[cb6dd95fb6db39b2]::panicking::panic_fmt
+  11:     0x60807077395f - <prusti_encoder[a35f09c6314e1ac1]::encoders::ty::data::TyData<prusti_encoder[a35f09c6314e1ac1]::encoders::ty::rust_ty::RustTyDatas>>::from_ty
+  12:     0x60807066d262 - vir[2291714fecc1ff47]::context::with_vcx::<<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}, core[cb6dd95fb6db39b2]::result::Result<((), prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEncOutput), task_encoder[99c0ca8891a1694]::result::EncodeFullError<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc>>>::{closure#0}
+  13:     0x60807085f1ef - <prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  14:     0x6080706c2f91 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}
+  15:     0x60807086a003 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  16:     0x608070787d32 - prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::encode_all_in_crate
+  17:     0x6080706eaffd - prusti_encoder[a35f09c6314e1ac1]::test_entrypoint
+  18:     0x6080702aaf0b - prusti_driver[bb6854322e1840ec]::verifier::verify
+  19:     0x6080702af6da - <prusti_driver[bb6854322e1840ec]::callbacks::PrustiCompilerCalls as rustc_driver_impl[be15a1de4f8adf7c]::Callbacks>::after_analysis
+  20:     0x7dad3767f310 - rustc_interface[727e6560ae5ab0f8]::interface::run_compiler::<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}
+  21:     0x7dad376ae7a4 - std[5a41d20a063701f0]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  22:     0x7dad376ae56d - <std[5a41d20a063701f0]::thread::lifecycle::spawn_unchecked<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[cb6dd95fb6db39b2]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  23:     0x7dad376ab807 - <std[5a41d20a063701f0]::sys::thread::unix::Thread>::new::thread_start
+  24:     0x7dad2f49dd53 - start_thread
+  25:     0x7dad2f52563c - __clone3
+  26:                0x0 - <unknown>
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: we would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+
+note: please make sure that you have updated to the latest nightly
+
+note: please attach the file at `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/rustc-ice-2026-12-18T04_42_11-4017077.txt` to your bug report
+
+note: rustc 1.99.0-nightly (d453bdd8f 2026-08-14) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2 -C incremental=[REDACTED]
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+note: Prusti version: 0.3.0, commit 682edd0 2026-11-27 12:05:11 UTC, built on 2026-12-10 18:51:32 UTC
+
+
+thread 'rustc' (4017088) panicked at prusti-encoder/src/encoders/ty/rust_ty.rs:490:22:
+not implemented: ty_name for Coroutine(DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}), [i16, core::future::ResumeTy, (), (core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), ((u32, u32), &'?14 Closure(DefId(0:47 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#0}), [i8, Binder { value: extern "RustCall" fn((u32, u32)) -> core::future::Ready<core::result::Result<u32, u32>>, bound_vars: [] }, (&'?15 core::result::Result<u32, u32>,)]))])
+stack backtrace:
+   0:     0x7dad35e92846 - <<std[5a41d20a063701f0]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[cb6dd95fb6db39b2]::fmt::Display>::fmt
+   1:     0x7dad3640ad23 - core[cb6dd95fb6db39b2]::fmt::write
+   2:     0x7dad35ea7ccc - <std[5a41d20a063701f0]::sys::stdio::unix::Stderr as core[cb6dd95fb6db39b2]::io::write::Write>::write_fmt
+   3:     0x7dad35e65c9a - std[5a41d20a063701f0]::panicking::default_hook::{closure#0}
+   4:     0x7dad35e86af3 - std[5a41d20a063701f0]::panicking::default_hook
+   5:     0x7dad34e085da - std[5a41d20a063701f0]::panicking::update_hook::<alloc[7eac85f6001fa66c]::boxed::Box<rustc_driver_impl[be15a1de4f8adf7c]::install_ice_hook::{closure#1}>>::{closure#0}
+   6:     0x7dad35e86f92 - std[5a41d20a063701f0]::panicking::panic_with_hook
+   7:     0x7dad35e65d52 - std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}
+   8:     0x7dad35e5cc39 - std[5a41d20a063701f0]::sys::backtrace::__rust_end_short_backtrace::<std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}, !>
+   9:     0x7dad35e6775d - __rustc[d7d9a081177ff67c]::rust_begin_unwind
+  10:     0x7dad32b6f23c - core[cb6dd95fb6db39b2]::panicking::panic_fmt
+  11:     0x60807077395f - <prusti_encoder[a35f09c6314e1ac1]::encoders::ty::data::TyData<prusti_encoder[a35f09c6314e1ac1]::encoders::ty::rust_ty::RustTyDatas>>::from_ty
+  12:     0x60807066d262 - vir[2291714fecc1ff47]::context::with_vcx::<<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}, core[cb6dd95fb6db39b2]::result::Result<((), prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEncOutput), task_encoder[99c0ca8891a1694]::result::EncodeFullError<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc>>>::{closure#0}
+  13:     0x60807085f1ef - <prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  14:     0x6080706c2f91 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}
+  15:     0x60807086a003 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  16:     0x608070787d32 - prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::encode_all_in_crate
+  17:     0x6080706eaffd - prusti_encoder[a35f09c6314e1ac1]::test_entrypoint
+  18:     0x6080702aaf0b - prusti_driver[bb6854322e1840ec]::verifier::verify
+  19:     0x6080702af6da - <prusti_driver[bb6854322e1840ec]::callbacks::PrustiCompilerCalls as rustc_driver_impl[be15a1de4f8adf7c]::Callbacks>::after_analysis
+  20:     0x7dad3767f310 - rustc_interface[727e6560ae5ab0f8]::interface::run_compiler::<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}
+  21:     0x7dad376ae7a4 - std[5a41d20a063701f0]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  22:     0x7dad376ae56d - <std[5a41d20a063701f0]::thread::lifecycle::spawn_unchecked<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[cb6dd95fb6db39b2]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  23:     0x7dad376ab807 - <std[5a41d20a063701f0]::sys::thread::unix::Thread>::new::thread_start
+  24:     0x7dad2f49dd53 - start_thread
+  25:     0x7dad2f52563c - __clone3
+  26:                0x0 - <unknown>
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: we would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+
+note: please make sure that you have updated to the latest nightly
+
+note: please attach the file at `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/rustc-ice-2026-12-18T04_42_11-4017077.txt` to your bug report
+
+note: rustc 1.99.0-nightly (d453bdd8f 2026-08-14) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2 -C incremental=[REDACTED]
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+note: Prusti version: 0.3.0, commit 682edd0 2026-11-27 12:05:11 UTC, built on 2026-12-10 18:51:32 UTC
+
+
+thread 'rustc' (4017088) panicked at prusti-encoder/src/encoders/ty/rust_ty.rs:490:22:
+not implemented: ty_name for Coroutine(DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}), [i16, core::future::ResumeTy, (), (core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), ((u32, u32), &'?19 Closure(DefId(0:47 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#0}), [i8, Binder { value: extern "RustCall" fn((u32, u32)) -> core::future::Ready<core::result::Result<u32, u32>>, bound_vars: [] }, (&'?20 core::result::Result<u32, u32>,)]))])
+stack backtrace:
+   0:     0x7dad35e92846 - <<std[5a41d20a063701f0]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[cb6dd95fb6db39b2]::fmt::Display>::fmt
+   1:     0x7dad3640ad23 - core[cb6dd95fb6db39b2]::fmt::write
+   2:     0x7dad35ea7ccc - <std[5a41d20a063701f0]::sys::stdio::unix::Stderr as core[cb6dd95fb6db39b2]::io::write::Write>::write_fmt
+   3:     0x7dad35e65c9a - std[5a41d20a063701f0]::panicking::default_hook::{closure#0}
+   4:     0x7dad35e86af3 - std[5a41d20a063701f0]::panicking::default_hook
+   5:     0x7dad34e085da - std[5a41d20a063701f0]::panicking::update_hook::<alloc[7eac85f6001fa66c]::boxed::Box<rustc_driver_impl[be15a1de4f8adf7c]::install_ice_hook::{closure#1}>>::{closure#0}
+   6:     0x7dad35e86f92 - std[5a41d20a063701f0]::panicking::panic_with_hook
+   7:     0x7dad35e65d52 - std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}
+   8:     0x7dad35e5cc39 - std[5a41d20a063701f0]::sys::backtrace::__rust_end_short_backtrace::<std[5a41d20a063701f0]::panicking::panic_handler::{closure#0}, !>
+   9:     0x7dad35e6775d - __rustc[d7d9a081177ff67c]::rust_begin_unwind
+  10:     0x7dad32b6f23c - core[cb6dd95fb6db39b2]::panicking::panic_fmt
+  11:     0x60807077395f - <prusti_encoder[a35f09c6314e1ac1]::encoders::ty::data::TyData<prusti_encoder[a35f09c6314e1ac1]::encoders::ty::rust_ty::RustTyDatas>>::from_ty
+  12:     0x60807066d262 - vir[2291714fecc1ff47]::context::with_vcx::<<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}, core[cb6dd95fb6db39b2]::result::Result<((), prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEncOutput), task_encoder[99c0ca8891a1694]::result::EncodeFullError<prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc>>>::{closure#0}
+  13:     0x60807085f1ef - <prusti_encoder[a35f09c6314e1ac1]::encoders::local_def::MirLocalDefEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  14:     0x6080706c2f91 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::do_encode_full::{closure#0}
+  15:     0x60807086a003 - <prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::method::MethodEnc as task_encoder[99c0ca8891a1694]::TaskEncoder>::encode
+  16:     0x608070787d32 - prusti_encoder[a35f09c6314e1ac1]::encoders::mir_fn::encode_all_in_crate
+  17:     0x6080706eaffd - prusti_encoder[a35f09c6314e1ac1]::test_entrypoint
+  18:     0x6080702aaf0b - prusti_driver[bb6854322e1840ec]::verifier::verify
+  19:     0x6080702af6da - <prusti_driver[bb6854322e1840ec]::callbacks::PrustiCompilerCalls as rustc_driver_impl[be15a1de4f8adf7c]::Callbacks>::after_analysis
+  20:     0x7dad3767f310 - rustc_interface[727e6560ae5ab0f8]::interface::run_compiler::<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}
+  21:     0x7dad376ae7a4 - std[5a41d20a063701f0]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  22:     0x7dad376ae56d - <std[5a41d20a063701f0]::thread::lifecycle::spawn_unchecked<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_with_globals<rustc_interface[727e6560ae5ab0f8]::util::run_in_thread_pool_with_globals<rustc_interface[727e6560ae5ab0f8]::interface::run_compiler<(), rustc_driver_impl[be15a1de4f8adf7c]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[cb6dd95fb6db39b2]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  23:     0x7dad376ab807 - <std[5a41d20a063701f0]::sys::thread::unix::Thread>::new::thread_start
+  24:     0x7dad2f49dd53 - start_thread
+  25:     0x7dad2f52563c - __clone3
+  26:                0x0 - <unknown>
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: we would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+
+note: please make sure that you have updated to the latest nightly
+
+note: please attach the file at `/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/replay-1737/scripts/charon/replay_emitted/rustc-ice-2026-12-18T04_42_11-4017077.txt` to your bug report
+
+note: rustc 1.99.0-nightly (d453bdd8f 2026-08-14) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2 -C incremental=[REDACTED]
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+note: Prusti version: 0.3.0, commit 682edd0 2026-11-27 12:05:11 UTC, built on 2026-12-10 18:51:32 UTC
+
+error: [Prusti: internal error] Prusti encountered an unexpected internal error
+  --> src/lib.rs:58:1
+   |
+58 | pub async fn emitted_prefix(outcome: Result<u32, u32>) -> Item {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: This is likely to be a bug in Prusti. We would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+   = note: encoder 'method encoder' failed to encode DefId(0:43 ~ replay_emitted[1fa6]::emitted_prefix):
+            TaskEncoderError { DependencyError: [DependencyErrorLink { encoder: "method encoder", message: "DefId(0:43 ~ replay_emitted[1fa6]::emitted_prefix)", spans: [], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "Local { def_id: DefId(0:43 ~ replay_emitted[1fa6]::emitted_prefix), all_locals: false }", spans: [src/lib.rs:58:1: 58:63 (#0)], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "the encoder panicked: not implemented: ty_name for Coroutine(DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}), [(), core::future::ResumeTy, (), core::result::Result<(core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), core::convert::Infallible>, (core::result::Result<u32, u32>,)])", spans: [], kind: Internal, help: None, .. }] }
+
+error: [Prusti: internal error] Prusti encountered an unexpected internal error
+  --> src/lib.rs:58:64
+   |
+58 |   pub async fn emitted_prefix(outcome: Result<u32, u32>) -> Item {
+   |  ________________________________________________________________^
+59 | |     static __PSYNC_LOOP_SITE_2: rt::Site = rt::Site;
+60 | |     let read_item = |_item: u32, _delay: u32| core::future::ready(outcome);
+61 | |     let prefix = include!("prefix_closure.rs");
+62 | |     Ok(prefix((17, 0)).await)
+63 | | }
+   | |_^
+   |
+   = note: This is likely to be a bug in Prusti. We would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+   = note: encoder 'method encoder' failed to encode DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}):
+            TaskEncoderError { DependencyError: [DependencyErrorLink { encoder: "method encoder", message: "DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0})", spans: [], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "Local { def_id: DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}), all_locals: false }", spans: [src/lib.rs:58:64: 63:2 (#0)], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "the encoder panicked: not implemented: ty_name for Coroutine(DefId(0:45 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}), [(), core::future::ResumeTy, (), core::result::Result<(core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), core::convert::Infallible>, (core::result::Result<u32, u32>,)])", spans: [], kind: Internal, help: None, .. }] }
+
+error: [Prusti: internal error] Prusti encountered an unexpected internal error
+ --> src/prefix_closure.rs:1:1
+  |
+1 | async |(item, delay)| {
+  | ^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: This is likely to be a bug in Prusti. We would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+  = note: encoder 'method encoder' failed to encode DefId(0:53 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}):
+           TaskEncoderError { DependencyError: [DependencyErrorLink { encoder: "method encoder", message: "DefId(0:53 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1})", spans: [], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "Local { def_id: DefId(0:53 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}), all_locals: false }", spans: [src/prefix_closure.rs:1:1: 1:22 (#0)], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "the encoder panicked: not implemented: ty_name for Coroutine(DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}), [i16, core::future::ResumeTy, (), (core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), ((u32, u32), &'?14 Closure(DefId(0:47 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#0}), [i8, Binder { value: extern \"RustCall\" fn((u32, u32)) -> core::future::Ready<core::result::Result<u32, u32>>, bound_vars: [] }, (&'?15 core::result::Result<u32, u32>,)]))])", spans: [], kind: Internal, help: None, .. }] }
+
+error: [Prusti: internal error] Prusti encountered an unexpected internal error
+  --> src/prefix_closure.rs:1:23
+   |
+ 1 |   async |(item, delay)| {
+   |  _______________________^
+ 2 | |     let mut __psync_e2_0_0 = ::core::option::Option::None;
+ 3 | |     #[allow(unused_labels, unreachable_code, clippy::let_unit_value)]
+ 4 | |     let __psync_out = '__psync_chain2: {
+...  |
+17 | |     (__psync_e2_0_0, __psync_out)
+18 | | }
+   | |_^
+   |
+   = note: This is likely to be a bug in Prusti. We would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+   = note: encoder 'method encoder' failed to encode DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}):
+            TaskEncoderError { DependencyError: [DependencyErrorLink { encoder: "method encoder", message: "DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0})", spans: [], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "Local { def_id: DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}), all_locals: false }", spans: [src/prefix_closure.rs:1:23: 18:2 (#0)], kind: Internal, help: None, .. }, DependencyErrorLink { encoder: "MIR local def encoder", message: "the encoder panicked: not implemented: ty_name for Coroutine(DefId(0:54 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#1}::{closure#0}), [i16, core::future::ResumeTy, (), (core::option::Option<rt::ResultResidual<u32>>, core::option::Option<(u32,)>), ((u32, u32), &'?19 Closure(DefId(0:47 ~ replay_emitted[1fa6]::emitted_prefix::{closure#0}::{closure#0}), [i8, Binder { value: extern \"RustCall\" fn((u32, u32)) -> core::future::Ready<core::result::Result<u32, u32>>, bound_vars: [] }, (&'?20 core::result::Result<u32, u32>,)]))])", spans: [], kind: Internal, help: None, .. }] }
+
+error: [Prusti: internal error] Prusti encountered an unexpected internal error
+  |
+  = note: This is likely to be a bug in Prusti. We would appreciate a bug report: https://github.com/prusti/prusti/issues/new
+  = note: verification error without a position: VerificationError { full_id: "invariant.not.established:insufficient.permission", pos_id: None, offending_pos_id: None, reason_pos_id: Some("88"), message: "Loop invariant inhabited(s_alloc$col$$col$vec$col$$col$Vec_type(s_UInt_u32_type(), s_alloc$col$$col$alloc$col$$col$Global_type())) && acc(p_Param(get_s_Ref_mutable_s_Ref_mutable_0(p_Ref_mutable_snap(_2p, s_alloc$col$$col$vec$col$$col$Vec_type(s_UInt_u32_type(), s_alloc$col$$col$alloc$col$$col$Global_type()))), s_alloc$col$$col$vec$col$$col$Vec_type(s_UInt_u32_type(), s_alloc$col$$col$alloc$col$$col$Global_type())), write) might not hold on entry. There might be insufficient permission to access p_Param(get_s_Ref_mutable_s_Ref_mutable_0(p_Ref_mutable_snap(_2p, s_alloc$col$$col$vec$col$$col$Vec_type(s_UInt_u32_type(), s_alloc$col$$col$alloc$col$$col$Global_type()))), s_alloc$col$$col$vec$col$$col$Vec_type(s_UInt_u32_type(), s_alloc$col$$col$alloc$col$$col$Global_type())) (<no position>)\n", counterexample: None }
+
+warning: `replay_emitted` (lib) generated 1 warning
+error: could not compile `replay_emitted` (lib) due to 5 previous errors; 1 warning emitted

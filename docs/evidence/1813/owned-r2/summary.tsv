@@ -1,0 +1,8 @@
+fixture	native	prusti	assertion	postcondition	internal	invalid
+identity	0	0	false	false	false	false
+identity_negation	0	101	true	false	false	false
+push_return	0	101	false	true	false	false
+push_bound	0	101	false	true	false	false
+push_snapshot	0	101	true	false	false	false
+identity_snapshot	0	0	false	false	false	false
+reset	101	101	false	true	false	false

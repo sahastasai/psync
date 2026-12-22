@@ -1,0 +1,81 @@
+### trs panini-1701-loop-map j261215180611947-2109876-0 start 2026-12-15T18:06:14.115008098+00:00 cpus=2 mem_high=3.0G heavy=false aged=false
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.47
+   Compiling proc-macro2 v1.0.107
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling serde_json v1.0.154
+   Compiling serde v1.0.229
+   Compiling prettyplease v0.2.37
+   Compiling psync-graph v0.1.0 (/mnt/ssrhdd/psync/panini-1701/psync-graph)
+   Compiling serde_derive v1.0.229
+   Compiling psync v0.1.0 (/mnt/ssrhdd/psync/panini-1701)
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling psync-macros v0.1.0 (/mnt/ssrhdd/psync/panini-1701/psync-macros)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.26s
+     Running tests/graph.rs (target/debug/deps/graph-a0494bc1682fbcae)
+
+running 38 tests
+test awaits_in_arguments_are_hoisted ... ok
+test awaits_inside_bindings_overlap ... ok
+test book_bounded_join_refills_slots ... ok
+test book_levels_wait_for_all_their_chains ... ok
+test chains_do_not_wait_for_each_other ... ok
+test clock_reads_stay_in_place ... ok
+test critical_sections_inside_a_statement_may_move ... ok
+test declared_and_strict_effects_stay_ordered ... ok
+test errors_match_sequential_order ... ok
+test exit_guards_let_later_awaits_run_ahead ... ok
+test exits_wait_for_earlier_statements_in_later_levels ... ok
+test fission_defers_exits_until_earlier_items_finish ... ok
+test fission_runs_carried_state_first ... ok
+test fresh_bindings_give_each_branch_its_own_value ... ok
+test guarded_branch_work_overlaps_and_borrows_end_before_moves ... ok
+test guarded_loop_bodies_prefetch_with_field_sensitivity ... ok
+test independent_loops_run_ahead_of_their_cache ... ok
+test injected_yields_let_urgent_work_run_inside_long_loops ... ok
+test locks_stay_in_place ... ok
+test loop_bodies_may_end_in_an_await ... ok
+test loop_carried_dependency_stays_sequential ... ok
+test loop_exits_are_replayed_per_iteration ... ok
+test loop_writes_need_a_hint_to_run_past_a_failure ... ok
+test loops_prefetch_in_order_with_a_bound ... ok
+test mutable_receiver_stays_sequential ... ok
+test nested_loops_run_ahead_across_outer_items ... ok
+test option_question_mark ... ok
+test ordinary_statements_keep_their_order ... ok
+test prefetched_trait_objects_stay_send ... ok
+test reads_overlap_but_writes_wait_for_earlier_exits ... ok
+test redis_keys_are_compared_at_run_time ... ok
+test return_is_performed_in_program_order ... ok
+test seq_marker_keeps_order ... ok
+test seq_on_a_loop_keeps_it_sequential ... ok
+test shadowing_and_mut_bindings ... ok
+test tree_overlaps_independent_waits ... ok
+test while_loops_split_with_a_hint ... ok
+test writes_to_one_service_keep_their_order ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/loop_correspondence.rs (target/debug/deps/loop_correspondence-087cae9108333c6f)
+
+running 2 tests
+test emitted_loop_replays_input_order_after_out_of_order_prefixes ... ok
+test emitted_loop_rethrows_first_input_error_not_first_completed_error ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loop_runtime_drift.rs (target/debug/deps/loop_runtime_drift-45474611eb586f4d)
+
+running 3 tests
+test every_runtime_bridge_model_is_pinned ... ok
+test reviewed_runtime_model_inputs_are_unchanged ... ok
+test rejects_runtime_and_model_drift_and_missing_inputs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.07s
+
+OK: 3 Lean cites resolve, 4 Lean file names exist, 3 Lean-context names declared
+C1701_PASS

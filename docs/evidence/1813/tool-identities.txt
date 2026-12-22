@@ -1,0 +1,5 @@
+7e123b4bca8d13ffb66fff09344124d61478142395451b32ae7598bc73294dc7  /mnt/ssrhdd/tools/prusti/bin/cargo-prusti
+8d5d96ff88316e6b7e77bf755b94b93405e168d36db0732f5abcb332f27fffb5  /mnt/ssrhdd/tools/prusti/prusti-dev/target/release/cargo-prusti
+4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a  /mnt/ssrhdd/tools/prusti/prusti-dev/target/release/prusti-rustc
+rustc 1.95.0 (59807616e 2026-04-14) (built from a source tarball)
+682edd0677366365f2ea07c1c20cd11c5762dcab

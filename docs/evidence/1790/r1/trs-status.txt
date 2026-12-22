@@ -1,0 +1,6 @@
+panini-slot2-1790-contract-r1 (interactive) done: finished
+  submitted 2026-12-21 22:16:36.621822744 UTC  started Some(2026-12-21T22:19:48.488183408Z)  ended Some(2026-12-21T22:24:48.094914750Z)  exit Some(0)
+  hints: 3.0 GiB, 1 cpus, heavy=false  |  given: 1 cores, 3.0 GiB, heavy=false
+  used: peak 0.95 GiB, 162 CPU-seconds, 744.5 MB IO   log /home/sahasta/.local/state/trs/logs/panini-slot2-1790-contract-r1-j261221221636621-2482224-0.log
+  cpu: booked 1, now 1, peak 2 cores; throttled 64% of periods (last minute)
+  note: throttled 64% at 1 core(s): ask for --cpus 3

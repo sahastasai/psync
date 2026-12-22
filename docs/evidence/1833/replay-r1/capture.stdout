@@ -1,0 +1,4 @@
+### trs panini1833-offline j261222132502247-3842286-0 start 2026-12-22T13:25:17.068213511+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+identity: 0, assertion=false, internal=false
+identity_negation: 101, assertion=true, internal=false
+GRAPH1816 expected diagnostic results; dependency audit still required

@@ -1,0 +1,4 @@
+
+thread 'main' (3353726) panicked at scripts/charon/replay_emitted/pin1816.rs:28:26:
+called `Result::unwrap()` on an `Err` value: Os { code: 17, kind: AlreadyExists, message: "File exists" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

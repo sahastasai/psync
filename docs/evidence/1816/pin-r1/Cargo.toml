@@ -1,0 +1,30 @@
+[package]
+name = "graph1816_pin"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+bumpalo = { version = "=3.20.4", default-features = false }
+cfg-if = { version = "=1.0.5", default-features = false }
+either = { version = "=1.19.0", default-features = false }
+futures-core = { version = "=0.3.34", default-features = false }
+futures-task = { version = "=0.3.34", default-features = false }
+futures-util = { version = "=0.3.34", default-features = false }
+getrandom = { version = "=0.4.4", default-features = false }
+itertools = { version = "=0.10.5", default-features = false }
+js-sys = { version = "=0.3.107", default-features = false }
+libc = { version = "=0.2.192", default-features = false }
+pin-project-lite = { version = "=0.2.19", default-features = false }
+proc-macro2 = { version = "=1.0.107", default-features = false }
+quote = { version = "=1.0.47", default-features = false }
+r-efi = { version = "=7.2.0", default-features = false }
+rustc-hash = { version = "=1.1.0", default-features = false }
+rustversion = { version = "=1.0.23", default-features = false }
+slab = { version = "=0.4.12", default-features = false }
+syn = { version = "=3.0.10", default-features = false }
+unicode-ident = { version = "=1.0.27", default-features = false }
+uuid = { version = "=1.29.3", default-features = false }
+wasm-bindgen = { version = "=0.2.130", default-features = false }
+wasm-bindgen-macro = { version = "=0.2.130", default-features = false }
+wasm-bindgen-macro-support = { version = "=0.2.130", default-features = false }
+wasm-bindgen-shared = { version = "=0.2.130", default-features = false }

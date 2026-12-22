@@ -1,0 +1,5 @@
+
+thread 'main' (30541) panicked at scripts/charon/replay_emitted/audit1833.rs:42:13:
+assertion failed: log.contains(" --> src/lib.rs:9:20\n") &&
+    log.contains("prusti_assert!(out.len() < entry);")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

@@ -1,0 +1,6 @@
+panini1796-ladder-r1 (interactive) done: finished
+  submitted 2026-12-22 00:06:47.363527943 UTC  started Some(2026-12-22T00:08:52.896848815Z)  ended Some(2026-12-22T00:14:21.928112568Z)  exit Some(0)
+  hints: 4.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 4.0 GiB, heavy=true
+  used: peak 1.40 GiB, 492 CPU-seconds, 1311.5 MB IO   log /home/sahasta/.local/state/trs/logs/panini1796-ladder-r1-j261222000647363-820637-0.log
+  cpu: booked 2, now 2, peak 4 cores; throttled 0% of periods (last minute)
+  note: needed more than its 2 booked core(s) (grew to 4): ask for --cpus 4

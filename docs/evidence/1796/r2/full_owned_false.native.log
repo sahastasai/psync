@@ -1,0 +1,5 @@
+     Locking 2 packages to latest Rust 1.95.0 compatible versions
+   Compiling prusti-contracts-proc-macros v0.3.5 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts-proc-macros)
+   Compiling prusti-contracts v0.3.7 (/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contracts/prusti-contracts)
+   Compiling rest_isolation1790 v0.1.0 (/mnt/ssd/tmp/panini-1796/vec1796c-pAf4/full_owned_false)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.86s

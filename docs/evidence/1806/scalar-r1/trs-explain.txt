@@ -1,0 +1,5 @@
+panini1806-scalar-r1 (interactive) failed: exited with 101
+  submitted 2026-12-22 04:44:52.295013645 UTC  started Some(2026-12-22T04:44:54.921030648Z)  ended Some(2026-12-22T04:46:56.026054386Z)  exit Some(101)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.95 GiB, 131 CPU-seconds, 541.6 MB IO   log /home/sahasta/.local/state/trs/logs/panini1806-scalar-r1-j261222044452294-3309965-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 46% of periods (last minute)

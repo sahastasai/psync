@@ -1,0 +1,149 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.71s
+     Running tests/graph.rs (target/debug/deps/graph-a0494bc1682fbcae)
+
+running 38 tests
+test awaits_inside_bindings_overlap ... ok
+test awaits_in_arguments_are_hoisted ... ok
+test book_levels_wait_for_all_their_chains ... ok
+test chains_do_not_wait_for_each_other ... ok
+test clock_reads_stay_in_place ... ok
+test book_bounded_join_refills_slots ... ok
+test critical_sections_inside_a_statement_may_move ... ok
+test declared_and_strict_effects_stay_ordered ... ok
+test exit_guards_let_later_awaits_run_ahead ... ok
+test errors_match_sequential_order ... ok
+test fission_defers_exits_until_earlier_items_finish ... ok
+test fission_runs_carried_state_first ... ok
+test fresh_bindings_give_each_branch_its_own_value ... ok
+test guarded_branch_work_overlaps_and_borrows_end_before_moves ... ok
+test exits_wait_for_earlier_statements_in_later_levels ... ok
+test guarded_loop_bodies_prefetch_with_field_sensitivity ... ok
+test independent_loops_run_ahead_of_their_cache ... ok
+test injected_yields_let_urgent_work_run_inside_long_loops ... ok
+test locks_stay_in_place ... ok
+test loop_bodies_may_end_in_an_await ... ok
+test loop_exits_are_replayed_per_iteration ... ok
+test loop_carried_dependency_stays_sequential ... ok
+test loop_writes_need_a_hint_to_run_past_a_failure ... ok
+test loops_prefetch_in_order_with_a_bound ... ok
+test mutable_receiver_stays_sequential ... ok
+test nested_loops_run_ahead_across_outer_items ... ok
+test option_question_mark ... ok
+test ordinary_statements_keep_their_order ... ok
+test prefetched_trait_objects_stay_send ... ok
+test reads_overlap_but_writes_wait_for_earlier_exits ... ok
+test redis_keys_are_compared_at_run_time ... ok
+test return_is_performed_in_program_order ... ok
+test seq_marker_keeps_order ... ok
+test seq_on_a_loop_keeps_it_sequential ... ok
+test shadowing_and_mut_bindings ... ok
+test tree_overlaps_independent_waits ... ok
+test while_loops_split_with_a_hint ... ok
+test writes_to_one_service_keep_their_order ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/loop_correspondence.rs (target/debug/deps/loop_correspondence-087cae9108333c6f)
+
+running 2 tests
+test emitted_loop_rethrows_first_input_error_not_first_completed_error ... ok
+test emitted_loop_replays_input_order_after_out_of_order_prefixes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loop_replay_source.rs (target/debug/deps/loop_replay_source-4e8d94e0262773a8)
+
+running 2 tests
+test captured_expansion_matches_fresh_emitter ... ok
+test prefix_and_replay_ast_match_the_fresh_emitter ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/loop_runtime_drift.rs (target/debug/deps/loop_runtime_drift-45474611eb586f4d)
+
+running 3 tests
+test every_runtime_bridge_model_is_pinned ... ok
+test reviewed_runtime_model_inputs_are_unchanged ... ok
+test rejects_runtime_and_model_drift_and_missing_inputs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+
+src/replay_block.rs OK
+src/replay_block_mutant.rs OK
+warning: unnecessary parentheses around `break` value
+  --> src/prefix_closure.rs:12:39
+   |
+12 |                 break '__psync_chain2 (::core::option::Option::None);
+   |                                       ^                            ^
+   |
+   = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+   |
+12 -                 break '__psync_chain2 (::core::option::Option::None);
+12 +                 break '__psync_chain2 ::core::option::Option::None ;
+   |
+
+warning: 1 warning emitted
+
+
+running 2 tests
+test tests::named_cases ... ok
+test tests::exhaustive_small ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+warning: unnecessary parentheses around `break` value
+  --> src/prefix_closure.rs:12:39
+   |
+12 |                 break '__psync_chain2 (::core::option::Option::None);
+   |                                       ^                            ^
+   |
+   = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+   |
+12 -                 break '__psync_chain2 (::core::option::Option::None);
+12 +                 break '__psync_chain2 ::core::option::Option::None ;
+   |
+
+warning: 1 warning emitted
+
+test tests::exhaustive_small ... FAILED
+test tests::named_cases ... FAILED
+thread 'tests::exhaustive_small' (3965849) panicked at src/replay_block_mutant.rs:14:32:
+thread 'tests::named_cases' (3965850) panicked at src/replay_block_mutant.rs:14:32:
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+GATE1737_PASS real=0 mutant=101
+warning: unnecessary parentheses around `break` value
+  --> src/prefix_closure.rs:12:39
+   |
+12 |                 break '__psync_chain2 (::core::option::Option::None);
+   |                                       ^                            ^
+   |
+   = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+   |
+12 -                 break '__psync_chain2 (::core::option::Option::None);
+12 +                 break '__psync_chain2 ::core::option::Option::None ;
+   |
+
+warning: `replay_emitted` (lib) generated 1 warning (run `cargo fix --lib -p replay_emitted` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/state.rs (scripts/charon/replay_emitted/target/debug/deps/state-d6ff54aba6e8bb91)
+
+running 4 tests
+test return_equality_does_not_imply_state_equality ... ok
+test source_decoder_covers_distinct_repeated_and_two_errors ... ok
+test state_survives_first_error_and_rest_stops ... ok
+test exhaustive_state_contract ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+baseline: compiled, legacy=0, state=0
+error-write: compiled, legacy=0, state=101
+error-clear: compiled, legacy=0, state=101
+reverse: compiled, legacy=101, state=101
+drop-rest: compiled, legacy=101, state=101
+wrong-error: compiled, legacy=0, state=101
+wrong-value: compiled, legacy=0, state=101
+STATE_MUTANTS1737_PASS baseline=1 rejected=6 legacy_blind=4
+STATE1737_PASS

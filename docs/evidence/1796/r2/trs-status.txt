@@ -1,0 +1,6 @@
+panini1796-controls-r2 (interactive) done: finished
+  submitted 2026-12-22 00:20:13.054015050 UTC  started Some(2026-12-22T00:28:26.465355089Z)  ended Some(2026-12-22T00:31:40.993156367Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 4 cores, 2.0 GiB, heavy=false
+  used: peak 1.25 GiB, 216 CPU-seconds, 912.8 MB IO   log /home/sahasta/.local/state/trs/logs/panini1796-controls-r2-j261222002013053-961818-0.log
+  cpu: booked 2, now 4, peak 4 cores; throttled 0% of periods (last minute)
+  note: needed more than its 2 booked core(s) (grew to 4): ask for --cpus 4

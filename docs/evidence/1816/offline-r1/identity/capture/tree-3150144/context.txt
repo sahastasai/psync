@@ -1,0 +1,6 @@
+RUSTUP_TOOLCHAIN=Some("nightly-2026-08-15")
+RUSTC=None
+CARGO_TARGET_DIR=Some("/tmp/panini1816-offline-r1/identity")
+PRUSTI_CARGO=None
+PRUSTI_CHECK_OVERFLOWS=Some("true")
+CARGO_NET_OFFLINE=Some("true")

@@ -1,0 +1,12 @@
+full	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+full_noensures	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+full_owned	native=0	prusti=0	checked=1	kinds=	ids=
+for_borrowed	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+for_owned	native=0	prusti=0	checked=1	kinds=	ids=
+for_borrowed_untouched	native=0	prusti=0	checked=1	kinds=	ids=
+for_borrowed_u32	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+for_none	native=0	prusti=0	checked=1	kinds=	ids=
+while_borrowed	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 
+while_borrowed_untouched	native=0	prusti=0	checked=1	kinds=	ids=
+while_owned	native=0	prusti=0	checked=1	kinds=	ids=
+while_borrowed_u32	native=0	prusti=101	checked=1	kinds= 1 [Prusti: internal error];	ids=full_id: "invariant.not.established:insufficient.permission" 

@@ -1,0 +1,15 @@
+src/replay_block.rs OK
+src/replay_block_mutant.rs OK
+
+running 2 tests
+test tests::named_cases ... ok
+test tests::exhaustive_small ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+test tests::named_cases ... FAILED
+test tests::exhaustive_small ... FAILED
+thread 'tests::named_cases' (4038563) panicked at src/replay_block_mutant.rs:14:32:
+thread 'tests::exhaustive_small' (4038562) panicked at src/replay_block_mutant.rs:14:32:
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+GATE1737_PASS real=0 mutant=101

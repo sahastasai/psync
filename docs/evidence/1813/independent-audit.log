@@ -1,0 +1,9 @@
+AUDIT identity: source/native/exact formal obligation OK
+AUDIT identity_negation: source/native/exact formal obligation OK
+AUDIT push_return: source/native/exact formal obligation OK
+AUDIT push_bound: source/native/exact formal obligation OK
+AUDIT push_snapshot: source/native/exact formal obligation OK
+AUDIT identity_snapshot: source/native/exact formal obligation OK
+AUDIT reset: source/native/exact formal obligation OK
+AUDIT actual push call: bodyless permission/inhabitedness contract, no length relation
+AUDIT seven fixtures and 26 corrupted receipt controls pass

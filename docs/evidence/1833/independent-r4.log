@@ -1,0 +1,7 @@
+trs: waiting: memory cap: 44.0 GiB committed + 2.0 GiB > 40.0 GiB
+### trs panini1833-independent-r4 j261222140832770-4174753-0 start 2026-12-22T14:10:01.740846639+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+
+thread 'main' (4191693) panicked at scripts/charon/replay_emitted/audit1833.rs:105:9:
+assertion failed: hashes.starts_with("4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a  ")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+trs: j261222140832770-4174753-0 exited with 101

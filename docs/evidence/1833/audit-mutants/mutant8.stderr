@@ -1,0 +1,6 @@
+
+thread 'main' (30552) panicked at scripts/charon/replay_emitted/audit1833.rs:120:5:
+assertion `left == right` failed
+  left: {"cfg-if\t1.0.5", "either\t1.19.0", "getrandom\t0.4.4", "itertools\t0.10.5", "libc\t0.2.192", "proc-macro2\t1.0.107", "prusti-contracts\t0.3.7", "prusti-contracts-proc-macros\t0.3.5", "prusti-specs\t0.3.10", "quote\t1.0.47", "rustc-hash\t1.1.0", "syn\t3.0.10", "unicode-ident\t1.0.27", "uuid\t1.29.3", "vec1813_identity\t0.1.0", "vec1813_identity\t9.9.9"}
+ right: {"cfg-if\t1.0.5", "either\t1.19.0", "getrandom\t0.4.4", "itertools\t0.10.5", "libc\t0.2.192", "proc-macro2\t1.0.107", "prusti-contracts\t0.3.7", "prusti-contracts-proc-macros\t0.3.5", "prusti-specs\t0.3.10", "quote\t1.0.47", "rustc-hash\t1.1.0", "syn\t3.0.10", "unicode-ident\t1.0.27", "uuid\t1.29.3", "vec1813_identity\t0.1.0"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

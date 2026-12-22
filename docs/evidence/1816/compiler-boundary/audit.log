@@ -1,0 +1,11 @@
+case 0: rc 0, argv/stdio/exit/hashes exact
+case 1: rc 1, argv/stdio/exit/hashes exact
+case 101: rc 101, argv/stdio/exit/hashes exact
+case 7: rc 7, argv/stdio/exit/hashes exact
+case TERM: rc 143, argv/stdio/exit/hashes exact
+PATH case: bare compiler name resolved and hashed
+refusal case: rc 101, compiler not started
+RUSTC1816 CHECK PASS
+mutant drop-first-arg rejected: FAIL: case 0: compiler saw different argv
+mutant exit-zero rejected: FAIL: case 1: rc 0, expected 1
+RUSTC1816 AUDIT PASS

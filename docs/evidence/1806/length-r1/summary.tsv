@@ -1,0 +1,4 @@
+fixture	native	prusti	verification_error	internal_error
+length_old_head	0	101	true	false
+length_snapshot_head	0	101	true	false
+length_snapshot_tail	0	101	true	false

@@ -1,0 +1,5 @@
+panini1837-review-build-r3 (interactive) done: finished
+  submitted 2026-12-22 16:38:56.311983246 UTC  started Some(2026-12-22T16:40:16.604941694Z)  ended Some(2026-12-22T16:41:08.664048862Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.11 GiB, 3 CPU-seconds, 89.7 MB IO   log /home/sahasta/.local/state/trs/logs/panini1837-review-build-r3-j261222163856311-1141062-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 0% of periods (last minute)

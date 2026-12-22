@@ -1,0 +1,10 @@
+### trs panini1808-plain-r1 j261222061100459-4143318-0 start 2026-12-22T06:11:03.466873808+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+push_unconstrained	0	101	false	false
+push_room	0	101	false	false
+push_exact	0	101	false	false
+push_negation	0	101	false	false
+push_reset	101	101	false	false
+
+thread 'main' (4143486) panicked at scripts/charon/replay_emitted/vec1808.rs:145:5:
+diagnostic receipts failed; inspect logs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

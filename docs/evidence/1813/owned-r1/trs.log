@@ -1,0 +1,7 @@
+### trs panini1813-owned-r1 j261222075540950-970367-0 start 2026-12-22T07:58:30.677911577+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+
+thread 'main' (990671) panicked at scripts/charon/replay_emitted/vec1813.rs:27:5:
+assertion `left == right` failed: ambiguous edit
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

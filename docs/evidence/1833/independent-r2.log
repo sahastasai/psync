@@ -1,0 +1,4 @@
+
+thread 'main' (4104656) panicked at scripts/charon/replay_emitted/audit1833.rs:63:13:
+assertion failed: read(call.join("args.txt")).contains("--offline\n--locked\n")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
