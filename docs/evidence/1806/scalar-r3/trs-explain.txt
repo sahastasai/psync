@@ -1,0 +1,5 @@
+panini1806-scalar-r3 (interactive) done: finished
+  submitted 2026-12-22 05:00:26.343734204 UTC  started Some(2026-12-22T05:00:28.369812334Z)  ended Some(2026-12-22T05:02:48.545788953Z)  exit Some(0)
+  hints: 2.0 GiB, 2 cpus, heavy=false  |  given: 2 cores, 2.0 GiB, heavy=false
+  used: peak 0.81 GiB, 141 CPU-seconds, 293.8 MB IO   log /home/sahasta/.local/state/trs/logs/panini1806-scalar-r3-j261222050026343-3446176-0.log
+  cpu: booked 2, now 2, peak 2 cores; throttled 30% of periods (last minute)

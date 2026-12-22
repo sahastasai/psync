@@ -1,0 +1,6 @@
+### trs panini1806-scalar-r4 j261222051231329-3581534-0 start 2026-12-22T05:12:35.141843121+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+positive	0	0	false	false
+negation	0	101	true	false
+assignment_mutant	101	101	true	false
+bound_only	0	101	true	false
+INVARIANT1806 stage=scalar expectations=pass

@@ -1,0 +1,5 @@
+### trs panini1806-length-r1 j261222050508503-3497044-0 start 2026-12-22T05:05:11.052370236+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+length_old_head	0	101	true	false
+length_snapshot_head	0	101	true	false
+length_snapshot_tail	0	101	true	false
+INVARIANT1806 stage=length expectations=pass

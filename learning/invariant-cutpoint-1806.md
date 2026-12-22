@@ -29,6 +29,6 @@ fail. The ledger keeps Prusti scalar acceptance separate from missing Lean and
 full-source refinement. No new owner preference or permission is inferred.
 
 **Open:** isolate push/length framing from runtime calls and early Result exits
-in the next board activity. No production emitter change follows from diagnostic
+in Sarasvati #1808 (registered, not started). No production emitter change follows from diagnostic
 copy acceptance. Use the same positive/negation/body-mutation discipline if a
 length property becomes checkable.

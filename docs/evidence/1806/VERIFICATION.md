@@ -2,7 +2,7 @@
 
 | Obligation | Status | Evidence |
 | --- | --- | --- |
-| Scalar mutable-state contract, no requires, overflow ON | Prusti pass | scalar-r3 positive log |
+| Scalar mutable-state contract, no requires, overflow ON | Prusti pass | scalar-r3 and scalar-r4 positive logs |
 | Scalar negation | rejected as required | asserted expression, no internal error |
 | Scalar assignment mutation | rejected as required | first-iteration state invariant; native state mismatch |
 | Scalar state-invariant omission | rejected as required | postcondition |
@@ -20,3 +20,7 @@ more precise emitted-copy diagnostic boundaries. Per the two-gate project rule,
 this is NOT a fully verified Rust+Lean deliverable. Full replay prusti: fail;
 lean: missing. No emitted-loop property, trusted library, termination or gen_ok
 closure is claimed. No production/runtime or proof-policy change.
+
+**Tested:** final scalar-r4 also passes the stricter exact-diagnostic gate.
+Independent provenance/refusal audits: source-audit.log and refusal-audit.log.
+Open length-framing continuation is Sarasvati #1808; not blocked on owner action.

@@ -140,3 +140,29 @@ invariant does not establish a defect in Vec or in the emitted replay.
 peak0.84GiB,163CPU-seconds. The installed Prusti source commit was read as
 `682edd0677366365f2ea07c1c20cd11c5762dcab`; historical pilot details are reported
 in `/mnt/ssrhdd/tools/prusti/PRUSTI-PILOT.md`.
+
+### Final acceptance replay and continuation
+
+**Tested:** `scalar-r4` reruns the same positive and three controls after the
+runner's gate was strengthened to require the intended assertion, first-iteration
+state invariant and postcondition diagnostic respectively. All expectations pass;
+the positive Prusti check is0, controls101, and the native assignment mutant fails
+the observable-state test. **Measured:** trs `j261222051231329-3581534-0`, exit0,
+peak1.00GiB,151CPU-seconds. This validates the stronger gate, not an additional
+independent property. Each run retains `trs-explain.txt` and `trs.log`.
+
+**Tested independently of the Rust materializer:** `source-audit.log` records
+standard `sed` removal and `cmp` checks for all four annotated copies, five
+native three-test receipts and a clean diff of production/proofs/tests/captured
+source against the parent commit. `refusal-audit.log` records refusal of an
+existing evidence directory, a path traversal name and an unknown stage before
+new output; the saved earlier summary remains byte-identical. Rustfmt and
+whitespace checks pass. `SHA256SUMS` covers the retained evidence files other
+than itself.
+
+**Open continuation: Sarasvati #1808.** Establish the smallest Vec push/length
+contract, then vary borrowed loop, runtime-call framing and early Result exit
+one factor at a time in a new isolated worktree. Keep existing source captures
+and arithmetic checks, require semantic controls if a positive passes, and
+retain precise unsupported results otherwise. #1806 closes its bounded
+investigation; the emitted-source Rust/Lean contract remains open.
