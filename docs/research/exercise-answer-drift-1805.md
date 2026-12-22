@@ -67,8 +67,8 @@ A source scan for report-like phrases after `Exercises` is an inventory aid,
 not proof that every exercise or every claim has been found. Extend the cases
 in this order, checking the actual source and exercise transformation:
 
-1. Done in the loops step below; still open there: the `### Exercises` inside
-   `internals/loops` (per-item file targets, line 164).
+1. Done: `guide/loops`, `internals/loops` and its `### Exercises` on per-item
+   file targets (see the per-item targets step).
 2. `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
    `foundations/effects`, `guide/specs`, `safety/effects` and
    `contributing/effect-rule`: inline claims and requested edits.
@@ -179,3 +179,23 @@ string literally in the book, or only my paraphrase of it? Book-quoted fragments
 The first fix missed one case: `concepts` 4 says “the level becomes `n0->n2 || n1->n3`”, again without
 `level 0:` (CI run `51004984477`). Its pre-push simulation covered only the cases already edited;
 the second simulation ran every `check` quote in the new tests against both the book and the CLI.
+
+## Per-item targets step (fourth PR)
+
+Branch `vyasa/1805-remaining-slot2`, from main `7aa43ff`. The `### Exercises` subsection of
+`internals/loops` (before `## Fission`) gives two listings; exercises 2 and 3 edit the first one's
+`let path`.
+
+| Exercise | Added CLI check |
+|---|---|
+| 1 | `16 at a time; per-item targets checked at run time`, and not "assumed distinct" |
+| 2 | `api.locate(name).await` with `effects(read(locate))`: assumed distinct, the path depends on `path` |
+| 2, undeclared | `would write unknown (locate) in every iteration at once` |
+| 3 | `dirs[0].join(name)`: the same "assumed distinct" message |
+| 4 | the `total` write against every iteration's read |
+
+**Drift found (measured with the CLI before the test was written).** The exercise set-up never
+declared `locate`. Undeclared, it counts as a write to anything, so exercise 2's loop is refused,
+not prefetched with distinct targets assumed. The book now marks the function
+`#[psync::graph(effects(read(locate)))]` and answer 2 states what happens without it. The other
+three answers agreed with the CLI unchanged.
