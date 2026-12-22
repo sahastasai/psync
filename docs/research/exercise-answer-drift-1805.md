@@ -101,8 +101,8 @@ in this order, checking the actual source and exercise transformation:
    (`overview` 3-5, `foundations/effects` 1, 2, 4, 5, `specs` 3,
    `effect-rule` 2-3) are prose about the design, not CLI output, and are
    not checked here.
-3. Reconcile `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
-   with the adjacent-fence gate; do not duplicate already checked reports.
+3. Done: `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
+   (see the reconciliation step).
 4. Treat `safety/check`, `safety/facts`, `phase2/audit` and `guide/predicting`
    separately: they may require compiler facts, synchronous options or timing
    traces. Plain async `psync-expand` is insufficient for some of these claims.
@@ -110,6 +110,29 @@ in this order, checking the actual source and exercise transformation:
 `reference/names` also contains exercise barrier classifications; inspect these
 as statements rather than assuming a full quoted report is available. No global
 exercise count or acceptance is inferred from the source scan.
+
+## Reconciliation step: getting-started, by-hand, phase2/using
+
+`scripts/check-book-examples.py` already compares a Rust fence directly followed
+by a `region` report. `internals/by-hand` answers 1-3 have that shape, so they
+are not duplicated; answer 4 is prose. The other three chapters quote reports
+for edits made only in prose; `getting_started_answers`, `by_hand_answers` and
+`phase2_using_answers` now apply each edit and compare the quoted lines.
+
+**Drift found** (prebuilt `psync-expand`, then the tests):
+
+- `phase2/using` answer 1 dropped `{write unknown (slow)}` from every node and
+  the `unclassified` line that the CLI prints, and that the chapter's own
+  listing above shows. Restored.
+- `phase2/using` answer 2: the exercise says to remove `#[psync::speculate]`
+  from *either* later `if`; the answer described only the second. Removing it
+  from the third gives `n0 -> n2` and `n1 -> n2` and `level 0: n0 || n1`,
+  `level 1: n2`. The answer now covers both; the time is two steps either way.
+  The test takes the function from `examples/phase2.rs` verbatim and also
+  checks the unedited one has no `may exit` edge (negative control).
+
+Not CLI-checked: getting-started answer 2 (Cargo caching) and the timing
+estimates (no run-time measurement here); by-hand answers 3-5 are prose.
 
 ## Independent review and formal limits
 

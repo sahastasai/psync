@@ -369,22 +369,25 @@ explains why data-race freedom lets threads be modelled that way.
 
    ```text
      region 0:
-       n0: a = slow (log , "a" , 100 ,… [blocks]
-       n1: b = slow (log , "b" , 100 ,… [blocks]
-       n2: c = slow (log , "c" , 100 ,… [blocks]
+       n0: a = slow (log , "a" , 100 ,… [blocks] {write unknown (slow)}
+       n1: b = slow (log , "b" , 100 ,… [blocks] {write unknown (slow)}
+       n2: c = slow (log , "c" , 100 ,… [blocks] {write unknown (slow)}
        n0 -> n1 (reads `a`)
        n0 -> n2 (reads `a`)
        level 0: n0
        level 1: n1 || n2
+     unclassified (ordered writes to anything): slow
    ```
 
    Still two steps: `a` alone, then `b` and `c` together, so about 200 ms, as before. Only the
    shape of the schedule changed.
-2. Without `#[psync::speculate]` on the second `if`, the edge `n0 -> n1 (may exit before
-   fs::write runs)` comes back: the first `if` may return an error, and the second writes a file.
-   The schedule becomes `level 0: n0->n1 || n2`. Two downloads run one after the other and the
-   third beside them, so about 100 ms instead of 51 ms (about 1.5× instead of 3×). Measure it with
-   `cargo run --release --example phase2 --no-default-features --features std`.
+2. It depends on which one. Without `#[psync::speculate]` on the second `if`, the edge
+   `n0 -> n1 (may exit before fs::write runs)` comes back: the first `if` may return an error,
+   and the second writes a file. The schedule becomes `level 0: n0->n1 || n2`. Without it on the
+   third, two edges come back, `n0 -> n2` and `n1 -> n2`, because either earlier `if` may return
+   before the third writes: `level 0: n0 || n1`, then `level 1: n2`. Either way two downloads run
+   one after the other, so about 100 ms instead of 51 ms (about 1.5× instead of 3×). Measure it
+   with `cargo run --release --example phase2 --no-default-features --features std`.
 3. The guard lives as long as its binding. `let guard = ..` keeps the lock until the end of the
    block, so everything after it runs inside the critical section, and moving the statement would
    move the section's start. In `*m.lock().unwrap() += 1;` the guard is a temporary, dropped at the
