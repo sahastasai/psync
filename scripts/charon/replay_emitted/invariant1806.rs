@@ -78,6 +78,10 @@ fn main() {
     let stage = &args[1];
     let tag = &args[2];
     assert!(
+        matches!(stage.as_str(), "scalar" | "full" | "length"),
+        "unknown stage"
+    );
+    assert!(
         !tag.is_empty()
             && tag
                 .bytes()
@@ -180,7 +184,7 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
     let mut rows = String::from("fixture\tnative\tprusti\tverification_error\tinternal_error\n");
     let mut ok = true;
     for (name, _, expected) in &cases {
-        // Mutants and negation probes must compile; only real implementations run tests.
+        // The assignment mutant must compile and fail the same observable-state test.
         let mode = if *name == "positive"
             || *name == "assignment_mutant"
             || stage == "full"
@@ -209,7 +213,16 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
             ok &= prusti == *expected;
             if *expected != 0 {
                 ok &= if stage == "scalar" {
-                    verification_error && !internal_error
+                    verification_error
+                        && !internal_error
+                        && match *name {
+                            "negation" => log.contains("the asserted expression might not hold"),
+                            "assignment_mutant" => log.contains(
+                                "loop invariant might not hold in the first loop iteration",
+                            ),
+                            "bound_only" => log.contains("postcondition might not hold"),
+                            _ => false,
+                        }
                 } else {
                     internal_error
                 };
