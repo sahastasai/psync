@@ -19,3 +19,14 @@ The current wrapper `scripts/deploy-book.sh` defaults to building and then runni
 ## Pending
 
 A fresh full `scripts/build-site.sh`, generated-site API/link preflight, and the default Wrangler dry run remain to be run. Capture job/log, hashes, resource limits and preview screenshot if available. The build must be stopped before any publication action. Existing #151 remains owner-gated.
+
+## Full local site build (2026-12-22)
+
+- `scripts/build-site.sh` passed in trs job `j261222185406643-2285680-0` (exit 0; 6 GiB cap, 2 booked CPUs, 90 minute timeout). It built mdBook, the release wasm playground, workspace Rustdoc, psync-check Rustdoc, and Lean doc-gen4 pages; terminal log: `/home/sahasta/.local/state/trs/logs/vyasa1847-site-build-j261222185406643-2285680-0.log`.
+- **Measured:** peak memory 3.91 GiB, 1529 CPU-seconds, 3298.1 MB I/O. CPU quota dynamically changed during the run; job ended with its 2 booked CPUs. This records actual scheduler behavior, not a throughput comparison.
+- Output `book/book` contains 2980 files and occupies 203 MiB. SHA-256: `book/book/index.html` = `e5dbc5bc5594fb5a34878bd6632abf5823c52cd6afc59a7a2b7fa8ab3b34c2a6`; `book/book/api/index.html` = `2fb5f657cf4f09b83a6937e1cdb980a961a6654f414773b3be41f969590570e0`; `book/book/playground/psync_play.wasm` = `63f0dc68b22845665a6c5d89a6948d0b6d92132ba295760eaf53bed5b25b238d`.
+- **Limits:** Lean doc-gen4 logged equational-lemma/heartbeat warnings in dependencies, but all 239 targets completed and the site build exited 0. This is a documentation build result, not a new Lean theorem verification or review of those warnings.
+
+## Remaining local gates
+
+The built-site `scripts/check-api-links.sh` and `scripts/deploy-book.sh --skip-build` Wrangler dry run have not yet been run. No upload or publication has occurred; #151 remains blocked on owner go-ahead.
