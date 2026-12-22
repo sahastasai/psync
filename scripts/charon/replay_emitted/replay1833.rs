@@ -320,7 +320,7 @@ fn replay(archive: &Path, requested: &Path) -> Result<()> {
         let mut cmd = trs(&work, &format!("panini1833-build-{name}"));
         cmd.args([
             "--",
-            "rustup",
+            RUSTUP,
             "run",
             TOOLCHAIN,
             "rustc",
