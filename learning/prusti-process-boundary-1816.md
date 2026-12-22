@@ -70,3 +70,25 @@ inputs even when the final lock omits feature-enabled packages. A repeated
 package list alone does not constrain them.
 **Open:** restored-archive replay, integrity refusal controls and child-driver
 identity; no general Vec contract, Lean or source refinement follows.
+
+## Current outcome, 2026-12-22 ~12:25Z
+
+**See it how it is (tested):** the saved2.2MiB registry snapshot restored at a new
+path also gives offline fresh-target identity0/semantic-negation101. All15compiled
+versions agree with the original capture. Missing uuid and changed cfg-if source
+are rejected; existing output refuses without changing it. Executed-driver trace,
+5tool and50local-source before/after hashes delimit the observed identity.
+The first trace audit failed at symlink spelling; the corrected comparison
+resolves the expected path and the retained result audit passes.
+
+**See it better than it is (construal):** bind each claim to the boundary that
+can support it: source restriction for resolution, compiler records for inputs,
+execve for path, before/after hashes for sampled identity, exact assertion for
+semantic rejection. A lock, a path, an exit code and a proof are different things.
+
+**Make it how you see it:** diagnostic obligations and restore/integrity controls
+are complete in1816 evidence. Keep the3path packages and tool hashes as explicit
+local prerequisites; the registry archive is not a complete portable verifier.
+General Vec contracts, Rust-tool Prusti proofs, Lean and source refinement remain
+outside this diagnostic acceptance. No runtime, installed tool, trust or owner
+permission changed, and no measured future time saving is claimed.

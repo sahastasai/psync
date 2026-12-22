@@ -1,5 +1,65 @@
 # Sarasvati #1816: actual formal dependency capture
 
+## Current result, 2026-12-22 ~12:25Z
+
+**Tested diagnostic acceptance:** actual compiler process capture and an exact
+registry source snapshot reproduce the captured formal dependency versions on
+fresh offline targets. Both the initial vendor set and its saved archive restored
+at another path give identity0 and semantic-negation101 at the intended assertion,
+with overflow ON and no internal/invalid-specification/postcondition error.
+Each offline pair records60compiler processes and15distinct package versions,
+equal to Cargo's compile/check lines and capture-r1. Native-r5 reaches the same
+14dependencies, then fails at the documented plain-rustc/Prusti feature boundary.
+
+`pin-r1/vendor.tar.zst` contains exactly24registry source packages (2.2MiB archive;
+18MiB unpacked), including target-specific dependencies from the28-node metadata
+graph. `pin1816.rs` makes an exact-version resolver and calls Cargo vendor. The
+three local Prusti path packages remain installed dependencies: their50source
+file hashes are checked before/after the restored replay. This is a registry
+snapshot with measured local tool/source identities, not a relocatable Prusti
+installation. The final fixture lock still has3packages; it is **not** the pin.
+
+**Tested independent controls:** package directory set equals the24expected
+name/version rows; removing uuid rejects offline resolution with101; changing
+cfg-if source rejects its checksum with101; existing output refuses with101
+without changing the prior manifest/lock. See `pin-r1/resume-check.log` and the
+retained stderr/exit receipts. The restored formal run's initial audit stopped
+at a wrong driver path spelling; `MISSED.md` records that failure and correction.
+No failed gate is represented as a successful job.
+
+**Tested tool identity boundary:** `pin-r1/execve.txt` records the resolved
+prusti-driver path actually executed. All5before/after executable hashes agree,
+including driver; per-compiler spawn-time hashes identify prusti-rustc and extern
+inputs. These observations do not prove absence of changes between snapshots,
+identify capture-r1's old loaded binary, or attest to all JVM/backend files.
+
+**Measured:** restored formal job j261222121747867-3289531-0 used0.65GiB peak,
+92CPU-s; its exit1 was the path-audit failure after both formal expectations passed.
+Resume j261222122315089-3352148-0 exited0. Rounded zero counters on that short
+resume are not interpreted as zero resource use. Earlier jobs are listed below.
+
+**Limits:** diagnostic acceptance only. Prusti fixture identity passes and its
+semantic negation fails as intended; the Rust diagnostic tools themselves have
+no Prusti proof. Lean missing; no general Vec contract, Rust/Lean source
+refinement, installed-tool repair, trust change, merge or production release.
+Governed reviewer chooser refused (no schedule); no independent-agent verdict.
+Sections below retain the chronological observations and earlier open steps.
+
+### Reproduce with a new output tag and fresh scratch
+
+Restore `pin-r1/vendor.tar.zst` into a fresh directory. Set a fresh CARGO_HOME's
+config.toml to replace crates-io with that absolute vendor directory; the saved
+vendor.stdout shows the config shape, but its original /tmp path must be changed.
+Require the local path-source and tool hashes to match before claiming this
+candidate's reproduction. Compile graph1816.rs and rustc1816.rs with the recorded
+nightly, set RUSTC_WRAPPER and a fresh RUSTC1816_DIR, then run graph1816 `offline
+NEW_TAG` through trs with SCRATCH_ROOT fresh, CARGO_NET_OFFLINE=true and
+GRAPH_SEED_LOCK pointing to capture-r2/identity/Cargo.lock. Inspect the two exact
+diagnostics and compare all recorded packages, rather than treating exit0 of a
+wrapper as acceptance. `pin-r1/final-check.sh` records the complete exercised
+procedure with its resolved-path correction; `resume-check.sh` checks the retained
+restored run and integrity controls without repeating the formal work.
+
 ## Hear it as it is
 
 Capture the actual Prusti formal dependency graph and test fresh-target offline
@@ -28,7 +88,7 @@ then compare feature-enabled metadata, lock bytes, source/tool hashes and
 fresh-target verifier outcomes. A final lock or a cargo tree alone is not a
 record of the exact compiler invocation. No pinned replay is claimed yet.
 
-## Blockers and next action
+## Initial blockers and next action (historical)
 
 No owner blocker. Implement bounded Rust diagnostic capture; run through trs
 with existing CPU/memory limits. Acceptance requires identity0, intended
@@ -86,7 +146,7 @@ model client, quota edit or new provider selection was used to bypass it.
 Artifact comparisons above were written independently of the capture code;
 they are not an independent-agent review or a formal proof.
 
-## Exact continuation
+## Earlier continuation (superseded by current result)
 
 Activity1816 remains partial. Its offline verifier replay step is held by the
 missing canonical binary. Other work in scope remains: add a Rust compiler
