@@ -188,6 +188,12 @@ fn captured_packages(capture: &Path, negation: &Path) -> Result<(BTreeSet<String
                     .strip_suffix("\")")
             })
         };
+        require(
+            code == "0\n"
+                || (value("CARGO_PKG_NAME") == Some("vec1813_identity")
+                    && value("CARGO_PKG_VERSION") == Some("0.1.0")),
+            "failed compiler lacks negation package identity",
+        )?;
         if let (Some(name), Some(version)) = (value("CARGO_PKG_NAME"), value("CARGO_PKG_VERSION")) {
             require(
                 code == "0\n" || name == "vec1813_identity",
@@ -463,5 +469,37 @@ mod tests {
             toml_path(Path::new("/tmp/a \"b\\c")).unwrap(),
             "\"/tmp/a \\\"b\\\\c\""
         );
+    }
+    #[test]
+    fn compiler_one_is_only_the_negation_not_cargo_101() {
+        let d = temp();
+        let capture = d.join("compiler");
+        fs::create_dir(&capture).unwrap();
+        let row = capture.join("row");
+        fs::create_dir(&row).unwrap();
+        let negation = d.join("negation");
+        fs::write(row.join("cwd.txt"), negation.to_str().unwrap()).unwrap();
+        fs::write(
+            row.join("env.txt"),
+            "CARGO_PKG_NAME=Some(\"vec1813_identity\")\nCARGO_PKG_VERSION=Some(\"0.1.0\")\n",
+        )
+        .unwrap();
+        fs::write(row.join("argv.bin"), b"compiler\0").unwrap();
+        fs::write(row.join("inputs.sha256"), b"receipt").unwrap();
+        fs::write(row.join("exit.txt"), b"1\n").unwrap();
+        assert_eq!(captured_packages(&capture, &negation).unwrap().1, 1);
+        for code in ["0\n", "101\n", "7\n"] {
+            fs::write(row.join("exit.txt"), code).unwrap();
+            assert!(captured_packages(&capture, &negation).is_err());
+        }
+        fs::write(row.join("exit.txt"), "1\n").unwrap();
+        assert!(captured_packages(&capture, &d.join("wrong")).is_err());
+        fs::write(
+            row.join("env.txt"),
+            "CARGO_PKG_NAME=None\nCARGO_PKG_VERSION=None\n",
+        )
+        .unwrap();
+        assert!(captured_packages(&capture, &negation).is_err());
+        fs::remove_dir_all(d).unwrap();
     }
 }
