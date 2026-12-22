@@ -147,7 +147,7 @@ also matches the earlier `### Exercises` subsection. The failure was in the harn
 the book. Question that would have caught it: is the marker unique in the chapter?
 The split now anchors on the line start (`"\n## Exercises"`).
 
-## Concepts and hints step (third PR)
+## Concepts, hints and hoisting step (third PR)
 
 Branch `vyasa/1805-loops-slot2`, after main `1df3514`. Each variant is derived from the book's
 own listing by a textual edit, so a changed listing breaks the test rather than going stale.
@@ -160,6 +160,7 @@ own listing by a textual edit, so a changed listing breaks the test rather than 
 | `guide/concepts` 4 | `rx.send(b)`: no `n2 -> n3`, level `n0->n2 \|\| n1->n3`, ``{write `rx` `b` (send)}`` |
 | `guide/hints` 1 | without `fresh`: three edges incl. ``writes `pool` ``, chain `n0->n1->n2`, `(unchanged)` |
 | `guide/hints` 2 | `app-19` with no hint, `speculate`, `independent`, both: conflict / conflict / exit edge / `n0 \|\| n1`; each single hint also checked for the absence of the other edge |
+| `internals/hoisting` 1–3 | hoisted `pop` (prefix; the report truncates the node) and `size` in level 0, `combine` in level 1; the operand pair stays one node; the book's split gives three in level 0; the tail split `let __psync_t1` |
 
 **Measured:** every claim agreed with the prebuilt CLI before the test was written; no book text
 changed. **Not checked:** the timings (2T, 4T, 6T) in concepts 1–2 are arithmetic on the

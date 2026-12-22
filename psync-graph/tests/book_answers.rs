@@ -628,3 +628,48 @@ fn hints_answers() {
         &["level 0: n0 || n1"],
     );
 }
+
+#[test]
+fn hoisting_answers() {
+    let book = chapter("internals/hoisting.md");
+    let (_, exercises) = book.split_once("\n## Exercises").unwrap();
+    let fence = |text: &str| {
+        fences(exercises)
+            .into_iter()
+            .find(|s| s.contains(text))
+            .unwrap()
+    };
+    let pop = expand(&fence("log.pop()"), "f");
+    check(
+        &book,
+        &pop,
+        &[
+            "__psync_h2 = log . pop () . unwrap (",
+            "__psync_h3 = size()",
+            "level 0: n0 || n1 || n2",
+        ],
+    );
+    assert!(pop["explain"].as_str().unwrap().contains("level 1: n3"));
+    let pair = fence("api.extra()");
+    check(
+        &book,
+        &expand(&pair, "f"),
+        &["total = size()", "level 0: n0 || n1"],
+    );
+    let split = edit(
+        &pair,
+        "let total = api.size().await + api.extra().await;",
+        "let s = api.size().await; let e = api.extra().await; let total = s + e;",
+    );
+    assert!(
+        book.contains("let s = api.size().await; let e = api.extra().await; let total = s + e;")
+    );
+    let output = expand(&split, "f");
+    assert!(output["explain"]
+        .as_str()
+        .unwrap()
+        .contains("level 0: n0 || n1 || n2"));
+    let tail = expand(&fence("fn h("), "h");
+    check(&book, &tail, &["level 0: n0 || n1"]);
+    expanded_agrees(&book, &tail, "let __psync_t1 = api.two().await;");
+}
