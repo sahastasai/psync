@@ -260,6 +260,102 @@ fn refusals(tool: &Path, archive: &Path, scratch: &Path) {
         "PASS existing/dangling/wrong-archive/relative-output controls; sentinel preserved, no fresh output created"
     );
 }
+fn prerequisite_mutants(repo: &Path, scratch: &Path) {
+    fs::create_dir(scratch).unwrap();
+    let source_dir = repo.join("scripts/charon/replay_emitted");
+    let source = read(source_dir.join("replay1833.rs"));
+    let rustup = "/nix/store/90ljbla2hjxx5w372fcwsl82i5pvn771-rustup-1.29.0/bin/rustup";
+    for (constant, file) in [
+        ("TOOLS", "tools.before.sha256"),
+        ("SOURCES", "path-sources.before.sha256"),
+    ] {
+        let manifest = read(repo.join("docs/evidence/1816/pin-r1").join(file));
+        let mut changed = manifest.clone();
+        changed.replace_range(..1, if manifest.starts_with('0') { "1" } else { "0" });
+        let declaration = format!(
+            "const {constant}: &str = include_str!(\"../../../docs/evidence/1816/pin-r1/{file}\");"
+        );
+        assert!(source.contains(&declaration));
+        let mutant = source
+            .replace(
+                &declaration,
+                &format!("const {constant}: &str = {changed:?};"),
+            )
+            .replace(
+                "include_str!(\"",
+                &format!("include_str!(\"{}/", source_dir.display()),
+            );
+        let path = scratch.join(format!("mutant-{constant}.rs"));
+        fs::write(&path, mutant).unwrap();
+        let binary = scratch.join(format!("mutant-{constant}"));
+        let compile = Command::new("trs")
+            .args([
+                "run",
+                "--name",
+                "panini1833-prereq-mutant",
+                "--class",
+                "interactive",
+                "--mem",
+                "2G",
+                "--cpus",
+                "2",
+                "--timeout",
+                "15",
+                "--dir",
+            ])
+            .arg(repo)
+            .args([
+                "--",
+                rustup,
+                "run",
+                "nightly-2026-08-15",
+                "rustc",
+                "--edition=2024",
+                "-Dwarnings",
+                "--crate-name",
+                "prerequisite_mutant",
+            ])
+            .arg(&path)
+            .arg("-o")
+            .arg(&binary)
+            .output()
+            .unwrap();
+        fs::write(
+            scratch.join(format!("compile-{constant}.stdout")),
+            &compile.stdout,
+        )
+        .unwrap();
+        fs::write(
+            scratch.join(format!("compile-{constant}.stderr")),
+            &compile.stderr,
+        )
+        .unwrap();
+        assert!(
+            compile.status.success(),
+            "mutant compile failed; inspect retained logs"
+        );
+        let output = scratch.join(format!("refused-{constant}"));
+        let result = Command::new(&binary)
+            .arg(&output)
+            .arg(repo.join("docs/evidence/1816/pin-r1/vendor.tar.zst"))
+            .output()
+            .unwrap();
+        fs::write(
+            scratch.join(format!("refuse-{constant}.stderr")),
+            &result.stderr,
+        )
+        .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("prerequisite hash mismatch"));
+        assert!(
+            !output.exists(),
+            "bad prerequisite reached output preparation/verifier startup"
+        );
+    }
+    println!(
+        "PASS compiled tool-hash and local-source-hash mutants refused before output creation; installed files unchanged"
+    );
+}
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     match args
@@ -269,6 +365,9 @@ fn main() {
         .as_slice()
     {
         ["audit", root] => check(Path::new(root)),
+        ["prerequisite-mutants", repo, scratch] => {
+            prerequisite_mutants(Path::new(repo), Path::new(scratch))
+        }
         ["mutants", root, scratch] => mutants(Path::new(root), Path::new(scratch)),
         ["refusals", tool, archive, scratch] => {
             refusals(Path::new(tool), Path::new(archive), Path::new(scratch))
