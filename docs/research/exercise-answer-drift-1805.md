@@ -91,3 +91,34 @@ regressions are executable checks, not a substitute claim of external review.
 Prusti: not run on this test harness. Lean: no theorem changed; the chain wording
 is checked against `PairwiseIndependent` and `Runs` in `verify/Schedule.lean`.
 No Prusti/Lean verification of the harness is claimed.
+
+## Final candidate receipt
+
+**Tested:** candidate `cab96ceec13e8adf220f8049025d7b0cd0663fbb`, trs
+`j261222051142200-3574864-0`, terminal exit 0 at 2026-12-22 05:23:55 UTC:
+
+```text
+cargo test -p psync-graph --features cli --test book_answers
+cargo test --no-default-features
+cargo test --no-default-features --features std --test multi
+cargo test -p psync-graph --no-default-features --lib
+cargo test -p psync-graph --features cli --lib
+cargo run --example graph_suite --no-default-features -- --brief
+(cd psync-check && nix-shell -p rustup --run 'cargo test')
+/home/sahasta/.elan/toolchains/leanprover--lean4---v4.22.0/bin/lean verify/Schedule.lean
+scripts/check-book.sh
+git diff --check
+```
+
+All nine added tests pass, including controls. Analyzer configurations: 80 and
+105 tests. The checker: 12 unit tests and 15 fixture tests. Full book: 65 pages,
+zero broken links, 27 matching adjacent reports and three matching quoted-output
+blocks. Existing ignored measurements/doctests remain ignored; none was added.
+The root regressions, MultiExecutor and graph suite also exit 0. The Lean result
+checks the existing model; it does not verify this harness or generated Rust.
+
+**Measured:** 2.23 GiB peak memory, 589 CPU-seconds. Requested 6 GiB / 2 CPUs;
+trs temporarily admitted up to 4 CPUs. No child model was started. Exact local
+log: `/home/sahasta/.local/state/trs/logs/vyasa-1805-final-j261222051142200-3574864-0.log`.
+All six hosted checks at `cab96ce` were `SUCCESS` in run `50979393489`.
+This receipt-only follow-up changes neither the tested Rust nor the book source.
