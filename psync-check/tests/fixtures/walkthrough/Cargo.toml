@@ -1,0 +1,4 @@
+# The crate of book/src/safety/check.md's walkthrough; its exercises edit a copy.
+[workspace]
+members = ["app"]
+resolver = "3"
