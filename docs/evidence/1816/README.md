@@ -188,3 +188,22 @@ identify the loaded binary of capture-r1.
 **Measured:** trs j261222114830192-3009222-0 terminal0, peak0.54GiB,30CPU-s.
 **Open:** pinned offline identity and intended negation; Lean missing. Governed
 review chooser again refused because rule has no [schedule]; no agent verdict.
+
+## Exact registry snapshot and first offline replay, ~12:02Z
+
+**Tested:** Rust pin1816 prepared a resolver with all24registry packages from
+metadata-r1 at exact versions; Cargo vendor produced exactly those24directories.
+Isolated CARGO_HOME has only a source replacement pointing to that vendor set.
+No shared Cargo configuration was changed. `offline-r1/summary.tsv` records
+identity0 and intended semantic-negation101/assertion, both without unrelated
+Prusti diagnostics and with overflow ON, --offline and --locked, fresh targets.
+The compiler boundary has60records and15package versions, exactly equal to
+Cargo's lines and formal capture-r1 (`compiler-boundary/offline-r1/compare.log`).
+
+**Tested:** fresh native-r5 with the same isolated offline source set records
+14dependencies at the same versions, then101 at the previously observed
+plain-rustc/prusti feature boundary; this is not a native success claim.
+**Measured:** offline formal job j261222120128669-3150025-0 peak0.65GiB62CPU-s;
+native j261222120402768-3166691-0 peak0.31GiB13CPU-s; both expectation jobs0.
+**Open:** snapshot archival/restoration and missing/altered-source rejection
+controls; actual child driver trace and before/after path-source identities.

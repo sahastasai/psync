@@ -1,0 +1,6 @@
+RUSTUP_TOOLCHAIN=Some("nightly-2026-08-15")
+RUSTC=Some("/mnt/ssrhdd/tools/prusti/target-20261222/release/prusti-rustc")
+CARGO_TARGET_DIR=Some("/tmp/panini1816-offline-r1/identity/verify")
+PRUSTI_CARGO=Some("")
+PRUSTI_CHECK_OVERFLOWS=Some("true")
+CARGO_NET_OFFLINE=Some("true")

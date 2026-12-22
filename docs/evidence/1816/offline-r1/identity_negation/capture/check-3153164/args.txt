@@ -1,0 +1,7 @@
+check
+--features
+prusti-contracts/prusti
+--manifest-path
+/home/sahasta/.local/state/autonomous-lanes/slot-work/edf-panini/graph-1816/docs/evidence/1816/offline-r1/identity_negation/Cargo.toml
+--offline
+--locked

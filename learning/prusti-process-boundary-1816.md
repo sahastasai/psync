@@ -59,3 +59,14 @@ blocker is resolved; old missing-binary observations remain historical.
 pass, then act on the new result rather than repeat recovery triage.
 **Open:** exact-graph source pin and offline identity/negation. Compiler wrapper
 hashes prusti-rustc, not its driver child. No prior loaded identity is inferred.
+
+## Follow-up, 2026-12-22 ~12:02Z (pin before resolution)
+
+**Tested:** exact24-package registry vendor set in an isolated Cargo home
+replays identity0 and intended-negation101 offline on fresh targets. All15
+compiled versions match the original formal run; native14versions also match.
+**Better (construal):** a source replacement constrains the resolver's available
+inputs even when the final lock omits feature-enabled packages. A repeated
+package list alone does not constrain them.
+**Open:** restored-archive replay, integrity refusal controls and child-driver
+identity; no general Vec contract, Lean or source refinement follows.
