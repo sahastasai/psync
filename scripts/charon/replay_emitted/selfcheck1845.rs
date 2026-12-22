@@ -291,15 +291,16 @@ mod tests {
         p
     }
 
-    fn rustup(name: &str, arg: &str) -> Stage {
-        stage(name, RUSTUP, [arg], MINUTE)
+    /// This test binary as a portable stage: `--list` exits 0, an unknown flag does not.
+    fn this(name: &str, arg: &str) -> Stage {
+        stage(name, env::current_exe().unwrap(), [arg], MINUTE)
     }
 
     #[test]
     fn missing_executable_refuses_before_output() {
         let out = fresh("missing");
         let stages = [
-            rustup("ok", "--version"),
+            this("ok", "--list"),
             stage("gone", "/nonexistent/tool", ["x"], MINUTE),
         ];
         let e = preflight(&stages, &out).unwrap_err();
@@ -314,14 +315,17 @@ mod tests {
         let out = fresh("nonzero");
         reserve(&out).unwrap();
         let stages = [
-            rustup("first", "--version"),
-            rustup("bad", "no-such-subcommand"),
-            rustup("never", "--version"),
+            this("first", "--list"),
+            this("bad", "--no-such-flag"),
+            this("never", "--list"),
         ];
         assert_eq!(run_all(&stages, &out).unwrap().as_deref(), Some("bad"));
         let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
         assert_eq!(read("01-first/exit"), "exit 0\n");
-        assert!(read("01-first/stdout").contains("rustup"));
+        assert!(
+            read("01-first/stdout")
+                .contains("nonzero_stage_stops_and_keeps_earlier_receipts: test")
+        );
         assert!(read("02-bad/exit").starts_with("exit ") && read("02-bad/exit") != "exit 0\n");
         assert!(!out.join("03-never").exists());
         assert!(read("RESULT.tsv").ends_with("FAIL bad\n"));
