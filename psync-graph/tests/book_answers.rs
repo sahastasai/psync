@@ -525,9 +525,106 @@ fn concepts_clock_barrier_answer() {
         }\n";
     let result = expand(source, "with_clock");
     let output = result["explain"].as_str().unwrap();
-    assert!(output.contains("barrier"), "clock barrier missing:\n{output}");
-    assert!(output.contains("level 0: n0 || n1"), "first pair missing:\n{output}");
-    assert!(output.matches("level 0: n0 || n1").count() == 2, "both pairs missing:\n{output}");
+    assert!(
+        output.contains("barrier"),
+        "clock barrier missing:\n{output}"
+    );
+    assert!(
+        output.contains("level 0: n0 || n1"),
+        "first pair missing:\n{output}"
+    );
+    assert!(
+        output.matches("level 0: n0 || n1").count() == 2,
+        "both pairs missing:\n{output}"
+    );
     assert!(book.contains("Two regions, because reading the clock is a barrier"));
     assert!(book.contains("a || b") && book.contains("c || d"));
+}
+
+#[test]
+fn concepts_edit_answers() {
+    let book = chapter("guide/concepts.md");
+    let page = listing(&book, "profile_page");
+    let posts = edit(&page, "posts(user_id)", "posts(user.id)");
+    check(
+        &book,
+        &expand(&posts, "profile_page"),
+        &[
+            "n0 -> n1",
+            "n0 -> n2",
+            "level 0: n0 || n3",
+            "level 1: n1 || n2",
+        ],
+    );
+    let crossed = edit(&listing(&book, "chains"), "a1 + 10", "a1 + a2");
+    check(
+        &book,
+        &expand(&crossed, "chains"),
+        &["level 0: n0 || n1", "level 1: n2 || n3"],
+    );
+    let send = edit(&listing(&book, "send_both"), "tx.send(b)", "rx.send(b)");
+    let send = edit(&send, "api: &Api", "rx: &Sender<u32>, api: &Api");
+    let result = expand(&send, "send_both");
+    check(
+        &book,
+        &result,
+        &["level 0: n0->n2 || n1->n3", "{write `rx` `b` (send)}"],
+    );
+    assert!(!result["explain"].as_str().unwrap().contains("n2 -> n3"));
+}
+
+// `independent` and `speculate` each lift one of the two edges in `app-19`.
+fn account_data(book: &str, hints: &str) -> String {
+    let body = fences(book)
+        .into_iter()
+        .find(|s| s.contains("set_account_data(KeyBackupContent"))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with("#[psync::"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (first, second) = body.split_once('\n').unwrap();
+    format!(
+        "#[psync::graph]\nasync fn backup(&self) -> Result<(), Error> {{\n{first}\n{hints}\n{second}\nOk(())\n}}\n"
+    )
+}
+
+#[test]
+fn hints_answers() {
+    let book = chapter("guide/hints.md");
+    let pool = edit(&listing(&book, "fresh_pool"), "#[psync::fresh]", "");
+    check(
+        &book,
+        &expand(&pool, "fresh_pool"),
+        &[
+            "n0 -> n1",
+            "n0 -> n2",
+            "n1 -> n2 (writes `pool`)",
+            "n0->n1->n2",
+            "(unchanged)",
+        ],
+    );
+    let conflict = "write `self.client` `KeyBackupContent { enabled : t…` (set_account_data) vs write `self.client` `BackupDisabledContent { disabl…` (set_account_data)";
+    let exit = "n0 -> n1 (may exit before `set_account_data` runs)";
+    let report = |hints| expand(&account_data(&book, hints), "backup");
+    let explain = |r: &Value| r["explain"].as_str().unwrap().to_owned();
+    for (hints, edge) in [
+        ("", conflict),
+        ("#[psync::speculate]", conflict),
+        ("#[psync::independent]", exit),
+    ] {
+        let result = report(hints);
+        check(&book, &result, &[edge, "level 0: n0->n1"]);
+        let other = if edge == conflict { exit } else { conflict };
+        assert!(
+            !explain(&result).contains(other),
+            "{hints}\n{}",
+            explain(&result)
+        );
+    }
+    check(
+        &book,
+        &report("#[psync::independent]\n#[psync::speculate]"),
+        &["level 0: n0 || n1"],
+    );
 }
