@@ -190,7 +190,20 @@ prusti-contracts = {{ path = "/mnt/ssrhdd/tools/prusti/prusti-dev/prusti-contrac
         };
         // Exploration records formal failures without treating them as accepted proofs.
         ok &= formal == 0 || (formal == 101 && (verr || internal));
+        if stage == "boundary" {
+            let diagnostic = match name {
+                "identity" => formal == 0 && !verr && !internal,
+                "identity_negation" | "push_snapshot" => {
+                    formal == 101 && log.contains("the asserted expression might not hold")
+                }
+                "push_unconstrained" | "push_scalar_bound" | "push_reset" => {
+                    formal == 101 && log.contains("postcondition might not hold")
+                }
+                _ => false,
+            };
+            ok &= diagnostic && !internal && !log.contains("[Prusti: invalid specification]");
+        }
     }
     assert!(ok, "diagnostic receipts failed; inspect logs");
-    println!("VEC1808 exploration receipts pass (not a blanket Prusti pass)");
+    println!("VEC1808 stage={stage} diagnostic receipts pass (not a blanket Prusti pass)");
 }
