@@ -23,6 +23,19 @@ The useful question was "which CI gates has this commit actually passed?", not "
 
 ## Make it how you see it
 
-Done: trial branch `panini/1852-land-trial-20261222` and draft PR #134 to `main`, plus the fmt fix.
-Open: document the 20 roots in `verify/README.md`, rerun CI to read the later build steps, then pick a landing
-shape (retarget #119, or one squashed PR with `docs/evidence/1816` thinned to its README and SHA256SUMS).
+Done: trial branch `panini/1852-land-trial-20261222` and draft PR #134 to `main`, plus three fixes:
+- the fmt fix (59937a9);
+- the 20 roots documented in `verify/README.md` (4cbdcc1; `check-verify-docs.sh` OK, 64 roots);
+- `lean_wrapper_deadline` (39b7ba4). Run 51165632959 read the killed producer once from `/proc` and saw `R`.
+  SIGKILL lands asynchronously on a busy task on another CPU, and the producer was reaped moments later. The test
+  now polls up to 2 s for `Z` or gone. **Tested:** 20/20 local passes. A mutant without the process-group kill
+  still fails with "producer survived".
+
+**Tested:** hosted run 51167333095 on exact head 39b7ba4 passed all six jobs (build, lean, psync-check, etcd,
+playground, redis-table). PR #134 is 244 commits ahead of `main` and 0 behind.
+
+Landing plan: land #134 itself with a merge commit, once it leaves draft and its exact head is green. This keeps the
+history of all 240 stack commits, and its head is the only tree that hosted CI has checked. Retargeting #119 would
+not work: its chain bases on a branch with no PR, #126 is CONFLICTING against #119's head, and five more PRs would
+need CI runs. After #134 lands, close #119/#126/#130/#132/#133 as superseded, with a link to it. A merge needs a
+green exact head and the post-2026-12-20 rule ("merge on green only"). This activity merges nothing.
