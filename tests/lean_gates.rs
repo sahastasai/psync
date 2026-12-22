@@ -380,10 +380,18 @@ fn lean_wrapper_deadline() {
     assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
     assert!(started.elapsed() < Duration::from_secs(3));
     let pid = fs::read_to_string(f.0.join("verify/producer-pid")).unwrap();
-    // A killed descendant may briefly remain a zombie until its parent reaps it.
-    let stat = fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
-    if let Ok(stat) = stat {
-        let state = stat.split(") ").nth(1).unwrap().chars().next();
+    // SIGKILL lands asynchronously on a task running on another CPU, and a killed
+    // descendant may remain a zombie until reaped: poll for dead (Z or gone), bounded.
+    let state = || {
+        fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
+            .ok()
+            .map(|stat| stat.split(") ").nth(1).unwrap().chars().next())
+    };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while matches!(state(), Some(s) if s != Some('Z')) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if let Some(state) = state() {
         if state != Some('Z') {
             // Keep a failed cleanup control from leaking its deliberate busy loop.
             let _ = Command::new("kill").args(["-KILL", pid.trim()]).status();
