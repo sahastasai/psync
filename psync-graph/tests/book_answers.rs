@@ -869,7 +869,9 @@ fn effect_rule_answer_one() {
         &book,
         &expand(&listing(&book, "publish"), "publish"),
         &[
-            "write file \"draft.html\"; write file \"site.html\"",
+            // The book drops the `(fs::rename)` provenance between the two writes.
+            "write file \"draft.html\"",
+            "write file \"site.html\"",
             "may exit before `fs::remove_dir_all` runs",
             "targets compared at run time: 1 pair(s)",
         ],
