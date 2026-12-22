@@ -32,3 +32,19 @@ unchanged sources/process manifests; documented missing tool-binary identity.
 canonical tool is available, run fresh offline identity plus intended negation.
 No installed tool, trust or quota change is authorized by this continuation.
 Lean is missing; no Rust+Lean verification or time-saving measurement is claimed.
+
+## Follow-up, 2026-12-22 ~11:20Z (compiler boundary)
+
+**Tested:** a Cargo `RUSTC_WRAPPER` recorded every compiler process: exact argv
+bytes and spawn-time hashes of the compiler and its `--extern` inputs. A
+regression check found two deliberate mutants. A native run with the formal
+feature matched all 14 formal dependency package versions. Offline runs failed
+in two different ways (an evicted archive, then a re-resolution to uuid 1.28.0
+and a yanked crate). That shows the feature graph is re-resolved per run, not
+pinned by the 3-package lock.
+**Better:** decide the pinning artefact (full-graph lock or vendor) before the
+first formal run, and hash binaries at the process boundary when they run.
+**Missed:** the compare script counted path-less `--extern proc_macro`.
+Independent checks also need their own small fixture before they meet real data.
+**Open:** a Prusti run through this wrapper and the offline identity/negation
+replay, both held by the missing canonical binary.

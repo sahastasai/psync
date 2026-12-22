@@ -115,3 +115,60 @@ source/tool/dependency identities and no unrelated diagnostic.
 deliverable. No original emitter/runtime/captured source, installed tool, trust,
 quota, startup, approval, merge, deployment or outbound-message change occurred.
 Exact board issue: https://github.com/sahastasai/psync/issues/123.
+
+## Compiler process boundary (pass 2026-12-22 ~11:20Z)
+
+**Tested source fact:** cargo-prusti sets `RUSTC=prusti-rustc` and does not
+clear `RUSTC_WRAPPER` (`prusti-launch/src/bin/cargo-prusti.rs:95`). Cargo runs
+`$RUSTC_WRAPPER $RUSTC args…` for every compiler process. That is a supported
+boundary that sees each prusti-rustc process before it starts.
+
+**Tested tool:** `scripts/charon/replay_emitted/rustc1816.rs` records, per
+compiler process: exact argv bytes (`argv.bin`, NUL-separated), cwd, the
+`CARGO_PKG_*` env, and sha256 of the compiler and of every `--extern` path,
+taken before spawn. It then runs the compiler with the same arguments and
+inherited stdio, and exits with its code (128+signal on a signal).
+`rustc1816-check.sh` was written apart from the tool. It checks argv bytes
+(space, empty, newline, 0xff, all three `--extern` forms), stdio, exits
+0/1/101/7/SIGTERM, the hashes, PATH resolution, and refusal without a capture
+dir. `compiler-boundary/audit.sh` passes: rustfmt, -D warnings, check. The
+mutants drop-first-arg and exit-zero are each rejected (audit.log).
+
+**Tested native run, not Prusti** (canonical binary still 127 at 11:02Z):
+`compiler-boundary/native-run.sh`, nightly-2026-08-15, the capture-r1 identity
+fixture, `--features prusti-contracts/prusti`, wrapper sha256 ae286cd7…
+(`wrapper.sha256`).
+- native-r1, offline: fails. Cargo re-resolves ("Locking 2 packages") and
+  `cfg-if v1.0.5` is not in the local registry cache. 7 rustc probe records,
+  all exit 0.
+- native-r2, `cargo fetch` (exit 0) then offline check: fails. The offline
+  feature resolution picks uuid 1.28.0, not formal's 1.29.3, and stops at
+  yanked pin-project-lite 0.2.17. The lock after fetch still holds 3 packages.
+- native-r3, online: resolves; build scripts fail because `cc` is not on the
+  job PATH.
+- native-r4, online, `cc` on PATH: 32 compiler records (31 exit 0, 1 exit 1),
+  one rustc hash (2080c4d7…) for all of them, 50 spawn-time input hashes.
+  `compare.sh` passes. The 14 recorded (CARGO_PKG_NAME, VERSION) pairs equal
+  Cargo's Compiling/Checking lines byte for byte. They equal formal
+  capture-r1's list in name and version, except the fixture crate, which is not
+  reached: prusti-contracts with the `prusti` feature does not compile under
+  plain rustc (272 errors), as expected without the Prusti driver.
+- `compare.sh` first counted `--extern proc_macro` (no path) as a hashable
+  input. The wrapper was right; the counter was fixed and rerun.
+
+**What this establishes:** the feature-gated dependency graph is chosen again
+at each verification from the registry index and local cache. The 3-package
+lock does not fix it. Offline replay therefore needs a lock that holds the
+full feature graph, or a vendored source set, made before the run. A final
+lock alone cannot be replayed (r2 tested this). This rustc boundary records
+the inputs actually passed to each compiler process.
+
+**Measured:** trs native-r4 `j261222111724038-2750941-0`: peak 0.49 GiB,
+13 CPU-s. r1–r3: `j261222110735680-2674120-0`, `j261222111556240-2742961-0`,
+`j261222111651245-2747819-0`, all trs-exit 0 with Cargo exit 101 recorded.
+
+**Still open:** a Prusti run with `RUSTC_WRAPPER=rustc1816` (that hashes
+prusti-rustc; prusti-driver is a further child process, not hashed by this
+boundary); a pinned full-graph lock or vendor set; offline fresh-target
+identity 0 + negation 101. All need the canonical binary. Lean: missing.
+Nothing in installed tools, trust, quota or startup was changed.
