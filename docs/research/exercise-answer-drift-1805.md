@@ -1,0 +1,124 @@
+# Exercise answer report checks — Sarasvati #1805
+
+## Inquiry
+
+Request: “run each exercise through psync-expand, compare quoted report lines”;
+clarify patterns answer 1 and proofs answer 5. Base: main
+`dd362e2671e39964f52cf618f67974e4b63774be`, following #1804.
+
+**Measured (source inventory):** the existing `check-book-examples.py` selects a
+Rust fence immediately followed by a text report. Inline exercise answers and
+variants requested in prose are outside that selection. The old learning entry
+records this gap; a historical report is not a current execution.
+
+**Construal:** the acceptance condition is that the book's selected quoted facts
+occur in fresh CLI output for the exact listing and requested edits. This checks
+documentation against the analyzer, not generated Rust behavior or proof validity.
+The same level may contain an ordered read/write pair in one chain. Only a pair
+in distinct concurrent chains violates pairwise independence.
+
+## Plan and limits
+
+1. Build the current CLI through trs on SSD; reproduce the selected report facts.
+2. Add a Rust integration test reading the actual Markdown and invoking the CLI,
+   including exercise variants and failing controls for stale quotes/line layout.
+3. Run analyzer/book regressions; record precise coverage and remaining scope.
+
+Issue: https://github.com/sahastasai/psync/issues/113. Worker claim:
+`edf-vyasa-slot2-2234-1797911945`. No sibling worktree used.
+Publication remains under Sarasvati #151. No new Prusti/Lean property is claimed.
+
+## Missed
+
+The first test build (trs `j261222045020821-3356808-0`) failed with E0277:
+an explicitly typed iterator predicate accidentally inferred `Vec<str>` instead
+of `Vec<&str>`. It did not execute any test and is not a red drift result.
+Question that would have caught it: does the harness compile before its failure
+is interpreted as evidence about the manuscript? Fixed the collection type.
+
+## Tested scope
+
+At `af11417`, trs `j261222045844021-3429128-0` exited 0: seven new tests,
+80 no-feature analyzer tests, 105 CLI analyzer tests, and `scripts/check-book.sh`
+(65 pages, zero broken links; 27 adjacent reports; three quoted-output blocks).
+Peak memory: 0.94 GiB; CPU: 78 seconds. These are test results, not formal proofs.
+
+The earlier executable baseline `j261222045258548-3376401-0` passed five tests
+and rejected the missing standalone pattern-answer listing. It did not show
+that the old barrier text was wrong; that text needed an explicit file layout.
+
+| Chapter / exercise | Added CLI check |
+|---|---|
+| `internals/access` 1–4 | three quoted edges, five structural levels and their prose listing |
+| `internals/classification` 1–3 | two regions, effect indices, nested lock line, concurrent level |
+| `guide/explain` 1–4 | digest levels/JSON, changed target, unknown refresh, declared refresh, removed read declarations |
+| `internals/schedule` 1–2 | original crossing levels and requested fused-chain variant |
+| `guide/patterns` 1 | standalone line 5 barrier, unchanged JSON, no listed region |
+| `foundations/proofs` 5 | actual same-level write/read chain from the false-edge example |
+
+Additional controls reject a shifted pattern listing, removal of its sequential
+hint, stale access/classification levels, and omission of effect provenance.
+The positive provenance check covers all four profile nodes in `guide/explain`.
+Parser controls reject missing/elided source and empty quotes.
+
+## Remaining scope — #1805 stays open
+
+A source scan for report-like phrases after `Exercises` is an inventory aid,
+not proof that every exercise or every claim has been found. Extend the cases
+in this order, checking the actual source and exercise transformation:
+
+1. `guide/loops` and `internals/loops`: wrap each displayed body with its stated
+   signature/options; check default, speculate, carried state and target variants.
+2. `internals/hoisting`, `guide/concepts`, `guide/hints`, `internals/overview`,
+   `foundations/effects`, `guide/specs`, `safety/effects` and
+   `contributing/effect-rule`: inline claims and requested edits.
+3. Reconcile `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
+   with the adjacent-fence gate; do not duplicate already checked reports.
+4. Treat `safety/check`, `safety/facts`, `phase2/audit` and `guide/predicting`
+   separately: they may require compiler facts, synchronous options or timing
+   traces. Plain async `psync-expand` is insufficient for some of these claims.
+
+`reference/names` also contains exercise barrier classifications; inspect these
+as statements rather than assuming a full quoted report is available. No global
+exercise count or acceptance is inferred from the source scan.
+
+## Independent review and formal limits
+
+The governed automatic consult chooser refused with “the rule has no [schedule]”.
+No model was manually selected and no raw child was started. Independent model
+review remains unavailable in this pass; negative controls and analyzer/book
+regressions are executable checks, not a substitute claim of external review.
+Prusti: not run on this test harness. Lean: no theorem changed; the chain wording
+is checked against `PairwiseIndependent` and `Runs` in `verify/Schedule.lean`.
+No Prusti/Lean verification of the harness is claimed.
+
+## Final candidate receipt
+
+**Tested:** candidate `cab96ceec13e8adf220f8049025d7b0cd0663fbb`, trs
+`j261222051142200-3574864-0`, terminal exit 0 at 2026-12-22 05:23:55 UTC:
+
+```text
+cargo test -p psync-graph --features cli --test book_answers
+cargo test --no-default-features
+cargo test --no-default-features --features std --test multi
+cargo test -p psync-graph --no-default-features --lib
+cargo test -p psync-graph --features cli --lib
+cargo run --example graph_suite --no-default-features -- --brief
+(cd psync-check && nix-shell -p rustup --run 'cargo test')
+/home/sahasta/.elan/toolchains/leanprover--lean4---v4.22.0/bin/lean verify/Schedule.lean
+scripts/check-book.sh
+git diff --check
+```
+
+All nine added tests pass, including controls. Analyzer configurations: 80 and
+105 tests. The checker: 12 unit tests and 15 fixture tests. Full book: 65 pages,
+zero broken links, 27 matching adjacent reports and three matching quoted-output
+blocks. Existing ignored measurements/doctests remain ignored; none was added.
+The root regressions, MultiExecutor and graph suite also exit 0. The Lean result
+checks the existing model; it does not verify this harness or generated Rust.
+
+**Measured:** 2.23 GiB peak memory, 589 CPU-seconds. Requested 6 GiB / 2 CPUs;
+trs temporarily admitted up to 4 CPUs. No child model was started. Exact local
+log: `/home/sahasta/.local/state/trs/logs/vyasa-1805-final-j261222051142200-3574864-0.log`.
+All six hosted checks at `cab96ce` were `SUCCESS` in run `50979393489`.
+This receipt-only follow-up changes neither the tested Rust nor the book source.

@@ -43,6 +43,9 @@ python3 scripts/check-book-links.py book/book
 echo "== examples (scripts/check-book-examples.py)"
 python3 scripts/check-book-examples.py
 
+echo "== exercise answers (Rust CLI regressions)"
+cargo test -q -p psync-graph --features cli --test book_answers
+
 echo "== example outputs (scripts/check-book-outputs.py)"
 python3 scripts/check-book-outputs.py
 
