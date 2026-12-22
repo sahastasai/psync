@@ -1,0 +1,5 @@
+fixture	native	prusti	verification_error	internal_error
+combined	0	101	true	false
+strict	0	0	false	false
+max_bound	0	0	false	false
+tail	0	0	false	false
