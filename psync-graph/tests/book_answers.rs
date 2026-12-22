@@ -510,3 +510,24 @@ fn loop_controls_reject_unchanged_variants() {
         "prefetch [v = get()?], 16 at a time"
     ));
 }
+
+#[test]
+fn concepts_clock_barrier_answer() {
+    let book = chapter("guide/concepts.md");
+    let source = "#[psync::graph(effects(read(one, two, three, four)))]\n\
+        async fn with_clock(api: &Api) -> u32 {\n\
+            let a = api.one().await;\n\
+            let b = api.two().await;\n\
+            let t = std::time::Instant::now();\n\
+            let c = api.three().await;\n\
+            let d = api.four().await;\n\
+            a + b + c + d + t.elapsed().as_nanos() as u32\n\
+        }\n";
+    let result = expand(source, "with_clock");
+    let output = result["explain"].as_str().unwrap();
+    assert!(output.contains("barrier"), "clock barrier missing:\n{output}");
+    assert!(output.contains("level 0: n0 || n1"), "first pair missing:\n{output}");
+    assert!(output.matches("level 0: n0 || n1").count() == 2, "both pairs missing:\n{output}");
+    assert!(book.contains("Two regions, because reading the clock is a barrier"));
+    assert!(book.contains("a || b") && book.contains("c || d"));
+}
