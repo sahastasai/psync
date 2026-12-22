@@ -103,7 +103,7 @@ in this order, checking the actual source and exercise transformation:
    not checked here.
 3. Done: `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
    (see the reconciliation step).
-4. Started (`guide/predicting` answers 1 and 4). Treat `safety/check`,
+4. Started (`guide/predicting` answers 1, 2 and 4). Treat `safety/check`,
    `safety/facts`, `phase2/audit` and `guide/predicting` answer 2 separately: they may require compiler facts, synchronous options or timing
    traces. Plain async `psync-expand` is insufficient for some of these claims.
 
@@ -142,8 +142,15 @@ listings with traces built from the exercise text. Answer 1 (`avatar` at
 (line 5)`) and answer 4 (nine misses, one hit: mean 296 measured, 176
 predicted) agree. **Drift fixed:** answer 4 called the miss's level "line 7";
 the report says `level 2: 60, set by n3 (line 6)`, the `if` holding the line-7
-request. Answer 2 (loop with `bound`) and 3 (prose) are not checked yet;
-`safety/check`, `safety/facts` and `phase2/audit` remain open.
+request.
+
+`predicting_loop_answer` checks answer 2 on a loop that fetches (40 ms, read)
+then saves (5 ms, write): `360 -> 120` with `bound = 4` and `360 -> 80` with
+`bound = 16`, as the answer says. **Missed, then corrected:** the first probe
+used a body whose second call only reads; psync prefetches it too, giving
+`360 -> 90`. The exercise's "body after it" has to be something psync keeps in
+order, such as a write; the test keeps the read-only body as a control. Answer 3
+is prose. `safety/check`, `safety/facts` and `phase2/audit` remain open.
 
 ## Independent review and formal limits
 

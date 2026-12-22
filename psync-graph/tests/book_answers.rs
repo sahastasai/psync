@@ -1077,6 +1077,30 @@ fn predicting_answers() {
     assert!(book.contains("(`level 2: 60, set by n3 (line 6)`: the `if` holding"));
 }
 
+/// `guide/predicting` answer 2: a 40 ms prefetched request, then a 5 ms body that stays in order.
+#[test]
+fn predicting_loop_answer() {
+    let book = chapter("guide/predicting.md");
+    let sync_all = |bound, body| {
+        let source = format!(
+            "#[psync::graph(effects(read(fetch), write(save)), bound = {bound})]\n\
+             async fn sync_all(ids: Vec<u32>) -> Result<(), Error> {{\n    \
+             for id in ids {{\n        let item = fetch(id).await?;\n        \
+             {body}(item).await?;\n    }}\n    Ok(())\n}}\n"
+        );
+        predict(&source, "sync_all", &"4 40\n5 5\n".repeat(8))
+    };
+    for (bound, ms) in [(4, 120), (16, 80)] {
+        let out = sync_all(bound, "save");
+        assert!(out.contains(&format!("360 -> {ms}")), "{out}");
+    }
+    assert!(book.contains("8 × 5 = 40 ms: 120 ms, against 8 × 45 = 360 ms sequentially"));
+    assert!(book.contains("prefixes run at once: 40 + 40 = 80 ms"));
+    // Control: a body that only reads is prefetched with the request, so nothing runs in order.
+    let read_only = sync_all(4, "fetch");
+    assert!(read_only.contains("360 -> 90"), "{read_only}");
+}
+
 fn check_lines(book: &str, output: &str, quotes: &[&str]) {
     for quote in quotes {
         assert!(agrees(book, output, quote), "{quote}\n{output}");
