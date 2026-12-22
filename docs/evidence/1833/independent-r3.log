@@ -1,0 +1,6 @@
+### trs panini1833-independent-r3 j261222140320952-4143109-0 start 2026-12-22T14:03:21.440214632+00:00 cpus=2 mem_high=2.0G heavy=false aged=false
+
+thread 'main' (4143340) panicked at scripts/charon/replay_emitted/audit1833.rs:105:9:
+assertion failed: hashes.starts_with("4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a  ")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+trs: j261222140320952-4143109-0 exited with 101

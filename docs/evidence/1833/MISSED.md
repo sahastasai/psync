@@ -40,3 +40,17 @@ is represented by arguments and which by environment at each invocation?
 Corrected independent audit requires exactly one tree and check, offline/overflow
 in both contexts, plus --offline/--locked on check. Retain failed audit log;
 recompile and rerun the audit. No production checker/policy is changed.
+
+# Missed: Cargo probes use plain rustc
+
+**Measured:** corrected audit job j261222140320952-4143109-0 stopped101 because
+it assumed all60compiler records hash Prusti's rustc. The current capture has
+50Prusti-rustc records and10plain-nightly-rustc probes (2080c4d7...), also visible
+in1816 baseline evidence. These process roles are distinct.
+
+**Question:** what actually runs before the verifier-specific path is selected?
+The audit now checks the two recorded baseline compiler hashes and binds the
+first hash row's path to the first exact argv item. Unknown hashes still fail.
+The compiler-hash mutant selects a real Prusti row. Retain independent-r3.log
+as a failed audit; rerun all independent controls. This adds no trust declaration
+and does not change the successful formal candidate or its guards.
