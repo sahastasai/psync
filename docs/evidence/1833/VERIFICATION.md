@@ -5,10 +5,10 @@ exemption is added. Tests do not establish the Rust host program's contracts.
 
 | Deliverable | Prusti | Lean | Scope |
 | --- | --- | --- | --- |
-| Rust replay orchestrator | missing | missing | filesystem/process/hash observations and guarded admission; tests pending |
-| Independent Rust audit | missing | missing | receipt and refusal tests pending |
-| Unchanged Vec identity fixture | baseline1816 pass;1833 pending | missing | existing length identity only |
-| Unchanged semantic negation | baseline1816 intended fail101;1833 pending | missing | false assertion at src/lib.rs:9:20 |
+| Rust replay orchestrator | missing | missing | filesystem/process/hash observations and guarded admission; 4unit/16control and positive replay tests pass |
+| Independent Rust audit | missing | missing | receipt and refusal 4unit/16control and positive replay tests pass |
+| Unchanged Vec identity fixture | 1833 pass (identity0) | missing | existing length identity only |
+| Unchanged semantic negation | 1833 intended fail101 at src/lib.rs:9:20 | missing | false assertion at src/lib.rs:9:20 |
 
 The existing five executable and fifty local path-source hashes are checked.
 This does not attest to all JVM/backend files, Rust toolchain libraries, OS,

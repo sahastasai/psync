@@ -20,10 +20,24 @@ assertion, overflow/offline context. None of those by itself proves a host tool.
 
 ## Make it how you see it
 
-**Implemented; runtime checks pending:** Rust orchestrator with no new dependency
-or installation, independent Rust refusal/receipt controls, retained failing job
-and a corrected absolute compiler path. **Open:** sarasvati1833 must run the
-positive archived replay and controls and record accepted receipts. Host tool
-Prusti and Lean proofs remain missing; no new trust or permission is authorized.
-No numerical future-time saving has been measured. Update this entry from the
-actual results rather than treating a proposed test as a completed check.
+**Completed/tested:** Rust command accepts a fresh replay in a path containing
+spaces: intended0/101,15versions,60compiler records and55local readbacks agree.
+Four unit tests,4output refusals, independent audit and10receipt corruptions pass.
+**Measured:**88.064seconds for the accepted command; no comparable manual timing,
+so no numerical saving follows. CI now includes the unit tests.
+
+**Missed:** audit assumptions conflated compiler1 with Cargo101, tree environment
+with check arguments, and plain-rustc probes with Prusti compiler calls. A text
+patch then missed formatted source while its shell continued. Preserve failures,
+inspect the edited diff, and stop failed edit scripts before launching a job.
+
+**Completed/tested:**2compiled altered-prerequisite pins refuse before output
+creation; installed files remain unchanged. This completes sarasvati1833's scoped
+diagnostic acceptance. Host-tool Prusti and Lean remain missing. This is diagnostic
+infrastructure, not a verified filesystem/process theorem. The governed reviewer
+chooser has no schedule, so separately authored audit code is not an agent review.
+No installation/trust/quota/startup/permission change is part of this work.
+
+**After reflection (construal):** a continuation command can be complete while its
+whole-tool proof is still absent. Keep those acceptance boundaries visible; do not
+let either successful diagnostics or failed audit assumptions erase the other.
