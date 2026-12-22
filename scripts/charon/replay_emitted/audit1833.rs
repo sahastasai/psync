@@ -102,10 +102,16 @@ fn check(root: &Path) {
         let argv = fs::read(d.join("argv.bin")).unwrap();
         assert_eq!(argv.last(), Some(&0));
         let hashes = read(d.join("inputs.sha256"));
+        let first = hashes.lines().next().unwrap();
+        let (digest, compiler) = first.split_once("  ").unwrap();
         assert!(
-            hashes
-                .starts_with("4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a  ")
+            [
+                "4f3e775d2d68b2474547964fc9db42d330cac05872539a77df41a72f3f3e768a",
+                "2080c4d71e1a81a0a9de301bf78e92ef5e8ba7876c6892d4fd4919bc7e7cacd9",
+            ]
+            .contains(&digest)
         );
+        assert_eq!(compiler.as_bytes(), argv.split(|&b| b == 0).next().unwrap());
         n += 1;
     }
     assert!(n > 0);
@@ -169,10 +175,12 @@ fn mutants(root: &Path, scratch: &Path) {
     let run = base.join("work/docs/evidence/1816/replay");
     let record = fs::read_dir(base.join("compiler"))
         .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
+        .map(|r| r.unwrap().path())
+        .find(|p| {
+            read(p.join("inputs.sha256")).starts_with("4f3e775d")
+                && read(p.join("exit.txt")) == "0\n"
+        })
+        .unwrap();
     let context = fs::read_dir(run.join("identity/capture"))
         .unwrap()
         .next()

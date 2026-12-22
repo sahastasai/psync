@@ -54,3 +54,10 @@ first hash row's path to the first exact argv item. Unknown hashes still fail.
 The compiler-hash mutant selects a real Prusti row. Retain independent-r3.log
 as a failed audit; rerun all independent controls. This adds no trust declaration
 and does not change the successful formal candidate or its guards.
+
+**Missed edit transport:** an exact-text patch failed to match rustfmt's layout,
+but the shell continued and queued independent-r4 against unchanged audit code.
+It is excluded from passing evidence. Apply and inspect the actual source diff
+before launch, and stop the shell on failed edits. The corrected patch also
+selects an exit0 Prusti record for the exit-code mutant, rather than relying on
+directory iteration order.
