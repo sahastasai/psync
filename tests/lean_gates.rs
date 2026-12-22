@@ -345,9 +345,11 @@ fn lean_wrapper_stale_log() {
         f.lake(PINNED, "propext", 0);
         let previous = f.run_gate(&log, &[], None);
         assert_eq!(previous.status.code(), Some(0), "{previous:?}");
-        assert!(fs::read_to_string(&log)
-            .unwrap()
-            .contains("depends on axioms"));
+        assert!(
+            fs::read_to_string(&log)
+                .unwrap()
+                .contains("depends on axioms")
+        );
 
         f.lake_script(PINNED, body);
         let output = f.run_gate(&log, &[], None);
@@ -388,9 +390,11 @@ fn lean_wrapper_deadline() {
         }
         assert_eq!(state, Some('Z'), "producer survived process-group cleanup");
     }
-    assert!(fs::read_to_string(f.0.join("build.log"))
-        .unwrap()
-        .contains("propext"));
+    assert!(
+        fs::read_to_string(f.0.join("build.log"))
+            .unwrap()
+            .contains("propext")
+    );
 }
 
 /// Parent exit must not leave a descendant running or wait on its inherited output.
