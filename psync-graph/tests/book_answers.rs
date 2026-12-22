@@ -889,3 +889,125 @@ fn effect_rule_answer_one() {
         ],
     );
 }
+
+#[test]
+fn getting_started_answers() {
+    let book = chapter("getting-started.md");
+    let dashboard = listing(&book, "dashboard");
+    let chained = edit(&dashboard, "fetch(\"weather\", 100)", "fetch(&user, 100)");
+    check(
+        &book,
+        &expand(&chained, "dashboard"),
+        &[
+            "n2: weather = fetch()? [await] {read service `user` (fetch)}",
+            "n0 -> n2 (reads `user`)",
+            "level 0: n0->n2 || n1",
+        ],
+    );
+    levels(
+        &expand(&dashboard, "dashboard"),
+        &["level 0: n0 || n1 || n2"],
+    );
+    let sum = edit(&listing(&book, "sum"), "work(10, 2)", "work(10, a + 1)");
+    assert!(book.contains("the region is `(unchanged)`"));
+    levels(
+        &expand(&sum, "sum"),
+        &["region 0 (unchanged):", "level 0: n0->n1"],
+    );
+}
+
+#[test]
+fn by_hand_answers() {
+    let book = chapter("by-hand.md");
+    let page = listing(&book, "profile_page");
+    let friends = edit(&page, "friends(user_id)", "friends(user.id)");
+    check(
+        &book,
+        &expand(&friends, "profile_page"),
+        &["n0 -> n2 (reads `user`) n0 -> n3 (reads `user`) level 0: n0 || n1 level 1: n2 || n3"],
+    );
+    let user = "let user = api.user(user_id).await?;\n";
+    let swapped = edit(
+        &edit(&page, user, ""),
+        "    let avatar",
+        &format!("    {user}    let avatar"),
+    );
+    assert!(swapped.find("let posts") < swapped.find("let user"));
+    check(
+        &book,
+        &expand(&swapped, "profile_page"),
+        &["level 0: n0 || n1->n2 || n3"],
+    );
+}
+
+// `examples/phase2.rs` defines it inside a macro under `#[$attr]`; take its body verbatim.
+fn prepare_tools_speculate() -> String {
+    let file =
+        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/phase2.rs"))
+            .unwrap();
+    let head = "pub fn prepare_tools_speculate(";
+    let start = file.find(head).unwrap();
+    let indent = &file[file[..start].rfind('\n').unwrap() + 1..start];
+    let end = start + file[start..].find(&format!("\n{indent}}}\n")).unwrap();
+    format!("#[psync::graph]\n{}\n}}\n", &file[start..end])
+}
+
+#[test]
+fn phase2_using_answers() {
+    let book = chapter("phase2/using.md");
+    let downloads = edit(
+        &listing(&book, "three_downloads"),
+        "\"b\", 100, 2",
+        "\"b\", 100, a + 2",
+    );
+    check(
+        &book,
+        &expand(&downloads, "three_downloads"),
+        &[r#"region 0:
+            n0: a = slow (log , "a" , 100 ,… [blocks] {write unknown (slow)}
+            n1: b = slow (log , "b" , 100 ,… [blocks] {write unknown (slow)}
+            n2: c = slow (log , "c" , 100 ,… [blocks] {write unknown (slow)}
+            n0 -> n1 (reads `a`)
+            n0 -> n2 (reads `a`)
+            level 0: n0
+            level 1: n1 || n2
+            unclassified (ordered writes to anything): slow"#],
+    );
+    let both = prepare_tools_speculate();
+    let report = expand(&both, "prepare_tools_speculate")["explain"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        report.contains("level 0: n0 || n1 || n2") && !report.contains("may exit"),
+        "{report}"
+    );
+    let spec = "#[psync::speculate]\n";
+    let second = edit(&both, spec, "");
+    let third = format!(
+        "{}{}",
+        &both[..both.rfind(spec).unwrap()],
+        &both[both.rfind(spec).unwrap() + spec.len()..]
+    );
+    assert!(book.contains("`n0 -> n1 (may exit before fs::write runs)`"));
+    levels(
+        &expand(&second, "prepare_tools_speculate"),
+        &["n0 -> n1 (may exit before `fs::write` runs)"],
+    );
+    check(
+        &book,
+        &expand(&second, "prepare_tools_speculate"),
+        &["level 0: n0->n1 || n2"],
+    );
+    assert!(book.contains("`n0 -> n2` and `n1 -> n2`"));
+    assert!(book.contains("`level 0: n0 || n1`, then `level 1: n2`"));
+    levels(
+        &expand(&third, "prepare_tools_speculate"),
+        &[
+            "n0 -> n2 (may exit before `fs::write` runs)",
+            "n1 -> n2 (may exit before `fs::write` runs)",
+            "level 0: n0 || n1\n",
+            "level 1: n2\n",
+        ],
+    );
+}
