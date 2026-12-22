@@ -103,8 +103,8 @@ in this order, checking the actual source and exercise transformation:
    not checked here.
 3. Done: `getting-started`, `by-hand`, `internals/by-hand` and `phase2/using`
    (see the reconciliation step).
-4. Treat `safety/check`, `safety/facts`, `phase2/audit` and `guide/predicting`
-   separately: they may require compiler facts, synchronous options or timing
+4. Started (`guide/predicting` answers 1 and 4). Treat `safety/check`,
+   `safety/facts`, `phase2/audit` and `guide/predicting` answer 2 separately: they may require compiler facts, synchronous options or timing
    traces. Plain async `psync-expand` is insufficient for some of these claims.
 
 `reference/names` also contains exercise barrier classifications; inspect these
@@ -133,6 +133,17 @@ for edits made only in prose; `getting_started_answers`, `by_hand_answers` and
 
 Not CLI-checked: getting-started answer 2 (Cargo caching) and the timing
 estimates (no run-time measurement here); by-hand answers 3-5 are prose.
+
+## Started step 4: guide/predicting with `psync-predict`
+
+`predicting_answers` runs `psync-predict` (not `psync-expand`) on the chapter's
+listings with traces built from the exercise text. Answer 1 (`avatar` at
+90 ms: 330 measured, 130 predicted, `level 0: 130, set by n0 (line 3) -> n2
+(line 5)`) and answer 4 (nine misses, one hit: mean 296 measured, 176
+predicted) agree. **Drift fixed:** answer 4 called the miss's level "line 7";
+the report says `level 2: 60, set by n3 (line 6)`, the `if` holding the line-7
+request. Answer 2 (loop with `bound`) and 3 (prose) are not checked yet;
+`safety/check`, `safety/facts` and `phase2/audit` remain open.
 
 ## Independent review and formal limits
 
