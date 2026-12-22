@@ -97,7 +97,26 @@ fn fresh_path(path: &Path) -> Result<PathBuf> {
         _ => return Err("output already exists or is inaccessible".into()),
     }
     let parent = path.parent().ok_or("no output parent")?.canonicalize()?;
-    Ok(parent.join(path.file_name().ok_or("no output name")?))
+    let out = parent.join(path.file_name().ok_or("no output name")?);
+    no_ancestor_cargo_config(&out)?;
+    Ok(out)
+}
+/// Cargo merges `.cargo/config{,.toml}` from every cwd ancestor over `$CARGO_HOME`'s,
+/// so an isolated home alone does not isolate configuration (#1837).
+fn no_ancestor_cargo_config(path: &Path) -> Result<()> {
+    for dir in path.ancestors() {
+        for name in ["config", "config.toml"] {
+            let file = dir.join(".cargo").join(name);
+            require(
+                matches!(fs::symlink_metadata(&file), Err(e) if e.kind() == io::ErrorKind::NotFound),
+                &format!(
+                    "ancestor Cargo configuration present or unreadable: {}",
+                    file.display()
+                ),
+            )?;
+        }
+    }
+    Ok(())
 }
 fn archive_entries(list: &str) -> Result<()> {
     require(!list.is_empty(), "empty archive")?;
@@ -356,6 +375,7 @@ fn replay(archive: &Path, requested: &Path) -> Result<()> {
         record(&mut cmd, &out, &format!("build-{name}"))?;
     }
     prerequisites()?;
+    no_ancestor_cargo_config(&work)?;
     let mut cmd = trs(&work, "panini1833-offline");
     for (key, value) in [
         ("CARGO_HOME", out.join("cargo-home")),
@@ -427,6 +447,25 @@ mod tests {
         assert!(fresh_path(&d.join("../escape")).is_err());
         assert!(fresh_path(Path::new("relative")).is_err());
         assert!(fresh_path(&d.join("new\nline")).is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn ancestor_cargo_config_refuses() {
+        let d = temp();
+        let out = d.join("fresh");
+        assert!(fresh_path(&out).is_ok());
+        fs::create_dir(d.join(".cargo")).unwrap();
+        for name in ["config", "config.toml"] {
+            let file = d.join(".cargo").join(name);
+            fs::write(&file, "[build]\nrustflags = [\"--cfg\", \"foreign\"]\n").unwrap();
+            assert!(fresh_path(&out).is_err());
+            assert!(no_ancestor_cargo_config(&out.join("work")).is_err());
+            fs::remove_file(&file).unwrap();
+            symlink(d.join("absent"), &file).unwrap();
+            assert!(fresh_path(&out).is_err(), "dangling {name}");
+            fs::remove_file(&file).unwrap();
+        }
+        assert!(fresh_path(&out).is_ok() && !out.exists());
         fs::remove_dir_all(d).unwrap();
     }
     #[test]
