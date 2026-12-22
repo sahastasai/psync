@@ -57,7 +57,12 @@ fn finds_effects_hidden_in_callees() {
         .filter(|f| f.kind == "thread")
         .map(|f| f.function.as_str())
         .collect();
-    assert_eq!(thread, ["nested", "threads::thread_cache"], "{:#?}", app.findings);
+    assert_eq!(
+        thread,
+        ["nested", "threads::thread_cache"],
+        "{:#?}",
+        app.findings
+    );
     // The dependence graphs: which calls run only on some branch.
     let graphs: Vec<psync_check::pdg::CratePdg> =
         psync_check::read_all(&target.join("psync").join("pdg"));
@@ -538,7 +543,13 @@ fn finds_effects_hidden_in_callees() {
     let in_order: Vec<&str> = in_order
         .iter()
         .copied()
-        .chain(["posted", "chosen", "queued", "thread_cache", "thread_cache_first"])
+        .chain([
+            "posted",
+            "chosen",
+            "queued",
+            "thread_cache",
+            "thread_cache_first",
+        ])
         .collect();
     assert_eq!(
         sorted(
@@ -1615,7 +1626,9 @@ fn facts_chapter_exercises() {
     let write = "std::fs::write(format!(\"{name}.sql\"), b\"\")?;\n        Ok(String::new())";
     std::fs::write(&lib, text.replace(read, write)).expect("source");
     build(
-        &["f n0 -> n1 (write file (create_view, per the compiler) vs read file (get_totals, per the compiler))"],
+        &[
+            "f n0 -> n1 (write file (create_view, per the compiler) vs read file (get_totals, per the compiler))",
+        ],
         "0 concurrent level(s)",
     );
 }

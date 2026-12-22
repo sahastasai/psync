@@ -422,8 +422,13 @@ fn guide_loops_answers() {
     );
     check(
         &book,
-        &expand(&edit(&same, "\"out.json\"", "format!(\"{}.json\", item.id)"), "save_all"),
-        &["prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item targets checked at run time"],
+        &expand(
+            &edit(&same, "\"out.json\"", "format!(\"{}.json\", item.id)"),
+            "save_all",
+        ),
+        &[
+            "prefetch [bytes = item . json (), fs::write()], 16 at a time; per-item targets checked at run time",
+        ],
     );
     let carried = graph("sizes");
     assert!(carried.contains("head(key, last)"));
@@ -715,7 +720,9 @@ fn per_item_target_answers() {
     check(
         &book,
         &expand(&wrap(attr, &bodies[1]), "f"),
-        &["write file `dir . join (\"total\")` (fs::write) vs read file `dir . join (name)` (fs::read_to_string), which every iteration performs"],
+        &[
+            "write file `dir . join (\"total\")` (fs::write) vs read file `dir . join (name)` (fs::read_to_string), which every iteration performs",
+        ],
     );
 }
 
@@ -1110,7 +1117,8 @@ fn check_lines(book: &str, output: &str, quotes: &[&str]) {
 #[test]
 fn phase2_audit_answer_four() {
     let book = chapter("phase2/audit.md");
-    let branch = r#"let branch = Command::new("git").args(["branch", "--show-current"]).output()?;"#;
+    let branch =
+        r#"let branch = Command::new("git").args(["branch", "--show-current"]).output()?;"#;
     let status = r#"let status = Command::new("git").args(["status", "--short"]).output()?;"#;
     assert!(book.contains(branch) && book.contains(status));
     let source = |a: &str, b: &str| {

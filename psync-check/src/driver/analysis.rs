@@ -2456,18 +2456,16 @@ fn sealed<'tcx>(
     seen.push(ty);
     match *ty.kind() {
         ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Str | ty::Never => true,
-        ty::Ref(_, t, rustc_hir::Mutability::Not)
-        | ty::Array(t, _)
-        | ty::Slice(t) => sealed(tcx, env, t, seen),
+        ty::Ref(_, t, rustc_hir::Mutability::Not) | ty::Array(t, _) | ty::Slice(t) => {
+            sealed(tcx, env, t, seen)
+        }
         ty::Tuple(ts) => ts.iter().all(|t| sealed(tcx, env, t, seen)),
         ty::Adt(def, args) => {
             ty.is_freeze(tcx, env)
-                && def
-                    .all_fields()
-                    .all(|f| {
-                        tcx.try_normalize_erasing_regions(env, f.ty(tcx, args))
-                            .is_ok_and(|t| sealed(tcx, env, t, seen))
-                    })
+                && def.all_fields().all(|f| {
+                    tcx.try_normalize_erasing_regions(env, f.ty(tcx, args))
+                        .is_ok_and(|t| sealed(tcx, env, t, seen))
+                })
         }
         _ => false,
     }

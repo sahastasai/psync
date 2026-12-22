@@ -14,6 +14,7 @@ chapter, ci, ignore = (pathlib.Path(p) for p in sys.argv[1:4]) if len(sys.argv) 
 QUOTES = {
     "cargo test -p psync-graph --no-default-features --lib": ci,
     "cargo test -p psync-graph --features cli --lib": ci,
+    "cargo fmt --all --check && cargo fmt --check --manifest-path psync-check/Cargo.toml": ci,
     "psync-check/tests/fixtures/**/Cargo.lock": ignore,
 }
 book = chapter.read_text()

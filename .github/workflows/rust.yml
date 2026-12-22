@@ -19,6 +19,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Every Rust file is formatted by rustfmt (the workspace and psync-check)
+      run: cargo fmt --all --check && cargo fmt --check --manifest-path psync-check/Cargo.toml
     - name: Build
       run: cargo build --verbose
     - name: Run tests
