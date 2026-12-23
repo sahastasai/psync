@@ -141,8 +141,38 @@ theorem pipe_needs_adj :
       (run (specStep 2 mf mg) 2 ((fun _ => 0), fun _ => 0)).1 2 := by
   simp [run, pipeStep, specStep, mf, mg, upd]
 
+/-! ## The BRIEF's form: folds over the iterations (#1866) -/
+
+/-- `run` is the left fold of the steps over the iterations `0, …, k-1`. -/
+theorem run_foldl {W : Type} (step : Nat → W → W) (k : Nat) (w : W) :
+    run step k w = (List.range k).foldl (fun w i => step i w) w := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [List.range_succ, List.foldl_append, ← ih]; rfl
+
+/-- $$b_0 = f_0(s) \implies \mathrm{foldl}\,\mathrm{pipe}_c\,(s, b)\,[0, n) = \mathrm{foldl}\,\mathrm{loop}_c\,(s, b')\,[0, n)$$
+
+`pipe_correct` as the BRIEF states it: the two folds over the loop's `n` iterations end in the
+same state. -/
+theorem pipe_fold (c : PCfg Loc Val B) (w : (Loc → Val) × (Nat → B)) (b : Nat → B)
+    (h : 0 < c.n → w.2 0 = c.f 0 w.1) :
+    ((List.range c.n).foldl (fun w i => pipeStep c.n c.f c.g i w) w).1 =
+      ((List.range c.n).foldl (fun w i => specStep c.n c.f c.g i w) (w.1, b)).1 := by
+  rw [← run_foldl, ← run_foldl]
+  exact pipe_correct c c.n w b h
+
+/-- **The mutant has no footprint.** No read sets `R` and write sets `W` make `mf`/`mg` a
+`PCfg`: `pipe_correct` would then contradict `pipe_needs_adj`. So the mutant fails the adjacent
+premise for every footprint that meets `f_dep` and `g_frame`, not only for the one in prose. -/
+theorem mutant_no_pcfg : ¬ ∃ c : PCfg Nat Nat Nat, c.n = 2 ∧ c.f = mf ∧ c.g = mg := by
+  rintro ⟨⟨n, f, R, f_dep, g, W, g_frame, adj⟩, rfl, rfl, rfl⟩
+  exact pipe_needs_adj
+    (congrFun (pipe_correct ⟨2, mf, R, f_dep, mg, W, g_frame, adj⟩ 2 _ _ fun _ => rfl) 2)
+
 end PsyncLoop.Pipe
 
 #print axioms PsyncLoop.Pipe.pipe_correct
+#print axioms PsyncLoop.Pipe.pipe_fold
+#print axioms PsyncLoop.Pipe.mutant_no_pcfg
 #print axioms PsyncLoop.Pipe.pipe_adjacent_ok
 #print axioms PsyncLoop.Pipe.pipe_needs_adj
