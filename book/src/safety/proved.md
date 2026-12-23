@@ -1,6 +1,6 @@
 # What we proved
 
-psync's repository holds 521 theorems, written by hand in Lean 4, in the `verify/` directory. A
+psync's repository holds 524 theorems, written by hand in Lean 4, in the `verify/` directory. A
 tool generates more, one for each certificate. This chapter names every hand-written theorem
 and says, in plain words, what it states, what it means for psync, and why we believe it is the
 right statement. It is a map: the [proofs chapter](../foundations/proofs.md) teaches you to read
@@ -482,6 +482,8 @@ and the mechanical connection to Rust are outside this hand model.
 | `pipe_correct` | **Depth one is correct.** If the buffer starts with the first item's read, and no item writes what the next item reads, the pipeline that issues `read (i+1)` before `body i` ends in the loop's state. |
 | `pipe_adjacent_ok` | On `adjacent_not_enough`'s input, where the all-at-entry run differs from the loop, the depth-one pipeline agrees with it. |
 | `pipe_needs_adj` | Mutant: item 0's rest writes the total that item 1's prefix reads, so the adjacent premise fails and the pipeline differs from the loop. |
+| `run_foldl`, `pipe_fold` | The same result in the form the design states it: `run` is a left fold of the steps over the iterations `0, …, k-1`, so the pipelined fold and the loop's fold over the `n` iterations end in the same state. |
+| `mutant_no_pcfg` | No footprint makes that mutant pass the check: whatever read and write sets are declared, if they describe the body truthfully, the adjacent premise fails, because `pipe_correct` would otherwise contradict `pipe_needs_adj`. |
 
 ### Reads issued only inside the loop: `LoopPipeIssue.lean`
 
