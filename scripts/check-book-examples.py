@@ -3,7 +3,10 @@
 
 For every Rust example in book/src that is directly followed by a `text` block holding a report
 (it starts with `region`), run `psync-expand` on the example and compare its explanation with the
-block. Exits with status 1 and a diff for each example that drifted.
+block. A Rust example followed by a `text` block that quotes `psync-scan` (a line starts with
+`psync-scan` or `scan.rs` and a tab) is saved as `scan.rs`, and the block is compared with
+`psync-scan scan.rs` (standard output, then standard error). The book must quote at least one
+such run. Exits with status 1 and a diff for each example that drifted.
 
     scripts/check-book-examples.py          # from the repository root
 """
@@ -19,11 +22,12 @@ import textwrap
 
 root = pathlib.Path(__file__).resolve().parent.parent
 subprocess.run(
-    ["cargo", "build", "-q", "-p", "psync-graph", "--features", "cli", "--bin", "psync-expand"],
+    ["cargo", "build", "-q", "-p", "psync-graph", "--features", "cli", "--bin", "psync-expand", "--bin", "psync-scan"],
     cwd=root,
     check=True,
 )
-expand = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", root / "target")) / "debug" / "psync-expand"
+bins = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", root / "target")) / "debug"
+expand, scan = bins / "psync-expand", bins / "psync-scan"
 blocks = re.compile(r"```(\S*)\n(.*?)```", re.S)
 
 
@@ -31,12 +35,30 @@ def norm(s):
     return [line.rstrip() for line in textwrap.dedent(s).strip().splitlines()]
 
 
-total = drifted = 0
+def report_drift(where, book, got):
+    print(f"== {where}")
+    for d in difflib.unified_diff(norm(book), norm(got), "book", "psync", lineterm="", n=0):
+        print("   ", d)
+
+
+total = drifted = scans = 0
 with tempfile.TemporaryDirectory() as tmp:
     for md in sorted((root / "book" / "src").rglob("*.md")):
         found = [(m.group(1), m.group(2), m.start()) for m in blocks.finditer(md.read_text())]
         for (lang, code, pos), (next_lang, report, _) in zip(found, found[1:]):
             if not lang.startswith("rust") or next_lang != "text":
+                continue
+            where = f"{md.relative_to(root)} (offset {pos})"
+            if any(l.startswith(("psync-scan", "scan.rs\t")) for l in norm(report)):
+                total += 1
+                scans += 1
+                case = pathlib.Path(tmp) / f"scan-{md.stem}-{pos}"
+                case.mkdir()
+                (case / "scan.rs").write_text(textwrap.dedent(code))
+                run = subprocess.run([scan, "scan.rs"], cwd=case, capture_output=True, text=True)
+                if run.returncode != 0 or norm(run.stdout + run.stderr) != norm(report):
+                    drifted += 1
+                    report_drift(where, report, run.stdout + run.stderr)
                 continue
             # `explain` output starts with a header naming the function.
             report = re.sub(r"\A\s*psync::graph `[^`]*`:\n", "", report)
@@ -45,7 +67,6 @@ with tempfile.TemporaryDirectory() as tmp:
             if "{ /* ... */ }" in code:  # the body is elided; the full function is elsewhere
                 continue
             total += 1
-            where = f"{md.relative_to(root)} (offset {pos})"
             file = pathlib.Path(tmp) / f"{md.stem}-{pos}.rs"
             file.write_text(textwrap.dedent(code))
             # The annotated function if there is one, else the first function.
@@ -62,8 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 continue
             if norm(got) != norm(report):
                 drifted += 1
-                print(f"== {where}")
-                for d in difflib.unified_diff(norm(report), norm(got), "book", "psync", lineterm="", n=0):
-                    print("   ", d)
-print(f"{total - drifted} of {total} example reports match psync")
-sys.exit(1 if drifted else 0)
+                report_drift(where, report, got)
+print(f"{total - drifted} of {total} example reports match psync ({scans} psync-scan runs)")
+if not scans:
+    print("!! no psync-scan run quoted: the selector missed book/src/contributing/index.md")
+sys.exit(1 if drifted or not scans else 0)

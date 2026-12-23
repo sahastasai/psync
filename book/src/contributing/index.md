@@ -105,6 +105,75 @@ Trace each part of the output back to the code that produced it:
 | `relies on P11a`: the premise the schedule assumes | [`report.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/report.rs) |
 | `expanded`: `maybe_done_at`, `Branch::branch`, `Rethrow::rethrow` | `emit`, and [`exits.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/exits.rs), calling into [`src/graph_rt.rs`](https://github.com/sahastasai/psync/blob/main/src/graph_rt.rs) (step 7) |
 
+### Scan files without annotating them
+
+`psync-expand` shows one function. `psync-scan` asks a wider question: if every function in these
+files carried `#[psync::graph]` with default options, which ones would overlap two waits? It is
+how [the audit](../phase2/audit.md) measured real crates, and it is the quickest way to see
+whether a change to the analysis finds more, or less, in code you did not write. It parses the
+files and changes nothing, so, like `psync-expand`, it needs neither the files' crates nor their
+dependencies.
+
+Save this file as `scan.rs` and run, from the directory that holds it,
+`cargo run -q --manifest-path PSYNC/Cargo.toml -p psync-graph --features cli --bin psync-scan -- scan.rs`,
+where `PSYNC` is your psync checkout. The four functions are four cases: a synchronous function
+that blocks on two requests, one that runs two processes, the async `refresh` from above, and a
+`const fn`.
+
+```rust,ignore
+use std::process::Command;
+
+fn profile(id: u64) -> Result<(String, String), ureq::Error> {
+    let user = ureq::get(&format!("{API}/users/{id}")).call()?.into_string()?;
+    let posts = ureq::get(&format!("{API}/posts/{id}")).call()?.into_string()?;
+    Ok((user, posts))
+}
+
+fn sizes(a: &str, b: &str) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+    let x = Command::new("du").arg(a).output()?;
+    let y = Command::new("du").arg(b).output()?;
+    Ok((x.stdout, y.stdout))
+}
+
+async fn refresh(api: &Api, cache: &mut Cache, id: u64) -> Result<(), Error> {
+    let user = api.get_user(id).await?;
+    let posts = api.get_posts(id).await?;
+    cache.store(user, posts);
+    Ok(())
+}
+
+const fn twice(x: u32) -> u32 {
+    x * 2
+}
+```
+
+Standard output gets one tab-separated line per region found, and standard error the summary
+line. CI checks this copy with `scripts/check-book-examples.py`:
+
+```text
+scan.rs	3	profile	blocking	2	1	user = ureq :: get (& format !…? | posts = ureq :: get (& format !…?
+scan.rs	15	refresh	async	3	1	user = get_user()? | posts = get_posts()?
+psync-scan: 1 files, 3 functions, 2 with a concurrent region (2 regions)
+```
+
+Read it against the file:
+
+- **`profile`** is `blocking`: in synchronous code, a `ureq` call that waits (`.call()`) plays the
+  part of an await (`blocks_on_world` in
+  [`classify.rs`](https://github.com/sahastasai/psync/blob/main/psync-graph/src/classify.rs)).
+  Its region has 2 statements, and 1 level holds two waiting chains.
+- **`refresh`** is `async`, with the same region as in the walk above.
+- **`sizes`** is missing although both statements block: every process writes the `process`
+  domain, so the second `du` is ordered after the first, even for two different programs. To see
+  the edge, run the same command with `--bin psync-expand -- scan.rs 9`. The scan reports only regions where two waits share a level.
+- **`twice`** is not counted: the summary says 3 functions, because `const fn`s are skipped.
+
+`--sync` or `--async`, given first, keeps only one kind of function, so `--sync scan.rs` prints
+only the `profile` line. The tool has no `--help`: any other argument is taken as a file, and a
+file that cannot be read or parsed is skipped silently, so check that the summary's file count is
+what you gave it. A `PANIC` in the fourth column is a psync bug. All the columns are in
+[the tools reference](../reference/tools.md#psync-scan).
+
 ## The life of `cargo psync build`
 
 1. **`psync-check/src/bin/cargo-psync.rs`** runs `cargo check` in `target/psync`, with
