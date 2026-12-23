@@ -94,7 +94,8 @@ A summary line (files, functions, functions with a concurrent region, regions) g
 `--sync` scans only synchronous functions, `--async` only `async` ones; `const fn`s are skipped.
 A panic in the analysis prints `PANIC` in column 4 and the scan continues: report it, it is a
 psync bug. The scan measures what psync finds *without hints*, so helpers that hide a request
-are not seen. See [The audit](../phase2/audit.md).
+are not seen. See [The audit](../phase2/audit.md), and, for a worked run on a small file,
+[the contributor's tour](../contributing/index.md#scan-files-without-annotating-them).
 
 ## `psync-cert`
 
