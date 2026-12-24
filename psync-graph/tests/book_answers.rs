@@ -79,6 +79,10 @@ impl Drop for Input {
 }
 
 fn expand(source: &str, name: &str) -> Value {
+    expand_with_facts(source, name, None)
+}
+
+fn expand_with_facts(source: &str, name: &str, facts: Option<&str>) -> Value {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
         "psync-book-answer-{}-{}-{name}.rs",
@@ -97,18 +101,107 @@ fn expand(source: &str, name: &str) -> Value {
         .position(|l| l.contains(&format!("fn {name}(")))
         .unwrap()
         + 1;
-    let run = Command::new(env!("CARGO_BIN_EXE_psync-expand"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_psync-expand"));
+    command
         .arg(&file.0)
         .arg(line.to_string())
-        .env_remove("PSYNC_FACTS")
-        .output()
+        .env_remove("PSYNC_FACTS");
+    let facts_file = facts.map(|text| {
+        let path = Input(file.0.with_extension("tsv"));
+        fs::write(
+            &path.0,
+            text.replace(
+                "FILE",
+                &file.0.canonicalize().unwrap().display().to_string(),
+            ),
+        )
         .unwrap();
+        command.env("PSYNC_FACTS", &path.0);
+        path
+    });
+    let run = command.output().unwrap();
+    drop(facts_file);
     assert!(
         run.status.success(),
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
     serde_json::from_slice(&run.stdout).unwrap()
+}
+
+#[test]
+fn facts_flow_walkthrough() {
+    let book = chapter("internals/compiler.md");
+    let source = listing(&book, "cache_pair");
+    let facts = book
+        .split_once("```tsv\n")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0
+        .replace("\\t", "\t")
+        .replace("\\x1f", "\x1f");
+    let without = expand(&source, "cache_pair");
+    let complete = expand_with_facts(&source, "cache_pair", Some(&facts));
+    assert_eq!(
+        without["report"]["regions"][0]["edges"],
+        serde_json::json!([])
+    );
+    assert!(
+        !complete["report"]["regions"][0]["edges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    check(
+        &book,
+        &complete,
+        &["write file", "read file", "per the compiler"],
+    );
+    assert!(
+        !complete["explain"]
+            .as_str()
+            .unwrap()
+            .contains("no complete fact")
+    );
+
+    // The lookup is not a source fingerprint: changed arguments keep the same key.
+    let changed_args = source.replace("warm()", "warm(\"changed\")");
+    assert_ne!(changed_args, source);
+    let result = expand_with_facts(&changed_args, "cache_pair", Some(&facts));
+    assert!(
+        !result["explain"]
+            .as_str()
+            .unwrap()
+            .contains("no complete fact")
+    );
+
+    // A name or location mismatch must not borrow the old call's complete fact.
+    for changed in [source.replace("warm()", "cool()"), format!("\n{source}")] {
+        let result = expand_with_facts(&changed, "cache_pair", Some(&facts));
+        assert!(
+            result["explain"]
+                .as_str()
+                .unwrap()
+                .contains("no complete fact")
+        );
+    }
+    let opaque = facts.replace("\twarm\t0\t0\t", "\twarm\t0\t1\t");
+    assert_ne!(opaque, facts);
+    let result = expand_with_facts(&source, "cache_pair", Some(&opaque));
+    assert!(
+        result["explain"]
+            .as_str()
+            .unwrap()
+            .contains("warm (no complete fact)")
+    );
+    assert!(
+        !result["report"]["regions"][0]["edges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 fn check(book: &str, result: &Value, quotes: &[&str]) {

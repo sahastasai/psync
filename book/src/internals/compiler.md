@@ -369,8 +369,10 @@ file's path, and the macro opens and reads it. It does so twice: once under `car
 driver can check the schedule built from the facts, and finally under `cargo build`, which
 produces the program. The macro computes the same `file:line:column` key from its
 tokens' spans, and uses a fact only if the name there still matches, so a fact from before an
-edit is ignored, never misapplied. The generated code reads `option_env!("PSYNC_FACTS_STAMP")`,
-which makes cargo rebuild an annotated crate when the facts change.
+edit that changes the location or name is ignored. The generated code reads `option_env!("PSYNC_FACTS_STAMP")`,
+which makes cargo rebuild an annotated crate when the facts change. The location and name are
+a lookup guard, not a source fingerprint: changing a helper's body without changing this call's
+name or position still leaves a matching old fact. Regenerate facts after edits.
 
 The whole loop:
 
@@ -385,6 +387,80 @@ The whole loop:
                                                 checks that schedule too
    5. cargo build, PSYNC_FACTS                  the real build, the same schedule
 ```
+
+## Follow one fact through the implementation
+
+Use this map when a helper's effects do not appear in the schedule. A function summary is keyed
+by the compiler's definition hash; a call-site fact is keyed by the source location where the
+macro must use it. These keys serve different consumers.
+
+| Stage | Code to read | What crosses the boundary |
+|---|---|---|
+| Summarize MIR | `psync-check/src/driver/analysis.rs`, `Analyzer` | Effects of each function and its callees, including unresolved trait calls |
+| Link and serialize | `psync-check/src/lib.rs`, `link`, `resolve_call`, `facts_text` | `linked.json` resolves trait methods for the driver; `facts.tsv` describes individual call sites for the macro |
+| Arrange compiler passes | `psync-check/src/bin/cargo-psync.rs`, `check_and_link`, `pass`, `build` | The facts path and its stamp enter the environment of the facts-driven check and final build |
+| Match a call | `psync-graph/src/facts.rs`, `parse`, `at` | A matching file, one-based line and column, and callee name select a fact |
+| Apply its effects | `psync-graph/src/effects/finder.rs`, `Finder::fact` | Effects and panic/thread flags enter statement analysis; a non-opaque fact replaces the name rule, an opaque fact retains it too |
+| Validate the rewrite | `psync-check/src/driver/checker.rs` and `validate.rs` | The driver checks the concurrent levels and loops marked by the macro against its analysis |
+
+Here is a small input for inspecting the consumer. Save the listing, starting at its attribute,
+as `trace.rs`. It is syntax for the expander: `warm` and `load` are deliberately undefined, so
+this listing is not a standalone program.
+
+```rust,ignore
+#[psync::graph(calls = read)]
+async fn cache_pair() -> (String, String) {
+    let a = warm().await;
+    let b = load().await;
+    (a, b)
+}
+```
+
+Without compiler facts, `calls = read` supplies the assumption that these unclassified calls
+read; the two awaits can overlap. Suppose MIR analysis instead finds that `warm` writes
+`cache.json` and `load` reads it. The following **hand-written diagnostic fixture** represents
+those two call-site facts. It is not output from a new MIR analysis. `FILE` stands for the
+absolute path to `trace.rs`; replace `\t` with a tab and `\x1f` with the unit-separator character
+when saving it as `trace.tsv` (including the final tab on each line).
+
+```tsv
+FILE:3:13\twarm\t0\t0\tfs\x1fw\x1fcache.json\t
+FILE:4:13\tload\t0\t0\tfs\x1fr\x1fcache.json\t
+```
+
+The columns mean location, callee name, panic flag, opaque flag, effects, and arguments whose
+memory may be written. The final empty column says no argument memory is written; it does not
+erase the external file write. Within an effect, `fs`, `w` or `r`, and `cache.json` mean file
+domain, access kind, and target. Multiple effects use a record separator (`\x1e`).
+
+Build the inspection tool from the repository root and compare its JSON reports:
+
+```sh
+cargo build -p psync-graph --features cli --bin psync-expand
+env -u PSYNC_FACTS target/debug/psync-expand trace.rs 2
+PSYNC_FACTS="$PWD/trace.tsv" target/debug/psync-expand trace.rs 2
+```
+
+With the fixture, the report contains `write file`, `read file` and `per the compiler`.
+There is now a dependency edge between the two awaits: their targets agree and one writes.
+The expander demonstrates scheduling with supplied facts; it does not run the MIR checker or
+validate that the fixture describes real helper bodies. For real code, run
+`cargo psync check --facts --deny` to regenerate facts and reject warnings, or
+`cargo psync build --deny` to check and build. Without `--deny`, warnings alone do not make
+either command fail.
+
+Try changing `warm` to `cool`, inserting a line before the attribute, or setting `warm`'s opaque
+flag to `1`. The first two stop that complete fact from matching; the last keeps its known file
+write and also retains the name-based fallback. With facts active, an unmatched or opaque call
+is reported as `no complete fact`, rather than certified effect-free.
+`psync-graph/tests/book_answers.rs` reads this listing and fixture and tests these cases in CI.
+
+**Limit:** keeping the name and position does not establish freshness. Editing `warm`'s body,
+its arguments, dependencies or build configuration can change its effects while retaining the
+lookup key. The stamp tracks the facts file, not all those inputs. Rerun the facts-producing
+command after changes; do not reuse a manually edited fixture as safety evidence. Even freshly
+generated facts retain the analysis assumptions described in
+[What is checked, what is assumed](./soundness.md), including library and closed-world limits.
 
 ## Dependence graphs: which branch decides a call
 
