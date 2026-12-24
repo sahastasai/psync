@@ -216,7 +216,11 @@ source, elided function bodies and removed quotations fail. Add a case when an e
 quoting a report; this is an explicit inventory, not an automatic audit of every prose answer.
 The suite currently covers access, classification, reading the report, scheduling, patterns
 answer 1 and the ordered-chain example in proofs answer 5. It checks analyzer output, not
-runtime behavior or the truth of a theorem. Both CI and `scripts/check-book.sh` run it.
+runtime behavior or the truth of a theorem. Its compiler-facts walkthrough also checks the
+book's hand-written fact rows against the CLI: complete facts add a conflict edge; renamed,
+shifted and opaque calls lack a complete fact; changed arguments can retain the lookup key.
+That checks the consumer, not the truth of a MIR summary. Both CI and `scripts/check-book.sh`
+run it.
 
 A chapter may also quote what an example prints, as `foundations/dataflow.md` quotes
 `cargo run -p psync-graph --example dataflow`. `scripts/check-book-outputs.py` runs each example

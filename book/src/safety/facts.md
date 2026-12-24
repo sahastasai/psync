@@ -37,8 +37,12 @@ the schedule that comes out.
 
 A fact belongs to a source location: the file, line and column where the callee's name is written.
 The macro computes the same key from its tokens' spans (`proc_macro::Span::line` and `column`). A
-fact is used only if the callee's name at that location still matches, so facts from before an edit
-are ignored rather than misapplied. The generated code reads `option_env!("PSYNC_FACTS_STAMP")`,
+fact is used only if the callee's name at that location still matches. This rejects a shifted or
+renamed call, but does not detect every edit: a helper's body can change while its call retains
+the same key. Regenerate facts after edits; the
+[contributor trace](../internals/compiler.md#follow-one-fact-through-the-implementation)
+shows the producer, consumer and a small executable inspection exercise.
+The generated code reads `option_env!("PSYNC_FACTS_STAMP")`,
 which makes cargo rebuild an annotated crate whenever the facts change.
 
 ## What the facts change
@@ -204,11 +208,12 @@ The answers to 1 and 2 come from `cargo psync build` on a one-file crate.
    ``n0 -> n1 (write file (create_view, per the compiler) vs read file (get_totals, per the compiler))``.
    The driver keeps a file target only when it is a string literal. A path computed inside the
    callee is "some file", and a write to some file may be the file the other call reads.
-3. No. A fact is keyed by the file, line and column of the callee's name, and is used only if the
-   name written there still matches. The shifted calls find no fact (or one for another name)
+3. In this example, each moved call is used only if its new file, line, column and name match
+   a saved fact. The usual shifted calls find no fact (or one for another name)
    and fall back to their names. That is a plain build's schedule, which may be less concurrent,
    or miss what only the facts showed. The stamp makes cargo rebuild when the facts change, but
-   not when the source does, so run `cargo psync build` again after editing.
+   not a fingerprint of the source. A different same-named call at the saved position could still
+   match, and body-only edits can keep the old key. Run `cargo psync build` again after editing.
 4. The facts take the union of every implementation in the build. The plugin is not in the
    build, so its effects are missing: the closed-world assumption fails. Declare what plugins may
    do (`effects(write(checkpoint))`), or keep such calls `#[psync::seq]`.
