@@ -145,6 +145,10 @@ jobs:
       run: ./scripts/check-doc-lean-cites.sh
     - name: The doc cite check itself rejects planted stale cites, missing files and undeclared names
       run: bash scripts/test-check-doc-lean-cites.sh
+    - name: The loops proof map has one row per verify/Loop*.lean, a true count and import order
+      run: ./scripts/check-loop-map.sh
+    - name: The loop map check rejects missing, duplicate and stale rows, a wrong count and import order
+      run: bash scripts/test-check-loop-map.sh
     - name: Log checker against the specs (planted violations)
       run: ./scripts/spec-check/selftest.sh
 
