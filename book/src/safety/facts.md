@@ -41,6 +41,26 @@ fact is used only if the callee's name at that location still matches, so facts 
 are ignored rather than misapplied. The generated code reads `option_env!("PSYNC_FACTS_STAMP")`,
 which makes cargo rebuild an annotated crate whenever the facts change.
 
+## Following one fact back to source
+
+A fact is useful only when the macro can connect it to the call it describes. The driver records a
+source key made from the canonical file path and the start of the callee name: line and column, with
+columns starting at 1. For example, in `store.checkpoint()`, the key points to `checkpoint`, not to
+the whole statement. The fact also stores that spelling. When the macro looks it up, both the source
+key and callee name must match; moving or renaming the call makes the old entry unusable.
+
+That rule is a freshness check, not a proof that the source file has not changed in every possible
+way. The build pipeline regenerates facts before using them, and the name check prevents a fact at a
+reused location from being applied to a different callee. A small edit can shift later columns or
+lines, so regenerate facts with `cargo psync build` rather than trying to preserve `facts.tsv` by
+hand.
+
+For example, suppose a build records that `catalog.create_view(..)` only reads. If the call still
+matches its source key and spelling, the macro can use that read effect instead of treating the name
+as a write. If the call is renamed to `catalog.replace_view(..)`, the old fact does not match; the
+macro falls back to its name-based classification until the next facts pass. This is why the file is
+build output, not a hand-maintained annotation.
+
 ## What the facts change
 
 For each call with a fact, the macro uses the compiler's effects instead of the name's.
