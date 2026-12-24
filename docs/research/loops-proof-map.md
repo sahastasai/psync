@@ -5,7 +5,8 @@
 have run it. That is correct when no earlier body writes what a later prefix
 read, or when a guard notices that it did and discards the prefetched value.
 The 31 `verify/Loop*.lean` files prove this in layers. Read them in the order
-below. Each one imports only files listed above it.
+below. Each one imports only files listed above it, or names the later file
+in its row (`LoopGuard.lean` ← `LoopPerm.lean`).
 
 ## 1. The model and its premise
 | File | Proves |
@@ -14,7 +15,6 @@ below. Each one imports only files listed above it.
 | `LoopMutant.lean` | Shared verdict lemmas: a pinned mutant value differs from the loop's |
 | `LoopLane.lean` (← Family, Loops) | The prefetch as a family Lane: the steps are iterations, and `LaneInv` = "prefetched value = state at use" |
 | `LoopAdjacent.lean` | The BRIEF's adjacent premise `writes(i) ∩ reads(i+1) = ∅` is too weak for all-ahead prefetch (counterexample); it suffices for depth one |
-| `LoopPerm.lean` | Any completion order is an interleaving |
 
 ## 2. Depth-one pipeline (the BRIEF's schedule)
 | File | Proves |
@@ -29,7 +29,7 @@ below. Each one imports only files listed above it.
 ## 3. Guards: speculation kept only if checked
 | File | Proves |
 |---|---|
-| `LoopGuard.lean` | Recompute-at-use guard; no premise needed when no exit fires |
+| `LoopGuard.lean` (← LoopPerm, §5) | Recompute-at-use guard; no premise needed when no exit fires |
 | `LoopRecover.lean` | After a fired exit, discard and re-run from the prior state |
 | `LoopBuffer.lean` | Write-buffered speculation, so no saved state is needed |
 | `LoopVersion.lean` | Cheap guard: compare a version stamp (needs `Covers`) |
@@ -49,6 +49,7 @@ below. Each one imports only files listed above it.
 | File | Proves |
 |---|---|
 | `LoopSlots.lean` | Slot `j` holds input `j`'s output, whatever the completion order |
+| `LoopPerm.lean` | Any completion order is an interleaving |
 | `LoopBridge.lean` | The runtime trace is a permutation, as `LoopPerm.lean` needs |
 | `LoopBound.lean` | The admission bound refines the slot model |
 | `LoopPoll.lean` | One `pollStep_sim` step refines `LoopSlots.Steps` (R1); `pollSteps_sim` runs them |

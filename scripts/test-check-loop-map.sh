@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exercise check-loop-map.sh on a tiny offline tree. Exit codes under test:
-# 0 complete map, 1 a missing/duplicate/stale row, wrong count or import order, 2 nothing to check.
+# 0 complete map (a forward import is allowed only when its row names it), 1 a missing/duplicate/stale row, wrong count or import order, 2 nothing to check.
 set -euo pipefail
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -30,4 +30,6 @@ fixture; echo '| `LoopB.lean` | again |' >> "$map"; expect 1 duplicate-row
 fixture; echo '| `LoopGone.lean` | stale |' >> "$map"; expect 1 stale-row
 fixture; sed -i 's/The 2/The 3/' "$map"; expect 1 wrong-count
 fixture; printf 'The 2 `verify/Loop*.lean` files\n| `LoopB.lean` | x |\n| `Loops.lean` | y |\n' > "$map"; expect 1 import-order
+fixture; printf 'The 2 `verify/Loop*.lean` files\n| `LoopB.lean` (← Loops) | x |\n| `Loops.lean` | y |\n' > "$map"; expect 0 declared-forward
+fixture; printf 'The 2 `verify/Loop*.lean` files\n| `LoopB.lean` (← Family) | x |\n| `Loops.lean` | y |\n' > "$map"; expect 1 note-names-other
 fixture; : > "$map"; expect 2 empty-map

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # docs/research/loops-proof-map.md covers verify/Loop*.lean exactly: one table row per file,
 # no row for a missing file, the header's "The N `verify/Loop*.lean` files" equals the
-# file count, and every Loop* file a mapped file imports has an earlier row.
+# file count, and every Loop* file a mapped file imports has an earlier row or is named
+# in the row's "(← A, B)" note (a declared forward reference).
 # Usage: scripts/check-loop-map.sh [ROOT]   (default: the repo root)
 set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -17,9 +18,11 @@ done
 seen=()
 for r in "${rows[@]}"; do
   [ -f "$root/verify/$r" ] || { echo "row for missing file: $r" >&2; bad=1; continue; }
+  note=$(command grep -m1 -F "| \`$r\` (←" "$map" | sed -nE 's/^[^(]*\(← ([^)]*)\).*/\1/p' | tr -d ' ' || true)
   for imp in $(sed -nE 's/^import (Loop[A-Za-z0-9_]*)$/\1/p' "$root/verify/$r"); do
     printf '%s\n' "${seen[@]}" | command grep -qxF "$imp.lean" \
-      || { echo "$r imports $imp, which has no earlier row" >&2; bad=1; }
+      || tr ',' '\n' <<<"$note" | command grep -qxF "$imp" \
+      || { echo "$r imports $imp, which has no earlier row and is not named in its row" >&2; bad=1; }
   done
   seen+=("$r")
 done
