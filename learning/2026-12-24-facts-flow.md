@@ -25,6 +25,13 @@ driver's check of the resulting rewrite. A governed research consult confirmed
 this distinction from `facts.rs`, `Finder::fact` and the CLI's compiler passes.
 Its findings were checked against those sources, not treated as acceptance.
 
+**Missed:** the first local run (trs `j261224073236196-2981797-0`, exit101)
+passed28existing book cases but rejected the new test's expected diagnostic phrase.
+I had taken a diagnostic used for some call forms for a universal message.
+Reflection question: which structured field states the actual property? The
+regression now checks the region's `guessed` array, keeping the opaque effect-edge
+assertion and all location/name controls; the book states this precise behavior.
+
 ## Make it how you see it
 
 Completed: documentation and test implementation. Next on #1928: run the book

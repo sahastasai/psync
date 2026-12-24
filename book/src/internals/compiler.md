@@ -451,8 +451,8 @@ either command fail.
 
 Try changing `warm` to `cool`, inserting a line before the attribute, or setting `warm`'s opaque
 flag to `1`. The first two stop that complete fact from matching; the last keeps its known file
-write and also retains the name-based fallback. With facts active, an unmatched or opaque call
-is reported as `no complete fact`, rather than certified effect-free.
+write and also retains the name-based fallback. In this example, unmatched or opaque calls
+appear in the JSON region's `guessed` array: the schedule still rests on an assumption.
 `psync-graph/tests/book_answers.rs` reads this listing and fixture and tests these cases in CI.
 
 **Limit:** keeping the name and position does not establish freshness. Editing `warm`'s body,

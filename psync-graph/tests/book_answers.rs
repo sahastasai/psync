@@ -159,42 +159,38 @@ fn facts_flow_walkthrough() {
         &complete,
         &["write file", "read file", "per the compiler"],
     );
-    assert!(
-        !complete["explain"]
-            .as_str()
-            .unwrap()
-            .contains("no complete fact")
+    assert_eq!(
+        complete["report"]["regions"][0]["guessed"],
+        serde_json::json!([])
     );
 
     // The lookup is not a source fingerprint: changed arguments keep the same key.
     let changed_args = source.replace("warm()", "warm(\"changed\")");
     assert_ne!(changed_args, source);
     let result = expand_with_facts(&changed_args, "cache_pair", Some(&facts));
-    assert!(
-        !result["explain"]
-            .as_str()
-            .unwrap()
-            .contains("no complete fact")
+    assert_eq!(
+        result["report"]["regions"][0]["guessed"],
+        serde_json::json!([])
     );
 
     // A name or location mismatch must not borrow the old call's complete fact.
     for changed in [source.replace("warm()", "cool()"), format!("\n{source}")] {
         let result = expand_with_facts(&changed, "cache_pair", Some(&facts));
         assert!(
-            result["explain"]
-                .as_str()
+            !result["report"]["regions"][0]["guessed"]
+                .as_array()
                 .unwrap()
-                .contains("no complete fact")
+                .is_empty()
         );
     }
     let opaque = facts.replace("\twarm\t0\t0\t", "\twarm\t0\t1\t");
     assert_ne!(opaque, facts);
     let result = expand_with_facts(&source, "cache_pair", Some(&opaque));
     assert!(
-        result["explain"]
-            .as_str()
+        !result["report"]["regions"][0]["guessed"]
+            .as_array()
             .unwrap()
-            .contains("warm (no complete fact)")
+            .is_empty()
     );
     assert!(
         !result["report"]["regions"][0]["edges"]
