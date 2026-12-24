@@ -1,3 +1,15 @@
+# Vyasa slot2: Sarasvati #1928
+
+**Tested:** [PR 140](https://github.com/sahastasai/psync/pull/140) adds a contributor
+trace from MIR summaries to call-site facts, macro effects and driver validation.
+The book now distinguishes a location/name match from freshness after an edit.
+At `1c2f596`: 29 book-answer tests, 80 no-CLI and 105 CLI library tests, the full
+book gate and source inventory pass. Three separate chapter mutations fail at
+the intended test assertions; exact chapter bytes restored. All six CI jobs are
+green on that code commit. [Learning and evidence](learning/2026-12-24-facts-flow.md).
+Next: exact-head CI for this evidence update, merge on green, then board completion.
+No deployment; no running local jobs or model children.
+
 # Panini slot2: Sarasvati1833
 
 **Tested:** reusable Rust archive replay accepts fresh-output identity0 and exact
