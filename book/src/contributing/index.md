@@ -222,8 +222,40 @@ project so the pinned toolchain is used.
 Lean: install `elan`, which reads `verify/lean-toolchain` (Lean 4.22.0). `cd verify && lake build
 PsyncVerify GeneratedCerts` fetches nothing, because the proofs use only Lean's core library.
 
-The book: `cd book && mdbook build`, then open `book/book/index.html`. Links between pages are
-relative (never `/...`), so the book works offline and under any base path;
+### Previewing the book and building the complete site
+
+A **book preview** renders the chapters. A **complete site** also includes the WebAssembly
+playground, Rustdoc and Lean declaration pages. Choose the smallest build that checks your
+change, and distinguish a readable chapter from a complete API reference.
+
+From the repository root, preview a prose edit with:
+
+```sh
+(cd book && mdbook build)
+```
+
+Then open `book/book/index.html` relative to the repository root. If mdBook is not on your
+PATH, use `(cd book && nix-shell -p mdbook --run 'mdbook build')` instead.
+A fresh book-only build does not generate `book/book/api/` or the playground Wasm binary;
+following those links or running the playground needs the complete build. Existing generated
+files are not evidence that they match your current source.
+
+For a change involving generated API references or the playground, run from the repository root:
+
+```sh
+scripts/build-site.sh
+scripts/check-api-links.sh
+```
+
+The build needs Cargo with the `wasm32-unknown-unknown` target and a working Wasm linker,
+the driver's pinned nightly with `rustc-dev`, and Lean 4.22.0. Its first doc-gen4 build
+fetches and compiles dependencies. The script uses mdBook from PATH or its Nix fallback,
+builds the playground, and copies Rustdoc and Lean output into `book/book/`.
+The read-only preflight checks that API links resolve in that output; a successful chapter
+build alone does not establish that property. These commands build and check local files.
+Publishing is a separate action subject to the project's current release authorization.
+
+Links between chapter pages are relative, so those pages work offline and under any base path;
 `scripts/check-book-links.py` checks the rendered HTML, including fragment IDs, and
 fails on any link that does not resolve or a build with no book pages. Build first:
 an empty directory is not evidence that links resolve. CI also runs the offline
