@@ -4,8 +4,9 @@
 *prefix* (the reads it awaits first) runs before the item's body would
 have run it. That is correct when no earlier body writes what a later prefix
 read, or when a guard notices that it did and discards the prefetched value.
-The 28 `verify/Loop*.lean` files prove this in layers. Read them in the order
-below. Each one imports only files listed above it.
+The 31 `verify/Loop*.lean` files prove this in layers. Read them in the order
+below. Each one imports only files listed above it, or names the later file
+in its row (`LoopGuard.lean` ← `LoopPerm.lean`).
 
 ## 1. The model and its premise
 | File | Proves |
@@ -28,7 +29,7 @@ below. Each one imports only files listed above it.
 ## 3. Guards: speculation kept only if checked
 | File | Proves |
 |---|---|
-| `LoopGuard.lean` | Recompute-at-use guard; no premise needed when no exit fires |
+| `LoopGuard.lean` (← LoopPerm, §5) | Recompute-at-use guard; no premise needed when no exit fires |
 | `LoopRecover.lean` | After a fired exit, discard and re-run from the prior state |
 | `LoopBuffer.lean` | Write-buffered speculation, so no saved state is needed |
 | `LoopVersion.lean` | Cheap guard: compare a version stamp (needs `Covers`) |
@@ -55,6 +56,7 @@ below. Each one imports only files listed above it.
 | `LoopImpure.lean` | The purity premise is load-bearing (R2 counterexample) |
 | `LoopPanic.lean` | A panic gives the sequential loop's first panic (R3) |
 | `LoopReplay.lean` | `opLane`'s `Init` from the final vector (`poll_final`) |
+| `LoopSlotOrder.lean` | The order of the active entries does not matter: under `Rel` (equal results, active list a permutation) every step and run transports (`step_transport`, `steps_transport`), so a sweep in physical order matches any abstract order (`sweep_transport`); mutants: permuting indices and inputs separately (`unpaired_mutant`) or keying results by storage index (`storage_index_mutant`) breaks it |
 | `LoopSlotPool.lean` | The Rust pool with a free stack (#1619) simulates the slot steps under `Pool.FreeOk`: `run_sim` from `Pool.init` (`init_freeOk` holds at the empty pool, so no assumption); `push_live_mutant` shows a push without clear breaks `FreeOk`; the readiness sweep is a fold of completions (`sweep_steps`, `sweep_sim`, #1621) |
 
 ## Open limits (stated in the files)
