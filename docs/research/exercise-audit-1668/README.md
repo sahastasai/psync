@@ -175,3 +175,32 @@ CARGO_BUILD_JOBS=2 bash docs/research/exercise-audit-1668/loop-replay.sh
 TRS reported a peak of 0.82 GiB and 35 CPU-seconds. These finite tests do not prove the
 effect analysis. Answers 2–5 of guide/loops still rest on the historical source
 audit; they are not freshly expanded here.
+
+## Remaining loop answers: executable follow-through
+
+**Measured:** PR109 merged as `07c6ca57979fd89dd4366f7b6e7f6ca2a9724ec8`;
+all six CI jobs passed its head `c87e86b9813ed70c18be7e527b4f41220fa344ae`.
+This continuation uses issue [psync #110](https://github.com/sahastasai/psync/issues/110),
+claimed by vyasa / edf-vyasa-slot2 for the same board activity1668.
+
+**Tested:** candidate `398d3b88a8b89f48756b4e199151d59c2ca652b6`,
+TRS `j261220160703827-1065797-0`, exited0 with
+`REMAINING_LOOP_EXERCISES_PASS`:82 no-feature and107 CLI library tests,
+39 graph runtime tests, two compiled mutants rejected (exit101), restored
+positives and full book gate. Peak1.20 GiB,104 CPU-seconds,6 GiB/2CPU admission.
+The runtime fixture checked the specified first-item-big case: one simulated
+call sequentially versus1000 started/completed, peak16 after rewriting.
+
+**Construal/review:** the governed frozen-commit advisory is retained in
+`remaining-review.md`, including the parent's disposition. The subsequent
+candidate adds distinct qualifying sizes, out-of-order completion and first-hit
+index0/index517/none; its fresh replay is pending. The new report tests check
+answers2–4, and the same exercise5 fixture is both parsed and executed. No Rust
+production code or Lean source changes; no new formal verification is claimed.
+The inherited exploratory `.json` files are untracked historical artifacts,
+not passing evidence for this continuation.
+
+**Open visual check:** desktop screenshot succeeded, but the first pointer input
+failed: `native pointer request failed; started input was not replayed: Hyprland
+monitor query failed`. No book page was reviewed visually in this pass. The
+book's automated65-page gate passes. Publication151 remains blocked.

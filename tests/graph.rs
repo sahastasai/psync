@@ -83,6 +83,78 @@ fn run<T: 'static>(future: impl Future<Output = T> + 'static) -> (T, usize, usiz
 
 const T: u32 = 10;
 
+/// Execute the loops chapter's exact exercise 5 input against simulated reads.
+mod loop_exercise {
+    use super::*;
+
+    struct Meta {
+        size: u64,
+    }
+
+    struct Store {
+        calls: Cell<usize>,
+        completed: Cell<usize>,
+        first_big: Option<usize>,
+    }
+
+    impl Store {
+        async fn head(&self, key: &String) -> Meta {
+            self.calls.set(self.calls.get() + 1);
+            let i = key.parse::<usize>().unwrap();
+            let size = if self.first_big.is_some_and(|first| i >= first) {
+                101 + i as u64
+            } else {
+                1
+            };
+            let meta = io(if i % 2 == 0 { 2 } else { 1 }, Meta { size }).await;
+            self.completed.set(self.completed.get() + 1);
+            meta
+        }
+    }
+
+    include!("../docs/research/exercise-audit-1668/loops/ex5.rs");
+
+    async fn sequential(store: &Store, keys: &[String]) -> Option<u64> {
+        for key in keys {
+            let meta = store.head(key).await;
+            if meta.size > 100 {
+                return Some(meta.size);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn all_thousand_prefixes_finish_before_the_first_return() {
+        for first_big_index in [Some(0), Some(517), None] {
+            for rewritten in [false, true] {
+                let ((value, calls, completed), _, peak) = run(async move {
+                    let store = Store {
+                        calls: Cell::new(0),
+                        completed: Cell::new(0),
+                        first_big: first_big_index,
+                    };
+                    let keys = (0..1000).map(|i| i.to_string()).collect::<Vec<_>>();
+                    let value = if rewritten {
+                        first_big(&store, &keys).await
+                    } else {
+                        sequential(&store, &keys).await
+                    };
+                    (value, store.calls.get(), store.completed.get())
+                });
+                assert_eq!(value, first_big_index.map(|i| 101 + i as u64));
+                let expected = if rewritten {
+                    1000
+                } else {
+                    first_big_index.map_or(1000, |i| i + 1)
+                };
+                assert_eq!((calls, completed), (expected, expected));
+                assert_eq!(peak, if rewritten { 16 } else { 1 });
+            }
+        }
+    }
+}
+
 // The proposal's graph_test: four leaves, two joins, one root (7 waits, depth 3).
 async fn sequential_tree() -> u64 {
     let a = io(T, 1 * 2 + 1).await;

@@ -1548,3 +1548,66 @@ fn a_second_lookup_is_prefetched_only_when_declared_a_read() {
     assert_eq!(declared.bound, 8);
 }
 // ANCHOR_END: loop_tags_exercise
+
+/// Loops exercises 2–4 use these same inputs with `psync-expand`.
+#[test]
+fn remaining_loop_exercise_reports_match_the_answers() {
+    let cases = [
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex2.rs"),
+            8,
+            &["meta = head()?"][..],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex2-speculate.rs"),
+            8,
+            &["meta = head()?", "touch()?"],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex3a.rs"),
+            0,
+            &[],
+            "would write file \"out.json\" (fs::write) in every iteration at once",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex3b.rs"),
+            16,
+            &["bytes = item . json ()", "fs::write()"],
+            "",
+        ),
+        (
+            include_str!("../../docs/research/exercise-audit-1668/loops/ex4.rs"),
+            0,
+            &[],
+            "reads `last`, which the loop body writes",
+        ),
+    ];
+    for (source, bound, prefetched, reason) in cases {
+        let options = if source.contains("bound = 8") {
+            Options::parse(quote!(bound = 8)).unwrap()
+        } else {
+            Options::default()
+        };
+        let r = report(options, syn::parse_str(source).unwrap());
+        let l = &r.loops[0];
+        assert_eq!(l.changed, reason.is_empty(), "{l:?}");
+        assert_eq!(l.prefetched, prefetched, "{l:?}");
+        assert_eq!(l.bound, bound, "{l:?}");
+        assert_eq!(l.reason, reason, "{l:?}");
+        if source.contains("format!") {
+            assert_eq!(l.check, "checked at run time", "{l:?}");
+        }
+    }
+}
+
+#[test]
+fn loop_exercise_return_keeps_the_read_prefix() {
+    let source = include_str!("../../docs/research/exercise-audit-1668/loops/ex5.rs");
+    let r = report(Options::default(), syn::parse_str(source).unwrap());
+    let l = &r.loops[0];
+    assert!(l.changed, "{l:?}");
+    assert_eq!(l.prefetched, ["meta = head()"]);
+    assert_eq!(l.bound, 16);
+}
